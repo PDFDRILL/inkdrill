@@ -331,6 +331,12 @@ class JudgeLinesThatDoNotCompile(unittest.TestCase):
         self.assertEqual(judge.style("ABCDEF+LinLibertineTB"), "b")
         self.assertEqual(judge.style("ABCDEF+LinLibertineT"), "")
 
+    def test_style_of_a_numbered_demi(self):
+        """held-out lib:24ebb7777b90 p263: URWGothicL-Demi3's "mi3" is no maths italic (cmmi10's mi10 still is)"""
+        self.assertEqual(judge.style("ABCDEF+URWGothicL-Demi3"), "b")
+        self.assertEqual(judge.style("URWGothicL-DemiObli3"), "bi")
+        self.assertEqual(judge.style("ABCDEF+CMMI10"), "xi")
+
 
 def _accent_case(tmp, name, page_line, read_line, preamble="", route="render", typ="text"):
     """one-line page set by pdflatex, read back as `read_line`; returns (res, judge output lines)"""

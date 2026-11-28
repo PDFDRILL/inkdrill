@@ -196,7 +196,7 @@ def style(font: str) -> str:
     return (("x" if re.search(r"eurm|eusm|eufm|euex|cmmi|cmsy|cmex|msbm|msam", f) else "")
             + ("m" if re.search(r"mono|monl|courier|cmtt|inconsolata|typewriter|tt\d", f) else "")
             + ("b" if re.search(r"bold|medi|bx|black|semibold|demi", f) else "")
-            + ("i" if re.search(r"ital|obli|ti\d|mi\d|slant|it$", f) else "")
+            + ("i" if re.search(r"ital|obli|ti\d|(?<!de)mi\d|slant|it$", f) else "")   # Demi3: no mi3
             + ("c" if re.search(r"smallca|small-caps|csc\d", f) else ""))
 
 
