@@ -2928,12 +2928,13 @@ class JudgeLineFamily(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def run_case(self, name, reads, setter):
+    def run_case(self, name, reads, setter, page_lines=None, body_font="\\usepackage{times}"):
         d = os.path.join(self.tmp.name, name)
         os.makedirs(os.path.join(d, "w"))
-        body = "\\\\\n".join(t if f == "times" else "{\\fontfamily{%s}\\selectfont %s}" % (f, t) for f, t in self.LINES)
+        body = "\\\\\n".join(t if f == "times" else "{\\fontfamily{%s}\\selectfont %s}" % (f, t)
+                             for f, t in page_lines or self.LINES)
         with open(os.path.join(d, "page.tex"), "w") as fh:
-            fh.write("\\documentclass[10pt]{article}\n\\usepackage[T1]{fontenc}\\usepackage{times}\n"
+            fh.write("\\documentclass[10pt]{article}\n\\usepackage[T1]{fontenc}" + body_font + "\n"
                      "\\usepackage[margin=2.5cm]{geometry}\n\\pagestyle{empty}\n\\begin{document}\n\\noindent "
                      + body + "\n\\end{document}\n")
         subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
@@ -2966,6 +2967,15 @@ class JudgeLineFamily(unittest.TestCase):
                 self.assertEqual(res["glyphs"], sum(len(t.replace(" ", "")) for _, t in self.LINES))
                 self.assertNotIn("setter", res, "a page with a second family is set by pdflatex")
                 self.assertEqual([(r[1], r[2], r[11]) for r in rows if r[8] == "1"], [])
+
+    def test_textsf_on_a_sans_line(self):
+        """a reading's \\textsf on a line set in a sans family is that family: held-out lib:477e5c4130b0 p407, a
+        NimbusSanL running head written \\textsf{...} on a CM page, was set in the page's \\sfdefault and flagged"""
+        lines = [("times", t) for _, t in self.LINES[:3]] + [("phv", "Quaternion and Clifford Fourier")]
+        reads = [t for _, t in self.LINES[:3]] + ["\\textsf{Quaternion and Clifford Fourier}"]
+        res, rows = self.run_case("sf", reads, False, lines, body_font="")     # CM: its \\sfdefault is not phv
+        self.assertEqual(res["glyphs"], sum(len(t.replace(" ", "")) for _, t in lines))
+        self.assertEqual([(r[1], r[2], r[11]) for r in rows if r[8] == "1"], [])
 
     def test_planted_letter_still_flags(self):
         reads = [t for _, t in self.LINES]

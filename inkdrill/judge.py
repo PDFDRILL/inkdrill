@@ -145,6 +145,9 @@ LINE_FAMILIES = [(r"DejaVuSerifCondensed", "DejaVuSerifCondensed-TLF"), (r"DejaV
                  # URW Gothic L is avantgar's own uagk8a (held-out lib:24ebb7777b90 p263: 500 of 508 flagged in Times)
                  (r"URWGothic|AvantGarde", "pag"),
                  (r"LinBiolinum", "LinuxBiolinumT-TLF")]   # libertine's sans: board 1805.01788 p3, an acmart title
+#: the sans families among them: on a line set in one, a reading's \\textsf is that family, not the page's \\sfdefault
+#: (held-out lib:477e5c4130b0 p407: a NimbusSanL running head on a CM page, written \\textsf{...}, set in CM's sans)
+SANS_NFSS = {"phv", "pag", "DejaVuSans-TLF", "DejaVuSansCondensed-TLF", "LinuxBiolinumT-TLF"}
 NFSS = {"times": "ptm", "helvetica": "phv", "palatino": "ppl", "cm": "cmr", "libertine": "LinuxLibertineT-TLF",
         "dejavusans": "DejaVuSans-TLF"}
 #: \texttt on a page whose typewriter is CMTT: OT1 sets cmtt itself (CMTT8 at 7 pt on the page -> cmtt8), where the
@@ -2413,7 +2416,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     for ln, fs, fp in zip(lv, lfams, lpairs):
         t, lf = line_tex(ln), line_family(fs, fam)
         t = t if ln.get("type") in ("math", "equation", "code") else unligature(t, fp)
-        texts.append(t if lf is None else "{\\fontfamily{%s}\\selectfont %s}" % (lf, t))
+        texts.append(t if lf is None else "{%s\\fontfamily{%s}\\selectfont %s}"
+                     % ("\\renewcommand{\\sfdefault}{%s}" % lf if lf in SANS_NFSS else "", lf, t))
 
     def reading_of(path):
         """a peer reading of this page: its leaf lines, their boxes (400 grid) and sizes, as for the own reading"""
