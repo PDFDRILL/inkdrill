@@ -999,6 +999,18 @@ class SetterSansAndSlantFaces(unittest.TestCase):
             self.assertEqual((res["glyph"], res["a_unpaired"], res["b_unpaired"]), (0, 0, 0), "\n".join(out)[:600])
 
 
+class SubstitutedFaces(unittest.TestCase):
+    """faces with no TeX twin are unmeasurable; URW Gothic's lines are set in its own program (pag)"""
+
+    def test_units(self):
+        for f in ("ABCDEF+TimesNewRomanPSMT", "TimesNewRomanPS-BoldMT", "TimesTen-Roman", "QuadraatSans-Regular"):
+            self.assertTrue(judge.unsettable(f), f)
+        for f in ("Times-Roman", "NimbusRomNo9L-Regu", "URWGothicL-Book", "TimesNR-Bold"):
+            self.assertFalse(judge.unsettable(f), f)
+        self.assertEqual(judge.line_family(["URWGothicL-Book3"] * 3 + ["NimbusRomNo9L-Regu"], "times"), "pag")
+        self.assertIsNone(judge.line_family(["NimbusRomNo9L-Regu"] * 3 + ["URWGothicL-Book3"], "times"))
+
+
 class InklessPageGlyphs(unittest.TestCase):
     """a page character drawn by a space glyph is no page glyph: lib:88d76967110e p170 L7 draws code 32 of a CFF
     Times-Roman (no outline) under ActualText U+00AD, and mutool's text gives the soft hyphen there"""

@@ -96,8 +96,11 @@ SIZEVOTE_SKIP = r"CMEX|MSBM|MSAM|EU[RFSE]"
 #: Helvetica Neue's condensed cuts (J8, lib:44e3840fd17e p378's running head, -LtCn / -BdCn): TeX's only condensed
 #: Helvetica is URW's Helvetica Narrow (phv, series c), regular and bold only, and not metric-compatible -- the page's
 #: Light Condensed digits advance 480/1000 where Narrow's are 456, its Bold Condensed I 258 where Narrow Bold's is 228
-UNSETTABLE = re.compile(r"^R?MT2?(?:MI|SY|EX|MS)[A-Z0-9]{0,3}$|^Optima|^MyriadPro|^HelveticaNeue\w*-\w*(?:Cn|Cond)",
-                        re.I)
+#: Monotype's Times New Roman, Linotype's Times Ten and Quadraat Sans (held-out lib:a66626da9d06 p197, 670 findings;
+#: lib:7e9f02b4f39f p287, 715): each finding the same letter, the shape of another design. Times New Roman's metric
+#: clone Tinos is no twin either: that page set in it flagged 1415 of 1550
+UNSETTABLE = re.compile(r"^R?MT2?(?:MI|SY|EX|MS)[A-Z0-9]{0,3}$|^Optima|^MyriadPro|^HelveticaNeue\w*-\w*(?:Cn|Cond)"
+                        r"|^TimesNewRoman|^TimesTen|^QuadraatSans", re.I)
 
 
 def unsettable(font: str) -> bool:
@@ -139,6 +142,8 @@ MSBM_HBAR = r'\AtBeginDocument{\let\hbar\relax\DeclareMathSymbol{\hbar}{\mathord
 LINE_FAMILIES = [(r"DejaVuSerifCondensed", "DejaVuSerifCondensed-TLF"), (r"DejaVuSerif", "DejaVuSerif-TLF"),
                  (r"DejaVuSansCondensed", "DejaVuSansCondensed-TLF"), (r"DejaVuSans(?!Mono)", "DejaVuSans-TLF"),
                  (r"Utopia", "put"),
+                 # URW Gothic L is avantgar's own uagk8a (held-out lib:24ebb7777b90 p263: 500 of 508 flagged in Times)
+                 (r"URWGothic|AvantGarde", "pag"),
                  (r"LinBiolinum", "LinuxBiolinumT-TLF")]   # libertine's sans: board 1805.01788 p3, an acmart title
 NFSS = {"times": "ptm", "helvetica": "phv", "palatino": "ppl", "cm": "cmr", "libertine": "LinuxLibertineT-TLF",
         "dejavusans": "DejaVuSans-TLF"}

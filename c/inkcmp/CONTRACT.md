@@ -496,6 +496,26 @@ thin-stroke miss, and an expected-failure test holds it open.
     - Measured: c57a p293's (13.9) with pdfdrill-bd's faithful \boxed reading goes from 2 rules missing to 0.
     - The 49 board jobs are byte-identical to 47326fc. Without the size floor, a 16 px glyph remnant on lib:5a5c76391c9c
       p4 had passed as a frame.
+  - **changed 2026-11-28 (coordinator, pdfdrill-51's held-out run, 96 born pages): faces with no twin, URW Gothic,
+    and the setter's `\textsf`.**
+    - On each page below, every glyph finding pairs the same letter, so these findings are shape differences
+      between two designs, not reading errors.
+    - Times New Roman, Times Ten and Quadraat Sans are `unsettable`, so their pairs count as unmeasurable.
+      Tinos, Times New Roman's metric clone, is no twin either: lib:a66626da9d06 p197 set in Tinos flags
+      1415 of 1550 pairs.
+    - A line mostly in URW Gothic L is set in `pag`, avantgar's copy of that same program.
+    - The setter reads `\textsf` as the page's sans face of the face, or as the face without it; it reads
+      `\textsl` as italic (setter c6b75f4).
+    - Measured on ours, glyph findings before → after:
+
+      | page | before | after | notes |
+      |---|---|---|---|
+      | lib:2d00cd5eafc2 p195 | 704 | 0 | b_unpaired 280 → 0 |
+      | lib:a66626da9d06 p197 | 670 | 0 | 1550 unmeasurable |
+      | lib:7e9f02b4f39f p287 | 715 | 10 | 1301 unmeasurable |
+      | lib:24ebb7777b90 p263 | 539 | 34 | 17 Times New Roman pairs unmeasurable |
+
+    - The 49 board jobs are byte-identical before and after each of the two commits.
   - **changed 2026-11-28 (coordinator, board 124): the setter's TeX-tree glyphs are found, and a stand-in's are
     unmeasurable.**
     - A letter the page's subset lacks is set from the TeX tree's program (`tex_type1`). Its BaseFont was the file's
