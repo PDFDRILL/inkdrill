@@ -34,11 +34,14 @@ $(PROGRAMS): | pin $(B)
 pin:
 	@cd $(GD3) && grep -v '^#' $(abspath $(PIN)) | LC_ALL=C sha256sum -c --quiet - || \
 	  { echo "make: GLYPHDRILL3 sources in $(GD3) differ from $(PIN) (files above). Take a new version in with 'make repin' and a commit naming the GLYPHDRILL3 commit." >&2; exit 1; }
+# the commit line: tools/gd3-commit.sh. A checkout's own HEAD (git only at its top level); an export names its commit,
+# make repin GD3=<export> GD3_SHA=<sha>, and its pinned files are checked against that commit in GD3_REPO (read only)
+GD3_SHA ?=
+GD3_REPO ?= ../GLYPHDRILL3
 repin:
-	@git -C $(GD3) diff --quiet HEAD -- $(GD3_FILES) || \
-	  { echo "make repin: $(GD3) has uncommitted changes in the pinned files; pin a commit, not a working tree" >&2; exit 1; }
-	@{ echo "# GLYPHDRILL3 files the inkdrill build compiles from GD3 (default ../GLYPHDRILL3); written by make repin."; \
-	   echo "# commit $$(git -C $(GD3) log -1 --format='%H %ad "%s"' --date=short)"; \
+	@c=$$(tools/gd3-commit.sh $(GD3) "$(GD3_SHA)" $(GD3_REPO) $(GD3_FILES)) && \
+	{ echo "# GLYPHDRILL3 files the inkdrill build compiles from GD3 (default ../GLYPHDRILL3); written by make repin."; \
+	   echo "# commit $$c"; \
 	   (cd $(GD3) && sha256sum $(GD3_FILES)); } > $(PIN).new && mv $(PIN).new $(PIN)
 	@cat $(PIN)
 
