@@ -25,7 +25,7 @@ endif
 PIN ?= gd3.pin
 GD3_FILES = src/gd3_adapter.c src/gd3_white.c src/gd3_blocks.c src/gd3_rle.h src/layout/blocks.c src/layout/blocks.h \
             inkcmp/lines.c inkcmp/lines.h inkcmp/white.c inkcmp/white.h inkcmp/page.c inkcmp/page.h
-PROGRAMS = $(B)/inkcmp $(B)/inkcmp-selftest-two $(B)/gd3-adapter $(B)/gd3-blocks $(B)/gd3-white
+PROGRAMS = $(B)/inkcmp $(B)/inkcmp-selftest-two $(B)/gd3-adapter $(B)/gd3-blocks $(B)/gd3-white $(B)/inkcmp-formula
 all: $(PROGRAMS)
 $(B):
 	mkdir -p $(B)
@@ -50,6 +50,9 @@ INKCMP = c/inkcmp/inkcmp.c $(GD3INK)/page.c $(GD3INK)/white.c $(GD3INK)/lines.c 
 INKCMP_H = $(GD3INK)/page.h $(GD3INK)/white.h $(GD3INK)/lines.h c/inkcmp/glyphs.h c/inkcmp/glyphtab.h $(GD3)/src/layout/blocks.h
 $(B)/inkcmp: $(INKCMP) $(INKCMP_H)
 	$(CC) $(CFLAGS) $(OPT) -I$(GD3)/src -I$(GD3INK) -Ic/inkcmp -o $@ $(INKCMP) $(LDFLAGS) -lm
+# inkcmp-formula: a formula's readings against its image, by ink (T-0179; inkdrill/formulaink.py is its oracle)
+$(B)/inkcmp-formula: c/formula/formula.c
+	$(CC) $(CFLAGS) $(OPT) -o $@ $< $(LDFLAGS) -lm
 $(B)/inkcmp-selftest-two: c/inkcmp/selftest_two.c $(GD3INK)/page.c $(GD3INK)/page.h
 	$(CC) $(CFLAGS) $(OPT) -I$(GD3INK) -o $@ c/inkcmp/selftest_two.c $(GD3INK)/page.c $(LDFLAGS)
 # the three GLYPHDRILL3 programs inkcmp's byte-identity tests compare with, built from the pinned sources

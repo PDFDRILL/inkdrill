@@ -32,6 +32,8 @@ OFF_THE_CLI_PATH = {
                "(bin/inkcmp-judge, through judge): mutool rounds /Widths",
     "scanjudge": "the judge's scan route for a page with no glyph layer "
                  "(bin/inkcmp-judge --route scan, through judge)",
+    "formulaink": "a formula's readings against its image by ink, T-0179: "
+                  "its own command bin/inkcmp-formula over pdfdrill's batch PDFs",
     "rects": "one residual per equation rectangle, T-0158 "
              "(bin/inkcmp-judge --rects, through judge)",
     "band": "the parallel sweep tier; the CLI does one page at a time "

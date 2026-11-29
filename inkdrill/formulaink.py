@@ -1,0 +1,211 @@
+"""A formula's readings against its image, by ink (T-0179; drillgroup contracts/patentme-ink.md).
+
+pdfdrill sets each reading of a PatentME formula (`mathml`: latex_cleaned, `p2t`: pix2text) as one page of a batch
+PDF and puts the patent's own image, its labels covered white, on the same page of `images-clean.pdf`. This module
+compares them page by page and writes one row per formula and source.
+
+The rule (G1-G4), in `residual`; `build/inkcmp-formula` (c/formula/formula.c) is the same rule in C and is held
+equal to this one, string for string, by tests/test_formulaink.py:
+
+- G1 ink is a grey value below 128; both pages are cropped to their ink box. A page with no ink has no residual.
+- G2 the reading (rendered at twice the image's resolution) is scaled to the image's ink HEIGHT, its aspect kept:
+  a box average, ink where at least half of the box is.
+- G3 each pixel column is a set of rows. Dynamic time warping over the columns of the two, inside a band of 25 % of
+  the longer width plus the difference of the widths; a cell costs the ink of either column that is not within TOL
+  rows of the other column's ink or of its two neighbours'.
+- G4 residual = the path's cost / (ink of the image + ink of the scaled reading); 0 is identical ink.
+
+Why elastic: a whole-box fit scored a planted wrong formula worse than the right one in only 189 of 200 test images
+(94.5 %), because a producer's spacing and display style cost the right reading as much as a wrong symbol. Aligning
+columns, as im2latex's image match does (Deng et al. 2017), takes 190 of 200 and halves the medians (structure-exact
+pix2text readings 0.283 -> 0.076; the rest 0.463 -> 0.203), measured 2026-11-29 on the 1,000 T-0176 test images.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import os
+import subprocess
+import sys
+import tempfile
+
+TOL = 2
+SOURCES = ("mathml", "p2t")
+COMPARED = ("ok", "missing_glyph")       # a page that holds the reading's ink (contracts/patentme-ink.md)
+INKCMP_FORMULA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "inkcmp-formula")
+
+
+def read_pgm(data: bytes, at: int = 0):
+    """one binary PGM (P5, maxval 255) from `data` at offset `at`: ((w, h, pixels), next offset), or (None, at) at
+    the end of the stream"""
+    parts, i = [], at
+    while len(parts) < 4:
+        while i < len(data) and data[i:i + 1].isspace():
+            i += 1
+        if i >= len(data):
+            if parts:
+                raise ValueError("truncated PGM header")
+            return None, i
+        if data[i:i + 1] == b"#":
+            i = data.index(b"\n", i) + 1
+            continue
+        j = i
+        while j < len(data) and not data[j:j + 1].isspace():
+            j += 1
+        parts.append(data[i:j])
+        i = j
+    if parts[0] != b"P5" or parts[3] != b"255":
+        raise ValueError("not an 8-bit binary PGM")
+    w, h = int(parts[1]), int(parts[2])
+    i += 1
+    if len(data) < i + w * h:
+        raise ValueError("truncated PGM raster")
+    return (w, h, data[i:i + w * h]), i + w * h
+
+
+def ink_of(w: int, h: int, px: bytes) -> list:
+    """G1: rows of booleans"""
+    return [[px[y * w + x] < 128 for x in range(w)] for y in range(h)]
+
+
+def cropped(m: list) -> list | None:
+    """G1: the ink box; None without ink"""
+    ys = [y for y, r in enumerate(m) if any(r)]
+    if not ys:
+        return None
+    xs = [x for r in m for x, v in enumerate(r) if v]
+    return [r[min(xs):max(xs) + 1] for r in m[ys[0]:ys[-1] + 1]]
+
+
+def resample(m: list, W: int, H: int) -> list:
+    """G2: box average of m onto W x H, ink where at least half"""
+    h, w = len(m), len(m[0])
+    sx, sy = w / W, h / H
+    out = []
+    for Y in range(H):
+        y0 = int(Y * sy)
+        y1 = min(max(y0 + 1, int((Y + 1) * sy)), h)
+        row = []
+        for X in range(W):
+            x0 = int(X * sx)
+            x1 = min(max(x0 + 1, int((X + 1) * sx)), w)
+            n = (y1 - y0) * (x1 - x0)
+            s = sum(m[y][x] for y in range(y0, y1) for x in range(x0, x1))
+            row.append(n > 0 and 2 * s >= n)
+        out.append(row)
+    return out
+
+
+def _columns(m: list) -> list:
+    H = len(m)
+    return [sum(1 << y for y in range(H) if m[y][x]) for x in range(len(m[0]))]
+
+
+def _dilated(cols: list, H: int) -> list:
+    full = (1 << H) - 1
+    v = []
+    for c in cols:
+        d = c
+        for k in range(1, TOL + 1):
+            d |= (c << k) | (c >> k)
+        v.append(d & full)
+    return [v[i] | (v[i - 1] if i else 0) | (v[i + 1] if i + 1 < len(v) else 0) for i in range(len(v))]
+
+
+def elastic(A: list, R: list) -> float:
+    """G3, G4: A and R of the same height"""
+    H = len(A)
+    a, b = _columns(A), _columns(R)
+    da, db = _dilated(a, H), _dilated(b, H)
+    n, m = len(a), len(b)
+    band = int(0.25 * max(n, m)) + abs(n - m)
+    INF = float("inf")
+    prev = [INF] * (m + 1)
+    prev[0] = 0
+    for i in range(1, n + 1):
+        cur = [INF] * (m + 1)
+        mid = int(i * m / n)
+        ai, dai = a[i - 1], da[i - 1]
+        for j in range(max(1, mid - band), min(m, mid + band) + 1):
+            c = (ai & ~db[j - 1]).bit_count() + (b[j - 1] & ~dai).bit_count()
+            cur[j] = min(prev[j - 1], prev[j], cur[j - 1]) + c
+        prev = cur
+    ink = sum(x.bit_count() for x in a) + sum(x.bit_count() for x in b)
+    return prev[m] / max(1, ink)
+
+
+def residual(image: tuple, reading: tuple) -> float | None:
+    """the residual of one reading page (w, h, pixels; twice the image's resolution) against its image page; None
+    where either has no ink"""
+    A, R = cropped(ink_of(*image)), cropped(ink_of(*reading))
+    if A is None or R is None:
+        return None
+    H = len(A)
+    return elastic(A, resample(R, max(1, round(len(R[0]) * H / len(R))), H))
+
+
+def fmt(v: float | None) -> str:
+    """the output form both implementations share"""
+    return "NA" if v is None else "%.4f" % v
+
+
+def render(pdf: str, dpi: int, out: str) -> None:
+    """every page of `pdf` as one concatenated PGM stream"""
+    subprocess.run(["gs", "-q", "-dNOPAUSE", "-dBATCH", "-dSAFER", "-sDEVICE=pgmraw", "-r%d" % dpi,
+                    "-sOutputFile=" + out, pdf], check=True, stdout=subprocess.DEVNULL)
+
+
+def batch_rows(batch: str, work: str, binary: str = INKCMP_FORMULA) -> list:
+    """one dict per formula and source of one batch folder (contracts/patentme-ink.md): the rows.tsv key and status,
+    and the residual where the page was compared"""
+    with open(os.path.join(batch, "rows.tsv"), encoding="utf-8", newline="") as fh:
+        rows = list(csv.DictReader(fh, delimiter="\t"))
+    streams = [os.path.join(work, "images.pgm")] + [os.path.join(work, s + ".pgm") for s in SOURCES]
+    render(os.path.join(batch, "images-clean.pdf"), 300, streams[0])
+    for s, out in zip(SOURCES, streams[1:]):
+        render(os.path.join(batch, s + ".pdf"), 600, out)
+    p = subprocess.run([binary] + streams, capture_output=True, text=True, check=True)
+    got = {}
+    for line in p.stdout.splitlines():
+        f = line.split()
+        got[int(f[0])] = dict(zip(SOURCES, f[1:]))
+    if len(got) != len(rows):
+        raise ValueError("%s: %d pages, %d rows" % (batch, len(got), len(rows)))
+    out = []
+    for r in rows:
+        for s in SOURCES:
+            status = r[s + "_status"]
+            v = got[int(r["page"])][s] if status in COMPARED else "NA"
+            out.append({"batch": os.path.basename(os.path.normpath(batch)), "page": r["page"], "img_name": r["img_name"],
+                        "source": s, "status": status, "reason": r[s + "_reason"], "face": r.get("face", ""),
+                        "residual": v})
+    return out
+
+
+FIELDS = ("batch", "page", "img_name", "source", "status", "reason", "face", "residual")
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="inkcmp-formula",
+                                 description="each batch folder's readings against its images, by ink: one row per "
+                                             "formula and source (contracts/patentme-ink.md)")
+    ap.add_argument("batch", nargs="+", help="a batch-NNNN folder of pdfdrill's output")
+    ap.add_argument("--out", help="the rows' TSV (default: stdout)")
+    a = ap.parse_args(argv)
+    if not os.path.exists(INKCMP_FORMULA):
+        print("inkcmp-formula: %s is not built (run make)" % INKCMP_FORMULA, file=sys.stderr)
+        return 2
+    fh = open(a.out, "w", encoding="utf-8", newline="") if a.out else sys.stdout
+    w = csv.DictWriter(fh, FIELDS, delimiter="\t", lineterminator="\n")
+    w.writeheader()
+    n = compared = 0
+    for b in a.batch:
+        with tempfile.TemporaryDirectory(prefix="inkcmp-formula-") as work:
+            for row in batch_rows(b, work):
+                w.writerow(row)
+                n += 1
+                compared += row["residual"] != "NA"
+    if a.out:
+        fh.close()
+    print("inkcmp-formula: %d batches, %d rows, %d compared" % (len(a.batch), n, compared), file=sys.stderr)
+    return 0

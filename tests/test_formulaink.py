@@ -1,0 +1,134 @@
+"""formulaink (T-0179): a formula's readings against its image by ink, and build/inkcmp-formula held equal to it.
+
+The fixtures are real renderings, not drawn masks: pdflatex sets each formula once, ghostscript renders that page at
+300 dpi as the "image" (the PatentME TIFFs' resolution) and the readings at 600 dpi, as bin/inkcmp-formula does."""
+import csv
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+from inkdrill import formulaink as F
+
+TOOLS = ("pdflatex", "gs")
+HAVE = all(shutil.which(t) for t in TOOLS)
+
+
+def _pdf(d, name, formulas):
+    """one page per formula (None: an empty box, as pdfdrill sets a reading that did not compile)"""
+    body = "".join("\\begin{patrow}%s\\end{patrow}\n" % ("$\\displaystyle %s$" % f if f else "\\phantom{x}")
+                   for f in formulas)
+    with open(os.path.join(d, name + ".tex"), "w") as fh:
+        fh.write("\\documentclass[12pt,border=1pt,multi=patrow]{standalone}\n\\usepackage{amsmath}\n"
+                 "\\begin{document}\n" + body + "\\end{document}\n")
+    subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", name + ".tex"], cwd=d,
+                   capture_output=True, check=True)
+    return os.path.join(d, name + ".pdf")
+
+
+def _pages(path):
+    data, at, out = open(path, "rb").read(), 0, []
+    while True:
+        p, at = F.read_pgm(data, at)
+        if p is None:
+            return out
+        out.append(p)
+
+
+@unittest.skipUnless(HAVE and os.path.exists(F.INKCMP_FORMULA), "needs pdflatex, gs and build/inkcmp-formula")
+class FormulaInk(unittest.TestCase):
+    IMAGE = ["S_c = \\frac{|\\bar A|}{|L|}", "y = ax + b", "\\int_{x_i}^{x_{i+1}} f(x)\\,dx = 1"]
+    RIGHT = IMAGE
+    WRONG = ["y = ax + b", "\\int_{x_i}^{x_{i+1}} f(x)\\,dx = 1", "S_c = \\frac{|\\bar A|}{|L|}"]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix="test-formulaink-")
+        d = cls.tmp.name
+        cls.img, cls.right, cls.wrong, cls.empty = (os.path.join(d, n + ".pgm") for n in ("img", "right", "wrong", "empty"))
+        F.render(_pdf(d, "image", cls.IMAGE), 300, cls.img)
+        F.render(_pdf(d, "right", cls.RIGHT), 600, cls.right)
+        F.render(_pdf(d, "wrong", cls.WRONG), 600, cls.wrong)
+        F.render(_pdf(d, "empty", [cls.RIGHT[0], None, cls.RIGHT[2]]), 600, cls.empty)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def c_out(self, *readings):
+        p = subprocess.run([F.INKCMP_FORMULA, self.img] + list(readings), capture_output=True, text=True, check=True)
+        return [ln.split() for ln in p.stdout.splitlines()]
+
+    def test_c_equals_the_python_rule(self):
+        """the C program is the module's rule, string for string, on every page of three readings at once"""
+        rows = self.c_out(self.right, self.wrong, self.empty)
+        imgs = _pages(self.img)
+        py = [[F.fmt(F.residual(i, r)) for i, r in zip(imgs, _pages(p))] for p in (self.right, self.wrong, self.empty)]
+        self.assertEqual([r[0] for r in rows], ["1", "2", "3"])
+        self.assertEqual([r[1:] for r in rows], [list(x) for x in zip(*py)])
+
+    def test_right_reading_beats_a_wrong_one(self):
+        rows = self.c_out(self.right, self.wrong)
+        for page, right, wrong in rows:
+            self.assertLess(float(right), 0.05, "the same formula at the image's height: page %s" % page)
+            self.assertGreater(float(wrong), 3 * float(right) + 0.1, "another formula: page %s" % page)
+
+    def test_an_empty_box_has_no_residual(self):
+        self.assertEqual([r[1] for r in self.c_out(self.empty)][1], "NA")
+        self.assertNotEqual([r[1] for r in self.c_out(self.empty)][0], "NA")
+
+    def test_page_counts_must_agree(self):
+        d = self.tmp.name
+        F.render(_pdf(d, "short", self.RIGHT[:2]), 600, os.path.join(d, "short.pgm"))
+        p = subprocess.run([F.INKCMP_FORMULA, self.img, os.path.join(d, "short.pgm")], capture_output=True, text=True)
+        self.assertEqual(p.returncode, 3)
+        self.assertIn("differ in pages", p.stderr)
+
+    def test_batch_rows_carry_status_and_compare_only_inked_pages(self):
+        """a batch folder as contracts/patentme-ink.md has it: a not_compiled p2t row keeps its reason and gets NA even
+        though its page is compared by the C program; an ok row gets the C program's residual"""
+        b = os.path.join(self.tmp.name, "batch-0001")
+        os.makedirs(b, exist_ok=True)
+        shutil.copy(_pdf(self.tmp.name, "images-clean", self.IMAGE), os.path.join(b, "images-clean.pdf"))
+        shutil.copy(os.path.join(self.tmp.name, "right.pdf"), os.path.join(b, "mathml.pdf"))
+        shutil.copy(os.path.join(self.tmp.name, "empty.pdf"), os.path.join(b, "p2t.pdf"))
+        with open(os.path.join(b, "rows.tsv"), "w", newline="") as fh:
+            w = csv.writer(fh, delimiter="\t", lineterminator="\n")
+            w.writerow(["page", "img_name", "image_link", "display_type", "mathml_status", "mathml_reason",
+                        "p2t_status", "p2t_reason", "face"])
+            for n in (1, 2, 3):
+                w.writerow([n, "EPX_imgb%04d.tif" % n, "-", "block", "ok", "",
+                            "not_compiled" if n == 2 else "ok", "Missing } inserted." if n == 2 else "", "times"])
+        work = os.path.join(self.tmp.name, "work")
+        os.makedirs(work, exist_ok=True)
+        rows = F.batch_rows(b, work)
+        self.assertEqual(len(rows), 6)
+        p2t = [r for r in rows if r["source"] == "p2t"]
+        self.assertEqual((p2t[1]["status"], p2t[1]["reason"], p2t[1]["residual"]),
+                         ("not_compiled", "Missing } inserted.", "NA"))
+        self.assertTrue(all(r["residual"] != "NA" for r in rows if r["status"] == "ok"))
+        self.assertLess(float(rows[0]["residual"]), 0.05)
+
+
+class FormulaInkUnits(unittest.TestCase):
+    def test_resample_keeps_half_covered_ink(self):
+        m = [[True, False], [False, False]]
+        self.assertEqual(F.resample(m, 1, 1), [[False]])
+        self.assertEqual(F.resample([[True, True], [False, False]], 1, 1), [[True]])
+
+    def test_elastic_spacing_costs_nothing(self):
+        """the same two strokes with a wider gap between them: an elastic alignment, not a fit, gives 0"""
+        a = [[True, False, True]] * 12
+        b = [[True, False, False, False, True]] * 12
+        self.assertEqual(F.elastic(a, b), 0.0)
+        bar = [[False] * 5] * 10 + [[True] * 5] + [[False] * 5]     # a rule, more than TOL rows from most ink
+        self.assertGreater(F.elastic(a, bar), 0.3)
+
+    def test_read_pgm_stream(self):
+        data = b"P5\n2 1\n255\n\x00\xff" + b"P5 # c\n1 1 255 \x00"
+        p, at = F.read_pgm(data)
+        self.assertEqual(p, (2, 1, b"\x00\xff"))
+        q, at = F.read_pgm(data, at)
+        self.assertEqual(q, (1, 1, b"\x00"))
+        self.assertEqual(F.read_pgm(data, at), (None, len(data)))
