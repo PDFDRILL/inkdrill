@@ -25,7 +25,8 @@ Output, one line per paired glyph:
 (place, appended 2026-11-24: how far the reading set the pair above (+) or below (-) where its page neighbours and its
 line say it belongs, as a share of the page glyph's size, `placed`; over PLACE the pair is flagged and a glyph finding,
 counted also as `misplaced` in JUDGE1) <kind> (appended 2026-11-27, J4: what JUDGE1 counted for the pair, g glyph
-finding, s style finding, - none; a flagged pair in a face TeX cannot set is -)
+finding (a maths letter in the wrong face included, counted also as maths_style, S2), s style finding, - none; a flagged
+pair in a face TeX cannot set is -)
 Then `U L<i> A|B <char> <x0 y0 x1 y1>` for unpaired glyphs. The box is the glyph's quad box in the R lines' frame (the
 page at 400 dpi, px): the page glyph's on G and side-A U lines, the rendered glyph's carried into the page by its line's
 median pair offset on side-B U lines (fields appended 2026-11-21, so a parser by index from the front still reads), `N L<i> NOT_COMPILED <LaTeX error> <x0 y0 x1 y1>` (the line's region box, same frame: read it as the last four
@@ -78,7 +79,26 @@ THRESHOLD = 7
 #: the page's and TeX's metrics differ (a display sum's limits, 1805.01788 p3 L81, whose sum is itself a finding)
 PLACE = 0.5
 CH = re.compile(r'<font name="([^"]*)"(?: size="([\d.]+)")?|<char c="(.*?)"(?: hexc="([0-9a-fA-F]+)")? quad="([^"]+)" '
-                r'x="([\d.\-]+)" y="([\d.\-]+)"')
+                r'x="([\d.\-]+)" y="([\d.\-]+)"(?: bidi="\d+")?(?: color="#([0-9a-fA-F]{6})")?')
+#: the reading's maths, marked: the snippet sets everything in maths mode ($..$, \[..\], the AMS displays) in this
+#: colour, one step off black (no ink differs: a pixel's grey is 0 either way), and mutool's stext gives each character
+#: its colour. A rendered glyph so coloured was set in maths, exactly, whatever its font: under mathptmx a maths x and
+#: a \textit x are both NimbusRomNo9L-ReguItal, and only the reading's markup says which it is (S2, 2026-11-30)
+MATHS_COLOUR = "000001"
+#: pdfTeX's colour stack SET, and set back after the maths group, never the color package's \\color: its push and
+#: pop come apart in the standalone class's varwidth, and every glyph after the first $ came out marked. Each line
+#: starts black (INKOFF): the stack's state at a page's start is the last one set in any trial typesetting
+MATHMARK = ("\\def\\inkoff{\\pdfcolorstack0 set{0 g 0 G}}\\def\\inkon{\\pdfcolorstack0 set{0 0 0.004 rg 0 0 0.004 RG}"
+            "\\aftergroup\\inkoff}\\everymath\\expandafter{\\the\\everymath\\inkon}"
+            "\\everydisplay\\expandafter{\\the\\everydisplay\\inkon}")
+INKOFF = "\\inkoff "
+
+
+class MathsFont(str):
+    """a rendered glyph's font name, for a glyph the reading set in maths (MATHS_COLOUR). Compares, hashes and matches
+    as the name itself, so every rule on font names reads it unchanged; it rides in the glyph tuple's font field
+    through every step that copies that field"""
+    maths = True
 PGS = re.compile(r"<page [^>]*>(.*?)</page>", re.S)
 MATHFONT = r"CMSY|CMMI|CMEX|MSBM|MSAM|EU[RFSE]|MTMI|MTSY|MTEX|MT2(?:MI|SY|EX)"   # MathTime since 2026-11-21
 #: the maths faces left out of a line's size vote: MATHFONT without MathTime. Leaving MathTime out too put display lines
@@ -483,15 +503,16 @@ def t1_text() -> dict:
 _T1: dict = {}
 
 
-def chars(pdf: str, first: int, last: int, codes: dict | None = None) -> list[list[tuple]]:
+def chars(pdf: str, first: int, last: int, codes: dict | None = None, marked: bool = False) -> list[list[tuple]]:
     """per page: (char, origin x, origin y, quad x0, y0, x1, y1, font, size bp); a maths alphanumeric is read as its
     letter (math_alpha), a variation selector is left out (VARIATION). `codes`: the text of a character mutool could
     only give as its code (`hexc`: a font with no ToUnicode, pdfTeX's PK bitmaps), several letters sharing its quad
-    in equal parts as mutool splits a mapped ligature"""
+    in equal parts as mutool splits a mapped ligature. `marked`: the snippet's side, whose maths is coloured
+    MATHS_COLOUR; such a glyph's font comes as a MathsFont. Never the page's: its colours are its own"""
     out = []
     for body in PGS.findall(stext(pdf, f"{first}-{last}")):
         cs, font, size = [], "", 0.0
-        for fn, fs, c, hx, q, ox, oy in CH.findall(body):
+        for fn, fs, c, hx, q, ox, oy, col in CH.findall(body):
             if fn:
                 font, size = fn, float(fs or 0)
                 continue
@@ -502,7 +523,8 @@ def chars(pdf: str, first: int, last: int, codes: dict | None = None) -> list[li
                 if t.strip() == "" or VARIATION.fullmatch(t):
                     continue
                 w = (x1 - x0) / len(ts)
-                cs.append((math_alpha(t), float(ox) + k * w, float(oy), x0 + k * w, y0, x0 + (k + 1) * w, y1, font, size))
+                f = MathsFont(font) if marked and col.lower() == MATHS_COLOUR else font
+                cs.append((math_alpha(t), float(ox) + k * w, float(oy), x0 + k * w, y0, x0 + (k + 1) * w, y1, f, size))
         out.append(cs)
     return out
 
@@ -1519,7 +1541,7 @@ def compile_group(jobs: list, pre: str, wd: str, passes: int = 12) -> tuple[str,
             for i, (t, sz) in enumerate(zip(texts, sizes)):
                 src = "\\mbox{}" if i in setas[j][0] else latex_text(t, frozenset(setas[j][1]))
                 pt = set_size(sz)
-                line = "\\begin{pline}\\fontsize{%.4f}{%.4f}\\selectfont %s\\end{pline}" % (pt, pt * 1.2, src)
+                line = "\\begin{pline}%s\\fontsize{%.4f}{%.4f}\\selectfont %s\\end{pline}" % (INKOFF, pt, pt * 1.2, src)
                 starts.append(n)
                 owner_of.append((j, i))
                 n += line.count("\n") + 1
@@ -1530,7 +1552,7 @@ def compile_group(jobs: list, pre: str, wd: str, passes: int = 12) -> tuple[str,
                      "\\usepackage[loading]{tracefnt}\\usepackage[T1]{fontenc}\\usepackage{amsmath,amssymb,amsfonts}"
                      # \mathscr: RSFS, as a page that prints it sets it (board lib:b21e554b9232's rsfs10); it only
                      # declares the alphabet, a line without it is set as before (glyphdrill3-e4, 2026-11-26)
-                     "\\usepackage{mathrsfs}" + FIRSTCHAR + "\n" + pre_run + "\n\\begin{document}\n" + "\n".join(body)
+                     "\\usepackage{mathrsfs}" + FIRSTCHAR + MATHMARK + "\n" + pre_run + "\n\\begin{document}\n" + "\n".join(body)
                      + "\n\\end{document}\n")
         env = None
         if PK_PRE in pre_run:                        # its map beside lines.tex; METAFONT's bitmaps in the job's folder
@@ -2194,10 +2216,32 @@ def placed(pairs: list, near: int = 4, window: int = 24) -> list:
     return out
 
 
-def count(res, t: str, tb: str, sa: str, sb: str, fa: str, flag: bool, pl: float, stand: bool = False) -> str:
+def maths_face(t: str, sa: str, sb: str, fa: str, fb: str) -> bool:
+    """a pair's other face is a maths letter's face error: one letter (Latin or Greek), set by the page in a
+    maths-letter font (MATHLETTER, lmodern's LMMathItalic) or by the reading in maths (its glyph marked, MathsFont).
+    Digits and punctuation are not: upright in text and maths alike, their face is the text faces' question
+    (1511.08771 p2709: 1626 bold table digits and parens, CMBX10, counted as maths by a reading-span rule, 0.0004 ->
+    0.65). Nor is a letter the reading set in maths in the page's face but for x, the maths fonts' own mark: that is
+    the judge's stand-in, not the reading's error (MathTime's MTMI x against mathptmx's Nimbus italic x, board
+    lib:3fe71b4ef018 p328: 17 of ours' 40)"""
+    c = html.unescape(t)
+    if not (len(c) == 1 and c.isalpha()):
+        return False
+    marked = getattr(fb, "maths", False)
+    if marked and sa.replace("x", "") == sb.replace("x", ""):
+        return False
+    return bool(marked or re.search(MATHLETTER + "|LMMathItalic", fa.split("+")[-1]))
+
+
+def count(res, t: str, tb: str, sa: str, sb: str, fa: str, flag: bool, pl: float, stand: bool = False,
+          maths: bool = False) -> str:
     """one judged pair into the page's counts: flagged by its ink, a glyph or style finding by `finding`; a pair
     whose ink agrees but which sits more than PLACE of its size off its place (`placed`) is a glyph finding and
     `misplaced`, in an unmeasurable face too: its place is read from the page's text, not from a font program.
+    A style finding on a maths letter (`maths`, maths_face) is a glyph finding, counted also as `maths_style`: a
+    maths letter in the wrong face is ink the reading got wrong, as a wrong letter is (S2, 2026-11-30: nine pages
+    whose \\mathrm x against the page's italic x read better than the plain x, the face being free). Text faces stay
+    style findings.
     Returns what was counted for the pair, the G line's last field: g (glyph finding), s (style finding), - (none;
     so a flagged pair in a face TeX cannot set, J4)"""
     res["glyphs"] += 1
@@ -2208,6 +2252,9 @@ def count(res, t: str, tb: str, sa: str, sb: str, fa: str, flag: bool, pl: float
     if flag:
         res["flagged"] += 1
         kind = finding(t, tb, sa, sb, um)
+        if kind == "style" and maths:
+            res["maths_style"] += 1
+            kind = "glyph"
         if kind:
             res[kind] += 1
         return {"glyph": "g", "style": "s"}.get(kind, "-")
@@ -2515,7 +2562,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     # CircularStd); where it cannot either, the page is not judged
     if fam == "unmapped" and set_by != "setter":
         print(f"# page {pno}: family unmapped, {len(lv)} lines, A chars {len(ac)}", file=out)
-        print(f"JUDGE1 a_glyphs {len(ac)} a_unpaired {len(ac)} accents_on_ink 0 b_unpaired 0 misplaced 0 flagged 0 glyph 0 rules_a 0 rules_invented 0 rules_missing 0 "
+        print(f"JUDGE1 a_glyphs {len(ac)} a_unpaired {len(ac)} accents_on_ink 0 b_unpaired 0 misplaced 0 maths_style 0 flagged 0 glyph 0 rules_a 0 rules_invented 0 rules_missing 0 "
               f"glyphs 0 lines 0 not_compiled 0 style 0 unmappable 0 unmeasurable 0 unpaired_A 0 unpaired_B 0", file=out)
         print("STATUS FONT_UNMAPPED", file=out)
         return collections.Counter(lines=0, glyphs=0, flagged=0, style=0, glyph=0, not_compiled=0)
@@ -2537,7 +2584,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         pool_b.shutdown(wait=False)
     # the reading set in PK bitmaps (PK_PRE) has no ToUnicode: its T1 codes are read from the TeX tree's tables
     pk = os.path.exists(os.path.join(os.path.dirname(bpdf) or ".", PK_MAP))
-    bc = chars(bpdf, bo + 1, bo + len(lv), t1_text() if pk else None) if os.path.exists(bpdf) else []
+    bc = chars(bpdf, bo + 1, bo + len(lv), t1_text() if pk else None, marked=True) if os.path.exists(bpdf) else []
     spec_b = fut_b.result() if fut_b is not None else None
     if not bc:
         spec_b = None
@@ -2549,7 +2596,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         bc = [by_outline(spelled(identified(spec_b.chars(bo + n + 1, cs), t), t))
               for n, cs in enumerate(bc) for t in (spec_b.traced(bo + n + 1, tr_b.get(bo + n + 1, [])),)]
     res = collections.Counter(lines=0, glyphs=0, flagged=0, style=0, glyph=0, not_compiled=0, unpaired_A=0,
-                              unpaired_B=0, accents_on_ink=0, misplaced=0, unmappable=0, unmeasurable=0, rules_a=0,
+                              unpaired_B=0, accents_on_ink=0, misplaced=0, maths_style=0, unmappable=0, unmeasurable=0, rules_a=0,
                               rules_missing=0, rules_invented=0)
     b_total = 0                                     # rendered glyphs of the lines that typeset
     print(f"# page {pno}: family {fam}, {len(lv)} lines, A chars {len(ac)}, snippet pages {len(bc)}, set by {set_by}",
@@ -2726,7 +2773,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                     sa = "x" if sa == "-" else sa + "x"  # a digit the page set as maths, the reading as text
                 pl = places[i][k]
                 stand = set_by == "setter" and setter_mod.stand_in(fa, fb)
-                kind = count(res, t, tb, sa, sb, fa, flag, pl, stand)
+                kind = count(res, t, tb, sa, sb, fa, flag, pl, stand, maths_face(t, sa, sb, fa, fb))
                 print(f"G L{i} {t} {tb} {int(t == tb)} {xo} {so} {pc} {int(flag or abs(pl) > PLACE)} {sa} {sb} {fa} "
                       f"{pbox((t, ax, ay, qx0, qy0, qx1, qy1))} {round(pl, 3) + 0.0:.3f} {kind}", file=out)
             if is_formula(ln) and pairs:
@@ -2757,7 +2804,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
             flag = so >= THRESHOLD
             sa, sb = style(fa) or "-", style(fb) or "-"
             pl = places[i][k]
-            kind = count(res, t, tb, sa, sb, fa, flag, pl)
+            kind = count(res, t, tb, sa, sb, fa, flag, pl, maths=maths_face(t, sa, sb, fa, fb))
             print(f"G L{i} {t} {tb} {int(t == tb)} {xo} {so} {pc} {int(flag or abs(pl) > PLACE)} {sa} {sb} {fa} "
                   f"{pbox((t, ax, ay, qx0, qy0, qx1, qy1))} {round(pl, 3) + 0.0:.3f} {kind}", file=out)
         if is_formula(ln) and pairs:

@@ -1928,6 +1928,87 @@ class JudgeNewtxLibertine(unittest.TestCase):
             self.assertNotIn(judge.NEWTX_LIBERTINE, pre)
 
 
+class JudgeMathsLetterFace(unittest.TestCase):
+    """S2: a maths letter in the wrong face is a glyph finding, counted also as maths_style; a text letter in the wrong
+    face stays a style finding. A pair is a maths letter when the page sets it in a maths-letter font, or the reading
+    sets it in maths: the snippet colours its maths MATHS_COLOUR, the only mark that separates a maths x from a
+    \\textit x under mathptmx (the nine held-out pages whose \\mathrm x read better than the plain x)."""
+
+    def test_the_mark_is_on_maths_glyphs_only(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-mark-") as d:
+            with open(os.path.join(d, "m.tex"), "w") as fh:
+                fh.write("\\documentclass[multi=pline,border=2pt,varwidth=60cm]{standalone}" + judge.MATHMARK +
+                         "\\usepackage{mathptmx}\\begin{document}\\begin{pline}" + judge.INKOFF +
+                         "Tq \\textit{v} and $x+\\mathrm{y}^{z}$ and \\[ \\frac{a}{b} \\] end.\\end{pline}"
+                         "\\begin{pline}" + judge.INKOFF + "Next $w$ line.\\end{pline}\\end{document}\n")
+            subprocess.run(["pdflatex", "-interaction=nonstopmode", "m.tex"], cwd=d, capture_output=True, check=True)
+            pdf = os.path.join(d, "m.pdf")
+            pages = judge.chars(pdf, 1, 2, marked=True)
+            got = [(c[0], getattr(c[7], "maths", False)) for c in pages[0]]
+            self.assertEqual([c for c, m in got if m], ["x", "+", "y", "z", "a", "b"], got)
+            self.assertEqual([c for c, m in got if not m], ["T", "q", "v", "a", "n", "d", "a", "n", "d", "e", "n", "d",
+                                                          "."], "text, \\textit included, and text after maths")
+            self.assertEqual([c[0] for c in pages[1] if getattr(c[7], "maths", False)], ["w"], "a line starts black")
+            self.assertFalse(any(getattr(c[7], "maths", False) for c in judge.chars(pdf, 1, 2)[0]),
+                             "the page's side is never read for the mark")
+            self.assertEqual(judge.MathsFont("CMMI10"), "CMMI10")
+
+    def test_which_pairs_are_maths_face_errors(self):
+        m, mi = judge.MathsFont("NimbusRomNo9L-Regu"), judge.MathsFont("NimbusRomNo9L-ReguItal")
+        self.assertTrue(judge.maths_face("x", "xi", "-", "ABCDEF+CMMI10", "CMR10"), "\\mathrm x, unmarked: the page's font")
+        self.assertTrue(judge.maths_face("x", "xi", "i", "CMMI10", "CMTI10"), "\\textit{x} for a maths x")
+        self.assertTrue(judge.maths_face("&#x3b1;", "xi", "-", "CMMI10", "CMR10"), "Greek, in mutool's spelling")
+        self.assertTrue(judge.maths_face("x", "xi", "-", "LMMathItalic10-Regular", "CMR10"))
+        self.assertTrue(judge.maths_face("x", "i", "-", "NimbusRomNo9L-ReguItal", m), "the reading set it in maths")
+        self.assertFalse(judge.maths_face("x", "i", "-", "NimbusRomNo9L-ReguItal", "NimbusRomNo9L-Regu"), "text")
+        self.assertFalse(judge.maths_face("1", "x", "-", "CMMI10", m), "a digit is no letter")
+        self.assertFalse(judge.maths_face("(", "-", "x", "CMR10", m))
+        self.assertFalse(judge.maths_face("x", "xi", "i", "MjhtdgMTMI", mi), "MathTime against mathptmx: the stand-in")
+        self.assertFalse(judge.maths_face("y", "i", "xi", "NimbusRomNo9L-ReguItal", judge.MathsFont("CMMI10")))
+        self.assertTrue(judge.maths_face("x", "xi", "x", "MjhtdgMTMI", judge.MathsFont("CMSY10")), "upright in maths")
+
+    def test_count_makes_a_maths_letter_face_a_glyph_finding(self):
+        for maths, kind, keys in ((True, "g", ("glyph", "maths_style")), (False, "s", ("style",))):
+            res = collections.Counter()
+            self.assertEqual(judge.count(res, "x", "x", "xi", "-", "CMMI10", True, 0.0, maths=maths), kind)
+            self.assertEqual(sorted(k for k in ("glyph", "maths_style", "style") if res[k]), sorted(keys))
+            self.assertEqual(res["flagged"], 1)
+        res = collections.Counter()      # another letter stays a glyph finding, never maths_style
+        self.assertEqual(judge.count(res, "x", "y", "xi", "-", "CMMI10", True, 0.0, maths=True), "g")
+        self.assertEqual((res["glyph"], res["maths_style"]), (1, 0))
+
+    def test_judged_on_a_mathptmx_page(self):
+        """\\mathrm{x} for the page's maths x is maths_style (marked on the reading's side: both faces are Nimbus);
+        the lost italic of a text word stays style"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-s2-") as d:
+            page = "Let $x + y$ be the \\textit{fields} of $u$ here."
+            res, out = _accent_case(d, "ptm", page, "Let \\(\\mathrm{x} + y\\) be the fields of \\(u\\) here.",
+                                    "\\usepackage{mathptmx}\n")
+            g = [ln.split() for ln in out if ln.startswith("G ")]
+            self.assertEqual([f[2] for f in g if f[-1] == "g"], ["x"], out)
+            self.assertEqual((res["maths_style"], res["glyph"]), (1, 1))
+            self.assertGreaterEqual(res["style"], 6, "f i e l d s: text italic lost, style")
+            res, out = _accent_case(d, "ok", page, "Let \\(x + y\\) be the \\textit{fields} of \\(u\\) here.",
+                                    "\\usepackage{mathptmx}\n")
+            self.assertEqual((res["maths_style"], res["glyph"]), (0, 0), "x y u in CMMI for Nimbus: the stand-in")
+            real = judge.MATHMARK, judge.INKOFF
+            judge.MATHMARK, judge.INKOFF = "", ""
+            try:
+                _, bare = _accent_case(d, "bare", page, "Let \\(x + y\\) be the \\textit{fields} of \\(u\\) here.",
+                                       "\\usepackage{mathptmx}\n")
+            finally:
+                judge.MATHMARK, judge.INKOFF = real
+            ink = lambda o: [ln.split()[:10] for ln in o if ln.startswith(("G ", "U "))]
+            self.assertEqual(ink(out), ink(bare), "the mark moves no ink")
+
+    def test_judged_on_a_cm_page(self):
+        """the page's CMMI i read as \\textit{i} (text, unmarked): maths by the page's font"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-s2-") as d:
+            res, out = _accent_case(d, "cm", "for all $i$ we claim that $f$ holds", "for all \\textit{i} we claim that "
+                                    "\\textit{f} holds")
+            self.assertEqual((res["maths_style"], res["style"]), (2, 0), out)
+
+
 class JudgeMathitFace(unittest.TestCase):
     """a reading's \\mathit is set in the face the page uses for it: Times italic where the page has one and no CMTI,
     CMTI otherwise (held-out lib:5ff8fa17ee85 p6: Nimbus italic subscripts read \\mathit{oi}, set in CMTI, were 53
