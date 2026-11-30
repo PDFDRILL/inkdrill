@@ -253,6 +253,16 @@ def fits(A: list, js: list, bs: list, median: float) -> bool:
     return abs(x_scale(A, js, bs) / median - 1) <= FIT_LETTERS / max(len(bs), 1)
 
 
+def latex_error(wd: str) -> str:
+    """pdflatex's first error in the job's lines.log, or why there is none to read: a run that left no PDF and named
+    no line (a write that failed, a run that was killed) says so on its NOT_SET lines"""
+    try:
+        with open(os.path.join(wd, "lines.log"), encoding="utf-8", errors="replace") as fh:
+            return next((ln.strip() for ln in fh if ln.startswith("!")), "no error in lines.log")
+    except OSError:
+        return "no lines.log"
+
+
 def mapped(A: list, js: list, bs: list, overlap: bool = False):
     """the rendered components bs mapped onto the page components A[js], each as ("invented", box, []) with no page ink
     under it, ("holes", its holes, [j]) over one page component whose hole count differs, or ("ok", box, under).
@@ -472,8 +482,9 @@ def judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout) -
             print(f"N L{i} UNSETTABLE", file=out)    # it was missing, so a reading garbled into Latin scored better
             beyond.update(under_box)                 # (CN208060706U p3: 5 % of letters swapped, 0.386 -> 0.290)
             continue
-        if i in failed or bo + i >= len(pages):
-            print(f"N L{i} NOT_SET", file=out)
+        if i in failed or bo + i >= len(pages):      # why, on the line: one experiment's run lost every line once
+            why = failed.get(i) or ("no snippet PDF: " + latex_error(wd) if not os.path.exists(snip) else "no snippet page")
+            print(f"N L{i} NOT_SET {' '.join(str(why).split())[:120]}", file=out)   # under load, and said nothing
             not_set += 1
             continue
         if not under_box:

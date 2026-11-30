@@ -1134,6 +1134,7 @@ class JudgeScanRoute(unittest.TestCase):
             self.assertGreater(res["comps"], 50)
             self.assertLess(self.residual(good), self.residual(worse))
             self.assertIn("N L0 NOT_SET", broken)                                # G2: nothing set, all missing
+            self.assertRegex(broken, r"N L0 NOT_SET \S")                        # with the reason
             real = judge.compile_group                         # G2's other door: no snippet PDF at all (the
             judge.compile_group = lambda jobs, pre, wd, *a: (os.path.join(wd, "none.pdf"), [({}, set(), 0)])
             try:                                               # experiment's three documents that broke whole)
@@ -1142,7 +1143,11 @@ class JudgeScanRoute(unittest.TestCase):
                             os.path.join(d, "good", "g2"), out=out, route="scan")
             finally:
                 judge.compile_group = real
-            self.assertIn("N L0 NOT_SET", out.getvalue())
+            self.assertIn("N L0 NOT_SET no snippet PDF: ", out.getvalue())               # and what pdflatex said
+            with open(os.path.join(d, "good", "g2", "lines.log"), "w") as fh:
+                fh.write("This is pdfTeX\n! I can't write on file `lines.pdf'.\n")
+            self.assertEqual(scanjudge.latex_error(os.path.join(d, "good", "g2")), "! I can't write on file `lines.pdf'.")
+            self.assertEqual(scanjudge.latex_error(os.path.join(d, "nowhere")), "no lines.log")
             summary = re.search(r"^SCAN1 .*$", broken, re.M)[0]
             self.assertEqual(int(re.search(r" missing (\d+)", summary)[1]), int(re.search(r" comps (\d+)", summary)[1]))
 
