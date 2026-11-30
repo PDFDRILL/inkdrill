@@ -129,6 +129,12 @@ MATHFAM = [(r"EURM|EUSM|EUFM|EUEX", r"\usepackage{eulervm}"), (r"NewTXMI|ntxmi|t
 #: its libertine option. Plain newtxmath sets them in Times-like NewTXMI (board 1805.01788 p3: 20 maths italics
 #: flagged with equal styles)
 NEWTX_LIBERTINE = r"\usepackage[libertine]{newtxmath}"
+#: \mathit in the page's Times italic, where the page has one and no CMTI. times.sty moves the text family only, so the
+#: maths alphabets stay Computer Modern and \mathit is CMTI: held-out lib:5ff8fa17ee85 p6, a reading's correct
+#: \mathit{oi} subscripts against the page's NimbusRomNo9L-ReguItal were 53 glyph findings at solid 51 to 476
+#: (as \mathrm, CMR, the same 53 were style findings); set in ptm italic they pair at solid 0 to 5
+MATHIT_PTM = r"\DeclareMathAlphabet{\mathit}{T1}{ptm}{m}{it}"
+TIMES_ITALIC = r"^(?:NimbusRom\w*|Times\w*|TeXGyreTermes)-\w*Ital|^[pu]tmri"
 #: \hbar as amsfonts sets it, MSBM's planckover2pi ("7E), on a page that prints that glyph: mathptmx (and others)
 #: define their own, a macron over h, two glyphs against the page's one (board lib:3fe71b4ef018 p328: 6 page ℏ and 6
 #: rendered macrons unpaired in both columns, whose readings wrote \hbar)
@@ -577,6 +583,8 @@ def font_preamble(pdf: str, page: int) -> tuple[str, str]:
     pre += [p for r, p in MATHFAM if any(re.search(r, n) for n in glyphs)]
     if any(re.match(r"(?:LinLibertineI|LibertineMathMI)\d*$", n) for n in glyphs):
         pre = [x for x in pre if x != r"\usepackage{newtxmath}"] + [NEWTX_LIBERTINE]
+    if any(re.search(TIMES_ITALIC, n) for n in glyphs) and not any(re.match(r"CMTI\d", n) for n in glyphs):
+        pre.append(MATHIT_PTM)                        # the page's \mathit is its Times italic, not CMTI
     if any(re.match(r"CMTT\d", n) for n in glyphs):   # the page's typewriter is OT1 Computer Modern: T1's is cm-super,
         pre.append(OT1_TT)                            # whose m and - differ (board lib:d68e0271bd4d p334, 10 glyphs)
     if any(re.match(CM_SLANTED, n) for n in glyphs):   # its slanted faces too (OT1_SL)

@@ -1825,6 +1825,53 @@ class JudgeNewtxLibertine(unittest.TestCase):
             self.assertNotIn(judge.NEWTX_LIBERTINE, pre)
 
 
+class JudgeMathitFace(unittest.TestCase):
+    """a reading's \\mathit is set in the face the page uses for it: Times italic where the page has one and no CMTI,
+    CMTI otherwise (held-out lib:5ff8fa17ee85 p6: Nimbus italic subscripts read \\mathit{oi}, set in CMTI, were 53
+    glyph findings). Both sides: the Times-italic page, and a Times page whose \\mathit is CMTI."""
+
+    LINE = "Here $\\mathbf{e}_{\\mathit{oi}} \\cdot \\mathbf{E}_{\\mathit{i}} = A_{\\mathit{oa}}$ and \\textit{fields}."
+    READ = "Here \\(\\mathbf{e}_{\\mathit{oi}} \\cdot \\mathbf{E}_{\\mathit{i}} = A_{\\mathit{oa}}\\) and \\textit{fields}."
+
+    def case(self, d, name, preamble):
+        res, out = _accent_case(d, name, self.LINE, self.READ, preamble)
+        pre = judge.font_preamble(os.path.join(d, name, "page.pdf"), 1)[1]
+        flagged = [ln for ln in out if ln.startswith("G ") and ln.split()[-1] == "g"]
+        return res, pre, flagged
+
+    def test_times_italic_page(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-mathit-") as d:
+            res, pre, flagged = self.case(d, "ptm", "\\usepackage{times}\\DeclareMathAlphabet{\\mathit}{T1}{ptm}{m}{it}\n")
+            self.assertIn(judge.MATHIT_PTM, pre)
+            self.assertEqual((res["a_unpaired"], res["b_unpaired"], res["glyph"]), (0, 0, 0), flagged)
+            # the same page judged with CM's \mathit: the subscripts are the finding this rule exists for
+            real = judge.MATHIT_PTM
+            judge.MATHIT_PTM = ""
+            try:
+                res0, _, flagged0 = self.case(d, "ptm0", "\\usepackage{times}\\DeclareMathAlphabet{\\mathit}{T1}{ptm}{m}{it}\n")
+            finally:
+                judge.MATHIT_PTM = real
+            self.assertGreaterEqual(res0["glyph"], 5, "o, i, o, i, a set in CMTI against Nimbus italic")
+
+    def test_times_page_with_cmti_keeps_cmti(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-mathit-") as d:
+            res, pre, flagged = self.case(d, "cmti", "\\usepackage{times}\n")
+            self.assertNotIn(judge.MATHIT_PTM, pre)
+            self.assertEqual((res["a_unpaired"], res["b_unpaired"], res["glyph"]), (0, 0, 0), flagged)
+
+    def test_cm_page_has_no_times_mathit(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-mathit-") as d:
+            _accent_case(d, "cm", "Some \\textit{italic} text here.", "Some italic text here.")
+            self.assertNotIn(judge.MATHIT_PTM, judge.font_preamble(os.path.join(d, "cm", "page.pdf"), 1)[1])
+
+    def test_times_italic_names(self):
+        for n in ("NimbusRomNo9L-ReguItal", "NimbusRomNo9L-MediItal", "NimbusRoman-Italic", "Times-Italic",
+                  "TimesNewRomanPS-ItalicMT", "TeXGyreTermes-Italic", "utmri8a"):
+            self.assertRegex(n, judge.TIMES_ITALIC)
+        for n in ("NimbusRomNo9L-Regu", "Times-Roman", "CMTI10", "NimbusSanL-ReguItal", "LMRoman10-Italic"):
+            self.assertNotRegex(n, judge.TIMES_ITALIC)
+
+
 class FindingKind(unittest.TestCase):
     """a flagged pair: another character is a glyph finding whatever the faces (T-0158 gate, 1805.01788 p3: a reading's
     b for the page's a, LinLibertineI against LibertineMathMI, had read as style and left the residual 0)"""
