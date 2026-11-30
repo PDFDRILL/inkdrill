@@ -173,6 +173,10 @@ def render(pdf: str, dpi: int, out: str) -> None:
                     "-sOutputFile=" + out, pdf], check=True, stdout=subprocess.DEVNULL)
 
 
+class BatchError(Exception):
+    """a batch the C program refused (its pages differ, or a PGM is malformed): the batch and the program's reason"""
+
+
 def batch_rows(batch: str, work: str, binary: str = INKCMP_FORMULA) -> list:
     """one dict per formula and source of one batch folder (contracts/patentme-ink.md): the rows.tsv key and status,
     and the residual where the page was compared"""
@@ -182,7 +186,9 @@ def batch_rows(batch: str, work: str, binary: str = INKCMP_FORMULA) -> list:
     render(os.path.join(batch, "images-clean.pdf"), 300, streams[0])
     for s, out in zip(SOURCES, streams[1:]):
         render(os.path.join(batch, s + ".pdf"), 600, out)
-    p = subprocess.run([binary] + streams, capture_output=True, text=True, check=True)
+    p = subprocess.run([binary] + streams, capture_output=True, text=True)
+    if p.returncode:
+        raise BatchError("%s: %s" % (os.path.basename(os.path.normpath(batch)), p.stderr.strip()))
     got = {}
     for line in p.stdout.splitlines():
         f = line.split()
@@ -217,13 +223,21 @@ def main(argv=None) -> int:
     w = csv.DictWriter(fh, FIELDS, delimiter="\t", lineterminator="\n")
     w.writeheader()
     n = compared = 0
-    for b in a.batch:
+    failed = []
+    for b in a.batch:                 # a refused batch is named with the C program's reason; the others still run
         with tempfile.TemporaryDirectory(prefix="inkcmp-formula-") as work:
-            for row in batch_rows(b, work):
+            try:
+                rows = batch_rows(b, work)
+            except BatchError as e:
+                print("inkcmp-formula: refused %s" % e, file=sys.stderr)
+                failed.append(b)
+                continue
+            for row in rows:
                 w.writerow(row)
                 n += 1
                 compared += row["residual"] != "NA"
     if a.out:
         fh.close()
-    print("inkcmp-formula: %d batches, %d rows, %d compared" % (len(a.batch), n, compared), file=sys.stderr)
-    return 0
+    print("inkcmp-formula: %d batches, %d rows, %d compared, %d refused" % (len(a.batch), n, compared, len(failed)),
+          file=sys.stderr)
+    return 3 if failed else 0

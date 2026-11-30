@@ -13,6 +13,7 @@ import unittest
 from inkdrill import formulaink as F
 
 TOOLS = ("pdflatex", "gs")
+BIN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bin", "inkcmp-formula")
 HAVE = all(shutil.which(t) for t in TOOLS)
 
 
@@ -123,6 +124,38 @@ class FormulaInk(unittest.TestCase):
                          ("not_compiled", "Missing } inserted.", "NA"))
         self.assertTrue(all(r["residual"] != "NA" for r in rows if r["status"] == "ok"))
         self.assertLess(float(rows[0]["residual"]), 0.05)
+
+    def _batch(self, name, p2t_pdf):
+        b = os.path.join(self.tmp.name, name)
+        os.makedirs(b, exist_ok=True)
+        shutil.copy(_pdf(self.tmp.name, "images-clean", self.IMAGE), os.path.join(b, "images-clean.pdf"))
+        shutil.copy(os.path.join(self.tmp.name, "right.pdf"), os.path.join(b, "mathml.pdf"))
+        shutil.copy(p2t_pdf, os.path.join(b, "p2t.pdf"))
+        with open(os.path.join(b, "rows.tsv"), "w", newline="") as fh:
+            w = csv.writer(fh, delimiter="\t", lineterminator="\n")
+            w.writerow(["page", "img_name", "mathml_status", "mathml_reason", "p2t_status", "p2t_reason", "face"])
+            for n in (1, 2, 3):
+                w.writerow([n, "EPX_imgb%04d.tif" % n, "ok", "", "ok", "", "times"])
+        return b
+
+    def test_a_refused_batch_is_named_and_the_others_still_run(self):
+        """a p2t.pdf with fewer pages than rows (11 of the 1,340 T-0179 batches): the entry point names the batch
+        and the C program's reason, scores the next batch, and exits 3; with no refused batch it exits 0"""
+        short = self._batch("batch-0011", _pdf(self.tmp.name, "short2", self.RIGHT[:2]))
+        good = self._batch("batch-0012", os.path.join(self.tmp.name, "right.pdf"))
+        out = os.path.join(self.tmp.name, "both.tsv")
+        p = subprocess.run([BIN, short, good, "--out", out], capture_output=True, text=True)
+        self.assertEqual(p.returncode, 3, p.stderr)
+        self.assertIn("refused batch-0011: inkcmp-formula:", p.stderr)
+        self.assertIn("differ in pages", p.stderr)
+        self.assertNotIn("Traceback", p.stderr)
+        with open(out) as fh:
+            rows = list(csv.DictReader(fh, delimiter="\t"))
+        self.assertEqual({r["batch"] for r in rows}, {"batch-0012"})
+        self.assertEqual(len(rows), 6)
+        p = subprocess.run([BIN, good, "--out", out], capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("0 refused", p.stderr)
 
 
 class FormulaInkUnits(unittest.TestCase):
