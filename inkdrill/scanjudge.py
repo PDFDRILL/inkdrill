@@ -71,6 +71,44 @@ def render(pdf: str, prefix: str, first: int | None = None, dpi: int = DPI) -> l
 FACE = re.compile(r"\\text(?:it|bf|sl|sc|sf|tt)\{")
 
 
+#: a bar a reader typed in TEXT as the scan draws it: a stroke of CM's \\vert (0.4 pt, 1 em from its depth to its
+#: height) with almost no side bearing. CM's text '|' stands in 0.278 em of white, so a reader's "||X||" came apart
+#: into one-bar "words" 20 px apart at SNIP_DPI, more than the word gap, where the scan's double bar has its strokes
+#: 5 px apart at DPI: every bar was an invented word, and a reading with 'l' for '|' scored better (alex1 p21,
+#: glyphdrill3-66: 0.0883 with '|', 0.0789 with 'l'). The braces end the \\kern's dimension, so a space after the bar
+#: stays a space. A bar in MATHS keeps the maths font's glyph: \\| is the printed double bar itself, and replacing it
+#: cost Gemma4's correct \\(\\|X'_{ij}\\|\\) on the same page (0.1167 -> 0.1174).
+BAR = "{\\kern.02em\\rule[-.25em]{.4pt}{1em}\\kern.02em}"
+
+
+def bars(t: str) -> str:
+    """t with each '|' typed in text mode set as BAR; maths ($...$, \\(...\\), \\[...\\], $$...$$) left as it is"""
+    out, i, math = [], 0, False
+    while i < len(t):
+        ch = t[i]
+        if ch == "\\" and i + 1 < len(t):
+            nx = t[i + 1]
+            if nx in "([":
+                math = True
+            elif nx in ")]":
+                math = False
+            k = i + 2
+            while nx.isalpha() and k < len(t) and t[k].isalpha():   # a control word whole: \\left| is a delimiter
+                k += 1
+            out.append(t[i:k])
+            i = k
+            continue
+        if ch == "$":
+            math = not math
+            if t[i:i + 2] == "$$":
+                out.append("$$")
+                i += 2
+                continue
+        out.append(BAR if ch == "|" and not math else ch)
+        i += 1
+    return "".join(out)
+
+
 def unface(t: str) -> str:
     """a line's LaTeX with its face commands dropped and their content kept: a scan tells no font, and the snippet's
     CM italic over a scan's own italic is another topology than its roman (board 114 lib:fe56cd934435 p56: Gemma4's
@@ -300,7 +338,7 @@ def judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout) -
     top = hs[len(hs) // 2:]
     big = top[len(top) // 2] if top else 1
     text_like = [j for j, c in enumerate(A) if c[3] - c[1] <= 2.5 * big and c[2] - c[0] <= 5 * big]
-    texts = [unface(J.line_tex(ln)) for ln in lv]
+    texts = [bars(unface(J.line_tex(ln))) for ln in lv]
     failed, pages, bo, unset, snip = {}, [], 0, set(), ""
     if texts:
         snip, got = J.compile_group([(texts, [10.0] * len(texts))], "", wd)

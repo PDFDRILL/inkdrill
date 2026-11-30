@@ -1148,6 +1148,9 @@ UNI_TEX = {
     # unpaired in every reading. The prime is the raised script prime the page draws (^\prime), not \prime.
     "\u2283": ("$\\supset$", "\\supset"), "\u2295": ("$\\oplus$", "\\oplus"), "\u2261": ("$\\equiv$", "\\equiv"),
     "\u2200": ("$\\forall$", "\\forall"), "\u2217": ("$\\ast$", "\\ast"), "\u2032": ("$'$", "'"),
+    # U+2223 DIVIDES, a bar a reader writes for | (inkdrill's own readings, alex1 p21, BH1 p113, BH3 p91): the T1 text
+    # fonts have no glyph, so the line was dropped as unsettable and its ink left out of the scan residual
+    "\u2223": ("$\\mid$", "\\mid"),
 }
 GREEK = {"alpha": "\u03b1", "beta": "\u03b2", "gamma": "\u03b3", "delta": "\u03b4", "epsilon": "\u03b5",
          "zeta": "\u03b6", "eta": "\u03b7", "theta": "\u03b8", "iota": "\u03b9", "kappa": "\u03ba", "lambda": "\u03bb",

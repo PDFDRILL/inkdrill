@@ -1147,6 +1147,45 @@ class JudgeScanRoute(unittest.TestCase):
             self.assertEqual(int(re.search(r" missing (\d+)", summary)[1]), int(re.search(r" comps (\d+)", summary)[1]))
 
 
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+class ScanBars(unittest.TestCase):
+    """bars a reader types (alex1 p21, glyphdrill3-66): text '|' set as a stroke without CM's side white, so "||X||"
+    is not cut into one-bar words; U+2223 set from the maths font, never a line dropped as unsettable"""
+
+    def test_text_bars_and_maths_bars(self):
+        B = scanjudge.BAR
+        self.assertEqual(scanjudge.bars("||X||"), B + B + "X" + B + B)
+        self.assertEqual(scanjudge.bars("a|b"), "a" + B + "b")
+        for t in ("\\(\\|X\\|\\)", "$|x|$", "$$|x|$$", "\\[|x|\\]", "$\\left| x \\right|$"):
+            self.assertEqual(scanjudge.bars(t), t)          # maths keeps the maths font's glyph (Gemma4's \\|X\\|)
+        self.assertEqual(scanjudge.bars("$|x|$ and |y|"), "$|x|$ and " + B + "y" + B)
+        self.assertEqual(scanjudge.bars("x| y"), "x" + B + " y")
+        self.assertIn(" y", judge.latex_text(scanjudge.bars("x| y")))  # the space after a bar stays (braced kern)
+
+    def residual(self, lines):
+        return float(re.search(r" residual (\S+)$", next(ln for ln in lines if ln.startswith("SCAN1")))[1])
+
+    def test_a_typed_bar_scores_no_worse_than_an_l(self):
+        """the printed double bar read as '||' (right) and as 'll' (wrong, the blind class's l/|): the right one
+        scored worse while its bars came apart into words of their own"""
+        page = "Then the matrix $\\|X\\|$ corresponding to this new mode is left invariant."
+        with tempfile.TemporaryDirectory(prefix="test-scan-bars-") as d:
+            _, bar = _accent_case(d, "bar", page, "Then the matrix ||X|| corresponding to this new mode is left "
+                                                  "invariant.", route="scan")
+            _, ell = _accent_case(d, "ell", page, "Then the matrix llXll corresponding to this new mode is left "
+                                                  "invariant.", route="scan")
+            self.assertFalse([ln for ln in bar if "invented-word" in ln], bar)
+            self.assertLessEqual(self.residual(bar), self.residual(ell))
+
+    def test_u2223_is_set_not_dropped(self):
+        self.assertIn("\\mid", judge.latex_text("a ∣ b"))
+        with tempfile.TemporaryDirectory(prefix="test-scan-mid-") as d:
+            _, out = _accent_case(d, "mid", "The set $\\{x \\mid x > 0\\}$ is open.", "The set {x ∣ x > 0} is "
+                                                                                       "open.", route="scan")
+            self.assertFalse([ln for ln in out if "UNSETTABLE" in ln], out)
+            self.assertIn(" lines_judged 1 ", next(ln for ln in out if ln.startswith("SCAN1")))
+
+
 class ScanFloorUnit(unittest.TestCase):
     """the scan route's setting (board 114: a reading equal to the reference scored 0.31-0.40 from the setting alone)"""
 
