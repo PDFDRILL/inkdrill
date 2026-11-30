@@ -30,6 +30,19 @@ Guarantees:
   route, where a failed document fails every line).
 - G3 The output names the blind class on every page: a substitution with the same topology (t/n, n/u, l/1) is not
   seen, and a scan residual is not comparable with a glyph-route residual (they are never averaged).
+
+Measured limits, left as they are (2026-11-30, the 7 board scan pages x MathPix/ours, 260 plants per kind, one per
+line, in words of 3+ letters; work/run-files/scan-invented and scan-delete):
+- A DELETED letter is seen 41-45 %: the shorter rendering is stretched over the page word and every page centre lands
+  under a rendered box, so only a hole count that differs shows it (insertions 85 %, substitutions 87 %). Counting a
+  word off its line's x scale by more than 0.6 of a letter saw 88 % of them, but 45 of 60 such words on the
+  unplanted readings were the reading's right text (maths, fractions, ligatures, a historic face) against 4 errors;
+  keeping only text words with one page component more than the rendering, which the other column fits, kept 1 of
+  those 60 and saw 57 %. Parked (coordinator): on scans a deletion is a text-side measure.
+- A COUNTER THE SCAN FILLED (page holes < the setting's) stays a HOLES finding: at classify's 12 x 12 a page c and
+  an e with its eye filled are one blob, so excusing it against CM's outline, against the page's own letters as the
+  judged reading labels them, or as the other readings label them, also excused a reading that set every c as e
+  (lib:025faeafae2f p153, BH1-9add65ca p113: its cost fell to 0 or below).
 """
 from __future__ import annotations
 
