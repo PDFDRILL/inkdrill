@@ -3,6 +3,8 @@
 pdfdrill sets each reading of a PatentME formula (`mathml`: latex_cleaned, `p2t`: pix2text) as one page of a batch
 PDF and puts the patent's own image, its labels covered white, on the same page of `images-clean.pdf`. This module
 compares them page by page and writes one row per formula and source.
+A batch whose rows.tsv has a `sources` column (T-0181: born displays read by author, mathpix, ours and
+blob2tex) names its readings there instead, one <src>.pdf each.
 
 The rule (G1-G4), in `residual`; `build/inkcmp-formula` (c/formula/formula.c) is the same rule in C and is held
 equal to this one, string for string, by tests/test_formulaink.py:
@@ -36,6 +38,7 @@ import argparse
 import csv
 import math
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -177,14 +180,30 @@ class BatchError(Exception):
     """a batch the C program refused (its pages differ, or a PGM is malformed): the batch and the program's reason"""
 
 
+def sources(rows: list, batch: str = "") -> tuple:
+    """the batch's readings, in order: the rows' `sources` column (a comma list, one value on every row; T-0181's born
+    displays: author,mathpix,ours,blob2tex), else SOURCES, PatentME's mathml and p2t. Each names <src>.pdf and the
+    <src>_status and <src>_reason columns"""
+    got = {r.get("sources") or "" for r in rows}
+    if got <= {""}:
+        return SOURCES
+    if len(got) != 1:
+        raise BatchError("%s: the sources column differs between rows: %s" % (os.path.basename(os.path.normpath(batch)), sorted(got)))
+    out = tuple(s.strip() for s in got.pop().split(","))
+    if not all(re.fullmatch(r"[A-Za-z0-9_-]+", s) for s in out) or len(set(out)) != len(out):
+        raise BatchError("%s: sources must be distinct names of letters, digits, _ and -: %s" % (os.path.basename(os.path.normpath(batch)), ",".join(out)))
+    return out
+
+
 def batch_rows(batch: str, work: str, binary: str = INKCMP_FORMULA) -> list:
     """one dict per formula and source of one batch folder (contracts/patentme-ink.md): the rows.tsv key and status,
     and the residual where the page was compared"""
     with open(os.path.join(batch, "rows.tsv"), encoding="utf-8", newline="") as fh:
         rows = list(csv.DictReader(fh, delimiter="\t"))
-    streams = [os.path.join(work, "images.pgm")] + [os.path.join(work, s + ".pgm") for s in SOURCES]
+    srcs = sources(rows, batch)
+    streams = [os.path.join(work, "images.pgm")] + [os.path.join(work, s + ".pgm") for s in srcs]
     render(os.path.join(batch, "images-clean.pdf"), 300, streams[0])
-    for s, out in zip(SOURCES, streams[1:]):
+    for s, out in zip(srcs, streams[1:]):
         render(os.path.join(batch, s + ".pdf"), 600, out)
     p = subprocess.run([binary] + streams, capture_output=True, text=True)
     if p.returncode:
@@ -192,12 +211,12 @@ def batch_rows(batch: str, work: str, binary: str = INKCMP_FORMULA) -> list:
     got = {}
     for line in p.stdout.splitlines():
         f = line.split()
-        got[int(f[0])] = dict(zip(SOURCES, f[1:]))
+        got[int(f[0])] = dict(zip(srcs, f[1:]))
     if len(got) != len(rows):
         raise ValueError("%s: %d pages, %d rows" % (batch, len(got), len(rows)))
     out = []
     for r in rows:
-        for s in SOURCES:
+        for s in srcs:
             status = r[s + "_status"]
             v = got[int(r["page"])][s] if status in COMPARED else "NA"
             out.append({"batch": os.path.basename(os.path.normpath(batch)), "page": r["page"], "img_name": r["img_name"],

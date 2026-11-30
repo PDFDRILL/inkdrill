@@ -138,6 +138,39 @@ class FormulaInk(unittest.TestCase):
                 w.writerow([n, "EPX_imgb%04d.tif" % n, "ok", "", "ok", "", "times"])
         return b
 
+    def test_sources_column_names_the_readings(self):
+        """T-0181: a rows.tsv `sources` column (author,mathpix,ours,blob2tex) names the readings, in its order; each is
+        <src>.pdf with its own status; a row not compiled keeps NA. Without the column it is mathml and p2t (above)"""
+        b = os.path.join(self.tmp.name, "batch-born")
+        os.makedirs(b, exist_ok=True)
+        shutil.copy(_pdf(self.tmp.name, "images-clean", self.IMAGE), os.path.join(b, "images-clean.pdf"))
+        names = ("author", "mathpix", "ours", "blob2tex")
+        for s, src in zip(names, ("right", "wrong", "right", "empty")):
+            shutil.copy(os.path.join(self.tmp.name, src + ".pdf"), os.path.join(b, s + ".pdf"))
+        with open(os.path.join(b, "rows.tsv"), "w", newline="") as fh:
+            w = csv.writer(fh, delimiter="\t", lineterminator="\n")
+            w.writerow(["page", "img_name", "sources"] + [s + k for s in names for k in ("_status", "_reason")] + ["face"])
+            for n in (1, 2, 3):
+                w.writerow([n, "born-%04d" % n, ",".join(names)] + ["ok", ""] * 3 + ["not_compiled", "x"] + ["cm"])
+        work = os.path.join(self.tmp.name, "work-born")
+        os.makedirs(work, exist_ok=True)
+        rows = F.batch_rows(b, work)
+        self.assertEqual([r["source"] for r in rows[:4]], list(names))
+        self.assertEqual(len(rows), 12)
+        by = {(r["page"], r["source"]): r["residual"] for r in rows}
+        self.assertEqual({by[(str(n), "blob2tex")] for n in (1, 2, 3)}, {"NA"})
+        for n in ("1", "2", "3"):
+            self.assertEqual(by[(n, "author")], by[(n, "ours")])            # the same PDF, the same residual
+            self.assertLess(float(by[(n, "author")]), float(by[(n, "mathpix")]), n)
+
+    def test_sources_must_agree_and_be_names(self):
+        for bad in (("a,b", "a,c", "a,b"), ("a,a",) * 3, ("a,../x",) * 3):
+            rows = [{"sources": v} for v in bad]
+            with self.assertRaises(F.BatchError):
+                F.sources(rows, "batch-x")
+        self.assertEqual(F.sources([{"sources": " a, b "}] * 2), ("a", "b"))
+        self.assertEqual(F.sources([{}, {"sources": ""}]), F.SOURCES)
+
     def test_a_refused_batch_is_named_and_the_others_still_run(self):
         """a p2t.pdf with fewer pages than rows (11 of the 1,340 T-0179 batches): the entry point names the batch
         and the C program's reason, scores the next batch, and exits 3; with no refused batch it exits 0"""
