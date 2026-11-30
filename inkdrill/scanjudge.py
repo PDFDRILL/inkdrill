@@ -39,6 +39,7 @@ import json
 import math
 import os
 import re
+import statistics
 import subprocess
 import sys
 
@@ -236,12 +237,34 @@ def align(wb: list, wa: list, A: list) -> tuple:
     return spans[::-1], lone
 
 
-def mapped(A: list, js: list, bs: list):
+#: a word whose x scale (page width / rendered width) is within this many letters of its line's median is as wide as
+#: its rendering: no letter inserted or deleted (`fits`)
+FIT_LETTERS = 0.5
+
+
+def x_scale(A: list, js: list, bs: list) -> float:
+    """a word's page width over its rendered width"""
+    return (max(A[j][2] for j in js) - min(A[j][0] for j in js)) / max(max(c[2] for c in bs) - min(c[0] for c in bs), 1)
+
+
+def fits(A: list, js: list, bs: list, median: float) -> bool:
+    """the word is as wide as its rendering, to within FIT_LETTERS of a letter, against its line's median x scale: a
+    letter inserted or deleted makes it 1/n too wide or too narrow"""
+    return abs(x_scale(A, js, bs) / median - 1) <= FIT_LETTERS / max(len(bs), 1)
+
+
+def mapped(A: list, js: list, bs: list, overlap: bool = False):
     """the rendered components bs mapped onto the page components A[js], each as ("invented", box, []) with no page ink
     under it, ("holes", its holes, [j]) over one page component whose hole count differs, or ("ok", box, under).
     As many on each side: the k-th with the k-th in x order. A map by extent drifted by part of a letter across a word
     in a face wider than CM's, and a page e paired with a rendered h (holes 1 / 0, then 0 / 1 beside it: alex1 p21's
-    MathPix 0.179 -> 0.070). Otherwise by extent, x and y scaled separately"""
+    MathPix 0.179 -> 0.070). Otherwise by extent, x and y scaled separately.
+
+    `overlap` (a word that `fits`): a box with no page component's centre in it is still on ink when it meets a page
+    component's box. A degraded scan merges letters into one blob with one centre, and every correct letter on the
+    blob but one was invented (heldout2 NQ62459 p54: the OCR layer's right text 0.2507, invented 245, against a
+    garble built from the blobs, 0.1303). Only where the word fits, because a letter inserted into a word lands on
+    ink as well (13 scan reading-pages, 240 planted insertions: seen 86 % by centres, 54 % by any overlap)"""
     if len(js) == len(bs) > 1:
         for c, j in zip(sorted(bs, key=lambda c: c[0]), sorted(js, key=lambda j: A[j][0])):
             yield ("holes", c[4], [j]) if A[j][4] != c[4] else ("ok", (A[j][0], A[j][1], A[j][2], A[j][3]), [j])
@@ -255,6 +278,11 @@ def mapped(A: list, js: list, bs: list):
         q = (ax0 + (c[0] - bx0) * sx - 2, ay0 + (c[1] - by0) * sy - 2, ax0 + (c[2] - bx0) * sx + 2,
              ay0 + (c[3] - by0) * sy + 2)
         under = [j for j in js if q[0] <= (A[j][0] + A[j][2]) / 2 < q[2] and q[1] <= (A[j][1] + A[j][3]) / 2 < q[3]]
+        if not under and overlap:
+            under = [j for j in js if q[0] < A[j][2] and A[j][0] < q[2] and q[1] < A[j][3] and A[j][1] < q[3]]
+            if under:
+                yield "ok", q, under
+                continue
         if not under:
             yield "invented", q, []
         elif len(under) == 1 and A[under[0]][4] != c[4]:
@@ -466,9 +494,11 @@ def judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout) -
             found[i] += 1
             print(f"S L{i} invented-word {c[0]} {c[1]} {c[2]} {c[3]}", file=out)
         glyphs = char_boxes(snip, bo + i + 1)
+        scales = [x_scale(A, js, bs) for bs, js in spans if js and bs]
+        median = statistics.median(scales) if scales else 1.0
         for bs, js in spans:
             order = sorted(bs, key=lambda c: c[0]) if len(js) == len(bs) > 1 else bs
-            for c, (kind, q, j) in zip(order, mapped(A, js, bs)):
+            for c, (kind, q, j) in zip(order, mapped(A, js, bs, overlap=bool(js and bs) and fits(A, js, bs, median))):
                 if kind != "invented" and len(j) == 1:
                     ch = char_of(glyphs, c)
                     if ch:

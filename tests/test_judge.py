@@ -1293,6 +1293,45 @@ class ScanFloorUnit(unittest.TestCase):
         page[1] = page[1][:4] + (0,)                                     # the page's e with its eye closed
         self.assertEqual([k for k, *_ in scanjudge.mapped(page, [0, 1], snip[:2])], ["ok", "holes"])
 
+    def test_letters_merged_into_a_blob_are_on_ink(self):
+        # heldout2 NQ62459 p54: a degraded scan merges letters into one blob with one centre; by extent each correct
+        # rendered letter on the blob but one found no page centre in its box and was invented (the OCR layer's
+        # right text 0.2507, invented 245; a garble built from the blobs 0.1303). x-height letters 22 px tall, 13 wide,
+        # 3 apart, at 300 dpi (US6100897A p18's)
+        snip = [(16 * k, 0, 16 * k + 13, 22, 0) for k in range(6)]
+        page = [(0, 100, 45, 122, 0), (48, 100, 61, 122, 0), (64, 100, 77, 122, 0), (80, 100, 93, 122, 0)]  # 3 merged
+        js = list(range(4))
+        self.assertEqual(scanjudge.x_scale(page, js, snip), 1.0)
+        self.assertEqual([k for k, *_ in scanjudge.mapped(page, js, snip)].count("invented"), 2)
+        self.assertEqual([k for k, *_ in scanjudge.mapped(page, js, snip, overlap=True)], ["ok"] * 6)
+        self.assertTrue(scanjudge.fits(page, js, snip, 1.0))
+        # a letter inserted: the rendered word is a letter wider than the page's, so it does not fit, and the centre
+        # rule stays (13 scan reading-pages, 240 planted insertions: seen 86 % by centres, 54 % by any overlap)
+        ins = snip + [(96, 0, 109, 22, 0)]
+        self.assertFalse(scanjudge.fits(page, js, ins, 1.0))
+        self.assertTrue(scanjudge.fits(page, js, ins, scanjudge.x_scale(page, js, ins)))  # its own line's median
+        self.assertIn("invented", [k for k, *_ in scanjudge.mapped(page, js, ins)])
+        # overlap forgives nothing off the ink: a rendered letter over a white gap in the page word stays invented
+        gap = [(0, 100, 13, 122, 0), (60, 100, 73, 122, 0)]
+        three = [(0, 0, 13, 22, 0), (30, 0, 43, 22, 0), (60, 0, 73, 22, 0)]
+        self.assertEqual([k for k, *_ in scanjudge.mapped(gap, [0, 1], three, overlap=True)], ["ok", "invented", "ok"])
+
+
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and shutil.which("kpsewhich"), "needs " + ", ".join(TOOLS))
+class ScanMergedLetters(unittest.TestCase):
+    """a page whose letters merge into blobs (stroked at 0.5 bp: 61 page components under 76 rendered letters), read
+    right: no letter is invented (heldout2 NQ62459 p54, the OCR layer's right text: invented 245, 0.2507, against a
+    garble built from the blobs, 0.1303)"""
+
+    def test_right_text_on_merged_letters_invents_nothing(self):
+        line = "Zhang et al. compared the eigenface approach and an elastic template matching method."
+        with tempfile.TemporaryDirectory(prefix="test-judge-blob-") as d:
+            res, out = _accent_case(d, "s", "\\pdfliteral direct{2 Tr 0.5 w}%s\\pdfliteral direct{0 Tr}" % line, line,
+                                    route="scan")
+            scan = dict(re.findall(r"(\w+) ([\d.]+)", next(ln for ln in out if ln.startswith("SCAN1 "))))
+            self.assertLess(int(scan["comps"]), int(scan["rendered"]) - 10)       # the page's letters did merge
+            self.assertEqual(int(scan["invented"]), 0, [ln for ln in out if " invented" in ln][:5])
+
 
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and shutil.which("kpsewhich"), "needs " + ", ".join(TOOLS))
 class ScanSnippetResolution(unittest.TestCase):
