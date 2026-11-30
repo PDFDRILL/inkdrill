@@ -1,0 +1,472 @@
+batch	page	img_name	differing_tokens	judged	reference_error	why
+batch-0001	4	EP21855606NWB1_imgb0008.tif	N|M	ref	yes	V_N for V_M (row 4); p2t right
+batch-0001	5	EP23161714NWB1_imgb0001.tif	s|S			
+batch-0001	9	EP23920761NWA1_imgb0018.tif	-|c  -|,			
+batch-0001	11	EP23152824NWB1_imgb0009.tif	( \raisebox 1 e x|\binom  / \raisebox - 1 e x|-  . )|-			
+batch-0001	12	EP18779773NWB1_imgb0021.tif	-|\tt  o l|\odot 1			
+batch-0001	15	EP23810917NWA1_imgb0001.tif	\Gamma|\varGamma  \Gamma|\varGamma			
+batch-0001	18	EP19837156NWB1_imgb0003.tif	-|*			
+batch-0001	23	EP24305460NWA1_imgb0001.tif	-|\sf  *|\star			
+batch-0001	24	EP24161920NWA1_imgb0071.tif	\varphi|\Phi			
+batch-0001	27	EP20172927NWB1_imgb0002.tif	\cdot|\dot			
+batch-0001	29	EP18884830NWB1_imgb0012.tif	\times|x  )|-  \times|x  i|\Delta  -|.			
+batch-0001	31	EP22199187NWB1_imgb0020.tif	-|\lnot			
+batch-0001	34	EP25188545NWA2_imgb0034.tif	-|E q \ldots 5 0 6			
+batch-0001	36	EP25172468NWA1_imgb0001.tif	_t|-	neither	no	font
+batch-0001	38	EP22723922NWB1_imgb0001.tif	-|°			
+batch-0001	39	EP21191504NWB1_imgb0016.tif	f|\pm  f|\pm			
+batch-0001	43	EP24216064NWA1_imgb0002.tif	l|\ell			
+batch-0001	44	EP24216685NWA2_imgb0006.tif	<|\leq			
+batch-0001	45	EP20801852NWB1_imgb0001.tif	{|-			
+batch-0001	46	EP25208599NWA2_imgb0046.tif	\widehat|\widetilde			
+batch-0001	48	EP19731167NWB1_imgb0018.tif	,|-  -|.			
+batch-0001	53	EP24306358NWA1_imgb0004.tif	\Vert|\|  \Vert|\|  \Vert|\|  \Vert|\|			
+batch-0001	54	EP19315035NWB1_imgb0007.tif	-|\underset ( 7 ) ,			
+batch-0001	57	EP19865665NWB1_imgb0001.tif	\frac|\underline  -|\underline			
+batch-0001	58	EP24218032NWA1_imgb0003.tif	-|_t			
+batch-0001	59	EP21733233NWB1_imgb0003.tif	\widehat|\hat  \widehat|\hat  \widehat|\hat  -|,			
+batch-0001	62	EP23161138NWB1_imgb0002.tif	0|O			
+batch-0001	63	EP24223760NWA2_imgb0037.tif	-|. .			
+batch-0001	66	EP23774874NWA1_imgb0002.tif	j|i			
+batch-0001	68	EP25177814NWA2_imgb0003.tif	\widehat|\hat  \widehat|\hat	neither	no	hat/widehat
+batch-0001	71	EP22945039NWA1_imgb0001.tif	-|[ I n e q u a l i t y 1 ]  +|\div  +|\div  %|9 6			
+batch-0001	73	EP24779734NWA1_imgb0009.tif	\surd|\sqrt			
+batch-0001	75	EP23799647NWA1_imgb0007.tif	"-|. .  \therefore|"""			
+batch-0001	76	EP17850681NWB1_imgb0008.tif	-|\ldots \cdot \cdot \cdot ( 7 \textsc p o g )	p2t	no	label read 7 p o g
+batch-0001	78	EP20734456NWB1_imgb0011.tif	U|\cup			
+batch-0001	79	EP25179884NWA1_imgb0001.tif	-|\small  _t n|, r  _t|,  + )|\small  I|l  L|U  i|j  -|\small  i|-  -|\small  _t|-  _t|-  -|p r e s e  -|t _t f l  l l i n|-  _t|-  _t|-  )|-			
+batch-0001	81	EP24189156NWA1_imgb0015.tif	%|9 0			
+batch-0001	83	EP22701930NWB1_imgb0011.tif	I||  \alpha \alpha|C d  * I \alpha \alpha|\star l o o  * I \alpha|\star | o	p2t	no	garbled
+batch-0001	86	EP23891455NWA1_imgb0050.tif	-|1 )			
+batch-0001	87	EP20709910NWB1_imgb0003.tif	\raisebox 1 e x|\frac  / \raisebox - 1 e x|-  .|-			
+batch-0001	88	EP22947130NWA1_imgb0001.tif	-|P r e d			
+batch-0001	89	EP24750610NWA1_imgb0011.tif	-|c  d r o l|t h  %|\theta i  =|-  I|1 4  n|m  l|d  m b|r k  a|n  l|k  c u|v i  a f|s  -|h  h|t  -|e o k e  o l y|-  I n i|X 1 0 0 H y t h a  n|m  l|d  c u l|r  -|g e m o d e  w|a v  -|r a g e m o d e r a v e r n g e m o d e v  \times 1 0 0|s t h e r t y d e o k e r s i s			
+batch-0001	91	EP20209902NWB1_imgb0024.tif	v|l \vartheta \vartheta			
+batch-0001	92	EP19768544NWB1_imgb0007.tif	-|i  -|j  -|*  \Vert|\|  -|i  -|j  \Vert|\|			
+batch-0001	93	EP25195311NWA2_imgb0001.tif	R|[ M a t h  l|m  -|c a l e  -|p r e s i o n 1 ] R a t h  -|d t i g e n t i n g c a p u s i t y ( R Q s t m ) = \frac R e  r|-  a c|u s  -|o f a u n g  R|-  R 4 1 0 A|s t m  = \frac|-  f r i|t  a c i t y|-  f|-  a m p l e ( Q s a m p l e ) R e f r i g e r a t i n g c a p a c|-  -|4  0 A|N  -|s t m ) a n d ( S O s t m ) R e t h e r c o r f i c i n t o f p e f i n e m a r e o f f i e n t e d u n t C o r f i n i t e d o f p e r a t i o n s o f  A|N ( C O R a m p  -|R  x|t h e r c o r f i n i t y o f  -|e  e s s|a t  -|s e o f R 4 1 0 N  X|C O R a m p  R e l a t i v e c|C  e f|r  c|n  -|t  f|a t i  r m a|-  c e ( R C O P R 4 1 0 A ) = \frac C o e f f i c i e n t o f p e r f o r m a n c e o f|-  a m p l e ( C O P s a m p l e ) C o e f f i c i e n t o f p e r f o r m a n c|-  P|-  4 1 0 A|a m p  e x p r e s s i o n ( Y )|-			
+batch-0001	95	EP16705871NWB1_imgb0002.tif	G|c			
+batch-0001	97	EP25166452NWA2_imgb0001.tif	-|\biggl  -|\biggr	neither	no	bracket sizes
+batch-0001	99	EP21884969NWB1_imgb0094.tif	z|l l l Z  z|Z  _t|-			
+batch-0001	100	EP22956823NWA1_imgb0003.tif	-|\bar  -|\dot			
+batch-0001	101	EP24155133NWA1_imgb0002.tif	-|\biggl			
+batch-0001	107	EP24163833NWA1_imgb0010.tif	f f t|\varepsilon	p2t	no	fft read epsilon
+batch-0001	108	EP20908699NWB1_imgb0129.tif	D A I , c|\scriptsize  -|C B G			
+batch-0001	110	EP24182426NWA1_imgb0007.tif	O|o :			
+batch-0001	111	EP24193674NWA1_imgb0048.tif	-|s u b c h , s l o t , r e T x ) ] N			
+batch-0001	112	EP21204224NWB1_imgb0002.tif	-|m  u|-			
+batch-0001	113	EP25175232NWA2_imgb0002.tif	[|-  -|\brack  ]|-			
+batch-0001	116	EP19737706NWB1_imgb0027.tif	m n C S|\uparrow \uparrow \uparrow \uparrow '			
+batch-0001	117	EP22928710NWA1_imgb0004.tif	-|\cdot \cdot \cdot			
+batch-0001	118	EP22178813NWB1_imgb0003.tif	-|l			
+batch-0001	119	EP23792224NWA1_imgb0001.tif	-|l  %|\psi c  \times|x			
+batch-0001	124	EP22704489NWB1_imgb0001.tif	-|[ \sf E q u a t i o n 1 ]  c|e			
+batch-0001	125	EP23912696NWA1_imgb0003.tif	-|< q < q u a l i t y 1 >  l|i			
+batch-0001	127	EP18867666NWB1_imgb0001.tif	-|c [ E x p r e s s i o n 1 ]  \alpha|a  \beta|b  \ldots|\cdot \cdot \cdot  \beta|b  \beta|b  \ldots|\cdot \cdot \cdot			
+batch-0001	132	EP18901089NWB1_imgb0012.tif	\backslash|-  -|.			
+batch-0001	133	EP20849872NWB1_imgb0043.tif	-|1 \frac 1 8 \frac 1 8 \frac 1 8 \frac 1 8			
+batch-0001	134	EP17738290NWB1_imgb0019.tif	\omega|\o			
+batch-0001	137	EP23849477NWA1_imgb0002.tif	\lceil|[  -|*  \rceil|-  -|]			
+batch-0001	138	EP24741646NWA1_imgb0039.tif	\lceil|. [  \rceil|]  _t|,  -|]			
+batch-0001	139	EP21773463NWB1_imgb0010.tif	-|*  {|\langle  -|*  }|\rangle			
+batch-0001	140	EP22857119NWB1_imgb0004.tif	M|N			
+batch-0001	142	EP25211466NWA2_imgb0012.tif	M C|c \atop A L			
+batch-0001	144	EP21882526NWB1_imgb0003.tif	[|-  -|\brack  ]|-  -|\cdot \cdot \cdot \cdot \cdot ( 3 ) ]	p2t	no	p2t adds ]
+batch-0001	148	EP20863662NWB1_imgb0025.tif	\frac|\underset M  * (|\star \underset M  - 1 ) 2|\star \underset M K \star \underset M K \star \underset M K \star \underset M L			
+batch-0001	151	EP16819718NWB1_imgb0001.tif	-|l l  %|C  \times|x  s|w  %|C  \times|x  %|C  \times|x  ]|)			
+batch-0001	152	EP25225298NWA2_imgb0001.tif	-|.			
+batch-0001	153	EP23760138NWA1_imgb0384.tif	%|\hat \pi  1 - \frac|c c c f l u o r e s c e n c e  -|- o f b l a n k  l l -|1 1 o f w e 1 1  o f b l a n k w e l l|-  -|c  c o n t r o l w e l l|-  f l u o r e s c e n c e|-  -|c o n t r o 1  l l|1 1 w e 1 1  \times|x			
+batch-0001	155	EP23701741NWB1_imgb0007.tif	*|\star  *|\star  *|\star			
+batch-0001	156	EP23856612NWA1_imgb0011.tif	\nu|v			
+batch-0001	158	EP19804417NWB1_imgb0002.tif	-|a  -|\vphantom 4 V \pi . - \nulldelimiterspace			
+batch-0001	163	EP24186711NWA1_imgb0004.tif	\hslash|\hbar			
+batch-0001	165	EP24150490NWA1_imgb0008.tif	%|Y 0			
+batch-0001	166	EP23933088NWA1_imgb0001.tif	-|\tt  -|\tt  -|\tt			
+batch-0001	167	EP21858352NWB1_imgb0005.tif	\square|\Box			
+batch-0001	169	EP23796015NWA1_imgb0008.tif	m|i )  / h|i f i c  u|-  r|i  A m|H r i c  d|b  t r|h  t|l  r|-  t|l  i|-  f|l  m|i n  -|( 1 . 3 )			
+batch-0001	172	EP21860181NWB1_imgb0045.tif	=|,  j|t  j|t  t|-  l|k  L|I  (|-  )|-  l|I  j|t  l|-  -|.			
+batch-0001	174	EP23851456NWA1_imgb0006.tif	\overline s 1 2 , \overline s 1 1 * , \ldots , \overline s 2 * , \overline s 1 * }|\bullet \uparrow \bullet \uparrow \bullet \uparrow . . . \bullet \uparrow \uparrow . \bullet \uparrow \bullet \uparrow \bullet \downarrow . { \bullet \uparrow \bullet \uparrow \bullet \uparrow . . \bullet \uparrow . \bullet \uparrow . \bullet \uparrow . \circ \uparrow . \circ \uparrow . \circ \uparrow .			
+batch-0001	176	EP25186459NWA2_imgb0020.tif	'|-  '|-  '|-	p2t	no	primes lost
+batch-0001	179	EP23917813NWA1_imgb0002.tif	-|l l [ R e l a t i o n a l e x p r e s s i o n 2 ]  l|1			
+batch-0001	180	EP23199283NWB1_imgb0001.tif	v|V  i|I			
+batch-0001	181	EP24192922NWA1_imgb0003.tif	-|0			
+batch-0001	182	EP15812704NWB1_imgb0072.tif	\overline k = N I D|-  e l l m o d \lfloor N R E G / 4 \rfloor ;|c c * \lambda \mu \nu * \lambda \mu \nu * \lambda \mu \nu * \lambda \mu \nu * \lambda \mu \nu * \lambda \mu \nu * \lambda \mu * \lambda \mu \nu * \lambda \mu \nu \star \Psi \mu \Psi \mu \Psi \mu \Psi \mu \Psi \mu \Psi \mu \Psi \mu \Psi \mu \Psi \mu \Psi \mu \Psi \mu \Psi \mu \Psi \mu \Psi \mu \Psi \mu \Psi \mu \Psi \mu \Psi \mu \Psi \mu \Psi \mu \Psi \mu \Psi \mu \Psi \mu \Psi \mu \Psi \mu \Psi \mu \Psi \mu \Psi \mu \Psi \mu \Psi \mu \Psi \mu \Psi \mu			
+batch-0001	183	EP18894420NWB1_imgb0005.tif	/|-  I|l  '|\nu			
+batch-0001	184	EP19953443NWB1_imgb0023.tif	\nu|v  ]|-  \nu|v			
+batch-0001	186	EP23795626NWA1_imgb0036.tif	\lfloor|[  \rfloor|]			
+batch-0001	189	EP19729318NWB1_imgb0002.tif	%|9 0			
+batch-0001	190	EP24196200NWA1_imgb0002.tif	\tau|\texttt r  \tau|\texttt r	p2t	no	tau read r
+batch-0001	192	EP19886343NWB1_imgb0002.tif	%|Y 0  %|Y 0			
+batch-0001	197	EP25218314NWA2_imgb0015.tif	%|0 V 0  %|0 V 0  %|0 V 0  %|0 V 0			
+batch-0001	203	EP21163255NWB1_imgb0001.tif	*|\star  *|\star  *|\star  *|\star  *|\star  *|\star  *|\star  *|\star  *|\star			
+batch-0001	208	EP23200380NWB1_imgb0007.tif	\oplus \langle|\bigoplus <  \rangle|>			
+batch-0001	209	EP23918965NWA1_imgb0001.tif	-|\c  -|*  -|\c  -|*			
+batch-0001	212	EP25157681NWA2_imgb0005.tif	-|l [  :|;			
+batch-0001	214	EP21210710NWB1_imgb0001.tif	-|. .	p2t	no	^ placement
+batch-0001	216	EP24182511NWB1_imgb0020.tif	-|l	neither	no	spacing
+batch-0001	217	EP23927335NWA1_imgb0020.tif	-|. .  m ( l - \frac M D F T N S 1 S 2 ) , 0 ,|-  \ldots|. . .  \ldots|. . .  -|m ( l - \frac M D F T N S 1 S 2 ) ,  \ldots|. . .  o|0 , a  -|.			
+batch-0001	219	EP22164926NWB1_imgb0011.tif	-|( 1 \uparrow )	p2t	no	label (1 up-arrow)
+batch-0001	220	EP23927651NWA1_imgb0042.tif	-|\tt			
+batch-0001	223	EP23921306NWA1_imgb0009.tif	-|\texttt  -|\texttt  -|\texttt  -|. .			
+batch-0001	227	EP25165689NWA1_imgb0004.tif	-|*  \underset D|-  -|*  -|\rightarrow ( 4 )			
+batch-0001	229	EP23933896NWA1_imgb0100.tif	-|c c c  \nu|v  \nu|v  \nu|v			
+batch-0001	230	EP24176931NWA1_imgb0008.tif	"""|' '"			
+batch-0001	231	EP24386011NWA1_imgb0010.tif	_t|\perp  -|\underline  -|\underline  \sim|\neg			
+batch-0001	232	EP21836209NWB1_imgb0008.tif	-|l l l			
+batch-0001	235	EP24757132NWA1_imgb0023.tif	\lceil|[  \rceil|]  1|l			
+batch-0001	236	EP24155190NWB1_imgb0002.tif	%|9 6  \times|*			
+batch-0001	238	EP23933354NWA1_imgb0020.tif	%|Y 0  %|Y 0  %|Y 0			
+batch-0001	241	EP23912798NWA1_imgb0001.tif	-|l . .  -|*  -|*			
+batch-0001	243	EP24807588NWA1_imgb0007.tif	-|]			
+batch-0001	244	EP23827576NWA1_imgb0002.tif	-|l (			
+batch-0001	245	EP23928780NWA1_imgb0008.tif	\Vert|\|  \Vert|\|			
+batch-0001	248	EP21193660NWB1_imgb0002.tif	_t a _t|\underline \Delta  _t|\underline \Delta  _t|\underline \Delta  _t|\underline \Delta  _t|\underline \Delta  _t|\underline \Delta  _t a _t|\underline \Delta	p2t	no	underline Delta for _
+batch-0001	249	EP21780843NWB1_imgb0003.tif	-|l \normalsize  .|\centerdot			
+batch-0001	250	EP15810663NWB1_imgb0015.tif	C|c  C|c			
+batch-0001	251	EP18711580NWB1_imgb0009.tif	R S|\textsc r s  R S|\textsc r s  R S|\textsc r s			
+batch-0001	252	EP22834605NWB1_imgb0009.tif	\Delta|\varDelta			
+batch-0001	255	EP23826333NWA1_imgb0069.tif	{|-			
+batch-0001	259	EP20706486NWB1_imgb0009.tif	[|-  -|\brack  ]|-			
+batch-0001	262	EP21848603NWB1_imgb0013.tif	-|[ M a t h F i g u r e 1 3 ] [			
+batch-0001	263	EP25179165NWA1_imgb0002.tif	s|S			
+batch-0001	266	EP21212979NWB1_imgb0004.tif	r a n k|-  i|\lambda ) \lambda ( \lambda  x|\lambda  < r a n k|\sim \lambda \lambda  i|\lambda  y|\lambda			
+batch-0001	268	EP21851301NWB1_imgb0011.tif	%|9 6  \times|x			
+batch-0001	277	EP21875179NWB1_imgb0023.tif	u '|U \tiny \dagger  '|\dagger  -|\tiny  '|\dagger  -|\tiny  '|\dagger			
+batch-0001	278	EP24200208NWA1_imgb0002.tif	< s u p >|-  < / s u p >|-  {|-  ;|-  < s u p >|-  < / s u p >|-			
+batch-0001	279	EP24744285NWA1_imgb0057.tif	/|-  -|V  /|-  -|0			
+batch-0001	281	EP23907451NWA1_imgb0003.tif	-|l  A l|H L  t|L  *|\star			
+batch-0001	286	EP23891587NWA1_imgb0007.tif	-|\sf  l|1  -|\sf  l|1  \sim l|\lambda 1  f|\mu  -|\sf  -|( \Psi 3 )	p2t	no	garbled
+batch-0001	288	EP23709272NWA1_imgb0001.tif	Y|\Upsilon  \gamma|y			
+batch-0001	289	EP24219693NWA1_imgb0001.tif	-|\tt  l|1  -|\tt  \oplus|\bigoplus  \oplus O l|\bigoplus 0 1  -|\tt  -|\allowbreak \tt			
+batch-0001	290	EP23857486NWA1_imgb0002.tif	-|\tt  -|\tt  -|\tt			
+batch-0001	296	EP21734405NWB1_imgb0004.tif	{|[  \alpha|d  -|) ]			
+batch-0001	299	EP22853449NWB1_imgb0002.tif	u|o  -|g m x  m a x|-  \sim|\circ  o|e  p u|g s  u|e  r|-  -|)  u t|o d			
+batch-0001	301	EP19710283NWB1_imgb0001.tif	-|l r  -|f o r S i \in A  0 ,|-  o r S i \in A f|0 ,			
+batch-0001	305	EP25153995NWA2_imgb0034.tif	\gg|> >			
+batch-0001	307	EP20729412NWB1_imgb0008.tif	\widehat|\hat  \widehat|\hat  \widehat|\hat  \widehat|\hat  \widehat|\hat  \widehat|\hat  \widehat|\hat  \widehat|\hat  \widehat|\hat  \widehat|\hat  \widehat|\hat  \widehat|\hat  \widehat|\hat  \widehat|\hat  \widehat|\hat  \widehat|\hat  \widehat|\hat  \widehat|\hat			
+batch-0001	311	EP23907627NWA1_imgb0002.tif	\times|x			
+batch-0001	313	EP23929324NWA1_imgb0002.tif	h|k			
+batch-0001	316	EP19821451NWB1_imgb0009.tif	c|o  v|o			
+batch-0001	317	EP25169164NWA1_imgb0004.tif	=|-			
+batch-0001	318	EP21847938NWB1_imgb0028.tif	-|l l			
+batch-0001	319	EP25198998NWA1_imgb0022.tif	\tilde|\widetilde			
+batch-0001	320	EP19774688NWB1_imgb0009.tif	\Phi|\varPhi			
+batch-0001	322	EP25177930NWA1_imgb0008.tif	-|o  -|o			
+batch-0001	329	EP23161748NWB1_imgb0006.tif	-|r l			
+batch-0001	330	EP24160556NWA1_imgb0007.tif	\raisebox 1 e x r / \raisebox - 1 e x|”  .|-	p2t	no	r read J
+batch-0001	331	EP20198729NWB1_imgb0001.tif	\widehat|\hat  :|;			
+batch-0001	334	EP19740668NWB1_imgb0013.tif	%|\ensuremath V 0			
+batch-0001	335	EP19885169NWB1_imgb0008.tif	-|\tt  -|\tt  \sum (|\Sigma \langle \tt  -|\tt  -|\tt  -|\tt  )|\rangle  \sum (|\Sigma \langle \tt  -|\tt  -|\tt  -|\tt  )|\rangle			
+batch-0001	336	EP24197508NWA1_imgb0001.tif	%|V 6			
+batch-0001	337	EP14847347NWB1_imgb0007.tif	]|5 4 )			
+batch-0001	338	EP23807716NWA1_imgb0001.tif	-|N u m b e r o f f u n c t i o n a l g r o u p s / 6  l|!  /|'  -|C h a i n l e n g t h b e t w e e n a c r y l o y ! g r o u p s ' 1 0 0 F o r m u l a 1 1 o r 2 o r m u l a 1 1 0	p2t	no	garbage
+batch-0001	339	EP20179974NWB1_imgb0002.tif	*|\star			
+batch-0001	340	EP18828853NWB1_imgb0010.tif	%|\heartsuit 0  /|-			
+batch-0001	342	EP25169965NWA2_imgb0001.tif	-|*			
+batch-0001	345	EP25199209NWA1_imgb0015.tif	%|Y 0  %|Y 0  %|Y 0			
+batch-0001	346	EP23819616NWA1_imgb0002.tif	-|S a m p l e 6 :			
+batch-0001	347	EP22182040NWB1_imgb0041.tif	\nu|v  -|( 3 6 ) ( 3 6 ) .			
+batch-0001	349	EP23879597NWA1_imgb0004.tif	a|o  a|q			
+batch-0001	351	EP24164816NWA1_imgb0008.tif	a|\alpha  l n|\ln	p2t	no	a_0 read alpha_0
+batch-0001	354	EP23205287NWB1_imgb0010.tif	-|( \ensuremath E q u a t i o n \ensuremath \ne 0 )			
+batch-0001	356	EP24220998NWA2_imgb0015.tif	l|I			
+batch-0001	357	EP20186275NWB1_imgb0016.tif	\cdot|\bullet  \cdot|\bullet  \cdot|\bullet	neither	no	cdot/bullet
+batch-0001	360	EP23172732NWB1_imgb0027.tif	-|+ 1			
+batch-0001	361	EP23922923NWA1_imgb0005.tif	>|\geq			
+batch-0001	362	EP25181761NWA1_imgb0002.tif	-|*			
+batch-0001	365	EP23845188NWA1_imgb0001.tif	-|*  -|\biggl  -|\biggr			
+batch-0001	366	EP24153210NWB1_imgb0051.tif	= \sum|- \Sigma	p2t	no	= read -
+batch-0001	372	EP22948020NWA1_imgb0011.tif	\varphi|\Phi  -|\Phi ( x , y , z ) = k 0 2 { n ( x , y , z ) 2 - n m 2 }			
+batch-0001	373	EP20742199NWB1_imgb0131.tif	\widehat|\hat			
+batch-0001	378	EP22185763NWB1_imgb0012.tif	g|\varrho	ref	yes	image varrho, ref g; p2t right
+batch-0001	379	EP16709741NWB1_imgb0001.tif	-|\Biggl  -|\Biggr			
+batch-0001	381	EP21877194NWB1_imgb0024.tif	-|. .  \upsilon|v  \upsilon|v  \upsilon|v  \upsilon|v			
+batch-0001	382	EP24778157NWA1_imgb0046.tif	O|0			
+batch-0001	387	EP22966244NWA1_imgb0013.tif	\Vert|\|  \Vert|\|			
+batch-0001	388	EP24206977NWA1_imgb0001.tif	\varepsilon|\in			
+batch-0001	389	EP24191151NWA1_imgb0006.tif	\frac|[  -|] ( 6 )			
+batch-0001	391	EP23819114NWA1_imgb0073.tif	%|Y 0  -|\ensuremath \vdash  -|\ensuremath \vdash  -|\ensuremath			
+batch-0001	394	EP23197675NWA1_imgb0013.tif	\times|\textsc x			
+batch-0001	396	EP23888861NWA1_imgb0011.tif	-|[ E q u a t i o n 1 ] \texttt  s|S  -|\texttt  -|\texttt			
+batch-0001	397	EP23186562NWA1_imgb0001.tif	\Phi|\varPhi  \Phi \Phi|\varPhi \varPhi			
+batch-0001	398	EP24854367NWA1_imgb0007.tif	-|l			
+batch-0001	403	EP24803749NWA1_imgb0002.tif	L|-			
+batch-0001	404	EP21801226NWB1_imgb0002.tif	l t|k  _t|\underline  _t|\underline			
+batch-0001	405	EP21218062NWB1_imgb0003.tif	-|( 3 ) ;			
+batch-0001	406	EP25202558NWA2_imgb0007.tif	{|-  -|-  \gg|>  \ll|< <  -|-	neither	no	layout of the brace block only
+batch-0001	409	EP23918178NWA1_imgb0015.tif	-|.			
+batch-0001	410	EP19719822NWB1_imgb0153.tif	\ldots|. . .			
+batch-0001	412	EP25164962NWA1_imgb0001.tif	-|.			
+batch-0001	413	EP18899851NWB1_imgb0001.tif	l|I			
+batch-0001	418	EP20808599NWB1_imgb0007.tif	-|*			
+batch-0001	420	EP24212491NWB1_imgb0006.tif	1|i  \ldots|. . .			
+batch-0001	421	EP18932041NWB1_imgb0004.tif	n|m  -|( 4 )			
+batch-0001	422	EP24204430NWA2_imgb0013.tif	-|r l  f|t  i|t  f|t  i|t  f|t			
+batch-0001	425	EP24194088NWB1_imgb0012.tif	-|0	p2t	no	extra 0
+batch-0001	427	EP24191385NWA1_imgb0007.tif	j|i  *|\star  j *|\star  j|i  i|0			
+batch-0001	428	EP19207363NWB1_imgb0005.tif	-|\tt  *|\star  *|\star \tt  *|\star \tt  O|0  -|\tt  -|\tt			
+batch-0001	429	EP21177843NWB1_imgb0001.tif	-|\pmb  /||  -|\pmb \star  /||  -|\pmb \star \dot  1|I  /||			
+batch-0001	431	EP19757523NWB1_imgb0004.tif	O|C  -|+  -|( 4 )			
+batch-0001	434	EP23924302NWA1_imgb0006.tif	-|[ R e l a t i o n s h i p \dot 3 ]			
+batch-0001	435	EP23822012NWB1_imgb0001.tif	*|\star  *|\star  * *|\star \star  \times|x			
+batch-0001	436	EP19784687NWB1_imgb0002.tif	%|\circ \underbrace \circ )			
+batch-0001	437	EP23770257NWA1_imgb0008.tif	\equiv|=  \bullet|-			
+batch-0001	440	EP24186497NWA1_imgb0002.tif	-|\tt  I|\bar \iota  I|\bar \iota  r a|\tt x \bar \iota  \circ|\bar \iota \bar \iota  r a|\tt x \bar \iota  -|E q u a t i o n \Delta 2			
+batch-0001	441	EP18184985NWB1_imgb0004.tif	\Phi|\varPhi  \Phi|\varPhi			
+batch-0001	445	EP19715125NWB1_imgb0004.tif	%|V 0			
+batch-0001	447	EP24218920NWA1_imgb0002.tif	-|\frac E q u a t i o n 2 2			
+batch-0001	448	EP18703838NWB1_imgb0010.tif	v \Sigma|\nu \varSigma			
+batch-0001	449	EP19924782NWB1_imgb0021.tif	\raisebox|4  e x|/ \vphantom 1 . / \vphantom 1 . . \alpha =  / \raisebox -|-  e x|-  .|-			
+batch-0001	451	EP23891776NWA1_imgb0023.tif	\cup|U  S O C|s 0 0			
+batch-0001	455	EP21730407NWB1_imgb0001.tif	"""|` `  I|-"			
+batch-0001	456	EP24306392NWA1_imgb0013.tif	Y|\Upsilon  -|( \not \partial Y m )			
+batch-0001	461	EP24215395NWA1_imgb0013.tif	\widehat|\hat  \widehat|\hat  \widehat|\hat  \widehat|\hat			
+batch-0001	463	EP22306535NWB1_imgb0012.tif	-|l  é|i  é|i			
+batch-0001	467	EP08875686NWB2_imgb0026.tif	-|\underbrace			
+batch-0001	468	EP25215525NWA2_imgb0001.tif	*|\star  *|\star			
+batch-0001	469	EP24810635NWA1_imgb0007.tif	-|f = f o m e g a h o m e g a r f o m e g a m e \int  ( \lambda ) h ( \lambda )|= \int f = \int f = \int f = \int f = \int f = \int f = \int f = \int f = \int f = \int  f ( \lambda ) ( \lambda - \lambda 1 ) / ( \lambda 2 - \lambda 1 )|-  -|( 7 )			
+batch-0001	471	EP18155669NWB1_imgb0010.tif	\times|x			
+batch-0001	473	EP20720805NWB1_imgb0034.tif	:|;  ,|;			
+batch-0001	475	EP23759643NWA1_imgb0007.tif	-|.  -|.			
+batch-0001	477	EP25203968NWA2_imgb0009.tif	\hslash|\hbar			
+batch-0001	481	EP20757608NWB1_imgb0031.tif	-|c			
+batch-0001	483	EP22807405NWB1_imgb0002.tif	y g|\tt Y G			
+batch-0001	485	EP22190167NWB1_imgb0035.tif	(|\binom  )|-  (|\binom  )|-			
+batch-0001	486	EP23922515NWA1_imgb0015.tif	-|,			
+batch-0001	490	EP23841489NWA1_imgb0004.tif	-|\tiny [ M a t h e n a t i c a l f o r m u l a 4 ]			
+batch-0001	491	EP23924087NWA1_imgb0005.tif	-|c  l|-  l|1  l|1  2|1  i|l  5|2 , 3  , t|-  , l|-  i|l  L|k  v|\nu  i|0  i|1  0|2  M \upsilon|N n  t|s  -|s ,  , i|-  \varphi|\sigma l k ,  i|f ]  f|l = 1 , 2 , 3 , 4 ,  i|l  L|k  v|\nu  i|0  i|0  -|s ,  , 1|-  M \upsilon|k  t|s  -|s ,  , i|-  L|1  \varphi|\sigma  -|k  i|l  L|2  t|s  i|f  L|k  -|s ,  , | \frac i L ||-  M \upsilon|N n , l  t|s  -|s ,  , i|-  2|1  -|L ,  , i|-			
+batch-0001	492	EP19738032NWB1_imgb0016.tif	-|*  \nu|v			
+batch-0001	493	EP25185851NWA1_imgb0007.tif	C|c  C|c			
+batch-0001	496	EP22186840NWB1_imgb0166.tif	=|-  \infty +|-			
+batch-0001	497	EP23924954NWA1_imgb0008.tif	-|\underset  -|.			
+batch-0002	2	EP23151903NWB1_imgb0015.tif	S|s			
+batch-0002	3	EP19856708NWB1_imgb0009.tif	n|m  n|m			
+batch-0002	4	EP23858790NWA1_imgb0008.tif	\raisebox 1 e x|-  / \raisebox - 1 e x|\swarrow  .|-			
+batch-0002	10	EP23779296NWA1_imgb0002.tif	-|\tt  -|\overline  .|\xi  r|\varphi  .|\xi			
+batch-0002	12	EP23775247NWA1_imgb0001.tif	-|I c I E q u a t i o n 1 1 c			
+batch-0002	13	EP23201831NWB1_imgb0002.tif	0|O			
+batch-0002	14	EP24200093NWA1_imgb0001.tif	-|l			
+batch-0002	16	EP20770170NWB1_imgb0001.tif	-|c			
+batch-0002	17	EP25184199NWA2_imgb0009.tif	-|-			
+batch-0002	19	EP26152383NWA2_imgb0016.tif	I|1  -|\neg			
+batch-0002	20	EP24873037NWA1_imgb0002.tif	I|l			
+batch-0002	21	EP24216057NWA2_imgb0001.tif	-|l S | E q u t i o n I |  \frac 1|-  a|g  a|g			
+batch-0002	26	EP22960418NWA1_imgb0055.tif	-|( 9 )			
+batch-0002	27	EP20800250NWB1_imgb0002.tif	-|*  -|*			
+batch-0002	28	EP24208567NWA1_imgb0007.tif	-|-			
+batch-0002	30	EP23826214NWA1_imgb0001.tif	-|\pmb  -|\pmb  -|\pmb  -|\pmb  -|\pmb  -|\pmb  -|\pmb  -|\pmb 2 \pmb H \pmb  2 H|-			
+batch-0002	33	EP24792162NWA1_imgb0007.tif	-|\boldmath  -|\boldmath  -|\boldmath  -|\boldmath  -|\boldmath  O X|\scriptsize 0 x  -|\boldmath  -|\boldmath  -|\boldmath  O X|\scriptsize 0 x  -|\boldmath  -|\boldmath  -|\scriptsize  -|\boldmath \Psi \cdot \cdot \cdot \cdot \cdot \cdot \boldmath ( 7 )			
+batch-0002	35	EP23879793NWA1_imgb0003.tif	-|\tiny  -|\c  -|\c			
+batch-0002	36	EP22213059NWB1_imgb0011.tif	,|-  ù|d			
+batch-0002	38	EP21717443NWB1_imgb0004.tif	T O|I 0  T O|I 0			
+batch-0002	43	EP21709464NWB1_imgb0001.tif	-|.			
+batch-0002	47	EP23307273NWA1_imgb0015.tif	l \Delta T|1 4 7  l \Delta T|1 4 7			
+batch-0002	49	EP19854609NWB1_imgb0039.tif	\vec r i n / o u t t|\sim \P \uparrow \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi \Psi			
+batch-0002	50	EP17167075NWB1_imgb0006.tif	_t|\underset i =  _t|p t o \underset -  _t|\underset -  _t|\atop -  _t|\underset -  _t|\atop -  m j|-  -|( V )			
+batch-0002	53	EP25745488NWA1_imgb0010.tif	%|\tt y 0  %|\tt y 0  %|\tt y 0  %|\tt y 0	p2t	no	% read y_0
+batch-0002	54	EP21884924NWB1_imgb0044.tif	-|c c c  \widehat|\hat  i n|m  . .|\ddot  i n|m			
+batch-0002	56	EP22205844NWB1_imgb0005.tif	-|E Q . ( 3 )  .|'  .|'  .|'  .|'			
+batch-0002	57	EP21156002NWB1_imgb0007.tif	-|*			
+batch-0002	58	EP20874341NWB1_imgb0038.tif	-|.			
+batch-0002	60	EP23792129NWA1_imgb0004.tif	-|. .			
+batch-0002	61	EP23777884NWA1_imgb0011.tif	\raisebox 1 e x|-  \raisebox - 1 e x|-  .|-			
+batch-0002	62	EP14846223NWB1_imgb0133.tif	s|S			
+batch-0002	69	EP23198481NWA1_imgb0011.tif	}|.			
+batch-0002	70	EP19954457NWB1_imgb0001.tif	-|c c c c c c \boldmath  %|\circ \emptyset  -|\boldmath  W|\boldmath w  W|\boldmath w  -|\boldmath  W|\boldmath w  -|\ldots \boldmath ( 1			
+batch-0002	71	EP24198278NWA1_imgb0001.tif	-|0			
+batch-0002	74	EP23910600NWA1_imgb0157.tif	-|*  l|\l  i|\l  l|\l			
+batch-0002	78	EP21950362NWB1_imgb0007.tif	I|l  I|l  I|l  I j|l i			
+batch-0002	79	EP22777619NWB1_imgb0002.tif	*|\star			
+batch-0002	84	EP25202772NWA2_imgb0004.tif	\varnothing|\o			
+batch-0002	88	EP24181599NWA2_imgb0003.tif	C|O  C|O  -|\ldots ( F O R M U I A 1 )			
+batch-0002	89	EP23810653NWA1_imgb0008.tif	-|T a r g e t p o i n t c o o r d i n a t e Y :  b|a  a|b  Y|\Upsilon			
+batch-0002	90	EP24177022NWA1_imgb0014.tif	%|Y 0  C|c			
+batch-0002	93	EP19824686NWB1_imgb0007.tif	x|\chi  i|l			
+batch-0002	94	EP23796263NWA1_imgb0015.tif	a|s  a|s  -|\Biggl  e x p|\exp  e x p|\exp  -|\Biggr  -|\Biggr ] \Biggr ] .			
+batch-0002	95	EP24222146NWA1_imgb0010.tif	-|2  -|2  -|2  *|2  *|2			
+batch-0002	96	EP24164431NWA1_imgb0007.tif	m|n  m|n			
+batch-0002	97	EP23759817NWA1_imgb0010.tif	-|f z  \raisebox 1 e x 1 / \raisebox - 1 e x|| |  .|-  \raisebox 1 e x 1 / \raisebox - 1 e x|| |  .|-			
+batch-0002	98	EP22854976NWB1_imgb0001.tif	-|.			
+batch-0002	100	EP25184343NWA1_imgb0010.tif	z|Z			
+batch-0002	101	EP25163547NWA2_imgb0002.tif	\raisebox 1 e x|-  -|\bigm  \raisebox - 1 e x|-  .|-			
+batch-0002	102	EP21200098NWB1_imgb0028.tif	\Rightarrow|\implies			
+batch-0002	104	EP24201410NWA2_imgb0001.tif	s|-			
+batch-0002	105	EP18937192NWB1_imgb0009.tif	T|\Upsilon			
+batch-0002	106	EP24774076NWA1_imgb0003.tif	-|\tt	neither	no	font
+batch-0002	108	EP25182230NWA1_imgb0012.tif	"""|' '"			
+batch-0002	110	EP22929358NWA1_imgb0044.tif	\ldots|. . .			
+batch-0002	116	EP23831554NWA1_imgb0001.tif	%|@ 6			
+batch-0002	118	EP23845624NWA1_imgb0011.tif	a|\alpha	p2t	no	a read alpha
+batch-0002	121	EP23315054NWB1_imgb0038.tif	f l i|\int t \nmid  _t U S P a|-  -|\nmid s p			
+batch-0002	122	EP25220741NWA2_imgb0010.tif	N R B D L|\infty \ell \uparrow \infty \ell \infty \ell \infty \ell \infty \ell \infty \ell \infty \ell \infty \ell			
+batch-0002	123	EP23160280NWB1_imgb0002.tif	\times|x	neither	no	x as times: ref \times, image letter x
+batch-0002	126	EP23864416NWA1_imgb0003.tif	\underset K|*  \sum|K \underset  -|\underset  -|\sum  \sum|\underset  1|i  1|i  -|\sum \underset i = j  1|i			
+batch-0002	128	EP21215545NWB1_imgb0047.tif	%|V o  %|V o			
+batch-0002	130	EP23922460NWA1_imgb0001.tif	\propto|x  1|l			
+batch-0002	131	EP24185024NWA1_imgb0007.tif	l f|I t  n|h  l f|I t  r|l  n|m			
+batch-0002	133	EP22715171NWB1_imgb0007.tif	a r|o i n  e|t  m a x|s t e r  m|s u  a|\alpha ·			
+batch-0002	134	EP20178661NWB1_imgb0026.tif	-|i			
+batch-0002	135	EP22171328NWB1_imgb0001.tif	-|.			
+batch-0002	137	EP23186825NWB1_imgb0001.tif	-|c			
+batch-0002	143	EP20852545NWB1_imgb0024.tif	O|0			
+batch-0002	145	EP22173518NWB1_imgb0039.tif	-|\cdot \cdot \cdot 1			
+batch-0002	147	EP22936037NWA1_imgb0008.tif	\surd|V  -|\tiny  -|\tiny  + [ D V 1 2 _t 5 ] 2 + [ D V 1 2 _t 7 ] 2 )|-			
+batch-0002	152	EP24190241NWB1_imgb0002.tif	-|l  -|.			
+batch-0002	155	EP18942113NWB1_imgb0001.tif	-|\theta m			
+batch-0002	156	EP16703340NWB1_imgb0002.tif	\theta|\Theta  \times|\textsc x			
+batch-0002	157	EP23188915NWB1_imgb0002.tif	-|\lceil E q u a t i o n 1 \rceil			
+batch-0002	160	EP24158595NWA1_imgb0001.tif	-|o f t h e r e g i o n o f t h e  -|/			
+batch-0002	161	EP24305324NWA1_imgb0026.tif	\widehat|-  \iota|\overline \imath			
+batch-0002	162	EP24197476NWA1_imgb0073.tif	-|\Delta m = \frac - \pi r \cdot g \cdot \frac 1 \Delta N 3 6 0 1 \cdot \frac 1 \Delta N 3 6 0 1 \cdot \Delta 1 8 0 \widehat \omega \varepsilon A 1 \Delta m m = \frac - \pi r \cdot g E q u e t i o n 6 3			
+batch-0002	163	EP21863036NWB1_imgb0006.tif	*|\star	neither	no	* and star
+batch-0002	168	EP23754444NWB1_imgb0001.tif	\dot|-  -|\cdot			
+batch-0002	170	EP23766408NWA1_imgb0038.tif	9 0|O			
+batch-0002	171	EP20864902NWB1_imgb0010.tif	-|\cdot \cdot \cdot			
+batch-0002	177	EP24795528NWA1_imgb0012.tif	-|'  _t|-  _t|-  -|'  _t|-  -|- N e g - N e g -  -|'  _t|-	p2t	no	subscripts garbled
+batch-0002	179	EP23902113NWA1_imgb0027.tif	%|V \varphi  %|V \varphi			
+batch-0002	186	EP22712552NWB1_imgb0006.tif	1|I  1|I  1|I  %|H 0			
+batch-0002	188	EP21747815NWB1_imgb0001.tif	-|\renewcommand \arraystretch 1 . 2  \Sigma|\sum  i|1  \Sigma|\sum  i|1  \Sigma|\sum			
+batch-0002	190	EP24190815NWA1_imgb0006.tif	t|i  t|l			
+batch-0002	191	EP24825715NWA1_imgb0011.tif	-|\textsf  -|\texttt  -|\texttt  -|\texttt  -|\texttt  -|\texttt	neither	no	font
+batch-0002	192	EP22192310NWB1_imgb0014.tif	'|\tiny \varphi			
+batch-0002	193	EP22857074NWB1_imgb0015.tif	-|\thinspace			
+batch-0002	194	EP18888653NWB1_imgb0090.tif	\Vert|\|  \Vert|\|  \Vert|\|  \Vert|\|  \Vert|\|  \Vert|\|			
+batch-0002	195	EP25195019NWA1_imgb0007.tif	-|l			
+batch-0002	196	EP18179037NWB1_imgb0006.tif	ä|i a  n|r	p2t	no	Arfangsgewicht
+batch-0002	198	EP20158069NWB1_imgb0011.tif	v|\nu			
+batch-0002	199	EP21893990NWB1_imgb0023.tif	.|,			
+batch-0002	200	EP19841123NWB1_imgb0308.tif	\times|x  \times|x			
+batch-0002	203	EP24195902NWA1_imgb0014.tif	-|l  \underset S i g n a l T e r m s ( h s , p ( n ) )|-  -|S i g n a t 7 e r m s ( h x , p ( n ) )  \underset I m a g e T e r m s ( \Delta h p ( n ) )|-  -|I m a g e T e r m s ( \Delta h p ( n ) )  \underset D C T e r m s ( d c p )|-  -|D C T e r m s ( d c p ) ( 5 )	both	yes	ref: x^* set as x * (minor); p2t: Signat7erms, h_x
+batch-0002	204	EP20715500NWB1_imgb0027.tif	"'|"""			
+batch-0002	205	EP25184945NWA1_imgb0015.tif	n s o v|I S O V  o r m|\geq 0  p|f  s|S  o r m -|O N \cdot \cdot \cdot  n e g|f o S  o r m|O N .			
+batch-0002	207	EP24196431NWA1_imgb0052.tif	\ll|< <	neither	no	<< and \ll
+batch-0002	209	EP21744558NWB1_imgb0002.tif	/|-			
+batch-0002	211	EP23896013NWA1_imgb0003.tif	\Vert|\|  \Vert|\|  -|*  -|(  \Vert|\|  \Vert|\|			
+batch-0002	213	EP22150070NWB1_imgb0012.tif	-|\cdot  \nu|v  ,|\cdot			
+batch-0002	221	EP22885192NWB1_imgb0012.tif	C|\varepsilon  C|\varepsilon  C|\varepsilon  C e|\varepsilon s			
+batch-0002	223	EP20813369NWB1_imgb0010.tif	-|[ M a t h . \underset  -|9 ]			
+batch-0002	226	EP19926299NWB1_imgb0002.tif	-|\ldots _t \tiny ( 2 )	p2t	no	adds ..._(2)
+batch-0002	227	EP21754481NWB1_imgb0007.tif	-|l ` ` E q u a t i o n 8 >  :|.  :|;			
+batch-0002	228	EP21820833NWB1_imgb0001.tif	\langle|\tt <  \rangle \langle|> <  \rangle \ldots \langle|> . . . <  \rangle|>			
+batch-0002	229	EP20890052NWB1_imgb0002.tif	n|\eta			
+batch-0002	232	EP23214856NWA1_imgb0004.tif	-|2 )			
+batch-0002	233	EP16185985NWB1_imgb0001.tif	-|\sf  -|\sf  -|\sf  -|\sf  -|\sf  -|\sf  -|\sf  -|\sf  -|\sf  -|\sf			
+batch-0002	235	EP19927206NWB1_imgb0002.tif	-|j  j|-  -|j  j|-  -|j  j|-  ;|.			
+batch-0002	237	EP20875733NWB1_imgb0002.tif	-|\underset \underset ( E q u a t i o n 2 )  \underset \theta|-  -|\underset ( E q u a t i o n 2 ) a r g m i n 2			
+batch-0002	238	EP23307427NWA1_imgb0052.tif	-|E q u a t i o n S ( N - 2 ) \otimes X 1 X 2 \otimes U ( \frac t 2 , \vec \delta * ) E q u a t i o n S ( N - 1 , N ) = 2 3			
+batch-0002	240	EP24736293NWA1_imgb0011.tif	-|\underset  S|\jmath \underset k h			
+batch-0002	242	EP20841712NWB1_imgb0343.tif	a|o  a|o  \times|x			
+batch-0002	243	EP21212129NWB1_imgb0002.tif	'|1  f y|\gamma			
+batch-0002	244	EP19830682NWB1_imgb0001.tif	[ 3 ]|-			
+batch-0002	249	EP23941844NWA1_imgb0010.tif	%|9 6			
+batch-0002	252	EP25168783NWA2_imgb0002.tif	\Delta|A  /|-			
+batch-0002	254	EP21741795NWB1_imgb0005.tif	-|[ \tt E q u a t i o n 1 ]  -|\frac  L|m I			
+batch-0002	256	EP24215299NWA1_imgb0014.tif	\overline|\bar			
+batch-0002	257	EP24849437NWA1_imgb0005.tif	-|l  -|\tt  L|\tt 1  -|\tt  \times|X \tt			
+batch-0002	261	EP22197345NWB1_imgb0003.tif	\Omega|Q			
+batch-0002	262	EP24165639NWB1_imgb0036.tif	\ldots|. . .			
+batch-0002	263	EP21824737NWB1_imgb0028.tif	_t|-			
+batch-0002	264	EP20875734NWB1_imgb0001.tif	I|l  %|V 0			
+batch-0002	266	EP23172479NWB1_imgb0004.tif	C|c  -|\sf			
+batch-0002	270	EP18884255NWB1_imgb0013.tif	-|r c l  -|1 ]			
+batch-0002	275	EP15805344NWB1_imgb0001.tif	%|Y 0			
+batch-0002	278	EP25178877NWB1_imgb0005.tif	0|O  \&|B  0|O  )|-  o|O			
+batch-0002	281	EP24200382NWA1_imgb0005.tif	-|. .	neither	no	spacing
+batch-0002	285	EP25154560NWA2_imgb0031.tif	-|\sf			
+batch-0002	288	EP25179146NWA1_imgb0003.tif	é|\acute e  é|\acute e			
+batch-0002	289	EP24163492NWA1_imgb0016.tif	-|( 6 ) -			
+batch-0002	291	EP22160306NWB1_imgb0022.tif	\Vert|\parallel  \Vert|\parallel			
+batch-0002	292	EP25196931NWA1_imgb0005.tif	t|l  t|l	p2t	no	malerial
+batch-0002	295	EP22178379NWB1_imgb0001.tif	.|-  \overline|\bar  \overline|\bar			
+batch-0002	299	EP20782768NWB1_imgb0004.tif	\overline|\bar  \overline|\bar  -|L i n e a r M o d e l ;			
+batch-0002	303	EP20843833NWB1_imgb0031.tif	-|\scriptsize  -|\scriptsize			
+batch-0002	306	EP21808026NWB1_imgb0005.tif	\widehat|\hat  \widehat|\hat  \widehat|\hat  \ldots|. . .  \widehat|\hat	neither	no	hat/widehat
+batch-0002	307	EP21711496NWB1_imgb0002.tif	l|I			
+batch-0002	308	EP24202748NWA1_imgb0001.tif	\rrbracket|Z T .			
+batch-0002	311	EP22823871NWB1_imgb0007.tif	%|0 \not =			
+batch-0002	313	EP23216016NWB1_imgb0001.tif	-|)			
+batch-0002	317	EP25154611NWA2_imgb0004.tif	-|\neg  \gg|> >			
+batch-0002	320	EP25176357NWA2_imgb0005.tif	\langle|<  \rangle \langle|> <  \rangle|>			
+batch-0002	324	EP22770998NWB1_imgb0002.tif	-|( 2 ) ;			
+batch-0002	325	EP21751280NWB1_imgb0019.tif	\raisebox 1 e x|-  \raisebox - 1 e x|-  .|-  -|. . . . .			
+batch-0002	328	EP24784821NWA1_imgb0008.tif	f|s  ,|s	both	yes	ref: last theta_s lost its s (5/24 theta,); p2t: theta_f read theta_s
+batch-0002	330	EP19728688NWB1_imgb0018.tif	-|0  -|0			
+batch-0002	331	EP20894595NWB1_imgb0016.tif	-|\tiny			
+batch-0002	333	EP24770293NWA1_imgb0002.tif	-|.			
+batch-0002	339	EP21724130NWB1_imgb0001.tif	1|l			
+batch-0002	340	EP25187526NWA1_imgb0014.tif	*|\star  *|\star			
+batch-0002	342	EP23932157NWA1_imgb0029.tif	\gg|> >  \ll|< <  \ll|< <			
+batch-0002	343	EP24778679NWA1_imgb0001.tif	-|\ensuremath			
+batch-0002	345	EP19157957NWB1_imgb0004.tif	-|*  -|. \ldots \ldots \ldots \ldots \ldots \ldots \ldots . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .			
+batch-0002	350	EP22213061NWB1_imgb0005.tif	\sum|\Sigma			
+batch-0002	351	EP23307070NWA1_imga0003.tif	\cdot|. |  -||			
+batch-0002	353	EP20875565NWB1_imgb0002.tif	-|l  /|-	p2t	no	/ lost
+batch-0002	354	EP21738713NWB1_imgb0021.tif	é|e  à|\dot a  é|e  à|\dot a			
+batch-0002	355	EP21000004NWB1_imgb0001.tif	-|\widetilde  -|\texttt  -|\texttt  -|\texttt  -|\texttt			
+batch-0002	358	EP25178160NWA2_imgb0001.tif	-|R T T T T			
+batch-0002	359	EP21821198NWB1_imgb0033.tif	\in|=			
+batch-0002	365	EP24175398NWA1_imgb0009.tif	\Delta|\varDelta			
+batch-0002	366	EP23831546NWA1_imgb0001.tif	l|L  l|\underline L  * l|\star L  -|\ldots			
+batch-0002	367	EP20863427NWB1_imgb0004.tif	\Phi|\varPhi			
+batch-0002	369	EP23184270NWB1_imgb0002.tif	-|\sf  -|\sf  -|\sf  -|\sf			
+batch-0002	370	EP23188978NWA1_imgb0024.tif	-|l  t ,|-  -|e  e|=  G|c  N|R  t ,|-  ,|e  e|a  t ,|-  , s|e e  c|e  C O|c o  t ,|-  , c|e e  \rightarrow|-  P t ,|\sum  s|-  l|c a c i  e|=  t ,|-  , s|e e  l|i  a|n  a|o  t ,|-  , l o a d l o a d . f i x + \sum e E \mu|-  d P t , c , l|i  a|n  -|i x + \sum s S \mu e , d P c e , i o n d  -|o a d , f i  -|e n c  n C O|-  t ,|-  ,|e  \rightarrow Y|- i l			
+batch-0002	371	EP20183289NWB1_imgb0004.tif	}|)			
+batch-0002	372	EP21175670NWB1_imgb0001.tif	\rho|p  -|\ldots	p2t	no	rho read p, adds dots
+batch-0002	373	EP19891662NWB1_imgb0009.tif	\overline v|\sigma  -|.			
+batch-0002	374	EP23775091NWA1_imgb0014.tif	%|0 \backslash \ensuremath  -|\ensuremath			
+batch-0002	376	EP24164562NWA1_imgb0311.tif	\widehat|\hat			
+batch-0002	377	EP23183110NWB1_imgb0073.tif	\widehat|\hat  \underset \widehat s|*  -|\hat S  \widehat|\hat  \widehat|\hat  \widehat|\hat	p2t	no	s-hat read S-hat
+batch-0002	379	EP24164826NWA1_imgb0007.tif	\overline|\bar			
+batch-0002	380	EP23173404NWB1_imgb0002.tif	-|J J  *|\star			
+batch-0002	382	EP24780540NWA1_imgb0011.tif	%|\frac \circ 6			
+batch-0002	384	EP23215128NWB1_imgb0001.tif	-|l  -|\small  -|\small  e|s \small  e|s  -|\small  e|s  -|\small  -|\small  e|s			
+batch-0002	386	EP26152147NWA2_imgb0012.tif	-|) \space \space k H < k L \space \space \space \space k H < k L x L =			
+batch-0002	388	EP22196613NWB1_imgb0041.tif	[|-  1|\atop  ]|-			
+batch-0002	389	EP23907465NWA1_imgb0001.tif	-|[ R e I a t i o n a I E x p r e s i o n 1 ]  0|-  -|.			
+batch-0002	391	EP25153091NWA1_imgb0001.tif	-|.			
+batch-0002	404	EP21792231NWB1_imgb0002.tif	-|\cdot  x +|\cdot			
+batch-0002	413	EP20216447NWB1_imgb0003.tif	O|0  O|0			
+batch-0002	415	EP23189527NWA1_imgb0011.tif	-|c  -|c c  c|-  -|c c  -|y c S  S y|-			
+batch-0002	418	EP25218141NWA2_imgb0017.tif	\tilde|\widetilde			
+batch-0002	419	EP18727910NWB1_imgb0020.tif	%|Y 0  \frac|\underline  1 c m 2|-  %|Y 0  %|Y 0	p2t	no	% read y_0
+batch-0002	422	EP23810778NWA1_imgb0013.tif	\lceil|[  \rceil|]	neither	no	ceil/bracket ambiguous in image
+batch-0002	423	EP21826627NWB1_imgb0002.tif	v|\nu			
+batch-0002	425	EP24179858NWB1_imgb0012.tif	-|r c c c c c c c c  -|\small  -|\small  -|\small  -|\small  -|\small  -|\small  -|\small  -|\small  -|\small  -|\small  -|\small  -|\small  -|\small  -|\small  -|\small  -|\small  -|\small  -|\small  -|\small  -|\small  -|\small  -|\small  -|\small  -|\small  4 5 4 5|\small 3 8 \small 3 8 \small 3 7 \small  -|\small 3 7 \small  -|\small 4 0 \small 3 8 \small 3 8 \small  -|\small  -|\small 4 0 \small 4 0 \small 4 0 \small  -|\small  3 8 3 8|\small  3 7|\small  3 7|\small  -|\small  3 8 3 8 3 7 3 7 3 7 4 0 4 0 4 0 3 7 3 7 3 7 3 7 4 0 4 0 4 0 4 0 3 7 3 7 3 7 3 7 4 0 4 0 4 0|\small			
+batch-0002	426	EP24904055NWA1_imgb0006.tif	-|\frac  s|S			
+batch-0002	428	EP22741863NWB1_imgb0001.tif	-|\tt  \times|x			
+batch-0002	429	EP21201095NWB1_imgb0005.tif	\widehat|\hat  \widehat|\hat			
+batch-0002	431	EP22763000NWB1_imgb0001.tif	n o t l o n g e r t h a n 8 0 0 n m A v e r a g e r e f l e c t a n c e a t n o t s h o r t e r t h a n 3 0 0 n m a n d n o t l o n g e r t h a n 5 0 0 n m|\frac ( 1 ) \frac	p2t	no	truncated
+batch-0002	432	EP24192930NWA2_imgb0025.tif	%|Y 0			
+batch-0002	434	EP25187002NWA1_imgb0026.tif	-|\ldots \ldots \ldots \ldots			
+batch-0002	437	EP24151398NWA1_imgb0003.tif	-|\theta w = t a n - 1 ( \frac \eta d \eta w )			
+batch-0002	438	EP25171802NWA1_imgb0001.tif	\widehat|\hat  \nu|v	neither	no	bold v vs nu: ambiguous in the image
+batch-0002	441	EP20835504NWB1_imgb0009.tif	F w|\hat \Gamma W  b ( \frac|-  L )|\binom \hat \imath j			
+batch-0002	444	EP19939279NWB1_imgb0003.tif	-|. .			
+batch-0002	445	EP23779375NWA1_imgb0001.tif	-|\tt  -|\tt  -|\tt  -|\tt  -|\tt  f|E			
+batch-0002	446	EP20733241NWB1_imgb0005.tif	-|*  L|-			
+batch-0002	448	EP24201387NWA1_imgb0002.tif	-|. .			
+batch-0002	450	EP20720572NWB1_imgb0007.tif	\ldots|. . .			
+batch-0002	451	EP21193711NWB1_imgb0006.tif	-|\texttt	neither	no	font
+batch-0002	454	EP22909937NWB1_imgb0021.tif	-|1  -|\ensuremath			
+batch-0002	456	EP23859216NWA1_imgb0009.tif	-|\tt  -|\biggl  -|\tt  -|*  _t|\perp  _t|\perp \tt  -|\tt  -|\biggr			
+batch-0002	457	EP21716877NWB1_imgb0010.tif	\raisebox 1 e x 1 / \raisebox - 1 e x|V  .|-  -|\bar	p2t	no	1/2 read V2
+batch-0002	458	EP21854316NWB1_imgb0001.tif	C|-			
+batch-0002	465	EP20837279NWB1_imgb0006.tif	?|\AA			
+batch-0002	466	EP21168449NWB1_imgb0023.tif	\widehat|\hat  -|=	ref	yes	ref lacks '=' after rho-hat; p2t right
+batch-0002	467	EP23835232NWA1_imgb0002.tif	\leqq|\leq  \leqq|\leq			
+batch-0002	473	EP23903897NWA1_imgb0003.tif	-|. .			
+batch-0002	477	EP24192036NWA1_imgb0001.tif	x \in|X = \overline  H|1 1  W|1			
+batch-0002	479	EP23177863NWB1_imgb0006.tif	-|-  -|-  -|-			
+batch-0002	481	EP22793461NWB1_imgb0039.tif	-|\pmb  -|\pmb  -|\pmb  -|\pmb			
+batch-0002	483	EP25173501NWA1_imgb0011.tif	4|n			
+batch-0002	484	EP24213520NWA1_imgb0007.tif	\cong|\simeq  H|I I  - 2 i 3 J 3 ( - i \beta ) ( 4 H 3 - 3 H )|-			
+batch-0002	485	EP18769416NWB1_imgb0009.tif	-|\substack \scriptsize  -|\normalsize	neither	no	size
+batch-0002	488	EP20722700NWB1_imgb0006.tif	h|k  r|p  c|2			
+batch-0002	489	EP24166999NWB1_imgb0001.tif	p m|P T M  \cdot|-  -|C  0|i n  G 1 - G 2 x|C L i n A			
+batch-0002	490	EP23190660NWA1_imgb0003.tif	\omega|\varpi  -|\omega n	p2t	no	omega read varpi
+batch-0002	492	EP22742126NWB1_imgb0002.tif	S|s			
+batch-0002	493	EP23218983NWA1_imgb0001.tif	-|*  Y S|\Upsilon  Y S|\Upsilon  Y S|\Upsilon  -|\times ( 1 )			
+batch-0002	494	EP19154180NWB1_imgb0002.tif	\raisebox 1 e x|-  \raisebox - 1 e x|-  .|-			
+batch-0002	495	EP24202989NWA1_imgb0004.tif	-|\sf  -|\sf			
+batch-0002	498	EP24860171NWA1_imgb0003.tif	-|l			
+batch-0002	499	EP20773702NWB1_imgb0014.tif	'|,			
+batch-0002	500	EP18710519NWB1_imgb0003.tif	-|\tt			
