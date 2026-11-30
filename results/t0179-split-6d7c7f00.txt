@@ -1,0 +1,14 @@
+# T-0179 full run after the rerun: python3 tools/t0179_split.py ~/PatentME-600k/work/run-files/t0179/ink/*/batch-*.tsv (beelink, 2026-11-30)
+# all 1,340 batches pdfdrill 6d7c7f00, inkcmp-formula 20c7c69 on gmktec, ser7, peladn (gs 10.08.0); residuals identical to results/t0179-split-full.txt line by line (patentme-600k-fe)
+files 1340, rows 1339164
+mathml  empty_rendering rows       6  scored       0  -
+mathml  missing_glyph  rows     525  scored     525  q1 0.1061  median 0.2050  q3 0.3608
+mathml  no_reading     rows     222  scored       0  -
+mathml  not_compiled   rows     309  scored       0  -
+mathml  ok             rows  668520  scored  668518  q1 0.0585  median 0.1184  q3 0.2381
+p2t     empty_rendering rows     336  scored       0  -
+p2t     missing_glyph  rows    1312  scored    1312  q1 0.0687  median 0.1623  q3 0.3268
+p2t     no_reading     rows    6199  scored       0  -
+p2t     not_compiled   rows   30256  scored       0  -
+p2t     ok             rows  631479  scored  631479  q1 0.0534  median 0.1091  q3 0.2202
+both scored 632369: p2t below mathml in 308436 (48.8 %); medians mathml 0.1154, p2t 0.1092
