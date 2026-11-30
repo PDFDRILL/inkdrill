@@ -141,7 +141,11 @@ FAMILIES = [  # (regex on the PDF font name, preamble, family)
 #: eulervm only for Euler's maths letters (EURM). EUFM and EUSM are amsfonts' \mathfrak and \mathscr on a CM page:
 #: with them eulervm set every maths letter in Euler (held-out lib:cf848287cc59 p282 EUSM10, held-out2
 #: lib:327a74fce1f2 p79 EUFM10: CMMI letters read right in $..$ were rendered in EURM, all flagged)
-MATHFAM = [(r"EURM", r"\usepackage{eulervm}"), (r"NewTXMI|ntxmi|txmi|TXMI", r"\usepackage{newtxmath}"),
+#: txfonts's own fonts (rtxmi, rtxr) by txfonts, not newtxmath: its Times brackets and letters, where newtxmath's
+#: differ (held-out lib:1184a1a2e3b8 p290: a right \\[ 1\\leq G(P)\\leq S \\] flagged on ( and ); with txfonts the
+#: hybrid reading .0325 -> .0024, ours .0236 -> .0057, MathPix .0276 -> .0032)
+MATHFAM = [(r"EURM", r"\usepackage{eulervm}"), (r"^rtx(?:mi|r)\d*$", r"\usepackage{txfonts}"),
+           (r"NewTXMI|ntxmi|(?<!r)txmi|TXMI", r"\usepackage{newtxmath}"),
            (r"zplm|NewPXMI|pxmi", r"\usepackage{newpxmath}"),
            (r"TeX-math[ab]\d|^math[ab]\d", r"\usepackage{mathabx}"),   # mathabx: its own designs of \in, \geq, ...
            (r"MTMI|MTSY|MTEX", r"\usepackage{mathptmx}"),  # MathTime: no free version; mathptmx is its Times relative

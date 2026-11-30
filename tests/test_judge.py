@@ -840,6 +840,18 @@ class JudgeSetter(unittest.TestCase):
                 self.assertEqual(judge.MATHPTMX in judge.font_preamble(os.path.join(d, name, "page.pdf"), 1)[1], want,
                                  name)
 
+    def test_a_txfonts_page_is_set_with_txfonts(self):
+        """rtxmi/rtxr are txfonts's: set with txfonts, not newtxmath (held-out lib:1184a1a2e3b8 p290, a right display
+        flagged on its brackets); a newtxmath page keeps newtxmath"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-tx-") as d:
+            line = "Let $x + y = 2$ and $G(P) \\leq \\alpha$ here."
+            for name, pkg, want, other in (("tx", "txfonts", "\\usepackage{txfonts}", "\\usepackage{newtxmath}"),
+                                           ("ntx", "newtxmath", "\\usepackage{newtxmath}", "\\usepackage{txfonts}")):
+                _accent_case(d, name, line, "x", "\\usepackage{times}\\usepackage{%s}\n" % pkg)
+                pre = judge.font_preamble(os.path.join(d, name, "page.pdf"), 1)[1]
+                self.assertIn(want, pre, name)
+                self.assertNotIn(other, pre, name)
+
     def test_no_ot1_tt_without_cmtt(self):
         with tempfile.TemporaryDirectory(prefix="test-judge-tt-") as d:
             _accent_case(d, "rm", "Some plain text here.", "Some plain text here.")
