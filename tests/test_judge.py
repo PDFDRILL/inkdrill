@@ -822,6 +822,24 @@ class JudgeSetter(unittest.TestCase):
             _accent_case(d, "eu", "Some $x + y$ text.", "x", "\\usepackage{eulervm}\n")
             self.assertIn("\\usepackage{eulervm}", judge.font_preamble(os.path.join(d, "eu", "page.pdf"), 1)[1])
 
+    def test_a_mathptmx_page_is_set_with_mathptmx(self):
+        """maths letters in Times italic, digits in Times, CM only for symbols: mathptmx (held-out2 lib:7d0e122ab412
+        p391); Times text with CM maths keeps CM (board 0864 p4), and so does a CM page"""
+        ptmx = {("CMMI10", "O"): 18, ("CMR10", "O"): 58, ("CMSY10", "O"): 39, ("NimbusRomNo9L-Regu", "D"): 35,
+                ("NimbusRomNo9L-ReguItal", "L"): 160}
+        self.assertTrue(judge.mathptmx_page(ptmx))
+        self.assertFalse(judge.mathptmx_page({**ptmx, ("CMMI10", "L"): 22}), "a CMMI letter: CM maths")
+        self.assertFalse(judge.mathptmx_page({**ptmx, ("CMR10", "D"): 3}), "a CMR digit: CM maths")
+        self.assertFalse(judge.mathptmx_page({f: n for f, n in ptmx.items() if f[1] != "L"}), "no italic letter")
+        self.assertFalse(judge.mathptmx_page({f: n for f, n in ptmx.items() if not f[0].startswith("CM")}), "no maths")
+        with tempfile.TemporaryDirectory(prefix="test-judge-ptmx-") as d:
+            line = "Let $x + y = 2$ and \\textit{fields} of $\\alpha_{k}$ here."
+            for name, pre, want in (("ptmx", "\\usepackage{mathptmx}\n", True), ("tcm", "\\usepackage{times}\n", False),
+                                    ("cm", "", False)):
+                _accent_case(d, name, line, "x", pre)
+                self.assertEqual(judge.MATHPTMX in judge.font_preamble(os.path.join(d, name, "page.pdf"), 1)[1], want,
+                                 name)
+
     def test_no_ot1_tt_without_cmtt(self):
         with tempfile.TemporaryDirectory(prefix="test-judge-tt-") as d:
             _accent_case(d, "rm", "Some plain text here.", "Some plain text here.")
@@ -1990,7 +2008,7 @@ class JudgeMathsLetterFace(unittest.TestCase):
             self.assertGreaterEqual(res["style"], 6, "f i e l d s: text italic lost, style")
             res, out = _accent_case(d, "ok", page, "Let \\(x + y\\) be the \\textit{fields} of \\(u\\) here.",
                                     "\\usepackage{mathptmx}\n")
-            self.assertEqual((res["maths_style"], res["glyph"]), (0, 0), "x y u in CMMI for Nimbus: the stand-in")
+            self.assertEqual((res["maths_style"], res["glyph"]), (0, 0), "a right reading")
             real = judge.MATHMARK, judge.INKOFF
             judge.MATHMARK, judge.INKOFF = "", ""
             try:

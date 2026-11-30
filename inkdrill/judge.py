@@ -580,15 +580,32 @@ def pk_map() -> str:
 TYPE3_NAMELESS = re.compile(r"Type3 \(\d+ \d+ R\)")
 
 
+#: a Times page whose maths is mathptmx's: its letters Times italic, its digits Times, Computer Modern only for symbols
+MATHPTMX = r"\usepackage{mathptmx}"
+
+
+def mathptmx_page(kinds: dict) -> bool:
+    """the page's maths is set by mathptmx: maths fonts on the page (mathptmx takes . , < > from CMMI, + = ( ) from
+    CMR, Greek from Symbol, the rest from CMSY/CMEX; CMR is maths on a Times page), but CMMI draws no letter and CMR no digit, and Times italic
+    draws letters. `kinds`: glyph count per (font, L letter | D digit | O other). Without it the judge set such a page's
+    maths letters in CMMI against the page's Nimbus italic: held-out2 lib:7d0e122ab412 p391, a cases display's 0 and
+    + flagged beside them (MathPix 0.0210 -> 0.0041 with mathptmx). Times with CM maths has CMMI letters and CMR
+    digits (board 0864 p4: 22 and 136) and keeps CM"""
+    has = lambda r, k: any(n for (f, kk), n in kinds.items() if kk == k and re.match(r, f))
+    maths = any(re.match(r"CM(?:MI|SY|EX|R)\d|StandardSymL|Symbol", f) for f, _ in kinds)   # a short line: + = only
+    return maths and not has(r"CMMI\d", "L") and not has(r"CMR\d", "D") and has(TIMES_ITALIC, "L")
+
+
 def font_preamble(pdf: str, page: int) -> tuple[str, str]:
     """the page's text family, chosen by glyph count, plus any maths family it uses; "unmapped" when most text
     glyphs are in fonts no FAMILIES entry sets (the judge then reports STATUS FONT_UNMAPPED, no residual)"""
-    glyphs, font = collections.Counter(), ""
+    glyphs, font, kinds = collections.Counter(), "", collections.Counter()
     for fn, c in re.findall(r'<font name="([^"]*)"|<char c="(.*?)"', stext(pdf, str(page))):
         if fn:
             font = fn.split("+")[-1]
         elif c.strip():
             glyphs[font] += 1
+            kinds[(font, "L" if re.fullmatch("[A-Za-z]", c) else "D" if c.isdigit() else "O")] += 1
     fams, unmapped, nameless = collections.Counter(), 0, 0
     for n, cnt in glyphs.items():
         if re.search(MATHFONT + r"|Inconsolata|Courier|CMTT|Mono|Symbol|Dingbat", n):
@@ -606,6 +623,8 @@ def font_preamble(pdf: str, page: int) -> tuple[str, str]:
     fam = fams.most_common(1)[0][0] if fams else "cm"
     pre = [next(p for _, p, f in FAMILIES if f == fam)]
     pre += [p for r, p in MATHFAM if any(re.search(r, n) for n in glyphs)]
+    if mathptmx_page(kinds) and MATHPTMX not in pre:
+        pre.append(MATHPTMX)
     if any(re.match(r"(?:LinLibertineI|LibertineMathMI)\d*$", n) for n in glyphs):
         pre = [x for x in pre if x != r"\usepackage{newtxmath}"] + [NEWTX_LIBERTINE]
     if any(re.search(TIMES_ITALIC, n) for n in glyphs) and not any(re.match(r"CMTI\d", n) for n in glyphs):
