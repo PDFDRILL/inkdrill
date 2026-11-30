@@ -9,6 +9,18 @@ repository plus pinned sources of a GLYPHDRILL3 checkout (`gd3.pin`);
     make GD3=<GLYPHDRILL3 checkout>         # e.g. GD3=$HOME/GLYPHDRILL3; checks gd3.pin, builds build/
     make test GD3=<GLYPHDRILL3 checkout>    # C tests, then python3 -m unittest discover -s tests -t .
 
+A plain `make` stops at "no GLYPHDRILL3 checkout" unless `../GLYPHDRILL3` exists, which is the case in a `git archive`
+export. Give it GLYPHDRILL3 at the commit `gd3.pin` names (its second line), a checkout or an export of that commit:
+
+    git -C <GLYPHDRILL3 repo> archive <commit from gd3.pin> | tar -x -C <dir>
+    make GD3=<dir>
+
+Acceptance of the formula comparison (`bin/inkcmp-formula`; needs pdflatex, gs and, for raster images, magick):
+
+    bin/inkcmp-formula <batch-NNNN> [...] --out rows.tsv          # pdfdrill's PatentME batches: one row per formula and source
+    bin/inkcmp-formula --image <tif|png|pgm|pdf> --latex '<latex>' [--face courier] [--inline]
+                                                                  # one item: a residual, or NA and the reason
+
 The purpose is to **support high-quality scanning by locating errors and
 areas other tools have missed** — a cross-check, not an OCR engine.
 Given a page and another tool's opinion of it, say what that tool did
