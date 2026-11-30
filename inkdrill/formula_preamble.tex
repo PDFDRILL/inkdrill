@@ -1,0 +1,50 @@
+% The preamble pdfdrill's tools/patentme_tables.py writes for every PatentME reading (RENDER_PREAMBLE, pdfdrill
+% 9a61e172; identical in T-0179's mathml.tex and p2t.tex, 2026-11-29 and 2026-11-30 runs). inkcmp-formula --latex sets
+% one formula with it, so a residual from the one-item call equals T-0179's. Copied, not edited: change it only
+% together with pdfdrill's.
+\documentclass[12pt,border=1pt,multi=patrow]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath}
+\usepackage{newtxtext}
+\usepackage{newtxmath}
+% A letter maths has not is set from the text font. The OT1 maths fonts have
+% no accented letters, no \l or \o and no degree sign, and 14 of the 1,000
+% test rows used one; a T1 \mathrm would lose the upper-case Greek that
+% \mathrm{\Delta} needs, so the characters are mapped, not the alphabets.
+\newcommand{\pattext}[1]{\ifmmode\text{#1}\else#1\fi}
+\DeclareUnicodeCharacter{00E9}{\pattext{\'e}}
+\DeclareUnicodeCharacter{00E8}{\pattext{\`e}}
+\DeclareUnicodeCharacter{00E0}{\pattext{\`a}}
+\DeclareUnicodeCharacter{00E4}{\pattext{\"a}}
+\DeclareUnicodeCharacter{00F6}{\pattext{\"o}}
+\DeclareUnicodeCharacter{00FC}{\pattext{\"u}}
+\DeclareUnicodeCharacter{00F9}{\pattext{\`u}}
+\DeclareUnicodeCharacter{00B0}{\pattext{\textdegree}}
+\DeclareUnicodeCharacter{00B7}{\ifmmode\cdot\else\textperiodcentered\fi}
+\let\patl\l \DeclareRobustCommand{\l}{\pattext{\patl}}
+\let\pato\o \DeclareRobustCommand{\o}{\pattext{\pato}}
+\let\patAA\AA \DeclareRobustCommand{\AA}{\pattext{\patAA}}
+% newtxmath takes \dot \ddot \dddot \vec from its symbol font (slots A4..AE);
+% inside \mathrm or \mathbf amsmath would take the same slot from the text
+% font, which has nothing there. These four keep their own font.
+\expandafter\def\csname dot \endcsname{\mathaccent"02A4\relax}
+\expandafter\def\csname ddot \endcsname{\mathaccent"02A5\relax}
+\expandafter\def\csname dddot \endcsname{\mathaccent"02A8\relax}
+\expandafter\def\csname vec \endcsname{\mathaccent"02AE\relax}
+\newcommand{\patblank}{\phantom{X}}
+% A row whose image is set in Courier: a maths version of its own, so the
+% Times rows are untouched. Letters, digits and plain punctuation come from
+% Courier; upper-case Greek keeps newtxmath's glyph (T1 Courier has none).
+\DeclareMathVersion{courier}
+\SetSymbolFont{operators}{courier}{T1}{pcr}{m}{n}
+\SetMathAlphabet{\mathbf}{courier}{T1}{pcr}{b}{n}
+\SetMathAlphabet{\mathit}{courier}{T1}{pcr}{m}{sl}
+\makeatletter
+\newcommand{\patcourier}{\fontfamily{pcr}\selectfont\mathversion{courier}%
+  \@tfor\c:=ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789./()[],;:\do
+    {\mathcode\expandafter`\c=\numexpr"7000+\expandafter`\c\relax}%
+  \@tfor\g:=\Gamma\Delta\Theta\Lambda\Xi\Pi\Sigma\Upsilon\Phi\Psi\Omega\do
+    {\count@=\g\relax\ifnum\count@>"6FFF \advance\count@ by -"7000 \fi
+     \expandafter\mathchardef\g=\count@}}
+\makeatother

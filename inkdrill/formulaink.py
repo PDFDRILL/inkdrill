@@ -207,18 +207,80 @@ def batch_rows(batch: str, work: str, binary: str = INKCMP_FORMULA) -> list:
 
 
 FIELDS = ("batch", "page", "img_name", "source", "status", "reason", "face", "residual")
+PREAMBLE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "formula_preamble.tex")
+
+
+def image_pgm(path: str, out: str) -> None:
+    """one image as an 8-bit PGM at 300 dpi: a PDF rendered by ghostscript (its first page); any other raster
+    (TIFF, PNG, PGM) read pixel for pixel, as pdfdrill places a PatentME TIFF at 0.24 bp per pixel"""
+    if path.lower().endswith(".pdf"):
+        subprocess.run(["gs", "-q", "-dNOPAUSE", "-dBATCH", "-dSAFER", "-sDEVICE=pgmraw", "-r300", "-dFirstPage=1",
+                        "-dLastPage=1", "-sOutputFile=" + out, path], check=True, stdout=subprocess.DEVNULL)
+    else:
+        subprocess.run(["magick", path + "[0]", "-alpha", "remove", "-colorspace", "Gray", "-depth", "8",
+                        "pgm:" + out], check=True)
+
+
+def reading_tex(latex: str, face: str = "times", inline: bool = False) -> str:
+    """one formula as pdfdrill's patentme_tables sets it: $\\displaystyle ...$ for a display, $...$ inline,
+    \\patcourier before it for a Courier image"""
+    inner = ("$%s$" if inline else "$\\displaystyle %s$") % latex
+    if face == "courier":
+        inner = "\\patcourier" + inner
+    with open(PREAMBLE, encoding="utf-8") as fh:
+        pre = fh.read()
+    return pre + "\\begin{document}\n\\begin{patrow}" + inner + "\\end{patrow}\n\\end{document}\n"
+
+
+def one(image: str, latex: str, face: str = "times", inline: bool = False, binary: str = INKCMP_FORMULA):
+    """the one-item call: (residual, None) or (None, reason) for one image and one LaTeX string"""
+    with tempfile.TemporaryDirectory(prefix="inkcmp-formula-") as w:
+        img = os.path.join(w, "img.pgm")
+        image_pgm(image, img)
+        with open(os.path.join(w, "r.tex"), "w", encoding="utf-8") as fh:
+            fh.write(reading_tex(latex, face, inline))
+        p = subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "-halt-on-error", "r.tex"],
+                           cwd=w, capture_output=True, text=True, errors="replace")
+        if p.returncode or not os.path.exists(os.path.join(w, "r.pdf")):
+            err = next((ln[2:] for ln in p.stdout.splitlines() if ln.startswith("! ")), "pdflatex failed")
+            return None, "not_compiled: " + err
+        rd = os.path.join(w, "r.pgm")
+        render(os.path.join(w, "r.pdf"), 600, rd)
+        q = subprocess.run([binary, img, rd], capture_output=True, text=True)
+        if q.returncode:
+            raise BatchError("one: " + q.stderr.strip())
+        v = q.stdout.split()[1]
+        if v != "NA":
+            return float(v), None
+        rp = read_pgm(open(rd, "rb").read())[0]
+        return None, "empty_rendering" if cropped(ink_of(*rp)) is None else "empty_image"
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="inkcmp-formula",
                                  description="each batch folder's readings against its images, by ink: one row per "
-                                             "formula and source (contracts/patentme-ink.md)")
-    ap.add_argument("batch", nargs="+", help="a batch-NNNN folder of pdfdrill's output")
+                                             "formula and source (contracts/patentme-ink.md); or, with --image and "
+                                             "--latex, one formula against one image: its residual on stdout, or "
+                                             "NA and the reason")
+    ap.add_argument("batch", nargs="*", help="a batch-NNNN folder of pdfdrill's output")
     ap.add_argument("--out", help="the rows' TSV (default: stdout)")
+    ap.add_argument("--image", help="one item: the image (TIFF, PNG or PGM at 300 dpi, or a PDF)")
+    ap.add_argument("--latex", help="one item: the formula's LaTeX, without $")
+    ap.add_argument("--face", choices=("times", "courier"), default="times", help="one item: the image's face")
+    ap.add_argument("--inline", action="store_true", help="one item: set in text style, as an inline row")
     a = ap.parse_args(argv)
     if not os.path.exists(INKCMP_FORMULA):
         print("inkcmp-formula: %s is not built (run make)" % INKCMP_FORMULA, file=sys.stderr)
         return 2
+    if (a.image is None) != (a.latex is None) or (a.image is not None) == bool(a.batch):
+        ap.error("give batch folders, or --image and --latex")
+    if a.image is not None:
+        if not os.path.exists(a.image):
+            print("inkcmp-formula: no image %s" % a.image, file=sys.stderr)
+            return 2
+        v, why = one(a.image, a.latex, a.face, a.inline)
+        print("%.4f" % v if why is None else "NA " + why)
+        return 0
     fh = open(a.out, "w", encoding="utf-8", newline="") if a.out else sys.stdout
     w = csv.DictWriter(fh, FIELDS, delimiter="\t", lineterminator="\n")
     w.writeheader()

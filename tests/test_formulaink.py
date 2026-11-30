@@ -158,6 +158,58 @@ class FormulaInk(unittest.TestCase):
         self.assertIn("0 refused", p.stderr)
 
 
+@unittest.skipUnless(HAVE and shutil.which("magick") and os.path.exists(F.INKCMP_FORMULA),
+                     "needs pdflatex, gs, magick and build/inkcmp-formula")
+class OneItem(unittest.TestCase):
+    """the one-item call (T-0180): an image file and a LaTeX string. Its equality with T-0179's batch residuals is
+    measured on real PatentME rows (20 of 20 and 5 Courier rows, work/run-files/t0180-acceptance); here: the image
+    route, the ranking, the two NA reasons and the argument checks, each side."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix="test-formulaink-one-")
+        d = cls.tmp.name
+        F.render(_pdf(d, "image", [FormulaInk.IMAGE[0]]), 300, os.path.join(d, "img.pgm"))
+        cls.img = os.path.join(d, "img.pgm")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_the_right_formula_beats_a_wrong_one(self):
+        right, why = F.one(self.img, FormulaInk.IMAGE[0])
+        wrong, why2 = F.one(self.img, FormulaInk.IMAGE[1])
+        self.assertIsNone(why); self.assertIsNone(why2)
+        self.assertGreater(wrong, 2 * right)
+
+    def test_a_png_and_a_pgm_of_one_image_agree(self):
+        png = os.path.join(self.tmp.name, "img.png")
+        subprocess.run(["magick", self.img, png], check=True)
+        self.assertEqual(F.one(png, FormulaInk.IMAGE[0]), F.one(self.img, FormulaInk.IMAGE[0]))
+
+    def test_na_reasons(self):
+        self.assertEqual(F.one(self.img, "\\frac{1}{")[0], None)
+        self.assertTrue(F.one(self.img, "\\frac{1}{")[1].startswith("not_compiled: "))
+        self.assertEqual(F.one(self.img, "\\phantom{x}"), (None, "empty_rendering"))
+
+    def test_how_a_formula_is_set(self):
+        self.assertIn("\\begin{patrow}$\\displaystyle x$\\end{patrow}", F.reading_tex("x"))
+        self.assertIn("\\begin{patrow}$x$\\end{patrow}", F.reading_tex("x", inline=True))
+        self.assertIn("\\begin{patrow}\\patcourier$\\displaystyle x$", F.reading_tex("x", face="courier"))
+        self.assertNotIn("\\patcourier$", F.reading_tex("x"))
+
+    def test_the_command_line(self):
+        p = subprocess.run([BIN, "--image", self.img, "--latex", FormulaInk.IMAGE[0]], capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(p.stdout.strip(), F.fmt(F.one(self.img, FormulaInk.IMAGE[0])[0]))
+        p = subprocess.run([BIN, "--image", self.img, "--latex", "\\phantom{x}"], capture_output=True, text=True)
+        self.assertEqual((p.returncode, p.stdout.strip()), (0, "NA empty_rendering"))
+        for bad in (["--image", self.img], ["--latex", "x"], [self.tmp.name, "--image", self.img, "--latex", "x"], []):
+            self.assertEqual(subprocess.run([BIN] + bad, capture_output=True).returncode, 2, bad)
+        p = subprocess.run([BIN, "--image", self.img + ".missing", "--latex", "x"], capture_output=True, text=True)
+        self.assertEqual(p.returncode, 2)
+
+
 class FormulaInkUnits(unittest.TestCase):
     def test_resample_keeps_half_covered_ink(self):
         m = [[True, False], [False, False]]
