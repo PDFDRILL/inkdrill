@@ -14,22 +14,35 @@ equal to this one, string for string, by tests/test_formulaink.py:
   the longer width plus the difference of the widths; a cell costs the ink of either column that is not within TOL
   rows of the other column's ink or of its two neighbours'.
 - G4 residual = the path's cost / (ink of the image + ink of the scaled reading); 0 is identical ink.
+- G5 plus SCALE_WEIGHT * |ln(s / SCALE)|, s the factor G2 scaled the reading by (image ink height / reading ink
+  height) and SCALE = 0.5, the two resolutions' ratio: a reading set at the image's type size costs nothing more.
+  HEURISTIC (audit-numerical-efficiency's class): a prior on type size, not a measure of ink.
 
 Why elastic: a whole-box fit scored a planted wrong formula worse than the right one in only 189 of 200 test images
 (94.5 %), because a producer's spacing and display style cost the right reading as much as a wrong symbol. Aligning
 columns, as im2latex's image match does (Deng et al. 2017), takes 190 of 200 and halves the medians (structure-exact
 pix2text readings 0.283 -> 0.076; the rest 0.463 -> 0.203), measured 2026-11-29 on the 1,000 T-0176 test images.
+
+Why G5: 190 of 200 was a lucky sample. Over all 1,000 test images, each against a seeded random other row's
+MathML reading (5 seeds, 5,000 pairs; pdfdrill-51's k4-label images of 2026-11-30), elastic alone scores the planted
+formula worse in 94.06 %. In 9 of 15 failures inspected the planted formula needed an extreme rescale (s 0.14 to
+5.5; right readings: median 0.51, 5-95 % 0.34-0.87): a one-line formula blown up four times matched a three-storey
+image at 0.05. The weight was chosen on half the images, split by image name, and tested on the other half:
+93.32 -> 95.22 % (fit 0.10) and 94.76 -> 95.96 % (fit 0.20); 0.15 lies between them.
 """
 from __future__ import annotations
 
 import argparse
 import csv
+import math
 import os
 import subprocess
 import sys
 import tempfile
 
 TOL = 2
+SCALE = 0.5            # G5: the image's resolution over the reading's (300 / 600 dpi): same type size, s = 0.5
+SCALE_WEIGHT = 0.15    # G5: chosen on held-out images (see the module docstring)
 SOURCES = ("mathml", "p2t")
 COMPARED = ("ok", "missing_glyph")       # a page that holds the reading's ink (contracts/patentme-ink.md)
 INKCMP_FORMULA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "inkcmp-formula")
@@ -141,7 +154,12 @@ def residual(image: tuple, reading: tuple) -> float | None:
     if A is None or R is None:
         return None
     H = len(A)
-    return elastic(A, resample(R, max(1, round(len(R[0]) * H / len(R))), H))
+    return elastic(A, resample(R, max(1, round(len(R[0]) * H / len(R))), H)) + scale_term(H, len(R))
+
+
+def scale_term(h_image: int, h_reading: int) -> float:
+    """G5: SCALE_WEIGHT * |ln(s / SCALE)|, s the factor G2 scales the reading by"""
+    return SCALE_WEIGHT * abs(math.log(h_image / h_reading / SCALE))
 
 
 def fmt(v: float | None) -> str:

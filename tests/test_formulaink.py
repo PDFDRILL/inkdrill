@@ -3,6 +3,7 @@
 The fixtures are real renderings, not drawn masks: pdflatex sets each formula once, ghostscript renders that page at
 300 dpi as the "image" (the PatentME TIFFs' resolution) and the readings at 600 dpi, as bin/inkcmp-formula does."""
 import csv
+import math
 import os
 import shutil
 import subprocess
@@ -74,6 +75,19 @@ class FormulaInk(unittest.TestCase):
             self.assertLess(float(right), 0.05, "the same formula at the image's height: page %s" % page)
             self.assertGreater(float(wrong), 3 * float(right) + 0.1, "another formula: page %s" % page)
 
+    def test_a_reading_at_another_type_size_pays_the_scale_term(self):
+        """G5: the same formula rendered at 1200 dpi, twice the type size: its ink, scaled to the image's height, is
+        what it was at 600 dpi, but it pays SCALE_WEIGHT * ln 2 more (the planted one-line formula of gate 3)"""
+        big = os.path.join(self.tmp.name, "big.pgm")
+        F.render(os.path.join(self.tmp.name, "right.pdf"), 1200, big)
+        imgs, at600, at1200 = _pages(self.img), _pages(self.right), _pages(big)
+        for i, a, b in zip(imgs, at600, at1200):
+            d = F.residual(i, b) - F.residual(i, a)
+            self.assertGreater(d, 0.6 * F.SCALE_WEIGHT * math.log(2))
+            self.assertLess(d, 1.4 * F.SCALE_WEIGHT * math.log(2))
+        rows = self.c_out(big)
+        self.assertEqual([r[1] for r in rows], [F.fmt(F.residual(i, b)) for i, b in zip(imgs, at1200)])
+
     def test_an_empty_box_has_no_residual(self):
         self.assertEqual([r[1] for r in self.c_out(self.empty)][1], "NA")
         self.assertNotEqual([r[1] for r in self.c_out(self.empty)][0], "NA")
@@ -124,6 +138,11 @@ class FormulaInkUnits(unittest.TestCase):
         self.assertEqual(F.elastic(a, b), 0.0)
         bar = [[False] * 5] * 10 + [[True] * 5] + [[False] * 5]     # a rule, more than TOL rows from most ink
         self.assertGreater(F.elastic(a, bar), 0.3)
+
+    def test_scale_term(self):
+        self.assertEqual(F.scale_term(50, 100), 0.0)                       # the image's type size: free
+        self.assertAlmostEqual(F.scale_term(200, 100), F.SCALE_WEIGHT * math.log(4))
+        self.assertAlmostEqual(F.scale_term(25, 100), F.scale_term(100, 100))   # smaller and larger alike
 
     def test_read_pgm_stream(self):
         data = b"P5\n2 1\n255\n\x00\xff" + b"P5 # c\n1 1 255 \x00"

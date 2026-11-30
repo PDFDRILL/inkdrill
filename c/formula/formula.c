@@ -15,7 +15,9 @@
  *   3. each pixel column is a set of rows; DTW over the columns of the two, in a band of 25 % of the longer width
  *      plus the difference of the widths; a cell costs the ink of each column that is not within TOL rows of the
  *      other column's ink or its two neighbours';
- *   4. residual = the path's cost / (ink of the image + ink of the scaled reading).
+ *   4. residual = the path's cost / (ink of the image + ink of the scaled reading);
+ *   5. plus SCALE_WEIGHT * |ln(s / SCALE)|, s the factor of step 2 and SCALE = 0.5 the resolutions' ratio: a prior on
+ *      type size (HEURISTIC), so a one-line formula blown up to a three-storey image's height is not a match.
  * An elastic alignment of columns, as im2latex's image match does (Deng et al. 2017): a producer's spacing costs
  * nothing, a wrong symbol's columns still differ. */
 #include <math.h>
@@ -25,6 +27,7 @@
 #include <string.h>
 
 enum { TOL = 2 };
+static const double SCALE = 0.5, SCALE_WEIGHT = 0.15;   /* step 5; formulaink.SCALE, formulaink.SCALE_WEIGHT */
 
 typedef struct { int w, h; unsigned char *ink; } Mask;   /* ink[y*w+x] in {0,1} */
 
@@ -169,6 +172,11 @@ static double elastic(const Side *S, const Mask *R) {
   return r;
 }
 
+/* step 5: SCALE_WEIGHT * |ln(s / SCALE)|, s = image ink height / reading ink height (formulaink.scale_term) */
+static double scale_term(int h_image, int h_reading) {
+  return SCALE_WEIGHT * fabs(log((double)h_image / h_reading / SCALE));
+}
+
 int main(int argc, char **argv) {
   if (argc < 3) { fputs("usage: inkcmp-formula IMAGES.pgm READINGS.pgm [READINGS.pgm ...]\n", stderr); return 2; }
   int nr = argc - 2;
@@ -202,7 +210,7 @@ int main(int argc, char **argv) {
         int W = (int)nearbyint((double)Rc.w * S.c.h / Rc.h);   /* half to even, as Python's round() */
         if (W < 1) W = 1;
         resample(&Rc, W, S.c.h, &Rs);
-        printf("%.4f", elastic(&S, &Rs));
+        printf("%.4f", elastic(&S, &Rs) + scale_term(S.c.h, Rc.h));
         free(Rs.ink); free(Rc.ink);
       } else {
         fputs("NA", stdout);
