@@ -118,7 +118,10 @@ FAMILIES = [  # (regex on the PDF font name, preamble, family)
     (r"DejaVuSans(?!Mono|Condensed)", r"\usepackage{DejaVuSans}\usepackage{DejaVuSansMono}"
      r"\renewcommand{\familydefault}{\sfdefault}", "dejavusans"),
 ]
-MATHFAM = [(r"EURM|EUSM|EUFM|EUEX", r"\usepackage{eulervm}"), (r"NewTXMI|ntxmi|txmi|TXMI", r"\usepackage{newtxmath}"),
+#: eulervm only for Euler's maths letters (EURM). EUFM and EUSM are amsfonts' \mathfrak and \mathscr on a CM page:
+#: with them eulervm set every maths letter in Euler (held-out lib:cf848287cc59 p282 EUSM10, held-out2
+#: lib:327a74fce1f2 p79 EUFM10: CMMI letters read right in $..$ were rendered in EURM, all flagged)
+MATHFAM = [(r"EURM", r"\usepackage{eulervm}"), (r"NewTXMI|ntxmi|txmi|TXMI", r"\usepackage{newtxmath}"),
            (r"zplm|NewPXMI|pxmi", r"\usepackage{newpxmath}"),
            (r"TeX-math[ab]\d|^math[ab]\d", r"\usepackage{mathabx}"),   # mathabx: its own designs of \in, \geq, ...
            (r"MTMI|MTSY|MTEX", r"\usepackage{mathptmx}"),  # MathTime: no free version; mathptmx is its Times relative
@@ -202,7 +205,7 @@ def style(font: str) -> str:
     mt = re.match(r"r?mt2?(mi|sy|ex|ms)([a-z0-9]{0,3})$", f)         # MathTime: MTMI, MTMIB, MTSYN, MTEX, MT2MIT
     if mt:
         return "x" + ("b" if re.match(r"[bh]", mt.group(2)) else "") + ("i" if mt.group(1) == "mi" else "")
-    return (("x" if re.search(r"eurm|eusm|eufm|euex|cmmi|cmsy|cmex|msbm|msam", f) else "")
+    return (("x" if re.search(r"eurm|eusm|eufm|euex|cmmi|cmsy|cmex|msbm|msam|lmmath", f) else "")
             + ("m" if re.search(r"mono|monl|courier|cmtt|inconsolata|typewriter|tt\d", f) else "")
             + ("b" if re.search(r"bold|medi|bx|black|semibold|demi", f) else "")
             + ("i" if re.search(r"ital|obli|ti\d|(?<!de)mi\d|slant|it$", f) else "")   # Demi3: no mi3

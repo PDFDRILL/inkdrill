@@ -337,6 +337,14 @@ class JudgeLinesThatDoNotCompile(unittest.TestCase):
         self.assertEqual(judge.style("URWGothicL-DemiObli3"), "bi")
         self.assertEqual(judge.style("ABCDEF+CMMI10"), "xi")
 
+    def test_style_of_latin_modern_maths(self):
+        """lmodern's maths fonts are maths like CMMI's: held-out Uebung12 p2, the page's CMMI10 p n k against the
+        snippet's LMMathItalic10 read xi against i, a style finding from the names alone"""
+        self.assertEqual(judge.style("ABCDEF+LMMathItalic10-Regular"), "xi")
+        self.assertEqual(judge.style("LMMathSymbols7-Regular"), "x")
+        self.assertEqual(judge.style("LMMathExtension10-Regular"), "x")
+        self.assertEqual(judge.style("LMRoman10-Regular"), "")
+
 
 def _accent_case(tmp, name, page_line, read_line, preamble="", route="render", typ="text"):
     """one-line page set by pdflatex, read back as `read_line`; returns (res, judge output lines)"""
@@ -801,6 +809,18 @@ class JudgeSetter(unittest.TestCase):
     def page(self, d, name):
         _accent_case(d, name, "Some \\texttt{typewriter} text.", "Some text.")
         return os.path.join(d, name, "page.pdf"), 1
+
+    def test_fraktur_on_a_cm_page_keeps_cm_maths_letters(self):
+        """\\mathfrak (EUFM) and \\mathscr (EUSM) on a CM page are no Euler maths: no eulervm (held-out lib:cf848287cc59
+        p282, held-out2 lib:327a74fce1f2 p79); a page in Euler's maths letters (EURM) keeps it"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-eu-") as d:
+            _accent_case(d, "fr", "Some $\\mathfrak{g} = x + \\mathscr{A}$ text.", "x", "\\usepackage{amssymb}\n"
+                         "\\usepackage[mathscr]{euscript}\n")
+            fam, pre = judge.font_preamble(os.path.join(d, "fr", "page.pdf"), 1)
+            self.assertEqual(fam, "cm")
+            self.assertNotIn("eulervm", pre)
+            _accent_case(d, "eu", "Some $x + y$ text.", "x", "\\usepackage{eulervm}\n")
+            self.assertIn("\\usepackage{eulervm}", judge.font_preamble(os.path.join(d, "eu", "page.pdf"), 1)[1])
 
     def test_no_ot1_tt_without_cmtt(self):
         with tempfile.TemporaryDirectory(prefix="test-judge-tt-") as d:
