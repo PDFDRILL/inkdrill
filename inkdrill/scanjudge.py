@@ -18,7 +18,9 @@ glyph route's residual on the same pages):
   alone; 0.11-0.18 now). Then counted by component: MISSING, text-like page ink no rendered component covers (outside the boxes
   too: a line the reading left out is missing ink); INVENTED, a rendered component with no page ink under it; HOLES, a
   rendered component over exactly one page component whose hole count differs.
-- residual = (missing + invented + holes) / text-like page components (height 0.3-2.5 of the median component's,
+- SWAP: a component the reading set as t or n whose rival's CM template fits better (`swaps`; off where the face
+  fits CM for neither letter).
+- residual = (missing + invented + holes + swaps) / text-like page components (height 0.3-2.5 of the median component's,
   width at most 5 of it: figure ink is left out).
 
 Guarantees:
@@ -50,8 +52,8 @@ DPI = 300
 SNIP_DPI = 600
 #: word gap: components further apart than this share of the line's median component height start a new word
 WORD_GAP = 0.35
-BLIND = ("BLIND a substitution with the same topology (t/n, n/u, l/1) is not seen; a scan residual is not comparable "
-         "with a glyph-route residual")
+BLIND = ("BLIND a substitution with the same topology other than t/n (l/1/I, n/u, c/e) is not seen; t/n is seen "
+         "where the face fits CM (swap); a scan residual is not comparable with a glyph-route residual")
 
 
 def components(pgm: str, dpi: int = DPI) -> list:
@@ -268,19 +270,20 @@ SHAPE_BAND = 1.25
 
 
 def char_boxes(pdf: str, page: int) -> list:
-    """the characters of one snippet page with their boxes in SNIP_DPI px: [(char, x0, y0, x1, y1)]"""
+    """the characters of one snippet page with their boxes in SNIP_DPI px and their font: [(char, x0, y0, x1, y1, font)]"""
     if not pdf or not os.path.exists(pdf):
         return []
     from . import judge as J
     k = SNIP_DPI / 72
-    return [(c[0], c[3] * k, c[4] * k, c[5] * k, c[6] * k) for c in J.chars(pdf, page, page)[0]]
+    return [(c[0], c[3] * k, c[4] * k, c[5] * k, c[6] * k, c[7]) for c in J.chars(pdf, page, page)[0]]
 
 
-def char_of(glyphs: list, c) -> str | None:
-    """the character a rendered component belongs to: the smallest glyph box holding its centre (+1 px)"""
+def char_of(glyphs: list, c, field: int = 0) -> str | None:
+    """the character a rendered component belongs to (field 5: its font): the smallest glyph box holding its centre
+    (+1 px)"""
     cx, cy = (c[0] + c[2]) / 2, (c[1] + c[3]) / 2
     hit = [g for g in glyphs if g[1] - 1 <= cx <= g[3] + 1 and g[2] - 1 <= cy <= g[4] + 1]
-    return min(hit, key=lambda g: (g[3] - g[1]) * (g[4] - g[2]))[0] if hit else None
+    return min(hit, key=lambda g: (g[3] - g[1]) * (g[4] - g[2]))[field] if hit else None
 
 
 def disagreements(A: list, said: dict, mask) -> list:
@@ -313,6 +316,79 @@ def disagreements(A: list, said: dict, mask) -> list:
         if said[o] != said[j] and dist(o)[0] < dist(min(same, key=dist))[0]:
             out.append((j, o))
     return out, len(lab)
+
+
+#: a same-topology substitution the residual counts (T-? BLIND, coordinator 2026-11-30): t and n, each tested against
+#: the other. Planted swaps on the 7 scan pages (work/run-files/blind): t/n seen by the residual 3 of 50 before, by this
+#: test 44 of 50, false 14 of 1,817 unplanted; l/1 was 41 of 49 but false 143 of 618 (CM's l and 1 are too close for
+#: the scans' faces) and rn/m is seen already (38 of 41: rn adds a component), so neither is tested
+SWAP_RIVAL = {"t": "n", "n": "t"}
+#: the face guard: no swap finding on a page where neither t nor n fits CM (the median own-template distance of the
+#: paired t's and of the paired n's both beyond this). lib:17bb8765932c p30's heavy Fraktur-like face: 12 of 12 flags
+#: false, median fits 44.5 / 43.2; the six other scan pages 30.8 at most for the better-fitting letter
+SWAP_FIT_MAX = 35.0
+#: a swap finding needs the rival to fit better by this much (Hamming bits of 144 plus 20 x aspect). Planted t/n swaps
+#: on 8 scan readings won by 26.2-80.2 (55 of 57 by more than 35); the test's own flags on the unplanted readings by
+#: 0.2-32.2 but one (46.2): italic maths n, a heavy t, letters merged into one component, which CM's roman t and n fit
+#: alike. Without it the 20 flags on the board's readings were all false, by eye (2026-11-30)
+SWAP_MARGIN = 35.0
+#: only a letter the snippet set upright roman is tested, the face of the templates: maths italic (CMMI) is another
+#: letter shape, and an italic n over the scan's italic n fitted CM's roman t better (BH1 p113 Gemma4 L10, by eye)
+SWAP_FACE = re.compile(r"(?:SFRM|ECRM|CMR|LMRoman\d+-Regular)")
+PREFIX_RE = re.compile(r"^[A-Z]{6}\+")
+_SWAP_T = {}
+
+
+def _swap_templates(wd: str) -> dict:
+    """t and n as the scan route sets them (10 pt, T1 CM, SNIP_DPI): (12x12 bitmap, aspect), once per process"""
+    if _SWAP_T:
+        return _SWAP_T
+    from . import classify, pnmio
+    from .raster import InkMask
+    d = os.path.join(wd, "swap-templates")
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "t.tex"), "w") as fh:
+        fh.write("\\documentclass[10pt]{article}\\usepackage[T1]{fontenc}\\pagestyle{empty}\\begin{document}"
+                 "\\noindent t\\newpage\\noindent n\\end{document}\n")
+    subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "t.tex"], cwd=d, capture_output=True,
+                   check=True)
+    for ch, p in zip("tn", render(os.path.join(d, "t.pdf"), os.path.join(d, "tp"), dpi=SNIP_DPI)):
+        m = pnmio.load_mask(p, dpi=SNIP_DPI)
+        x0, y0, x1, y1 = components(p, SNIP_DPI)[0][:4]
+        rows = [m.data[y * m.width + x0: y * m.width + x1] for y in range(y0, y1)]
+        _SWAP_T[ch] = (classify.normalise(InkMask(b"".join(rows), x1 - x0, y1 - y0)), (x1 - x0) / max(y1 - y0, 1))
+    return _SWAP_T
+
+
+def swaps(A: list, said: dict, mask, wd: str, fonts: dict | None = None) -> tuple:
+    """the page components the reading set as t or n whose rival's CM template fits better than their own by SWAP_MARGIN
+    (12x12 normalise, Hamming plus 20 x the aspect difference, as `disagreements`). One pair, nothing else on the page:
+    leaving a line out cannot lower another line's count. Returns ([(component, set, rival)], tested, page fit or
+    None); no findings when the page fit is beyond SWAP_FIT_MAX"""
+    from . import classify
+    from .raster import InkMask
+    T = _swap_templates(wd)
+    dist = {"t": [], "n": []}
+    out = []
+    for j, s in said.items():
+        if len(s) != 1 or A[j][3] - A[j][1] < SHAPE_MIN:
+            continue
+        c = next(iter(s))
+        if c not in SWAP_RIVAL or (fonts is not None and not all(SWAP_FACE.match(PREFIX_RE.sub("", f or ""))
+                                                                 for f in fonts.get(j, {""}))):
+            continue
+        x0, y0, x1, y1 = A[j][:4]
+        rows = [mask.data[y * mask.width + x0: y * mask.width + x1] for y in range(y0, y1)]
+        b, a = classify.normalise(InkMask(b"".join(rows), x1 - x0, y1 - y0)), (x1 - x0) / max(y1 - y0, 1)
+        d = lambda k: bin(b ^ T[k][0]).count("1") + 20 * abs(a - T[k][1])
+        own = d(c)
+        dist[c].append(own)
+        if own - d(SWAP_RIVAL[c]) >= SWAP_MARGIN:
+            out.append((j, c, SWAP_RIVAL[c]))
+    meds = [sorted(v)[len(v) // 2] for v in dist.values() if v]
+    fit = min(meds) if meds else None
+    tested = sum(len(v) for v in dist.values())
+    return ([] if fit is None or fit > SWAP_FIT_MAX else out), tested, fit
 
 
 def judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout) -> dict:
@@ -351,6 +427,7 @@ def judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout) -
     unplaced = 0
     own, found = {}, collections.Counter()           # line -> the page ink under its box; line -> its findings
     said, said_line = {}, {}                         # page component -> the characters the reading set on it, its line
+    said_font = {}                                   # page component -> the snippet fonts of those characters
     for i, ln in enumerate(lv):
         r = ln.get("region")
         if not isinstance(r, dict):                  # no geometry: not set here, its ink stays missing
@@ -397,6 +474,7 @@ def judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout) -
                     if ch:
                         said.setdefault(j[0], set()).add(ch)
                         said_line.setdefault(j[0], i)
+                        said_font.setdefault(j[0], set()).add(char_of(glyphs, c, 5))
                 if kind == "invented":
                     invented += 1
                     found[i] += 1
@@ -407,6 +485,12 @@ def judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout) -
                     holes += 1
                     found[i] += 1
                     print(f"S L{i} holes {A[j[0]][4]} {q} {A[j[0]][0]} {A[j[0]][1]}", file=out)
+    swapped, swap_tested, swap_fit = swaps(A, said, scan_mask, wd, said_font) if said else ([], 0, None)
+    for j, c, rival in swapped:                      # a t/n substitution: its line's finding, under the line's cap
+        found[said_line[j]] += 1
+        print(f"S L{said_line[j]} swap {c} {rival} {A[j][0]} {A[j][1]}", file=out)
+    if swap_fit is not None and swap_fit > SWAP_FIT_MAX:
+        print("N SWAP_GUARD fit %.1f > %.1f: the face fits CM for neither t nor n" % (swap_fit, SWAP_FIT_MAX), file=out)
     text_like = sorted(set(text_like) - beyond)
     missing = [j for j in text_like if j not in covered]
     mostly_unset = len(beyond) > len(text_like)       # more ink TeX cannot set than ink it can: not measured
@@ -445,7 +529,8 @@ def judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout) -
     res = dict(comps=n, missing=len(missing), invented=invented, holes=holes, rendered=rendered, lines=len(lv),
                lines_judged=judged, not_set=not_set, unplaced=unplaced, unsettable=len(unset), capped=capped, shape=shape,
                shape_labelled=shape_labelled,
-               capped_comps=capped_comps)
+               capped_comps=capped_comps, swaps=len(swapped), swap_tested=swap_tested,
+               swap_fit="NA" if swap_fit is None else "%.1f" % swap_fit)
     print(f"# page {pno}: scan route, {len(lv)} lines, {len(A)} ink components, {n} text-like", file=out)
     print("SCAN1 " + " ".join(f"{k} {v}" for k, v in sorted(res.items())) +
           (" residual %.6f" % (cost / n) if n and judged and not mostly_unset

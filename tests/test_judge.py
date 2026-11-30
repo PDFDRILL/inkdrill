@@ -1186,6 +1186,48 @@ class ScanBars(unittest.TestCase):
             self.assertIn(" lines_judged 1 ", next(ln for ln in out if ln.startswith("SCAN1")))
 
 
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+class ScanSwap(unittest.TestCase):
+    """t/n substitutions, the one same-topology pair the scan residual now sees (`scanjudge.swaps`): a reading that
+    swaps them pays, the right reading does not, a maths letter is not tested, and the face guard and the margin each
+    hold the finding back (both sides of each)"""
+    PAGE = "Die neue Wirkung entsteht dann, wenn man nicht mit dem Gesetz rechnet."
+    SWAP = "Die neue Wirkung entsteht dann, wenn man nicht mit dem Gesenz rechnet."      # the t of "Gesetz" read n
+
+    def swaps(self, d, name, page, read):
+        _, out = _accent_case(d, name, page, read, route="scan")
+        return [ln for ln in out if " swap " in ln], next(ln for ln in out if ln.startswith("SCAN1"))
+
+    def test_a_swap_pays_and_the_right_reading_does_not(self):
+        with tempfile.TemporaryDirectory(prefix="test-scan-swap-") as d:
+            bad, s1 = self.swaps(d, "bad", self.PAGE, self.SWAP)
+            good, s2 = self.swaps(d, "good", self.PAGE, self.PAGE)
+            self.assertEqual([ln.split()[3:5] for ln in bad], [["n", "t"]], bad)
+            self.assertEqual(good, [])
+            self.assertIn(" swaps 1 ", s1)
+            self.assertIn(" swaps 0 ", s2)
+            r = lambda s: float(re.search(r" residual (\S+)$", s)[1])
+            self.assertGreater(r(s1), r(s2))
+
+    def test_a_maths_letter_is_not_tested(self):
+        with tempfile.TemporaryDirectory(prefix="test-scan-swap-m-") as d:
+            got, _ = self.swaps(d, "m", "Es gilt $n + t = 2$ und damit $t = n$ hier.", "Es gilt $t + t = 2$ und damit "
+                                                                                       "$t = t$ hier.")
+            self.assertEqual(got, [])
+
+    def test_the_guard_and_the_margin_hold_it_back(self):
+        for name, value in (("SWAP_FIT_MAX", 0.0), ("SWAP_MARGIN", 1e9)):
+            real = getattr(scanjudge, name)
+            setattr(scanjudge, name, value)
+            try:
+                with tempfile.TemporaryDirectory(prefix="test-scan-swap-g-") as d:
+                    got, s = self.swaps(d, "bad", self.PAGE, self.SWAP)
+                self.assertEqual(got, [], name)
+                self.assertIn(" swaps 0 ", s)
+            finally:
+                setattr(scanjudge, name, real)
+
+
 class ScanFloorUnit(unittest.TestCase):
     """the scan route's setting (board 114: a reading equal to the reference scored 0.31-0.40 from the setting alone)"""
 
