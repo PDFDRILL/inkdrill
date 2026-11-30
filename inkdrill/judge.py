@@ -1430,20 +1430,28 @@ def size_voters(ac: list) -> tuple:
     return voters, (named.most_common(1)[0][0] if named else 10.0)
 
 
-def vote_size(cs: list, formula: bool, default: float = 10.0) -> float:
+#: a maths base that holds its line's size alone, its scripts beside it (`vote_size`)
+MATHBASE = r"(?:^|\+)(?:CMMI|CMSY)\d"
+
+
+def vote_size(cs: list, formula: bool, default: float = 10.0, bases: tuple = ()) -> float:
     """a line's size from its glyphs' (bp): the commonest; on a formula line its TEXT size, since its scripts can
     outnumber its base (board 1805.01788 p3 L4, a_{i1}/r_{i1}: 12 glyphs at the script size, 11 at the text size; set
     at the script size, its letters and scripts were all too small). The text size is the largest size two glyphs
     hold whose scripts are there: glyphs at 0.35 to 0.95 of it, the range math_sizes reads a page's script sizes in
     (LaTeX's 10/7/5, newtxmath-Libertine's 8.966/7.273 = 0.81). A quarter of the glyphs was the rule until CMMI and CMSY
-    voted (T-0158): a \\tfrac numerator of 23 script letters then outvoted the base's 5."""
+    voted (T-0158): a \\tfrac numerator of 23 script letters then outvoted the base's 5. A size one glyph holds counts
+    when that glyph is a CMMI or CMSY base (`bases`, the sizes of the line's glyphs in MATHBASE): held-out
+    lib:2023a78eb00d p262's labels \\(\\mathcal{M}_{1\\times4}\\) and \\(B_{\\{1,3\\}}\\), one 10 pt base and three
+    or more 7 pt script glyphs, were set at 7 pt with their scripts at 5 (0.0241 -> 0.0453)."""
     if not cs:                  # no glyph votes (a line wholly in nameless Type 3): the page's size, `default`
         return default
     c = collections.Counter(round(x, 4) for x in cs)
     mode = c.most_common(1)[0][0]
     if formula:                 # a base above its scripts; never a second family at the same size (board35 0864 p4
-        held = [z for z, n in c.items() if n >= 2 and any(0.35 * z <= y < 0.95 * z for y in c)]  # L41: Nimbus 8.903
-        big = max(held) if held else mode                                                       # and CMR9 8.966)
+        lone = {round(x, 4) for x in bases}                                    # L41: Nimbus 8.903 and CMR9 8.966)
+        held = [z for z, n in c.items() if (n >= 2 or z in lone) and any(0.35 * z <= y < 0.95 * z for y in c)]
+        big = max(held) if held else mode
         return big if big >= 1.15 * mode else mode
     return mode
 
@@ -1453,7 +1461,9 @@ def set_size(sz: float) -> float:
     pt = sz * 72.27 / 72
     near = min(STANDARD_PT, key=lambda s: abs(pt / s - 1))
     d = abs(pt / near - 1)
-    return near if SNAP_MIN < d <= SNAP else pt    # within SNAP_MIN: rounding, kept as it was (p328's 10.0004)
+    if d <= SNAP_MIN:            # rounding: kept as it was (p328's 10.0004), but never below the size it rounds to,
+        return max(pt, near)     # fix-cm takes 7.9999 pt for the 7 pt designs (heldout2 lib:9b9d0d0e9249 p22: 8 pt
+    return near if d <= SNAP else pt   # set as 7.9999, SFRM0700 and CMMI7 against the page's CMR8 and CMMI8)
 
 
 #: pdfTeX writes ONE font object per TFM, whatever sizes use it, with /Widths from the size the document first set it
@@ -2419,7 +2429,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         near = sorted(ci for gx in range(int(b[0] // 256), int(b[2] // 256) + 1)
                       for gy in range(int(b[1] // 256), int(b[3] // 256) + 1) for ci in cgrid.get((gx, gy), ()))
         cs = [ac[ci][8] for ci in near if nomath[ci] and inside(ac[ci], b)]
-        sizes.append(vote_size(cs, is_formula(ln), page_size_pt))
+        mb = tuple(ac[ci][8] for ci in near if nomath[ci] and inside(ac[ci], b) and re.search(MATHBASE, ac[ci][7]))
+        sizes.append(vote_size(cs, is_formula(ln), page_size_pt, mb))
         lfams.append([ac[ci][7] for ci in near if inside(ac[ci], b)])
         lpairs.append(f_pairs([ac[ci] for ci in near if inside(ac[ci], b) and not re.search(MATHFONT, ac[ci][7])]))
     set_by = "pdflatex"
@@ -2448,8 +2459,9 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                (x["region"]["top_left_y"] + x["region"]["height"]) * k2) for x in l2]
         s2 = []
         for x, b in zip(l2, b2):
-            cs = [c[8] for c, v in zip(ac, nomath) if v and inside(c, b)]
-            s2.append(vote_size(cs, is_formula(x), page_size_pt))
+            cs = [c for c, v in zip(ac, nomath) if v and inside(c, b)]
+            s2.append(vote_size([c[8] for c in cs], is_formula(x), page_size_pt,
+                                tuple(c[8] for c in cs if re.search(MATHBASE, c[7]))))
         return l2, b2, s2
 
     def try_set(l2, b2, s2, d2):

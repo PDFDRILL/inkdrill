@@ -1650,9 +1650,9 @@ class MathSizesUnit(unittest.TestCase):
     def test_script_size_measured_from_the_maths_letters(self):
         ac = self.glyphs(("ABCDEF+LinLibertineT", 8.966, 200), ("GMLQBI+LinLibertineI", 8.966, 35),
                          ("IVFFFD+LinLibertineI7", 7.273, 49), ("XYZ+LinLibertineT", 7.273, 30))
-        self.assertEqual(judge.math_sizes(ac), r"\DeclareMathSizes{8.9996}{8.9996}{7.3}{4.5}")
+        self.assertEqual(judge.math_sizes(ac), r"\DeclareMathSizes{9.0000}{9.0000}{7.3}{4.5}")
         ac += self.glyphs(("ZDIDON+LinLibertineI5", 5.479, 4))
-        self.assertEqual(judge.math_sizes(ac), r"\DeclareMathSizes{8.9996}{8.9996}{7.3}{5.5}")
+        self.assertEqual(judge.math_sizes(ac), r"\DeclareMathSizes{9.0000}{9.0000}{7.3}{5.5}")
         self.assertEqual(judge.math_sizes(self.glyphs(("CMR10", 9.963, 300), ("CMMI10", 9.963, 20),
                                                        ("CMMI7", 6.974, 12))), r"\DeclareMathSizes{10.0004}{10.0004}{7}{5}")
         self.assertEqual(judge.math_sizes(self.glyphs(("CMR10", 9.963, 300), ("CMMI7", 6.974, 4))), "")
@@ -1693,6 +1693,18 @@ class MathSizesUnit(unittest.TestCase):
         self.assertEqual(judge.vote_size([], True), 10.0)
         self.assertEqual(judge.vote_size([8.903] * 26 + [8.966] * 11 + [5.978] * 2, True), 8.903)  # two families
 
+    def test_a_lone_maths_base_holds_its_size(self):
+        """held-out lib:2023a78eb00d p262: \\(B_{\\{1,3\\}}\\), one CMMI10 base over five 7 pt script glyphs"""
+        cs = [9.963] + [6.974] * 5
+        self.assertEqual(judge.vote_size(cs, True, 10.0, (9.963,)), 9.963)       # the base is CMMI: it holds
+        self.assertEqual(judge.vote_size(cs, True), 6.974)                       # one glyph of another font: no base
+        self.assertEqual(judge.vote_size(cs, False, 10.0, (9.963,)), 6.974)      # a text line: the commonest
+        self.assertEqual(judge.vote_size([9.963] * 6, True, 10.0, (9.963,)), 9.963)     # no scripts: as before
+        self.assertEqual(judge.vote_size([6.974] * 6 + [9.963], True, 10.0, (6.974,)), 6.974)   # base not CMMI
+        for name, hit in (("CMMI10", True), ("ABCDEF+CMSY10", True), ("CMMIB10", False), ("CMR10", False),
+                          ("XCMMI10", False), ("CMSY7", True)):
+            self.assertEqual(bool(re.search(judge.MATHBASE, name)), hit, name)
+
 
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and shutil.which("kpsewhich"), "needs " + ", ".join(TOOLS))
 class JudgePageMathSizes(unittest.TestCase):
@@ -1714,14 +1726,15 @@ class JudgePageMathSizes(unittest.TestCase):
 
 
     def test_scripts_at_the_page_size_on_a_size_that_does_not_snap(self):
-        # board 1805.01788 p3's body, 8.966 bp, is set at \fontsize{8.9996} (within SNAP_MIN of 9, kept): its
-        # declaration must be named so, {9} is another size to LaTeX and the scripts fell back to 0.7 of the body
-        # (6.3 pt, CMMI6) against the page's 7.3 (CMMI7). Board 113 lib:3fe71b4ef018 p328 is the same at 10.0004
+        # board 1805.01788 p3's body, 9 pt, is reported as 8.966 bp (8.9996 pt) and set at 9 (within SNAP_MIN and
+        # below 9: never below the size it rounds to). Its declaration must be named as the line's size is written,
+        # {9} is another size to LaTeX than {9.0000}, and the scripts fell back to 0.7 of the body (6.3 pt, CMMI6)
+        # against the page's 7.3 (CMMI7). Board 113 lib:3fe71b4ef018 p328 is the same at 10.0004, kept above 10
         with tempfile.TemporaryDirectory(prefix="test-judge-msz-") as d:
             line = "Here $a_{i} + b_{j}^{k} = c_{m} + d_{n} + e_{p} + f_{q}$ holds for all of them."
-            _accent_case(d, "s", "\\fontsize{8.9996}{10.8}\\selectfont " + line,
+            _accent_case(d, "s", "\\fontsize{9}{10.8}\\selectfont " + line,
                          "Here \\(a_{i} + b_{j}^{k} = c_{m} + d_{n} + e_{p} + f_{q}\\) holds for all of them.",
-                         "\\usepackage{fix-cm}\\DeclareMathSizes{8.9996}{8.9996}{7.3}{5.5}\n")   # 8.9996, not 9
+                         "\\usepackage{fix-cm}\\DeclareMathSizes{9}{9}{7.3}{5.5}\n")
             pdf = os.path.join(d, "s", "page.pdf")
             self.assertIn(8.966, {round(c[8], 3) for c in judge.chars(pdf, 1, 1)[0]})          # 1805 p3's body
             self.assertIn("CMMI7", subprocess.run(["pdffonts", pdf], capture_output=True, text=True).stdout)
@@ -1729,6 +1742,32 @@ class JudgePageMathSizes(unittest.TestCase):
             res = judge.judge(pdf, 1, os.path.join(d, "s", "r.lines.json"), os.path.join(d, "s", "g"), out=out,
                               route="glyph", setter=False)
             flagged = [ln for ln in out.getvalue().splitlines() if ln.startswith("G ") and ln.split()[8] == "1"]
+            self.assertEqual((res["glyph"], res["style"]), (0, 0), flagged)
+
+
+    def test_an_8pt_line_is_set_in_the_8pt_designs(self):
+        # heldout2 lib:9b9d0d0e9249 p22: 8 pt is reported as 7.97 bp, 7.9999 pt; set so, fix-cm took SFRM0700 and
+        # CMMI7, and the page's CMR8 letters flagged (266 of 1364 against CMR10's 0 of 988)
+        with tempfile.TemporaryDirectory(prefix="test-judge-msz-") as d:
+            # the page's PDF states 7.97 bp (pdflatex's own 8 pt is 7.9701, 8.0000 pt, and never showed it): CMR8 at
+            # 7.9999 pt is that size in the 8 pt design, as the page has it
+            line = "{\\font\\eightrm=cmr8 at 7.9999pt \\eightrm Within the table the rows hold for every one of them.}"
+            _accent_case(d, "s", line, "Within the table the rows hold for every one of them.")
+            pdf = os.path.join(d, "s", "page.pdf")
+            self.assertIn(7.97, {round(c[8], 2) for c in judge.chars(pdf, 1, 1)[0]})
+            out = io.StringIO()
+            res = judge.judge(pdf, 1, os.path.join(d, "s", "r.lines.json"), os.path.join(d, "s", "g"), out=out,
+                              route="glyph", setter=False)
+            flagged = [ln for ln in out.getvalue().splitlines() if ln.startswith("G ") and ln.split()[8] == "1"]
+            self.assertGreater(res["glyphs"], 40)
+            self.assertEqual((res["glyph"], res["style"]), (0, 0), flagged)
+
+    def test_a_label_with_one_base_is_set_at_the_base_size(self):
+        # held-out lib:2023a78eb00d p262's labels: one 10 pt base, more script glyphs at 7; voted 7, the line was set
+        # at 7 and its scripts at 5
+        with tempfile.TemporaryDirectory(prefix="test-judge-msz-") as d:
+            res, out = _accent_case(d, "s", "$B_{\\{1,3\\}}$", "\\( B_{\\{1,3\\}} \\)", typ="math")
+            flagged = [ln for ln in out if ln.startswith("G ") and ln.split()[8] == "1"]
             self.assertEqual((res["glyph"], res["style"]), (0, 0), flagged)
 
 
@@ -2891,6 +2930,11 @@ class JudgeDesignSize(unittest.TestCase):
         self.assertAlmostEqual(judge.set_size(10.909), 10.95, places=2)    # 11pt class, in bp
         self.assertAlmostEqual(judge.set_size(9.594), 9.63, places=2)   # p174: not snapped
         self.assertEqual(judge.set_size(6.0), 6)                     # 6.02 pt: 0.4% from 6, snapped
+        # never below the size it rounds to: 8 pt is reported as 7.97 bp, 7.9999 pt, and fix-cm takes the 7 pt
+        # designs for that (heldout2 lib:9b9d0d0e9249 p22); 10.0004 pt (9.963 bp) stays above 10
+        self.assertEqual(judge.set_size(7.97), 8)
+        self.assertEqual(judge.set_size(8.966), 9)
+        self.assertGreater(judge.set_size(9.963), 10)
 
     def test_snippets_load_fix_cm_first(self):
         with tempfile.TemporaryDirectory(prefix="test-judge-fixcm-") as wd:
