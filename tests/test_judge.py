@@ -1611,6 +1611,16 @@ class JudgePdflatexStopped(unittest.TestCase):
         self.assertEqual(got[0][2], 1)
         self.assertGreater(calls, 2)
 
+    def test_a_run_ended_by_tex_is_finished(self):
+        # heldout147 lib:bd92b1f3ff42 p196, MathPix: 100 errors end the run with no PDF ("Fatal error occurred"),
+        # a run TeX finished: its error's line is set aside and the others are set, as before a71f371
+        with tempfile.TemporaryDirectory(prefix="test-judge-fatal-") as d:
+            pdf, got = judge.compile_group([(["\\nosuchmacro " * 120], [10.0]), (["und so weiter"], [10.0])], "", d)
+            self.assertEqual(set(got[0][0]), {0})
+            self.assertNotIn("stopped", got[0][0][0])
+            self.assertEqual(got[1][0], {})
+            self.assertTrue(os.path.exists(pdf))
+
     def test_a_run_that_never_finishes_fails_every_line(self):
         pages, got, _ = self.run_with(lambda n: n >= 2)
         self.assertEqual(set(got[0][0]), {0, 1})

@@ -1706,7 +1706,7 @@ def compile_lines(texts: list, sizes: list, pre: str, wd: str, passes: int = 12)
 
 #: seconds one pdflatex run of a group may take: a batch group of fifty pages takes well under a minute
 PDFLATEX_TIMEOUT = 600
-#: runs of a pass whose pdflatex stopped before its end (no 'Output written', no 'No pages of output.')
+#: runs of a pass whose pdflatex stopped before its end (its log has none of TeX's end lines)
 PDFLATEX_RETRIES = 2
 
 
@@ -1803,7 +1803,10 @@ def compile_group(jobs: list, pre: str, wd: str, passes: int = 12) -> tuple[str,
                     log = fh.read().splitlines()
             except OSError:
                 log = []
-            if any(ln.startswith(("Output written on ", "No pages of output.")) for ln in log):
+            # TeX's own end: its memory statistics, written at every end TeX reaches, a fatal error's included
+            # (heldout147 lib:bd92b1f3ff42 p196: 100 errors, no PDF, the line at fault set aside on the next pass)
+            if any(ln.startswith(("Output written on ", "No pages of output.", "Here is how much of TeX's memory"))
+                   for ln in log):
                 stopped = None
                 break
             stopped = "pdflatex stopped before its end (exit %s)" % r.returncode
