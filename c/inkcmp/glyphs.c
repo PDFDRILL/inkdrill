@@ -1067,8 +1067,8 @@ void ig_score(const uint8_t *a, const uint8_t *b, int w, int h, long *xor_px, lo
    with font id `=k` is the ink of reading page k (`pageb`), the window shifted by its X Y (integers: B page px minus
    A page px), for a rendered glyph with no outline that the renderer draws as the page's does (a PK bitmap against a
    PK bitmap, T-0158 J2); its neighbours are in that ink already. The window [x0, x1) x [y0, y1) is page px.
-   stdout: `font <id> ok <name>` or `font <id> fail <reason>`, then per pair `P <xor> <solid> <piece> <holes A> <holes B>`
-   (holes of the two sides' own ink before any `add`) or
+   stdout: `font <id> ok <name>` or `font <id> fail <reason>`, then per pair `P <xor> <solid> <piece> <holes A> <holes B> <shape>`
+   (holes and shape, shape_of, of the two sides' own ink before any `add`) or
    `O A|B <reason>` (no outline), then `end <pairs> <no outline>`. */
 typedef struct { int w, h; uint8_t *g; int ink; } Pg;
 static int read_pgm(const char *path, Pg *pg) {
@@ -1137,7 +1137,47 @@ static long holes_of(const uint8_t *m, int w, int h) {
   return holes;
 }
 
-typedef struct { int live, bad, w, h, x0, y0; long ha, hb; char why[300]; } Pending;
+/* a mask's own ink on an SH x SH grid over its ink box, one scale both ways (the aspect is part of the shape), centred:
+   a cell is ink if any pixel it covers is. Returns 0 when the mask has no ink */
+enum { SH = 24 };
+static int shape_grid(const uint8_t *m, int w, int h, uint8_t g[SH * SH]) {
+  int x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (int j = 0; j < h; j++)
+    for (int i = 0; i < w; i++)
+      if (m[(size_t)j * w + i]) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (j < y0) y0 = j; if (j > y1) y1 = j; }
+  if (x1 < 0) return 0;
+  double s = (x1 - x0 + 1) > (y1 - y0 + 1) ? (x1 - x0 + 1) : (y1 - y0 + 1);
+  double cx = (x0 + x1 + 1) / 2.0, cy = (y0 + y1 + 1) / 2.0;
+  for (int gj = 0; gj < SH; gj++)
+    for (int gi = 0; gi < SH; gi++) {
+      double ax = cx + ((double)gi / SH - 0.5) * s, bx = cx + ((double)(gi + 1) / SH - 0.5) * s;
+      double ay = cy + ((double)gj / SH - 0.5) * s, by = cy + ((double)(gj + 1) / SH - 0.5) * s;
+      int xa = (int)floor(ax), xb = (int)ceil(bx), ya = (int)floor(ay), yb = (int)ceil(by), v = 0;
+      if (xb <= xa) xb = xa + 1;
+      if (yb <= ya) yb = ya + 1;
+      for (int y = ya; y < yb && !v; y++)
+        for (int x = xa; x < xb && !v; x++)
+          v = x >= 0 && y >= 0 && x < w && y < h && m[(size_t)y * w + x];
+      g[gj * SH + gi] = (uint8_t)v;
+    }
+  return 1;
+}
+
+/* the two sides' own glyphs compared as shapes, each scaled to its own ink box (shape_grid): their grids' XOR over
+   their union, per mille; -1 where a side has no ink. Size and place drop out, so a glyph drawn by another design
+   at another size reads near, and another symbol far (MathTime Pro 2 against its stand-in, lib:2e7715ad935a p202:
+   right symbols median 212, wrong ones from 207 (S for s, a size) and else from 406). 1000 where one side has ink
+   and the other none, -1 where neither has */
+static long shape_of(const uint8_t *ma, const uint8_t *mb, int w, int h) {
+  uint8_t ga[SH * SH], gb[SH * SH];
+  int ia = shape_grid(ma, w, h, ga), ib = shape_grid(mb, w, h, gb);
+  if (!ia || !ib) return ia || ib ? 1000 : -1;
+  long x = 0, u = 0;
+  for (int k = 0; k < SH * SH; k++) { x += ga[k] != gb[k]; u += ga[k] || gb[k]; }
+  return u ? (1000 * x + u / 2) / u : -1;
+}
+
+typedef struct { int live, bad, w, h, x0, y0; long ha, hb, shape; char why[300]; } Pending;
 static int flush(Pending *q, const uint8_t *ma, const uint8_t *mb, FILE *out, long *none) {
   if (!q->live) return 1;
   q->live = 0;
@@ -1145,7 +1185,7 @@ static int flush(Pending *q, const uint8_t *ma, const uint8_t *mb, FILE *out, lo
   long xo, so, pc;
   ig_score(ma, mb, q->w, q->h, &xo, &so, &pc);
   if (xo < 0) return 0;
-  fprintf(out, "P %ld %ld %ld %ld %ld\n", xo, so, pc, q->ha, q->hb);
+  fprintf(out, "P %ld %ld %ld %ld %ld %ld\n", xo, so, pc, q->ha, q->hb, q->shape);
   return 1;
 }
 
@@ -1157,7 +1197,7 @@ int ig_main(FILE *in, FILE *out, FILE *errf) {
   uint8_t *ma = NULL, *mb = NULL, *mt = NULL; size_t mcap = 0;
   long pairs = 0, none = 0;
   int rc = 2;
-  Pending q = {0, -1, 0, 0, 0, 0, -1, -1, ""};
+  Pending q = {0, -1, 0, 0, 0, 0, -1, -1, -1, ""};
   if (!fgets(line, sizeof line, in) || strncmp(line, "INKGLYPHS1", 10)) { fprintf(errf, "inkcmp glyphs: no INKGLYPHS1 header\n"); return 2; }
   while (fgets(line, sizeof line, in)) {
     if (!strncmp(line, "end", 3)) { if (!flush(&q, ma, mb, out, &none)) goto done; rc = 0; break; }
@@ -1229,7 +1269,7 @@ int ig_main(FILE *in, FILE *out, FILE *errf) {
       mcap = N;
     }
     pairs++;
-    q.live = 1; q.bad = -1; q.w = w; q.h = h; q.x0 = x0; q.y0 = y0; q.why[0] = 0; q.ha = q.hb = -1;
+    q.live = 1; q.bad = -1; q.w = w; q.h = h; q.x0 = x0; q.y0 = y0; q.why[0] = 0; q.ha = q.hb = q.shape = -1;
     uint8_t *mk[2] = {ma, mb};
     for (int sd = 0; sd < 2 && q.bad < 0; sd++) {
       if (!strcmp(ids[sd], "-1")) {
@@ -1268,7 +1308,9 @@ int ig_main(FILE *in, FILE *out, FILE *errf) {
       }
       if (place(F, nf, ids[sd], nm[sd], m[sd], O[sd][0], O[sd][1], x0, y0, w, h, mk[sd], q.why, sizeof q.why) < 0) q.bad = sd;
     }
-    if (q.bad < 0) { q.ha = holes_of(ma, w, h); q.hb = holes_of(mb, w, h); }   /* the pair's own glyphs, no neighbours */
+    if (q.bad < 0) {                                /* the pair's own glyphs, no neighbours */
+      q.ha = holes_of(ma, w, h); q.hb = holes_of(mb, w, h); q.shape = shape_of(ma, mb, w, h);
+    }
   }
   if (rc) fprintf(errf, "inkcmp glyphs: no end line\n");
   else fprintf(out, "end %ld %ld\n", pairs, none);

@@ -947,6 +947,7 @@ def glyph_scores(side_a: tuple, side_b, spec_b, bpdf: str, ac: list, work: list,
                 abuck[(gx, gy)].append(c)
     hit = lambda q, w: q[0] < w[2] and q[2] > w[0] and q[1] < w[3] and q[3] > w[1]
     jobs, keys, origin = [], [], []                 # origin: per job A's (X, Y) and font name
+    cands, FC = collections.defaultdict(list), None     # per wildcard pair: (character, job) of each candidate
     names = {}                                      # (line, pair) -> the glyph names (A, B), for glyph_face
     fname = lambda f: f.split("+")[-1]
     t3c = []
@@ -1025,12 +1026,23 @@ def glyph_scores(side_a: tuple, side_b, spec_b, bpdf: str, ac: list, work: list,
             jobs.append((sa, sb, win, adds))
             origin.append((X, Y, fname(pa[7])))
             keys.append(((i, k), len(jobs) - 1))
+            if sa is not None and wild(pa[7]):          # a MathTime Pro 2 glyph: the candidates at its origin
+                if FC is None:
+                    FC = CandidateFonts(1 + max(list(FA.ids()) + list(FB.ids()) + [-1]))
+                e = max(abs(v) for v in sa[2]) or 1.0     # its em, px
+                cw = (min(win[0], int(X - 0.6 * e)), min(win[1], int(Y - 1.6 * e)),
+                      max(win[2], int(X + 2.4 * e)), max(win[3], int(Y + 3.2 * e)))   # cmex hangs below the baseline
+                for f, n, ch in CANDIDATES:
+                    if f in FC.by:
+                        jobs.append((sa, ([FC.by[f]], n, sa[2], X, Y), cw, []))
+                        origin.append((X, Y, fname(pa[7])))
+                        cands[(i, k)].append((ch, len(jobs) - 1))
     need = any(j[0] is None for j in jobs)        # an A side that is the page's ink from the start
     pagebs = []
     if inkb:                                         # the reading's pages its ink sides read, at 400 dpi
         got = pgms(bpdf, list(inkb), DPI, wd)
         pagebs = [(k, got[p][3]) for p, k in inkb.items()]
-    r, _ = glyph_job([FA, FB], jobs, ink.get()[3] if need else None, pagebs)
+    r, _ = glyph_job([FA, FB] + ([FC] if FC else []), jobs, ink.get()[3] if need else None, pagebs)
     redo = [j for j, v in enumerate(r) if isinstance(v, str) and v.startswith("A")]
     if redo:                                         # the page's ink where A's own program has no outline
         again = []
@@ -1039,16 +1051,18 @@ def glyph_scores(side_a: tuple, side_b, spec_b, bpdf: str, ac: list, work: list,
             if origin[j][2] in t3() and not (isinstance(sb, tuple) and isinstance(sb[0], str)):
                 sb, adds = snap(sb, adds, origin[j][0], origin[j][1])
             again.append((None, sb, jobs[j][2], adds))
-        r2, _ = glyph_job([FA, FB], again, ink.get()[3], pagebs)
+        r2, _ = glyph_job([FA, FB] + ([FC] if FC else []), again, ink.get()[3], pagebs)
         for j, v in zip(redo, r2):
             r[j] = v
         res["a_page_ink"] += len(redo)
     scores = {}
     for key, j in keys:
         scores[key] = r[j]
+    near = {key: [(ch, r[j][5]) for ch, j in v if not isinstance(r[j], str) and len(r[j]) >= 6 and r[j][5] >= 0]
+            for key, v in cands.items()}
     bp = bjob.result() if bjob else {}
     pool.shutdown()
-    return scores, ink, {p - 1 - bo: v for p, v in bp.items()}, names
+    return scores, ink, {p - 1 - bo: v for p, v in bp.items()}, names, near
 
 
 class Spec:
@@ -1131,7 +1145,8 @@ class Fonts:
 def glyph_job(fonts: list, pairs: list, page_pgm: str | None, pagebs: list = ()) -> tuple[list, dict]:
     """one `inkcmp glyphs` run. pairs: (A side, B side, window[, adds]); a side is (font ids, glyph name, matrix, X, Y)
     or None (A: the page's ink); adds: ("A"|"B", font ids, glyph name, matrix, X, Y), neighbours' ink in the window. Font candidates are tried in order: the first whose program holds the glyph.
-    Returns per pair (xor, solid, piece) or the reason there is no outline, and the fonts' names."""
+    Returns per pair (xor, solid, piece, holes A, holes B, shape) or the reason there is no outline, and the fonts'
+    names."""
     job, names = ["INKGLYPHS1"], {}
     for fs in fonts:
         job += [f"font {i} {f}" for i, f in fs.ids().items()]
@@ -1163,7 +1178,7 @@ def glyph_job(fonts: list, pairs: list, page_pgm: str | None, pagebs: list = ())
                 names[int(f[1])] = f[3]
         elif f[0] == "P":
             v = f[3].split()
-            res.append((int(f[1]), int(f[2]), int(v[0])) + tuple(int(x) for x in v[1:3]))   # + holes A, B
+            res.append((int(f[1]), int(f[2]), int(v[0])) + tuple(int(x) for x in v[1:4]))   # + holes A, B, shape
         elif f[0] == "O":
             res.append(f[1] + " " + (f[2] if len(f) > 2 else "") + (" " + f[3] if len(f) > 3 else ""))
     return res, names
@@ -1427,6 +1442,83 @@ MATHLETTER = r"CMMI|MTMI|MT2MI|EURM|rtxmi|ntxmi|NewTXMI|zplm|pxmi|LinLibertineI\
 
 #: MathTime's fonts: it sets a formula's letters and digits in Times, so a script there is any glyph beside one of these
 MATHTIME = r"MTMI|MT2MI|MTSY|MTEX|MT2SY|MT2EX"
+#: MathTime Pro 2: its text layer is the glyph's code as a letter (D for =, . for (, ; for ,), and so are its programs'
+#: glyph names, so the page does not say which symbol it drew. Its glyphs are wildcards for identity (`wildcards`):
+#: paired with the reading's glyph at their place and judged by their shape alone (`count`, `wild_shape`)
+WILD = r"MT2(?:MI|SY|EX|MS)"
+
+
+def wild(font: str) -> bool:
+    """a PDF font name in MathTime Pro 2 (WILD)"""
+    return bool(re.search(WILD, font.split("+")[-1]))
+
+
+#: the judge's own symbols a MathTime Pro 2 glyph is told by (`glyph_scores`, `wild_shape`): (TeX font, glyph name, character as the
+#: reading's glyphs carry it), from Computer Modern's Type 1 programs in the TeX tree. Each is drawn at the page
+#: glyph's own size and compared by shape (inkcmp glyphs' shape: each glyph scaled to its own ink box), so the design
+#: of Computer Modern against MathTime's drops out as it does for the reading's glyph
+CANDIDATES = (
+    [("cmr10", n, c) for n, c in (("parenleft", "("), ("parenright", ")"), ("bracketleft", "["), ("bracketright", "]"),
+                                  ("plus", "+"), ("equal", "="), ("comma", ","), ("period", "."), ("semicolon", ";"),
+                                  ("colon", ":"), ("slash", "/"), ("exclam", "!"), ("question", "?"))]
+    + [("cmr10", n, str(d)) for d, n in enumerate("zero one two three four five six seven eight nine".split())]
+    + [("cmmi10", c, c) for c in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"]
+    + [("cmmi10", n, c) for n, c in (("alpha", "α"), ("beta", "β"), ("gamma", "γ"), ("delta", "δ"),
+                                     ("epsilon", "ϵ"), ("epsilon1", "ε"), ("zeta", "ζ"), ("eta", "η"),
+                                     ("theta", "θ"), ("iota", "ι"), ("kappa", "κ"), ("lambda", "λ"),
+                                     ("mu", "μ"), ("nu", "ν"), ("xi", "ξ"), ("pi", "π"),
+                                     ("rho", "ρ"), ("sigma", "σ"), ("tau", "τ"), ("upsilon", "υ"),
+                                     ("phi", "ϕ"), ("phi1", "φ"), ("chi", "χ"), ("psi", "ψ"),
+                                     ("omega", "ω"), ("less", "<"), ("greater", ">"), ("partialdiff", "∂"),
+                                     ("star", "⋆"))]
+    + [("cmsy10", n, c) for n, c in (("minus", "−"), ("periodcentered", "·"), ("multiply", "×"),
+                                     ("asteriskmath", "∗"), ("arrowright", "→"), ("arrowleft", "←"),
+                                     ("braceleft", "{"), ("braceright", "}"), ("angbracketleft", "⟨"),
+                                     ("angbracketright", "⟩"), ("lessequal", "≤"), ("greaterequal", "≥"),
+                                     ("infinity", "∞"), ("bar", "|"), ("element", "∈"), ("similar", "∼"),
+                                     ("plusminus", "±"), ("union", "∪"), ("intersection", "∩"),
+                                     ("propersubset", "⊂"), ("reflexsubset", "⊆"), ("prime", "′"),
+                                     ("equivalence", "≡"), ("mapsto", "↦"), ("negationslash", "/"))]
+    + [("cmex10", n + z, c) for n, c in (("parenleft", "("), ("parenright", ")"), ("bracketleft", "["),
+                                         ("bracketright", "]"), ("braceleft", "{"), ("braceright", "}"))
+       for z in ("big", "Big", "bigg")]
+    + [("cmex10", "summationtext", "∑"), ("cmex10", "integraltext", "∫"), ("cmex10", "producttext", "∏")])
+#: a wildcard pair is another symbol where a candidate of another character is nearer the page glyph's shape than its
+#: partner and every candidate of the partner's character, by this much (per mille). lib:2e7715ad935a p202, the old
+#: reading against its plants (= -> +, + -> =, ( ) -> [ ]): the 54 planted pairs from 247 (most over 600); the right
+#: pairs at most 114 (the script-size alpha nearer Computer Modern's a by 49 to 70, an MT2 = nearer the centred dot by
+#: 87). An absolute distance cannot tell: there the right MT2 glyphs read up to 500 against their mathptmx partners
+#: (MT2's italic g, s, f) and planted [ for ( from 24 (grids of 24, 32 and 48 cells, XOR or one cell's tolerance)
+MARGIN = 150
+#: characters drawn alike but for their size, which the shape (each glyph scaled to its own box) cannot tell: one
+#: identity to it (p202: the script s nearer Computer Modern's S by up to 107)
+TWINS = [set("cC"), set("oO0"), set("sS"), set("uU"), set("vV"), set("wW"), set("xX"), set("zZ")]
+
+
+def alike(a: str, b: str) -> bool:
+    """one character to the shape: the same, or TWINS"""
+    return a == b or any(a in t and b in t for t in TWINS)
+
+
+def wild_shape(r: tuple, near, tb: str) -> int:
+    """how much nearer (per mille) the page glyph of a wildcard pair is to a candidate of another character than to
+    its partner (r: the pair's glyph-job result, shape at 5) or a candidate of the partner's character tb (`alike`);
+    0 where there is nothing to compare"""
+    right = ([r[5]] if len(r) >= 6 and r[5] >= 0 else []) + [d for ch, d in near if alike(ch, tb)]
+    wrong = [d for ch, d in near if not alike(ch, tb)]
+    return max(0, min(right) - min(wrong)) if right and wrong else 0
+
+
+class CandidateFonts:
+    """the TeX tree's Type 1 programs of CANDIDATES, as font ids after `base` for `inkcmp glyphs`"""
+    def __init__(self, base: int):
+        names = sorted({f for f, _, _ in CANDIDATES})
+        paths = subprocess.run(["kpsewhich"] + [n + ".pfb" for n in names], capture_output=True, text=True).stdout.split()
+        self.by = {os.path.basename(pth)[:-4]: base + i for i, pth in enumerate(paths)}
+        self.files = {base + i: pth for i, pth in enumerate(paths)}
+
+    def ids(self):
+        return dict(self.files)
 
 
 def mathtime_scripts(ac: list, T: float) -> list:
@@ -2275,7 +2367,7 @@ def maths_face(t: str, sa: str, sb: str, fa: str, fb: str) -> bool:
 
 
 def count(res, t: str, tb: str, sa: str, sb: str, fa: str, flag: bool, pl: float, stand: bool = False,
-          maths: bool = False) -> str:
+          maths: bool = False, shape: int | None = None) -> str:
     """one judged pair into the page's counts: flagged by its ink, a glyph or style finding by `finding`; a pair
     whose ink agrees but which sits more than PLACE of its size off its place (`placed`) is a glyph finding and
     `misplaced`, in an unmeasurable face too: its place is read from the page's text, not from a font program.
@@ -2283,9 +2375,21 @@ def count(res, t: str, tb: str, sa: str, sb: str, fa: str, flag: bool, pl: float
     maths letter in the wrong face is ink the reading got wrong, as a wrong letter is (S2, 2026-11-30: nine pages
     whose \\mathrm x against the page's italic x read better than the plain x, the face being free). Text faces stay
     style findings.
+    A MathTime Pro 2 page glyph (`shape` given: `wild_shape`, WILD) is judged by its shape alone, whatever the two
+    characters and faces: from MARGIN on it is another symbol, a glyph finding (counted also as `wildcard_flagged`
+    among the page's `wildcard` pairs); it is measured, not unmeasurable.
     Returns what was counted for the pair, the G line's last field: g (glyph finding), s (style finding), - (none;
     so a flagged pair in a face TeX cannot set, J4)"""
     res["glyphs"] += 1
+    if shape is not None:
+        res["wildcard"] += 1
+        if shape >= MARGIN:
+            res["flagged"] += 1
+            res["wildcard_flagged"] += 1
+            res["glyph"] += 1
+            return "g"
+        flag, stand = False, False
+        fa = ""                                 # measured: its place below, as any measured glyph's
     um = unsettable(fa) or stand                # stand: the setter's glyph from another design (setter.stand_in)
     if stand:
         res["stand_in"] += 1
@@ -2378,6 +2482,81 @@ def best_matching(na: int, nb: int, edges: dict, limit: int | None = None) -> li
     return [(i, mate_a[i]) for i in range(na) if mate_a[i] >= 0]
 
 
+def uncrossed(pairs, ca, cb) -> list:
+    """wildcard pairs (`wild`) of one column taken crosswise, swapped: two page glyphs one over the other within half
+    the smaller's width in x, whose partners, carried into the page by the line's offset (b_to_a), sit nearer in y the
+    other way round. In x order a stack pairs as its x sort left it (\\binom{q}{2}'s q and 2, 1 px apart in x on
+    lib:2e7715ad935a p202 L35, each paired with the other's partner), and a wildcard's character cannot say which"""
+    if len(pairs) < 2:
+        return pairs
+    dx, dy = b_to_a(pairs, ca, cb)
+    out = list(pairs)
+    cy = lambda c, d=0.0: (c[4] + c[6]) / 2 + d
+    cx = lambda c: (c[3] + c[5]) / 2
+    for k in range(len(out)):
+        for j in range(k + 1, len(out)):
+            (a1, b1), (a2, b2) = out[k], out[j]
+            if not (wild(a1[7]) and wild(a2[7])) or abs(cx(a1) - cx(a2)) > 0.5 * min(a1[5] - a1[3], a2[5] - a2[3]):
+                continue
+            now = abs(cy(a1) - cy(b1, dy)) + abs(cy(a2) - cy(b2, dy))
+            if abs(cy(a1) - cy(b2, dy)) + abs(cy(a2) - cy(b1, dy)) < now:
+                out[k], out[j] = (a1, b2), (a2, b1)
+    return out
+
+
+def wildcards(pairs, ua, ub, ca, cb, near: int = 4) -> tuple:
+    """a line's MathTime Pro 2 page glyphs (`wild`) placed: crossed pairs of one column swapped (`uncrossed`), a
+    wildcard's partner of another character exchanged for an unpaired rendered glyph at under half the distance, and
+    the wildcards the pairings left unpaired paired with the still unpaired rendered glyphs at their place (their
+    character is their code: D for =). A rendered glyph is carried into the page by the offset of the `near` pairs by character nearest the page glyph along the line (the
+    line's median offset where there are none): a reading that sets a line wider than the page (\\binom for the page's
+    small parentheses, lib:2e7715ad935a p202 L35) drifts along it. A page glyph and a rendered one pair where either
+    one's quad holds the other's centre; the pairs are a best matching (most pairs, then the largest total IoU). A
+    wildcard nothing rendered sits on stays unpaired: the reading lost a symbol"""
+    if not any(wild(c[7]) for c in ca):
+        return pairs, ua, ub
+    pairs = list(uncrossed(pairs, ca, cb))
+    sure = [(a, b) for a, b in pairs if not wild(a[7]) or a[0] == b[0]]
+    whole = b_to_a(pairs, ca, cb)
+
+    def offset(a):                                  # the rendered line carried onto the page near a
+        ax = (a[3] + a[5]) / 2
+        loc = sorted(sure, key=lambda p: abs((p[0][3] + p[0][5]) / 2 - ax))[:near]
+        return ((statistics.median(p[0][1] - p[1][1] for p in loc), statistics.median(p[0][2] - p[1][2] for p in loc))
+                if loc else whole)
+    gap = lambda a, b, d: math.hypot((a[3] + a[5] - b[3] - b[5]) / 2 - d[0], (a[4] + a[6] - b[4] - b[6]) / 2 - d[1])
+    # a wildcard's partner by order gives way to an unpaired rendered glyph at under half its distance: order alone
+    # cannot choose between two rendered glyphs a wildcard pairs with alike (the last of "(q,2)" against "(q,2)+")
+    for k, (a, b) in enumerate(pairs):
+        if wild(a[7]) and a[0] != b[0] and ub:
+            d = offset(a)
+            u = min(ub, key=lambda c: gap(a, c, d))
+            if gap(a, u, d) < 0.5 * gap(a, b, d):
+                pairs[k] = (a, u)
+                ub = [c for c in ub if c is not u] + [b]
+    W = [c for c in ua if wild(c[7])]
+    if not W or not ub:
+        return pairs, ua, ub
+    key = lambda c: (c[0], c[3], c[4], c[5], c[6], c[1], c[2])
+    A, B = sorted(W, key=key), sorted(ub, key=key)
+    inside = lambda q, x, y: q[3] <= x <= q[5] and q[4] <= y <= q[6]
+    edges = {}
+    for i, a in enumerate(A):
+        ax, ay = (a[3] + a[5]) / 2, (a[4] + a[6]) / 2
+        dx, dy = offset(a)
+        for j, b in enumerate(B):
+            bx, by = (b[3] + b[5]) / 2 + dx, (b[4] + b[6]) / 2 + dy
+            bq = (None, None, None, b[3] + dx, b[4] + dy, b[5] + dx, b[6] + dy)
+            if inside(a, bx, by) or inside(bq, ax, ay):
+                edges[(i, j)] = max(iou_quads(a, b, dx, dy), 1e-6)
+    if not edges:
+        return pairs, ua, ub
+    got = best_matching(len(A), len(B), edges)
+    ia, ib = {id(A[i]) for i, _ in got}, {id(B[j]) for _, j in got}
+    return (list(pairs) + [(A[i], B[j]) for i, j in got], [c for c in ua if id(c) not in ia],
+            [c for c in ub if id(c) not in ib])
+
+
 def coincident(pairs, ua, ub, ca, cb) -> tuple:
     """the last pass over a line's leftovers (J11): a page glyph and a rendered one of the same character whose quads,
     the rendered one carried into the page by the line's offset (b_to_a), overlap by at least half their union are a
@@ -2425,9 +2604,41 @@ def bands(cs: list) -> list:
     return [sorted(b[2], key=lambda c: c[1]) for b in out]
 
 
+def wild_align(ca: list, cb: list) -> tuple:
+    """the sequence pairing of a line that holds MathTime Pro 2 glyphs (`wild`): an alignment of the two glyph orders
+    at least cost: a pair of one character costs 0, a wildcard with another character 1, any other pair 4, and a
+    glyph left unpaired 4 (difflib's pairing needs equal characters to anchor, and a wildcard's character is its code:
+    D for =). A wildcard pairs with any character for less than leaving two glyphs unpaired, and a pair of one
+    character is preferred, so the reading's own characters anchor the alignment (with every wildcard pair free, an
+    alignment shifted by one glyph cost as little). Ties keep pairs. Returns (pairs, unpaired A, unpaired B)"""
+    n, m, GAP = len(ca), len(cb), 4
+    cost = lambda a, b: 0 if a[0] == b[0] else 1 if wild(a[7]) else 4
+    D = [[0] * (m + 1) for _ in range(n + 1)]
+    for i in range(n + 1):
+        D[i][0] = GAP * i
+    for j in range(m + 1):
+        D[0][j] = GAP * j
+    for i in range(1, n + 1):
+        for j in range(1, m + 1):
+            D[i][j] = min(D[i - 1][j - 1] + cost(ca[i - 1], cb[j - 1]), D[i - 1][j] + GAP, D[i][j - 1] + GAP)
+    pairs, ua, ub = [], [], []
+    i, j = n, m
+    while i or j:
+        if i and j and D[i][j] == D[i - 1][j - 1] + cost(ca[i - 1], cb[j - 1]):
+            pairs.append((ca[i - 1], cb[j - 1])); i -= 1; j -= 1
+        elif i and D[i][j] == D[i - 1][j] + GAP:
+            ua.append(ca[i - 1]); i -= 1
+        else:
+            ub.append(cb[j - 1]); j -= 1
+    return pairs[::-1], ua[::-1], ub[::-1]
+
+
 def sequence_pairs(ca: list, cb: list) -> tuple:
     """the sequence pairing of two glyph orders: equal runs pair, and a replaced run of equal length pairs glyph for
-    glyph (a different character is a finding); the rest is unpaired. Returns (pairs, unpaired A, unpaired B)"""
+    glyph (a different character is a finding); the rest is unpaired. A line with MathTime Pro 2 glyphs is aligned
+    by `wild_align`. Returns (pairs, unpaired A, unpaired B)"""
+    if any(wild(c[7]) for c in ca):
+        return wild_align(ca, cb)
     pairs, ua, ub = [], [], []
     sm = difflib.SequenceMatcher(a=[c[0] for c in ca], b=[c[0] for c in cb], autojunk=False)
     for op, a0, a1, b0, b1 in sm.get_opcodes():
@@ -2603,7 +2814,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     # CircularStd); where it cannot either, the page is not judged
     if fam == "unmapped" and set_by != "setter":
         print(f"# page {pno}: family unmapped, {len(lv)} lines, A chars {len(ac)}", file=out)
-        print(f"JUDGE1 a_glyphs {len(ac)} a_unpaired {len(ac)} accents_on_ink 0 b_unpaired 0 misplaced 0 maths_style 0 flagged 0 glyph 0 rules_a 0 rules_invented 0 rules_missing 0 "
+        print(f"JUDGE1 a_glyphs {len(ac)} a_unpaired {len(ac)} accents_on_ink 0 b_unpaired 0 misplaced 0 maths_style 0 wildcard 0 wildcard_flagged 0 flagged 0 glyph 0 rules_a 0 rules_invented 0 rules_missing 0 "
               f"glyphs 0 lines 0 not_compiled 0 style 0 unmappable 0 unmeasurable 0 unpaired_A 0 unpaired_B 0", file=out)
         print("STATUS FONT_UNMAPPED", file=out)
         return collections.Counter(lines=0, glyphs=0, flagged=0, style=0, glyph=0, not_compiled=0)
@@ -2637,7 +2848,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         bc = [by_outline(spelled(identified(spec_b.chars(bo + n + 1, cs), t), t))
               for n, cs in enumerate(bc) for t in (spec_b.traced(bo + n + 1, tr_b.get(bo + n + 1, [])),)]
     res = collections.Counter(lines=0, glyphs=0, flagged=0, style=0, glyph=0, not_compiled=0, unpaired_A=0,
-                              unpaired_B=0, accents_on_ink=0, misplaced=0, maths_style=0, unmappable=0, unmeasurable=0, rules_a=0,
+                              unpaired_B=0, accents_on_ink=0, misplaced=0, maths_style=0, wildcard=0, wildcard_flagged=0, unmappable=0, unmeasurable=0, rules_a=0,
                               rules_missing=0, rules_invented=0)
     b_total = 0                                     # rendered glyphs of the lines that typeset
     print(f"# page {pno}: family {fam}, {len(lv)} lines, A chars {len(ac)}, snippet pages {len(bc)}, set by {set_by}",
@@ -2735,6 +2946,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
             pairs, ua, ub = repair(pairs, ua, ub, ca, cb)
             pairs, ua, ub = twins(pairs, ua, ub)
         pairs, ua, ub = coincident(pairs, ua, ub, ca, cb)
+        pairs, ua, ub = wildcards(pairs, ua, ub, ca, cb)   # MathTime Pro 2's leftovers, by place (WILD)
         res["unpaired_A"] += len(ua)
         res["unpaired_B"] += len(ub)
         # positions in the R lines' frame (the page at 400 dpi, px): the page glyph's quad box; a rendered glyph's
@@ -2767,10 +2979,10 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         res["lines"] += 1
         places[i] = [0.0] * len(pairs) if u else placed(pairs)   # a rotated line: not measured
         work.append((i, ln, b, ca, cb, pairs, ulines))
-    scores, page400, bpages = {}, None, {}
+    scores, page400, bpages, near = {}, None, {}, {}
     glyph_owners = [(c, owner[ci]) for ci, c in enumerate(ac) if ci in owner]
     if route == "glyph" and work:
-        scores, page400, bpages, gnames = glyph_scores(side_a, side_b, spec_b, bpdf, ac, work, wd, res, bo)
+        scores, page400, bpages, gnames, near = glyph_scores(side_a, side_b, spec_b, bpdf, ac, work, wd, res, bo)
     stages = {}
     if route == "glyph" and work:                   # rule_ink's pixel stage for every formula line in one C call:
         aw, ah, ab, a400 = page400.get()
@@ -2807,14 +3019,15 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                     continue
                 xo, so, pc = r[:3]
                 holes = r[3:5] if len(r) >= 5 and min(r[3:5]) >= 0 else None
-                flag = glyph_flag(so, holes, t, tb)
+                shape = wild_shape(r, near.get((i, k), ()), html.unescape(tb)) if wild(fa) else None
+                flag = glyph_flag(so, holes, t, tb) if shape is None else shape >= MARGIN
                 ga, gb = gnames.get((i, k), ("", ""))
                 sa, sb = face(fa, ga), face(fb, gb)
                 if maths_digit(t, tb, fa, fb, fam) and "x" not in sa:
                     sa = "x" if sa == "-" else sa + "x"  # a digit the page set as maths, the reading as text
                 pl = places[i][k]
                 stand = set_by == "setter" and setter_mod.stand_in(fa, fb)
-                kind = count(res, t, tb, sa, sb, fa, flag, pl, stand, maths_face(t, sa, sb, fa, fb))
+                kind = count(res, t, tb, sa, sb, fa, flag, pl, stand, maths_face(t, sa, sb, fa, fb), shape)
                 print(f"G L{i} {t} {tb} {int(t == tb)} {xo} {so} {pc} {int(flag or abs(pl) > PLACE)} {sa} {sb} {fa} "
                       f"{pbox((t, ax, ay, qx0, qy0, qx1, qy1))} {round(pl, 3) + 0.0:.3f} {kind}", file=out)
             if is_formula(ln) and pairs:

@@ -3487,3 +3487,86 @@ class JudgeRuleOverPageMaths(unittest.TestCase):
     def test_bar_over_maths_on_both_sides_is_found(self):
         res = self.run_rules("CMMI10", "CMMI10")
         self.assertEqual((res["rules_a"], res["rules_missing"], res["rules_invented"]), (1, 0, 0))
+
+
+class JudgeMathTimeWildcards(unittest.TestCase):
+    """MathTime Pro 2: the page's text is a glyph's code as a letter (D for =, . for (, ; for ,), so its glyphs are
+    wildcards for identity: aligned with the reading's glyphs whatever their character, and judged by shape against
+    the judge's own candidate symbols (Computer Modern), never by a reader's code table. Sizes: a 10 pt line at
+    400 dpi (an em of 55.6 px); the shapes are inkcmp glyphs' own numbers."""
+
+    @staticmethod
+    def g(t, x, font, y=100.0, w=5.0, h=7.0):
+        return (t, x, y, x, y - h, x + w, y, font, 10.0)
+
+    def test_a_line_with_wildcards_is_aligned_whatever_their_characters(self):
+        mt = "AIFOKJ+MT2MIT"
+        page = [self.g(c, 10.0 + 6 * k, mt) for k, c in enumerate(".q;2/")]          # (q,2) as MT2 codes
+        read = [self.g(c, 10.0 + 6 * k, "CMMI10") for k, c in enumerate("(q,2)+")]
+        pairs, ua, ub = judge.sequence_pairs(page, read)
+        self.assertEqual([(a[0], b[0]) for a, b in pairs][:4], [(".", "("), ("q", "q"), (";", ","), ("2", "2")])
+        # order alone ties the last wildcard between ) and +: place settles it (`wildcards`)
+        pairs, ua, ub = judge.wildcards(pairs, ua, ub, page, read)
+        self.assertEqual([(a[0], b[0]) for a, b in pairs], [(".", "("), ("q", "q"), (";", ","), ("2", "2"), ("/", ")")])
+        self.assertEqual((ua, [c[0] for c in ub]), ([], ["+"]))
+        # the same codes in a face that is not MathTime: difflib's pairing, which needs equal characters to anchor
+        times = [self.g(c[0], c[1], "NimbusRomNo9L-Regu") for c in page]
+        pairs, ua, ub = judge.sequence_pairs(times, read)
+        self.assertEqual([c[0] for c in ua], ["/"])
+        self.assertEqual(judge.wild_align(page, read)[0], judge.sequence_pairs(page, read)[0])
+
+    def test_a_stack_paired_crosswise_is_swapped(self):
+        mt = "AIFOKJ+MT2MIT"
+        q, two = self.g("q", 50.0, mt, y=95.0), self.g("2", 50.2, mt, y=104.0)          # q over 2, 0.2 pt apart
+        rq, r2 = self.g("q", 50.1, "CMMI10", y=95.0), self.g("2", 50.0, "CMR10", y=104.0)
+        anchor = (self.g("f", 30.0, "CMMI10"), self.g("f", 30.0, "CMMI10"))
+        got = judge.uncrossed([anchor, (q, r2), (two, rq)], [], [])
+        self.assertEqual([(a[0], b[0]) for a, b in got[1:]], [("q", "q"), ("2", "2")])
+        times = (q[:7] + ("NimbusRomNo9L-Regu",) + q[8:], r2)
+        self.assertEqual(judge.uncrossed([anchor, times, (two, rq)], [], [])[1:], [times, (two, rq)],
+                         "only wildcard pairs: another face's characters say which is which")
+
+    def test_another_symbol_is_the_one_a_candidate_of_another_character_fits_better(self):
+        r = lambda shape: (0, 0, 0, 0, 0, shape)
+        # p202's plant ( -> [: the page's ( against the reading's [ (590), Computer Modern's ( far nearer
+        near = [("(", 0), ("[", 600), ("=", 913)]
+        self.assertEqual(judge.wild_shape(r(590), near, "["), 590)
+        self.assertGreaterEqual(judge.wild_shape(r(590), near, "["), judge.MARGIN)
+        # the right reading: nothing nearer than its own character; a design difference (cmex's big ( at 194)
+        self.assertEqual(judge.wild_shape(r(194), [("(", 194), ("[", 590)], "("), 0)
+        # p202's worst right pairs: a script alpha nearer CM's a by 49 to 70, kept under MARGIN
+        self.assertLess(judge.wild_shape(r(489), [("α", 520), ("a", 440)], "α"), judge.MARGIN)
+        # case twins are one shape: a script s nearer CM's S is not another symbol
+        self.assertEqual(judge.wild_shape(r(483), [("S", 376), ("s", 480), ("a", 600)], "s"), 0)
+        self.assertGreater(judge.wild_shape(r(483), [("S", 376), ("a", 200)], "s"), judge.MARGIN)
+        self.assertEqual(judge.wild_shape(r(-1), [], "("), 0, "nothing to compare: not flagged")
+
+    def test_a_wildcard_pair_is_measured_by_its_shape(self):
+        mt = "AIFOKJ+MT2SYT"
+        res = collections.Counter()
+        self.assertEqual(judge.count(res, "D", "+", "x", "-", mt, True, 0.0, shape=600), "g")
+        self.assertEqual(judge.count(res, "D", "=", "x", "-", mt, False, 0.0, shape=0), "-")
+        self.assertEqual(judge.count(res, "D", "=", "x", "-", mt, False, 0.9, shape=0), "g", "its place still counts")
+        self.assertEqual((res["wildcard"], res["wildcard_flagged"], res["glyph"], res["misplaced"], res["unmeasurable"]),
+                         (3, 1, 2, 1, 0))
+        res = collections.Counter()                     # without a shape: a face TeX cannot set, as before
+        self.assertEqual(judge.count(res, "D", "+", "x", "-", mt, True, 0.0), "-")
+        self.assertEqual(res["unmeasurable"], 1)
+        self.assertTrue(judge.wild("AIFOKJ+MT2MIT") and judge.wild("MT2EXA") and not judge.wild("MTMI"))
+
+    @unittest.skipUnless(shutil.which("kpsewhich") and os.path.exists(judge.INKCMP), "needs kpsewhich and build/inkcmp")
+    def test_the_shape_is_each_glyph_in_its_own_box(self):
+        F = judge.CandidateFonts(0)
+        self.assertEqual(sorted(F.by), ["cmex10", "cmmi10", "cmr10", "cmsy10"])
+        self.assertFalse([c for c in judge.CANDIDATES if c[0] not in F.by])
+        e = 4000 / 72.0
+        side = lambda f, n, X=100.0: ([F.by[f]], n, (e, 0.0, 0.0, -e), X, 150.0)
+        W = (80, 60, 220, 330)
+        r, _ = judge.glyph_job([F], [(side("cmr10", "parenleft"), side("cmr10", "parenleft", 120.0), W),
+                                     (side("cmr10", "parenleft"), side("cmr10", "bracketleft"), W),
+                                     (side("cmr10", "parenleft"), side("cmex10", "parenleftbig"), W),
+                                     (side("cmr10", "parenleft"), side("cmr10", "equal"), W)], None)
+        shapes = [v[5] for v in r]
+        self.assertEqual(shapes[0], 0, "place drops out")
+        self.assertGreater(shapes[1] - shapes[2], judge.MARGIN, "a bracket is farther than a bigger parenthesis")
+        self.assertGreater(shapes[3], 900)
