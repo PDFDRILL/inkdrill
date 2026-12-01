@@ -3686,3 +3686,31 @@ class JudgeOT1Accents(unittest.TestCase):
             self.assertNotIn("\u00fc", got)
             self.assertEqual(got[:4], ["P", "r", "u", "\u00a8"] if got.index("u") < got.index("\u00a8")
                              else ["P", "r", "\u00a8", "u"])
+
+
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+class JudgeFlatRegion(unittest.TestCase):
+    """A reading line whose region has height 0 holds no page glyph and is judged empty: a reader's fault
+    (lib:d68e0271bd4d p334: 9 lone en dashes). It is counted apart, as lines_flat, and no score changes."""
+
+    def test_a_flat_region_is_counted_apart(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-flat-") as d:
+            line = "The mean value of the sample, and 70\\% of it."
+            res, _ = _accent_case(d, "ok", line, "The mean value of the sample, and 70% of it.")
+            self.assertEqual((res["lines_empty"], res["lines_flat"]), (0, 0))
+            lj = os.path.join(d, "ok", "r.lines.json")
+            with open(lj) as fh:
+                doc = json.load(fh)
+            doc["pages"][0]["lines"][0]["region"]["height"] = 0
+            flat = os.path.join(d, "flat.lines.json")
+            with open(flat, "w") as fh:
+                json.dump(doc, fh)
+            os.makedirs(os.path.join(d, "fw"))
+            out = io.StringIO()
+            res = judge.judge(os.path.join(d, "ok", "page.pdf"), 1, flat, os.path.join(d, "fw"), out=out)
+            self.assertEqual((res["lines_empty"], res["lines_flat"]), (1, 1))
+            self.assertIn("lines_flat 1", out.getvalue())
+            j1 = next(ln for ln in out.getvalue().splitlines() if ln.startswith("JUDGE1 ")).split()[1:]
+            j1 = {j1[k]: int(j1[k + 1]) for k in range(0, len(j1), 2)}
+            self.assertEqual(j1["a_unpaired"], j1["a_glyphs"], "its page glyphs stay unpaired, as before")
+            self.assertGreater(j1["a_glyphs"], 30)
