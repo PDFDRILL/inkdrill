@@ -233,6 +233,10 @@ CM_SLANTED = r"CM(?:SL|BXSL|SLTT|SSI)\d"
 OT1_SF = r"\DeclareTextFontCommand{\textsf}{\fontencoding{OT1}\sffamily}"
 CM_SANS = r"CMSS(?:BX|DC|I|Q|QI)?\d"
 OT1_SC = r"\DeclareTextFontCommand{\textsc}{\fontencoding{OT1}\scshape}"
+#: the page's CMEX10 scaled to its maths size, as plain LaTeX does (exscale-less): amsfonts' LaTeX takes cmex7 to cmex9
+#: there, other designs (held-out DKT05 p4, a 9 pt page: MathPix's correct \sum flagged at xor 127; lib:75d36b26d9b3
+#: p11: a \left( at xor 171 -> 4)
+CMEX_SCALED = r"\DeclareFontShape{OMX}{cmex}{m}{n}{<-> cmex10}{}"
 #: the double quotes on a page that prints OT1 Computer Modern (CMR, no cm-super): its TeX set `` and '' from cmr's
 #: own glyphs (OT1 92 and 34); the judge's T1 sets them from cm-super's SFRM, another design (cmr10 against sfrm1000:
 #: xor 88, solid 21 at 10 pt; board 2103.01507 p118: a reading's correct quotes flagged at solid 58 and 9). The single
@@ -756,6 +760,8 @@ def font_preamble(pdf: str, page: int) -> tuple[str, str]:
     if (fam == "cm" and cm_text > t1_text
             and PK_PRE not in pre and not any(re.match(r"SF[A-Z]{2}\d{4}$", n) for n in glyphs)):
         pre += [x for x in (OT1_QUOTES, OT1_ACCENTS) if x not in pre]
+    if scaled_cmex(pdf, page):
+        pre.append(CMEX_SCALED)
     return fam, "\n".join(x for x in pre if x)
 
 
@@ -820,6 +826,12 @@ def latex_skip(pt: float) -> float:
     """the \\baselineskip LaTeX sets a size at; 1.2 times a size it has no entry for"""
     near = min(LATEX_SKIP, key=lambda x: abs(x[0] - pt))
     return near[1] if abs(near[0] - pt) < .06 else pt * 1.2
+
+
+def scaled_cmex(pdf: str, page: int) -> bool:
+    """the page prints CMEX10 at a size other than 10 pt (stext's sizes are bp)"""
+    return any(n.split("+")[-1] == "CMEX10" and abs(float(z) * 72.27 / 72 - 10) > .3
+               for n, z in re.findall(r'<font name="([^"]*)" size="([^"]*)"', stext(pdf, str(page))))
 
 
 def trace_text(pdf: str, first: int, last) -> str:
@@ -1814,8 +1826,17 @@ def math_sizes(ac: list) -> str:
             m = round(t * M / T, 2)                  # the page's ratio over the size the text is set at
             return "\\DeclareMathSizes{%.4f}{%g}{%g}{%g}" % (t, m, round(0.7 * m, 2), round(0.5 * m, 2))
     ms = collections.Counter(round(c[8], 3) for c in ac if re.search(MATHLETTER, c[7].split("+")[-1]))
-    ms.update(round(c[8], 3) for c in mathtime_scripts(ac, T))
-    s1 = [(n, z) for z, n in ms.items() if 0.65 * T <= z < 0.95 * T]
+    scripts = mathtime_scripts(ac, T)
+    ms.update(round(c[8], 3) for c in scripts)
+    # a size whose text letters outnumber its maths letters is a footnote's or a small block's, and its maths is
+    # set at that block's own text size, not as scripts: held-out 1411.5002 p52's 15 CMMI8 at 7.97 in an 8 pt
+    # footnote (357 CMR glyphs at that size) declared 8 pt scripts, and its 23 CMR7 subscripts were set in CMR8
+    # (not MathTime's scripts, which it sets in Times beside its maths: lib:55414ef637fe p63's vote went to mathptmx's
+    # 7.4 pt when they counted as text, 14 more glyph findings)
+    sid = {id(c) for c in scripts}
+    text = collections.Counter(round(c[8], 3) for c in ac if id(c) not in sid and c[0].isalpha()
+                               and not re.search(MATHFONT + "|" + MATHLETTER, c[7].split("+")[-1]))
+    s1 = [(n, z) for z, n in ms.items() if 0.65 * T <= z < 0.95 * T and n > text[z]]
     if not s1 or max(s1)[0] < 5:
         return ""
     s1 = max(s1)[1]

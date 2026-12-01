@@ -4295,6 +4295,51 @@ class JudgeBaselineSkip(unittest.TestCase):
         self.assertAlmostEqual(judge.latex_skip(7.5), 9.0)
 
 
+class JudgeMathSizes(unittest.TestCase):
+    """the page's maths sizes: a footnote's maths is not the script size, and scaled CMEX10 stays cmex10"""
+
+    @staticmethod
+    def glyph(ch, font, size):
+        return (ch, 0, 0, 0, 0, 0, 0, font, size)
+
+    def page(self, footnote_text):
+        ac = [self.glyph("a", "CMR10", 9.963)] * 400 + [self.glyph("x", "CMMI10", 9.963)] * 60
+        ac += [self.glyph("1", "CMR7", 6.974)] * 23 + [self.glyph("n", "CMMI8", 7.97)] * 15
+        return ac + [self.glyph("e", "CMR8", 7.97)] * footnote_text
+
+    def test_a_footnotes_maths_is_not_the_script_size(self):
+        # held-out 1411.5002 p52: 15 CMMI8 in a footnote of 357 CMR8 glyphs declared 8 pt scripts
+        self.assertNotIn("{8}", judge.math_sizes(self.page(357)))
+
+    def test_mathtimes_times_scripts_are_not_text(self):
+        # MathTime sets its scripts in Times beside its maths (lib:55414ef637fe p63): counted as text letters, they
+        # vetoed the vote and the page fell to mathptmx's 7.4 pt, 14 more glyph findings
+        ac = [("a", 0, 0, 100 + 6 * i, 0, 105 + 6 * i, 10, "Times-Roman", 9.963) for i in range(400)]
+        for i in range(30):
+            x = 100 + 20 * i
+            ac.append(("x", 0, 0, x, 500, x + 6, 510, "MTMI", 9.963))
+            ac.append(("n", 0, 0, x + 6, 505, x + 10, 512, "Times-Italic", 6.974))
+        self.assertIn("{7}", judge.math_sizes(ac))
+
+    def test_maths_letters_alone_still_vote(self):
+        self.assertIn("{8}", judge.math_sizes(self.page(0)))
+
+    @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+    def test_scaled_cmex_is_cmex10(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-cmex-") as d:
+            for name, opt in (("nine", "9pt"), ("ten", "10pt")):
+                with open(os.path.join(d, name + ".tex"), "w") as fh:
+                    # CMEX10 scaled to the maths size, as an older LaTeX printed the 9 pt pages (today's takes CMEX9)
+                    fh.write("\\documentclass[%s]{extarticle}" % opt + judge.CMEX_SCALED
+                             + "\\pagestyle{empty}\\begin{document}Eine Summe \\[ \\sum_{k=1}^n k \\]\\end{document}\n")
+                subprocess.run(["pdflatex", "-interaction=nonstopmode", name + ".tex"], cwd=d, capture_output=True)
+            if not os.path.exists(os.path.join(d, "nine.pdf")):
+                self.skipTest("needs extarticle")
+            self.assertTrue(judge.scaled_cmex(os.path.join(d, "nine.pdf"), 1))
+            self.assertFalse(judge.scaled_cmex(os.path.join(d, "ten.pdf"), 1))
+            self.assertIn(judge.CMEX_SCALED, judge.font_preamble(os.path.join(d, "nine.pdf"), 1)[1])
+
+
 class JudgeFreeFaces(unittest.TestCase):
     """held-out pages that were FONT_UNMAPPED (census 2026-12-01): faces of the same design free in TeX Live, an
     OpenType maths font, pdfTeX's PK bitmap fonts by their F<n> names"""
