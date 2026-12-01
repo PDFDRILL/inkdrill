@@ -21,7 +21,8 @@ glyph route's residual on the same pages):
 - SWAP: a component the reading set as t or n whose rival's CM template fits better (`swaps`; off where the face
   fits CM for neither letter).
 - residual = (missing + invented + holes + swaps) / text-like page components (height 0.3-2.5 of the median component's,
-  width at most 5 of it: figure ink is left out).
+  width at most 5 of it: figure ink is left out), less the small ink of a picture, told by its texture from the page's
+  own grey (`pictures`; `picture` in SCAN1), never from a reading's image regions.
 
 Guarantees:
 - G1 The page's text layer is never read: neither `judge.chars` nor `judge.trace` is called on the page. The
@@ -442,6 +443,57 @@ def swaps(A: list, said: dict, mask, wd: str, fonts: dict | None = None) -> tupl
     return ([] if fit is None or fit > SWAP_FIT_MAX else out), tested, fit
 
 
+#: a picture's texture, from the page's own grey ink and nothing a reader says (a reading's image regions would let
+#: it hide ink by declaring them). Measured on heldout2 lib:df3bd169de3c p1, two stippled drawings beside text whose
+#: grey heading and caption are scanned in grey too (work/run-files/halftone, 15 scan pages of the 147 sets):
+#: - BLOCK: a third of an inch square;
+#: - MID: dark pixels (grey < 208) whose grey is a mid tone (48..207): a scanned drawing's 60-99 %, body text's 23-56 %,
+#:   but the grey heading's 72-85 %, so the mid tone alone takes text;
+#: - SPECK, SPECKS: the block's small components below SPECK of the letter height, at least SPECKS of them (the
+#:   drawing's stipple; a text block's i-dots and umlauts are a minority, and at 0.5 they took the caption's letters);
+#: - a picture starts at a block a figure-sized component touches and grows through neighbouring blocks of that
+#:   texture: grey dots in a text column with no drawing beside them stay text.
+#: On p1 693 components are picture ink, 609 of ours' 713 missing ones, the caption and heading not. On the other 14
+#: scan pages of the 147 sets: lib:f1de15bdd0ec p6 21 by a book's gutter shadow (3 of them line-end letters both
+#: readings set, a loss alike in every column; keeping letter-high ink as text would put back 64 drawing strokes on
+#: p1), lib:c29d37be97d3 p19 4 specks, 0 on 12. Plants (work/run-files/scan-ht): seen as before on every page.
+PIC_MID = 0.6
+PIC_SPECK = 0.5
+PIC_SPECKS = 0.7
+MID_TONE = bytes(1 if 48 <= v < 208 else 0 for v in range(256))
+DARK_TONE = bytes(1 if v < 208 else 0 for v in range(256))
+
+
+def pictures(img, A: list, text_like: list, big: int) -> set:
+    """the text-like components that lie in a picture (see PIC_MID): stipple and dots of a drawing or photo, judged
+    from the page's grey alone; a set of indices into A"""
+    b = max(1, round(img.dpi[0] / 3))               # (x, y) dpi
+    W, H, g = img.width, img.height, img.gray
+    blocks = collections.defaultdict(list)
+    for j in text_like:
+        c = A[j]
+        blocks[((c[0] + c[2]) // 2 // b, (c[1] + c[3]) // 2 // b)].append(j)
+    textured = set()
+    for (bx, by), js in blocks.items():
+        seg = b"".join(g[y * W + bx * b: y * W + min(bx * b + b, W)] for y in range(by * b, min(by * b + b, H)))
+        dark = sum(seg.translate(DARK_TONE))
+        specks = sum(A[j][3] - A[j][1] < PIC_SPECK * big for j in js)
+        if dark and sum(seg.translate(MID_TONE)) >= PIC_MID * dark and specks >= PIC_SPECKS * len(js):
+            textured.add((bx, by))
+    tl = set(text_like)
+    figs = [c for j, c in enumerate(A) if j not in tl]
+    region = {q for q in textured if any(c[0] // b <= q[0] <= (c[2] - 1) // b and c[1] // b <= q[1] <= (c[3] - 1) // b
+                                         for c in figs)}
+    todo = list(region)
+    while todo:
+        bx, by = todo.pop()
+        for q in ((bx + dx, by + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)):
+            if q in textured and q not in region:
+                region.add(q)
+                todo.append(q)
+    return {j for q in region for j in blocks[q]}
+
+
 def judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout) -> dict:
     from . import judge as J                         # the reading's lines and their setting are the glyph route's
     os.makedirs(wd, exist_ok=True)
@@ -465,6 +517,8 @@ def judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout) -
     top = hs[len(hs) // 2:]
     big = top[len(top) // 2] if top else 1
     text_like = [j for j, c in enumerate(A) if c[3] - c[1] <= 2.5 * big and c[2] - c[0] <= 5 * big]
+    picture = pictures(pnmio.read_pnm(page_pgm, dpi=DPI), A, text_like, big)
+    text_like = [j for j in text_like if j not in picture]
     texts = [bars(unface(J.line_tex(ln))) for ln in lv]
     failed, pages, bo, unset, snip = {}, [], 0, set(), ""
     if texts:
@@ -581,7 +635,7 @@ def judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout) -
             print(f"N L{i} CAPPED {f} {held[i]}", file=out)
         cost += min(f, held[i]) if held[i] else f
     res = dict(comps=n, missing=len(missing), invented=invented, holes=holes, rendered=rendered, lines=len(lv),
-               lines_judged=judged, not_set=not_set, unplaced=unplaced, unsettable=len(unset), capped=capped, shape=shape,
+               lines_judged=judged, picture=len(picture), not_set=not_set, unplaced=unplaced, unsettable=len(unset), capped=capped, shape=shape,
                shape_labelled=shape_labelled,
                capped_comps=capped_comps, swaps=len(swapped), swap_tested=swap_tested,
                swap_fit="NA" if swap_fit is None else "%.1f" % swap_fit)

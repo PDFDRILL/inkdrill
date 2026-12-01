@@ -1291,6 +1291,78 @@ class ScanSwap(unittest.TestCase):
                 setattr(scanjudge, name, real)
 
 
+class ScanPictures(unittest.TestCase):
+    """a picture's stipple is not text (heldout2 lib:df3bd169de3c p1: 600 of 713 missing components were the dots of
+    two drawings). Sizes from that page at 300 dpi: letters 21 px high (upper-half median 26), stipple 4 px, a
+    drawing's large component several hundred px; a scanned drawing's dark pixels mostly mid grey, and so are a
+    grey heading's"""
+
+    class Img:
+        def __init__(self, w, h):
+            self.width, self.height, self.dpi = w, h, (300, 300)
+            self.px = bytearray(b"\xff" * (w * h))
+
+        def paint(self, box, grey):
+            for y in range(box[1], box[3]):
+                self.px[y * self.width + box[0]: y * self.width + box[2]] = bytes([grey]) * (box[2] - box[0])
+
+        @property
+        def gray(self):
+            return bytes(self.px)
+
+    def page(self, figure, speck_grey=128, letters=False):
+        img, A = self.Img(900, 600), []
+        if figure:                                         # a drawing's large component, top left: its strokes
+            A.append((0, 0, 300, 300, 0)); img.paint((0, 0, 300, 100), 128); img.paint((290, 0, 300, 300), 128)
+        for y in range(210, 290, 12):                      # stipple (or letters) inside its box, and in a far block
+            for x0 in (10, 610):
+                for x in range(x0, x0 + 80, 12):
+                    box = (x, y, x + 4, y + (21 if letters else 4))
+                    A.append(box + (0,)); img.paint(box, speck_grey)
+        return img, A
+
+    def found(self, img, A):
+        tl = [j for j, c in enumerate(A) if c[3] - c[1] < 100]
+        return {A[j][0] // 300 for j in scanjudge.pictures(img, A, tl, 26)}
+
+    def test_stipple_beside_a_drawing_is_picture_ink(self):
+        self.assertEqual(self.found(*self.page(figure=True)), {0}, "the block by the drawing, not the far one")
+
+    def test_stipple_running_past_the_drawing_is_reached_by_growth(self):
+        img, A = self.page(figure=True)
+        for y in range(210, 290, 12):                      # on through the drawing's box into the next block
+            for x in range(94, 390, 12):
+                A.append((x, y, x + 4, y + 4, 0)); img.paint((x, y, x + 4, y + 4), 128)
+        tl = [j for j, c in enumerate(A) if c[3] - c[1] < 100]
+        got = {A[j][0] // 100 for j in scanjudge.pictures(img, A, tl, 26)}
+        self.assertEqual(got, {0, 1, 2, 3}, "block 3 lies outside the box; block 6 is the far one")
+
+    @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+    def test_judge_scan_leaves_picture_ink_out_of_the_count(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-scanpic-") as d:
+            route = JudgeScanRoute()
+            res, _ = route.run_scan(d, "plain", JudgeScanRoute.LINE)
+            self.assertEqual(res["picture"], 0)
+            self.assertGreater(res["comps"], 50)
+            real = scanjudge.pictures
+            scanjudge.pictures = lambda img, A, tl, big: set(tl)          # every small component in a picture
+            try:
+                res, out = route.run_scan(d, "all", JudgeScanRoute.LINE)
+            finally:
+                scanjudge.pictures = real
+            self.assertEqual((res["comps"], res["picture"] > 50), (0, True))
+            self.assertIn("STATUS NO_INK", out)
+
+    def test_without_a_drawing_grey_dots_stay_text(self):
+        self.assertEqual(self.found(*self.page(figure=False)), set())
+
+    def test_grey_letters_beside_a_drawing_stay_text(self):
+        self.assertEqual(self.found(*self.page(figure=True, letters=True)), set())
+
+    def test_black_dots_beside_a_drawing_stay_text(self):
+        self.assertEqual(self.found(*self.page(figure=True, speck_grey=0)), set())
+
+
 class ScanFloorUnit(unittest.TestCase):
     """the scan route's setting (board 114: a reading equal to the reference scored 0.31-0.40 from the setting alone)"""
 
