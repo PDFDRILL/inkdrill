@@ -3679,6 +3679,19 @@ class JudgeOT1Accents(unittest.TestCase):
             self.assertNotIn(judge.OT1_ACCENTS, pre)
             self.assertNotIn(judge.OT1_QUOTES, pre)
 
+    def test_an_lm_page_with_a_little_cmr_keeps_its_composed_letters(self):
+        # heldout lib Uebung12 p2: text in LM Roman (T1, one glyph for o-dieresis), CMR10 only in the maths; the
+        # page's umlauts were set as letter and accent and 17 more glyphs went unpaired (0.0294 -> 0.0548)
+        with tempfile.TemporaryDirectory(prefix="test-judge-lm-") as d:
+            body = ("\\\"Ubung f\\\"ur die Pr\\\"ufung, und die L\\\"osung der \\\"Ubungsaufgabe. " * 3
+                    + "{\\fontencoding{OT1}\\fontfamily{cmr}\\selectfont 12}")
+            pdf = self.page(d, body, "\\usepackage{lmodern}\\usepackage[T1]{fontenc}")
+            fonts = subprocess.run(["pdffonts", pdf], capture_output=True, text=True).stdout
+            self.assertIn("CMR10", fonts, "the fixture holds both faces")
+            self.assertIn("LMRoman10", fonts)
+            fam, pre = judge.font_preamble(pdf, 1)
+            self.assertNotIn(judge.OT1_ACCENTS, pre)
+
     def test_the_reading_sets_the_letter_and_the_accent(self):
         with tempfile.TemporaryDirectory(prefix="test-judge-ot1-set-") as d:
             pdf = self.page(d, "Pr\u00fcfung", "\\usepackage[utf8]{inputenc}\\usepackage[T1]{fontenc}" + judge.OT1_ACCENTS)

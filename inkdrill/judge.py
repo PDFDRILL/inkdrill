@@ -678,8 +678,11 @@ def font_preamble(pdf: str, page: int) -> tuple[str, str]:
         pre.append(OT1_QUOTES)
     # and in any CM face, with its accented letters, letter and accent (OT1_ACCENTS): lib:99ced4f13e9a p5 prints only
     # CMTI, its italic quotes and umlauts flagged; not where it is T1 (cm-super), nor where the reading is set in the
-    # page's own bitmaps (PK_PRE)
-    if (fam == "cm" and any(re.match(r"CM(?:R|TI|BX|BXTI|SL|SS|SSBX|SSI|CSC|U)\d", n) for n in glyphs)
+    # page's own bitmaps (PK_PRE). The CM faces must carry most of its text: Uebung12 p2 sets its text in LM Roman
+    # (T1, one glyph per umlaut) and only its maths digits in CMR10, and its umlauts went unpaired (0.0294 -> 0.0548)
+    cm_text = sum(c for n, c in glyphs.items() if re.match(r"CM(?:R|TI|BX|BXTI|SL|SS|SSBX|SSI|CSC|U)\d", n))
+    t1_text = sum(c for n, c in glyphs.items() if re.match(r"(?:LMRoman|LMSans|EC[A-Z]{2}\d|SF[A-Z]{2}\d{4}$)", n))
+    if (fam == "cm" and cm_text > t1_text
             and PK_PRE not in pre and not any(re.match(r"SF[A-Z]{2}\d{4}$", n) for n in glyphs)):
         pre += [x for x in (OT1_QUOTES, OT1_ACCENTS) if x not in pre]
     return fam, "\n".join(x for x in pre if x)
