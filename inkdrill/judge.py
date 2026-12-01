@@ -67,6 +67,7 @@ import sys
 import tempfile
 import unicodedata
 
+from . import ownfont
 from . import setter as setter_mod
 from . import textpos
 
@@ -1174,6 +1175,16 @@ class Fonts:
         hit = sorted(f for f in os.listdir(self.wd) if f.endswith(".ttf") and re.sub(r"^font-\d+-", "", f[:-4]) == want)
         return os.path.join(self.wd, hit[0]) if hit else None
 
+    def truetype_face(self, font: str) -> str | None:
+        """a TrueType program of a font by its name without the subset tag, the largest subset where there are
+        several: for ownfont, which reads the program's own glyph names, not the page's glyph ids"""
+        if not os.path.isdir(self.wd):
+            return None
+        base = re.sub(r"[^A-Za-z0-9+_.-]", "_", font.split("+")[-1])
+        hit = [os.path.join(self.wd, f) for f in os.listdir(self.wd)
+               if f.endswith(".ttf") and re.sub(r"^font-\d+-", "", f[:-4]).split("+")[-1] == base]
+        return max(hit, key=os.path.getsize) if hit else None
+
     def ids(self):
         return {self.base + i: f for i, f in enumerate(self.files)}
 
@@ -1818,6 +1829,7 @@ def compile_group(jobs: list, pre: str, wd: str, passes: int = 12) -> tuple[str,
                 owner_of.append((j, i))
                 n += line.count("\n") + 1
                 body.append(line)
+        ownfont.place(pre_run, wd)                   # the page's own faces' TFMs beside lines.tex
         with open(os.path.join(wd, "lines.tex"), "w", encoding="utf-8") as fh:
             fh.write("\\RequirePackage{fix-cm}\n"     # designs by size range, as the page's own (p174)
                      "\\documentclass[multi=pline,border=2pt,varwidth=60cm]{standalone}\n"
@@ -2871,6 +2883,21 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     if fam != "unmapped" and any(g[1] in ("planckover2pi", "planckover2pi1") and "MSBM" in g[4] for g in
                                  trace(a_pdf, pno, pno, spec_a.trace_text).get(pno, [])):
         pre = pre + "\n" + MSBM_HBAR if pre else MSBM_HBAR
+    # the page's own text programs as its text faces (inkdrill/ownfont.py): the stand-in family's designs were
+    # findings of the same character in every column (held-out lib:840d3e7b6fef p242, eiii_2011 p38)
+    own_fams = {}
+    if fam != "unmapped" and route != "scan":
+        FO = Fonts(a_pdf, spec_a.fontdir, 0, extract=False)
+
+        def program(name):
+            ids = FO.find(name)
+            return FO.ids()[ids[0]] if ids else (FO.truetype(name) or FO.truetype_face(name))
+        counts = collections.Counter(c[7] for c in ac if c[7] and not re.search(MATHFONT + r"|Symbol|Dingbat", c[7].split("+")[-1]))
+        own_pre, own_fams = memo(("own", a_pdf, pno), ownfont.preamble, counts, program, style, MATHFONT,
+                                 NFSS.get(fam) in SANS_NFSS, NFSS.get(fam, "cmr"), os.path.join(wd, "own"))
+        if own_pre:
+            pre = pre + "\n" + own_pre if pre else own_pre
+
     def own(texts, sizes, pre, wd):                 # one page alone: a group of one, the fonts' page included
         pdf, got = compile_group([(texts, sizes)], pre, wd)
         return pdf, got[0][0], got[0][1], got[0][2]
@@ -2902,6 +2929,11 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     texts = []
     for ln, fs, fp in zip(lv, lfams, lpairs):
         t, lf = line_tex(ln), line_family(fs, fam)
+        if own_fams:                                 # a line in one of the page's own faces: that face's family
+            of = collections.Counter(own_fams.get(f.split("+")[-1]) for f in fs
+                                     if not re.search(MATHFONT + r"|Symbol|Dingbat", f.split("+")[-1])).most_common(1)
+            if of and of[0][0] is not None:
+                lf = None if of[0][0] == ownfont.FAMILY else of[0][0]
         t = t if ln.get("type") in ("math", "equation", "code") else unligature(t, fp)
         texts.append(t if lf is None else "{%s\\fontfamily{%s}\\selectfont %s}"
                      % ("\\renewcommand{\\sfdefault}{%s}" % lf if lf in SANS_NFSS else "", lf, t))

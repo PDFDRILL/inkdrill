@@ -21,7 +21,7 @@ import subprocess
 import tempfile
 import unittest
 
-from inkdrill import judge, rects, scanjudge, setter
+from inkdrill import judge, ownfont, rects, scanjudge, setter
 
 TOOLS = ("pdflatex", "mutool", "pdftoppm", "pdfinfo", "pdftotext")
 LINES = [
@@ -348,7 +348,7 @@ class JudgeLinesThatDoNotCompile(unittest.TestCase):
         self.assertEqual(judge.style("LMRoman10-Regular"), "")
 
 
-def _accent_case(tmp, name, page_line, read_line, preamble="", route="render", typ="text"):
+def _accent_case(tmp, name, page_line, read_line, preamble="", route="render", typ="text", setter=True):
     """one-line page set by pdflatex, read back as `read_line`; returns (res, judge output lines)"""
     d = os.path.join(tmp, name)
     os.makedirs(d)
@@ -372,7 +372,7 @@ def _accent_case(tmp, name, page_line, read_line, preamble="", route="render", t
         json.dump(doc, fh)
     out = io.StringIO()
     os.makedirs(os.path.join(d, "w"))
-    res = judge.judge(pdf, 1, lj, os.path.join(d, "w"), out=out, route=route)   # route was dropped before b123
+    res = judge.judge(pdf, 1, lj, os.path.join(d, "w"), out=out, route=route, setter=setter)   # route: b123
     return res, out.getvalue().splitlines()
 
 
@@ -4021,6 +4021,77 @@ class JudgeCommandRoute(unittest.TestCase):
         self.assertEqual(self.routes(["a.pdf", "2", "r.lines.json", "--work", "WD", "--route", "render"]), (0, ["render"]))
         self.assertEqual(self.routes(["a.pdf", "2", "r.lines.json", "--work", "WD", "--route", "scan"]), (0, ["scan"]))
         self.assertEqual(self.routes(["a.pdf", "2", "r.lines.json", "--work", "WD", "--route", "glif"])[0], 2)
+
+
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS + ("fontforge", "afm2tfm")), "needs fontforge, afm2tfm")
+class JudgeOwnFonts(unittest.TestCase):
+    """the page's own text programs as pdflatex text faces (inkdrill/ownfont.py): on held-out lib:840d3e7b6fef p242
+    (newpx's Pagella, newtx's typewriter t1xtt) a right reading's typewriter lines, written as plain text, were set in
+    the body face and flagged in every column; a reading that asks for another face still meets another design
+    (coordinator, 2026-12-01)"""
+    BODY = "Die Annahme liefert eine positive Wurzel, und sie gilt."
+    CODE = "return value of the function is true"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix="test-judge-own-")
+        d = cls.tmp.name
+        with open(os.path.join(d, "page.tex"), "w") as fh:
+            fh.write("\\documentclass[10pt]{article}\\usepackage[T1]{fontenc}\\usepackage{newpxtext}\\usepackage{newtxtt}"
+                     "\\pagestyle{empty}\\begin{document}\\noindent " + cls.BODY + "\\par\\noindent " + cls.BODY
+                     + "\\par\\noindent\\texttt{" + cls.CODE + "}\\end{document}\n")
+        subprocess.run(["pdflatex", "-interaction=nonstopmode", "page.tex"], cwd=d, capture_output=True, check=True)
+        cls.pdf = os.path.join(d, "page.pdf")
+        x = subprocess.run(["pdftotext", "-bbox-layout", cls.pdf, "-"], capture_output=True, text=True, check=True).stdout
+        cls.boxes = [tuple(float(v) for v in m) for m in LINE_BOX.findall(x)]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def run_judge(self, name, texts, own=True):
+        keep = ownfont.available
+        if not own:
+            ownfont.available = lambda: False
+        try:
+            d = os.path.join(self.tmp.name, name)
+            os.makedirs(d)
+            wpt, hpt = judge.page_size(self.pdf, 1)
+            k = 200 / 72
+            lines = [{"type": "text", "text": t, "region": {"top_left_x": int(b[0] * k) - 2,
+                                                            "top_left_y": int(b[1] * k) - 2,
+                                                            "width": int((b[2] - b[0]) * k) + 4,
+                                                            "height": int((b[3] - b[1]) * k) + 4}}
+                     for t, b in zip(texts, self.boxes)]
+            lj = os.path.join(d, "r.lines.json")
+            with open(lj, "w") as fh:
+                json.dump({"pages": [{"page": 1, "page_width": round(wpt * k), "page_height": round(hpt * k),
+                                      "lines": lines}]}, fh)
+            out = io.StringIO()
+            res = judge.judge(self.pdf, 1, lj, os.path.join(d, "w"), out=out, route="glyph", setter=False)
+            return res, out.getvalue()
+        finally:
+            ownfont.available = keep
+
+    def test_the_fixture(self):
+        self.assertEqual(len(self.boxes), 3)
+        self.assertEqual(judge.font_preamble(self.pdf, 1)[0], "palatino")
+
+    def test_a_right_reading_pairs_with_the_pages_own_faces(self):
+        res, out = self.run_judge("own", [self.BODY, self.BODY, self.CODE])
+        self.assertIn("\\pdfmapline{+O", open(os.path.join(self.tmp.name, "own", "w", "lines.tex")).read())
+        before, _ = self.run_judge("standin", [self.BODY, self.BODY, self.CODE], own=False)
+        self.assertGreaterEqual(before["glyph"], 10, "the typewriter line set in the stand-in body face")
+        self.assertLessEqual(res["glyph"], 2, [l for l in out.splitlines() if l.startswith("G ") and l.split()[8] == "1"])
+
+    def test_another_kind_of_face_is_still_charged(self):
+        right, _ = self.run_judge("plain", [self.BODY, self.BODY, self.CODE])
+        res, _ = self.run_judge("sf", ["\\textsf{" + self.BODY + "}", self.BODY, self.CODE])
+        self.assertGreater(res["glyph"] + res["style"], right["glyph"] + right["style"] + 20)
+
+    def test_a_face_the_page_has_not_is_still_a_style_finding(self):
+        res, _ = self.run_judge("bf", ["\\textbf{" + self.BODY + "}", self.BODY, self.CODE])
+        self.assertGreater(res["style"], 20)
 
 
 class JudgeFreeFaces(unittest.TestCase):

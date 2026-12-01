@@ -28,6 +28,8 @@ OFF_THE_CLI_PATH = {
              "needs the PDF, pdflatex, mutool and poppler, not a page raster",
     "setter": "a text-only reading set in the page's own font program "
               "(bin/inkcmp-judge, through judge), not by pdflatex",
+    "ownfont": "the page's own text programs as pdflatex text faces "
+               "(bin/inkcmp-judge, through judge)",
     "textpos": "the judge's glyph origins from the PDF's text operators "
                "(bin/inkcmp-judge, through judge): mutool rounds /Widths",
     "scanjudge": "the judge's scan route for a page with no glyph layer "
