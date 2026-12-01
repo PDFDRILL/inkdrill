@@ -1,7 +1,7 @@
 """inkcmp judge, born-digital branch: is a lines.json reading of a PDF page the same ink as the page?
 
     inkcmp-judge <original.pdf> <page> <lines.json> [--work DIR] [--route glyph|render|scan] [--no-setter]
-                 [--peers other.lines.json,...]   (the page's other judged readings: one route for all of them)
+                 [--peers other.lines.json,...]   (--route: glyph, the board's, unless named)   (the page's other judged readings: one route for all of them)
     inkcmp-judge --batch <jobs.tsv> [--work DIR] [--route glyph|render|scan]   (one pdflatex per preamble; judge_batch)
     inkcmp-judge --rects <rects.tsv> --work DIR   (one residual per rectangle, glyph route; inkdrill/rects.py)
 
@@ -3353,7 +3353,10 @@ def judge_batch(jobs: list, route: str = "render", bwd: str | None = None, sette
 
 
 #: the CLI's options that take a value, and their defaults
-OPTIONS = {"--peers": "", "--rects": None, "--batch": None, "--work": None, "--route": "render"}
+#: the command's route default is the board's instrument (board_run.py JUDGE_ROUTE): a call without --route took
+#: render, and two re-judges measured another instrument than the board's without knowing it (pdfdrill-51's peer
+#: test, this session's S2 gate legs, 2026-12-01)
+OPTIONS = {"--peers": "", "--rects": None, "--batch": None, "--work": None, "--route": "glyph"}
 
 
 def main(argv=None) -> int:

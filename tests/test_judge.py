@@ -3995,6 +3995,34 @@ class JudgeSetterTrueType(unittest.TestCase):
         self.assertNotEqual(setter.family("Cambria"), setter.family("ArialMT"))
 
 
+class JudgeCommandRoute(unittest.TestCase):
+    """the command's route without --route is glyph, the board's (pdfdrill-51's re-judges took render by default and
+    measured another instrument); a named route is kept, an unknown one refused"""
+
+    def routes(self, argv):
+        got, real = [], (judge.judge, judge.judge_batch)
+        judge.judge = lambda *a, **k: got.append(k["route"])
+        judge.judge_batch = lambda jobs, **k: (got.append(k["route"]), {})[1]
+        try:
+            with tempfile.TemporaryDirectory(prefix="test-judge-cli-") as d:
+                jobs = os.path.join(d, "jobs.tsv")
+                with open(jobs, "w") as fh:
+                    fh.write("a.pdf\t1\tr.lines.json\t%s\n" % d)
+                code = judge.main([x.replace("JOBS", jobs).replace("WD", d) for x in argv])
+        finally:
+            judge.judge, judge.judge_batch = real
+        return code, got
+
+    def test_the_default_is_the_boards_route(self):
+        self.assertEqual(self.routes(["a.pdf", "2", "r.lines.json", "--work", "WD"]), (0, ["glyph"]))
+        self.assertEqual(self.routes(["--batch", "JOBS", "--work", "WD"]), (0, ["glyph"]))
+
+    def test_a_named_route_is_kept(self):
+        self.assertEqual(self.routes(["a.pdf", "2", "r.lines.json", "--work", "WD", "--route", "render"]), (0, ["render"]))
+        self.assertEqual(self.routes(["a.pdf", "2", "r.lines.json", "--work", "WD", "--route", "scan"]), (0, ["scan"]))
+        self.assertEqual(self.routes(["a.pdf", "2", "r.lines.json", "--work", "WD", "--route", "glif"])[0], 2)
+
+
 class JudgeFreeFaces(unittest.TestCase):
     """held-out pages that were FONT_UNMAPPED (census 2026-12-01): faces of the same design free in TeX Live, an
     OpenType maths font, pdfTeX's PK bitmap fonts by their F<n> names"""
