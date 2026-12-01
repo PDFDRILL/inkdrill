@@ -30,6 +30,8 @@ TFM: dict = {}
 FAMILY, MONO = "inkown", "inkownmono"
 MONO_RE = re.compile(r"mono|courier|cmtt|tt$|txtt|inconsolata", re.I)
 WORD = {"": "Regular", "b": "Bold", "i": "Italic", "bi": "BoldItalic"}
+#: a producer's obfuscation prefix (judge.PREFIX): "KhnwyxTimes-Roman" is URW Times (board lib:3fe71b4ef018 p328)
+OBFUSCATION = re.compile(r"^(?:[A-Z][b-df-hj-np-tv-z]{5})+(?=[A-Z])")
 #: the fonts pdflatex itself loads for the judge's families (cm and cm-super, Latin Modern, the URW Nimbus and
 #: Palladio fonts psnfss sets, Linux Libertine/Biolinum, DejaVu): a page set in one of them is set in the very font
 #: already, with the judge's own care for its faces (OT1_TT, OT1_SL, small capitals, PK bitmaps), and keeps it.
@@ -55,6 +57,41 @@ def enc() -> tuple[str, str]:
     return _ENC
 
 
+def encoding_vector() -> list:
+    """the 256 glyph names of ec.enc, by code"""
+    with open(enc()[0], encoding="latin-1") as fh:
+        body = re.sub(r"%.*", "", fh.read())
+    m = re.search(r"\[(.*)\]", body, re.S)
+    return re.findall(r"/([^\s/\[\]]+)", m[1]) if m else []
+
+
+def ligtable(tfm: str) -> None:
+    """T1's f-ligatures written into a TFM whose font has their glyphs: afm2tfm writes none into a raw TFM (neither
+    from the AFM nor from the encoding), and pdflatex set f and i apart where the page prints fi. The TFM goes
+    through tftopl, gains a LIGTABLE, and back through pltotf"""
+    vec = encoding_vector()
+    code = {n: i for i, n in enumerate(vec) if n != ".notdef"}
+    pl = subprocess.run(["tftopl", tfm], capture_output=True, text=True, timeout=60).stdout
+    if not pl or "(LIGTABLE" in pl:
+        return
+    have = {int(m[1], 8) for m in re.finditer(r"^\(CHARACTER O (\d+)", pl, re.M)}
+    have |= {ord(m[1]) for m in re.finditer(r"^\(CHARACTER C (\S)", pl, re.M)}
+    blocks = collections.defaultdict(list)
+    for first, second, lig in LIGS:
+        if all(n in code and code[n] in have for n in (first, second, lig)):
+            blocks[first].append("   (LIG O %o O %o)" % (code[second], code[lig]))
+    if not blocks:
+        return
+    table = "(LIGTABLE\n" + "".join("   (LABEL O %o)\n%s\n   (STOP)\n" % (code[f], "\n".join(v))
+                                    for f, v in blocks.items()) + "   )\n"
+    at = pl.find("(CHARACTER")
+    pl = pl[:at] + table + pl[at:]
+    plf = tfm[:-4] + ".pl"
+    with open(plf, "w", encoding="latin-1") as fh:
+        fh.write(pl)
+    subprocess.run(["pltotf", plf, tfm], capture_output=True, text=True, timeout=60)
+
+
 def available() -> bool:
     return bool(shutil.which("fontforge") and shutil.which("afm2tfm") and enc()[0])
 
@@ -71,17 +108,75 @@ def make(src: str, face: str, mono: bool, cache: str) -> str | None:
     if not os.path.exists(tfm):
         os.makedirs(cache, exist_ok=True)
         pfb, afm = os.path.join(cache, tag + ".pfb"), os.path.join(cache, tag + ".afm")
-        subprocess.run(["fontforge", "-quiet", "-lang=py", "-c",
-                        "import fontforge, sys; f = fontforge.open(sys.argv[1]); f.fontname = f.familyname = "
-                        "f.fullname = sys.argv[3]; f.generate(sys.argv[2], flags=('afm',))", src, pfb, tag],
+        # every glyph by its standard name (a subset from a PDF may say f_i, uniFB01 or g12: the T1 encoding then
+        # misses it); then an f where the subset has only its ligatures (`ligatures`), and the f-ligatures written
+        # into the TFM (`ligtable`): a PDF's program carries no ligature table, and without one pdflatex set f and i
+        # apart where the page prints fi
+        subprocess.run(["fontforge", "-quiet", "-lang=py", "-c", FONTFORGE, src, pfb, tag],
                        capture_output=True, text=True, timeout=120)
         if not (os.path.exists(pfb) and os.path.exists(afm)):
             return None
+        ligatures(afm)
         subprocess.run(["afm2tfm", afm, "-T", enc()[0], tfm], capture_output=True, text=True, cwd=cache, timeout=60)
-        if not os.path.exists(tfm):
+        if os.path.exists(tfm):
+            ligtable(tfm)
+        # a TFM TeX refuses ("Bad metric (TFM) file": held-out DE102006022948B4 p1's ArialUnicodeMS) fails the whole
+        # snippet: tftopl reads it first, and a face it refuses keeps the stand-in
+        if not os.path.exists(tfm) or subprocess.run(["tftopl", tfm], capture_output=True, timeout=60).returncode:
+            if os.path.exists(tfm):
+                os.remove(tfm)
             return None
     TFM[tag] = tfm
     return tag
+
+
+FONTFORGE = ("import fontforge, sys\n"
+             "LIG = {0xFB00: 'ff', 0xFB01: 'fi', 0xFB02: 'fl', 0xFB03: 'ffi', 0xFB04: 'ffl'}\n"
+             "f = fontforge.open(sys.argv[1])\n"
+             "for g in list(f.glyphs()):\n"
+             "    if g.unicode > 0:\n"
+             "        n = LIG.get(g.unicode) or fontforge.nameFromUnicode(g.unicode)\n"
+             "        if n and n != g.glyphname and n not in f:\n"
+             "            g.glyphname = n\n"
+             "f.fontname = f.familyname = f.fullname = sys.argv[3]\n"
+             "f.generate(sys.argv[2], flags=('afm',))\n")
+#: the f-ligatures T1 encodes, as (first, second, ligature)
+LIGS = (("f", "i", "fi"), ("f", "l", "fl"), ("f", "f", "ff"), ("ff", "i", "ffi"), ("ff", "l", "ffl"))
+
+
+def ligatures(afm: str) -> None:
+    """the f-ligatures whose glyphs the program has, added to their first letters' AFM entries. A subset that holds
+    a ligature but not its first letter (the page printed f only inside fi and ffi) gets that letter as metrics
+    with no outline: TeX starts a ligature at f, then sets the ligature's own glyph; an f set alone has no glyph,
+    as a character the subset lacks never had (fontforge's mergeFonts and a glyph copy both lost the f)"""
+    with open(afm, encoding="latin-1") as fh:
+        lines = fh.read().split("\n")
+    width = {m[2]: float(m[1]) for m in (re.search(r"\bWX ([-\d.]+) ;.*\bN (\S+) ;", ln) for ln in lines
+                                         if ln.startswith("C ")) if m}
+    end = next((i for i, ln in enumerate(lines) if ln.startswith("EndCharMetrics")), None)
+    added = []
+    for first, lig, rest in (("f", "fi", "i"), ("f", "fl", "l"), ("f", "ff", "f"), ("ff", "ffi", "i"),
+                             ("ff", "ffl", "l")):
+        if first not in width and lig in width and first not in added:
+            w = width[lig] - width.get(rest, width[lig] / 2)
+            width[first] = w
+            added.append(first)
+    if added and end is not None:
+        lines[end:end] = ["C -1 ; WX %g ; N %s ; B 0 0 0 0 ;" % (width[n], n) for n in added]
+        for i, ln in enumerate(lines):
+            if ln.startswith("StartCharMetrics"):
+                lines[i] = "StartCharMetrics %d" % (int(ln.split()[1]) + len(added))
+    names = set(width)
+    for i, ln in enumerate(lines):
+        m = re.search(r"\bN (\S+) ;", ln) if ln.startswith("C ") else None
+        if not m:
+            continue
+        add = "".join(" L %s %s ;" % (b, lig) for a, b, lig in LIGS if a == m[1] and b in names and lig in names
+                      and " L %s " % b not in ln)
+        if add:
+            lines[i] = ln.rstrip() + add
+    with open(afm, "w", encoding="latin-1") as fh:
+        fh.write("\n".join(lines))
 
 
 def same_tex_font(name: str) -> str | None:
@@ -118,7 +213,7 @@ def preamble(counts: collections.Counter, program, style, mathfont: str, sans: b
         if (mono, face) in seen:                     # a face is the page's most used font of it, or none: a
             continue                                 # minority font (a Utopia running head) never takes it over
         seen.add((mono, face))
-        if TEX_LOADED.match(name.split("+")[-1]):
+        if TEX_LOADED.match(OBFUSCATION.sub("", name.split("+")[-1])):
             continue
         # the page's own program first: TeX Live's TeXGyrePagellaX is another version of the page's (lib:840d3e7b6fef
         # p242: 116 findings against 17); the TeX tree's copy where the page's cannot be made

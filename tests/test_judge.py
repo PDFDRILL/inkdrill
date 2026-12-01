@@ -4029,7 +4029,7 @@ class JudgeOwnFonts(unittest.TestCase):
     (newpx's Pagella, newtx's typewriter t1xtt) a right reading's typewriter lines, written as plain text, were set in
     the body face and flagged in every column; a reading that asks for another face still meets another design
     (coordinator, 2026-12-01)"""
-    BODY = "Die Annahme liefert eine positive Wurzel, und sie gilt."
+    BODY = "Die Annahme gilt, und wir finden Effizienz und Wurzel."
     CODE = "return value of the function is true"
 
     @classmethod
@@ -4082,12 +4082,32 @@ class JudgeOwnFonts(unittest.TestCase):
         self.assertIn("\\pdfmapline{+O", open(os.path.join(self.tmp.name, "own", "w", "lines.tex")).read())
         before, _ = self.run_judge("standin", [self.BODY, self.BODY, self.CODE], own=False)
         self.assertGreaterEqual(before["glyph"], 10, "the typewriter line set in the stand-in body face")
-        self.assertLessEqual(res["glyph"], 2, [l for l in out.splitlines() if l.startswith("G ") and l.split()[8] == "1"])
+        self.assertLessEqual(res["glyph"], 4, [l for l in out.splitlines() if l.startswith("G ") and l.split()[8] == "1"])
+        self.assertEqual((res["a_unpaired"], res["b_unpaired"]), (0, 0), "fi, ffi set as the page sets them")
 
     def test_another_kind_of_face_is_still_charged(self):
         right, _ = self.run_judge("plain", [self.BODY, self.BODY, self.CODE])
         res, _ = self.run_judge("sf", ["\\textsf{" + self.BODY + "}", self.BODY, self.CODE])
         self.assertGreater(res["glyph"] + res["style"], right["glyph"] + right["style"] + 20)
+
+    def test_f_ligatures_are_written_where_the_program_has_them(self):
+        # a PDF's program has no ligature table: pdflatex set f and i apart where the page prints fi (board
+        # lib:3fe71b4ef018 p328, ours 0 -> .0124 at 344c93a)
+        with tempfile.TemporaryDirectory(prefix="test-judge-afm-") as d:
+            afm = os.path.join(d, "x.afm")
+            with open(afm, "w") as fh:
+                fh.write("StartCharMetrics 4\nC 102 ; WX 300 ; N f ; B 0 0 1 1 ;\nC 105 ; WX 250 ; N i ; B 0 0 1 1 ;\n"
+                         "C 108 ; WX 250 ; N l ; B 0 0 1 1 ;\nC -1 ; WX 550 ; N fi ; B 0 0 1 1 ;\nEndCharMetrics\n")
+            ownfont.ligatures(afm)
+            text = open(afm).read()
+        self.assertIn("N f ; B 0 0 1 1 ; L i fi ;", text)
+        self.assertNotIn("L l fl", text, "no fl glyph, no fl ligature")
+
+    def test_a_tex_font_behind_an_obfuscation_prefix_keeps_its_setting(self):
+        # "KhnwyxTimes-Roman" is URW Times, which pdflatex loads itself (board lib:3fe71b4ef018 p328)
+        pre, fams = ownfont.preamble(collections.Counter({"SQJWRA+KhnwyxTimes-Roman": 100}), lambda n: "/x.pfa",
+                                     judge.style, judge.MATHFONT, False, "ptm", self.tmp.name)
+        self.assertEqual((pre, fams), ("", {}))
 
     def test_a_face_the_page_has_not_is_still_a_style_finding(self):
         res, _ = self.run_judge("bf", ["\\textbf{" + self.BODY + "}", self.BODY, self.CODE])
