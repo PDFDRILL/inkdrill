@@ -30,6 +30,7 @@ import os
 import re
 import subprocess
 
+from . import kpse
 from . import charstring, type1
 
 LIGS = ("ffi", "ffl", "ff", "fi", "fl")
@@ -146,7 +147,7 @@ def tex_type1(font: str) -> str | None:
     names.append(LAST_RESORT)                       # a face no entry names (CircularStd: board lib:69bc5c71b881 p16)
     for name in names:
         if name in _MAP:
-            path = subprocess.run(["kpsewhich", _MAP[name]], capture_output=True, text=True).stdout.strip()
+            path = kpse.which(_MAP[name]).strip()
             return path or None
     return None
 

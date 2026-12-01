@@ -68,6 +68,7 @@ import sys
 import tempfile
 import unicodedata
 
+from . import kpse
 from . import ownfont
 from . import setter as setter_mod
 from . import textpos
@@ -1651,7 +1652,7 @@ class CandidateFonts:
     """the TeX tree's Type 1 programs of CANDIDATES, as font ids after `base` for `inkcmp glyphs`"""
     def __init__(self, base: int):
         names = sorted({f for f, _, _ in CANDIDATES})
-        paths = subprocess.run(["kpsewhich"] + [n + ".pfb" for n in names], capture_output=True, text=True).stdout.split()
+        paths = kpse.which(*[n + ".pfb" for n in names]).split()
         self.by = {os.path.basename(pth)[:-4]: base + i for i, pth in enumerate(paths)}
         self.files = {base + i: pth for i, pth in enumerate(paths)}
 

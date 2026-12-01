@@ -24,6 +24,8 @@ import re
 import shutil
 import subprocess
 
+from . import kpse
+
 #: the TFM of each face this process made: compile_group copies the ones its preamble names beside lines.tex
 TFM: dict = {}
 #: NFSS families: the page's own text and typewriter
@@ -47,7 +49,7 @@ def enc() -> tuple[str, str]:
     """ec.enc (T1, the judge's text encoding): its path and its encoding name"""
     global _ENC
     if _ENC is None:
-        path = subprocess.run(["kpsewhich", "ec.enc"], capture_output=True, text=True).stdout.strip()
+        path = kpse.which("ec.enc").strip()
         name = ""
         if path:
             with open(path, encoding="latin-1") as fh:
@@ -220,7 +222,7 @@ def kerning(afm: str, source: str) -> None:
 def tex_afm(name: str) -> str | None:
     """the TeX tree's AFM of a page font, by its name (TeXGyrePagellaX-Regular.afm), else None"""
     base = OBFUSCATION.sub("", name.split("+")[-1])
-    path = subprocess.run(["kpsewhich", base + ".afm"], capture_output=True, text=True).stdout.strip()
+    path = kpse.which(base + ".afm").strip()
     return path or None
 
 
