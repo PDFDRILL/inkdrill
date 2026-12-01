@@ -1181,6 +1181,29 @@ class JudgeScanRoute(unittest.TestCase):
     def residual(self, text):
         return float(re.search(r"^SCAN1 .* residual (\S+)$", text, re.M)[1])
 
+    def test_shapes_join_the_residual_only_where_the_swap_guard_trips(self):
+        # board lib:17bb8765932c p30: an Antiqua CM fits for neither t nor n; there two garbage readings scored below
+        # a readable one until the page's own shapes joined the residual (coordinator, 2026-12-01, B)
+        with tempfile.TemporaryDirectory(prefix="test-judge-scan-shape-") as d:
+            _, cm = self.run_scan(d, "cm", self.LINE)
+            s1 = re.search(r"^SCAN1 .*$", cm, re.M)[0]
+            self.assertIn("shape_rate NA", s1)
+            _, other = self.run_scan(d, "other", "Wenn also die gegeben sind, so findet man die Wurzeln.")
+            fit = lambda t: re.search(r" page_fit (\S+)", t)[1]
+            self.assertEqual(fit(cm), fit(other), "the page decides, not the reading (lib:bd92b1f3ff42 p196)")
+            self.assertLess(float(fit(cm)), scanjudge.SWAP_FIT_MAX)
+            self.assertNotIn("SHAPE_IN_RESIDUAL", cm)
+            keep = scanjudge.SWAP_FIT_MAX
+            scanjudge.SWAP_FIT_MAX = -1.0                    # the guard trips on every page
+            try:
+                _, off = self.run_scan(d, "off", self.LINE)
+            finally:
+                scanjudge.SWAP_FIT_MAX = keep
+            s2 = re.search(r"^SCAN1 .*$", off, re.M)[0]
+            rate = int(re.search(r" shape (\d+)", s2)[1]) / int(re.search(r" shape_labelled (\d+)", s2)[1])
+            self.assertAlmostEqual(float(re.search(r" shape_rate (\S+)", s2)[1]), rate, places=5)
+            self.assertAlmostEqual(self.residual(off) - self.residual(cm), rate, places=5)
+
     def test_scan_route(self):
         with tempfile.TemporaryDirectory(prefix="test-judge-scan-") as d:
             res, good = self.run_scan(d, "good", self.LINE)

@@ -443,6 +443,30 @@ def swaps(A: list, said: dict, mask, wd: str, fonts: dict | None = None) -> tupl
     return ([] if fit is None or fit > SWAP_FIT_MAX else out), tested, fit
 
 
+#: the page's fit to CM, from its ink alone: this quantile of each letter-sized component's distance to the nearer of
+#: CM's t and n (the swap test's 12 x 12 measure). The swap guard's fit is the reading's (its t and n), and two
+#: readings of one page fell on both sides of SWAP_FIT_MAX (heldout lib:bd92b1f3ff42 p196: MathPix 24.2, ours 38.2),
+#: so a residual term decided by it judged one page two ways. Measured on 34 scan pages (work/run-files/pagefit):
+#: CM-like faces 8-33, lib:17bb8765932c p30's Antiqua 42, NQ62459's 42-44, typewriter and sans faces 40-67
+PAGE_FIT_Q = 0.05
+
+
+def page_fit(A: list, mask, wd: str, big: int) -> float | None:
+    """the page's fit to CM's t and n (PAGE_FIT_Q of its letter-sized components' distances), None with none"""
+    from . import classify
+    from .raster import InkMask
+    T = _swap_templates(wd)
+    ds = []
+    for x0, y0, x1, y1, _ in A:
+        if y1 - y0 < SHAPE_MIN or y1 - y0 > 1.5 * big:
+            continue
+        rows = [mask.data[y * mask.width + x0: y * mask.width + x1] for y in range(y0, y1)]
+        b, a = classify.normalise(InkMask(b"".join(rows), x1 - x0, y1 - y0)), (x1 - x0) / max(y1 - y0, 1)
+        ds.append(min(bin(b ^ T[k][0]).count("1") + 20 * abs(a - T[k][1]) for k in ("t", "n")))
+    ds.sort()
+    return ds[int(PAGE_FIT_Q * len(ds))] if ds else None
+
+
 #: a picture's texture, from the page's own grey ink and nothing a reader says (a reading's image regions would let
 #: it hide ink by declaring them). Measured on two stippled drawings (heldout2 lib:df3bd169de3c p1), a magazine photo
 #: (lib:554f13574fa5 p2) and two pages of printed halftone faces (lib:7a9534484e30 p9, p10), the last two outside the
@@ -667,9 +691,22 @@ def judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout) -
                shape_labelled=shape_labelled,
                capped_comps=capped_comps, swaps=len(swapped), swap_tested=swap_tested,
                swap_fit="NA" if swap_fit is None else "%.1f" % swap_fit)
+    # where the face fits CM for neither t nor n (page_fit), the residual cannot see a wrong letter: the
+    # page's holes and extents are the setting's, alike for every reading (board lib:17bb8765932c p30, an 1880s
+    # Antiqua: ~630 holes findings in every column; two garbage readings scored below a readable one). There the
+    # page's own shapes judge the labels: the share of labelled components whose like-sized neighbour of the same
+    # shape the reading calls another character (coordinator, 2026-12-01, B; 2026-11-28 kept it out elsewhere)
+    # decided by the page, not the reading (page_fit): every reading of a page is judged alike
+    pfit = page_fit(A, scan_mask, wd, big)
+    blind = pfit is not None and pfit > SWAP_FIT_MAX
+    shape_rate = shape / shape_labelled if blind and shape_labelled else 0.0
+    res["shape_rate"] = "%.6f" % shape_rate if blind else "NA"
+    res["page_fit"] = "NA" if pfit is None else "%.1f" % pfit
+    if blind:
+        print("N SHAPE_IN_RESIDUAL %.6f: the face fits CM for neither t nor n" % shape_rate, file=out)
     print(f"# page {pno}: scan route, {len(lv)} lines, {len(A)} ink components, {n} text-like", file=out)
     print("SCAN1 " + " ".join(f"{k} {v}" for k, v in sorted(res.items())) +
-          (" residual %.6f" % (cost / n) if n and judged and not mostly_unset
+          (" residual %.6f" % (cost / n + shape_rate) if n and judged and not mostly_unset
            else " residual NOT_RUN"),
           file=out)
     print(BLIND, file=out)                           # G3
