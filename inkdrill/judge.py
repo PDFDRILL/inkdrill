@@ -178,7 +178,7 @@ MATHFAM = [(r"EURM", r"\usepackage{eulervm}"), (r"^tx(?:sy|ex)\d*$", r"\usepacka
            (r"MTMI|MTSY|MTEX", r"\usepackage{mathptmx}"),  # MathTime: no free version; mathptmx is its Times relative
            (r"esint\d*$", r"\usepackage{esint}"),          # its integrals (board lib:6d90e8d27b8b p174), not CMEX's
            (r"BBOLD\d*$", r"\usepackage{bbold}"),
-           (r"^LMRoman\d", r"\usepackage{lmodern}")]     # Latin Modern's own designs, not T1 cm-super's (J6)          # \mathbb from bbold, lowercase included (2103.01507 p118's k)
+           (r"^LM(?:Roman|Sans)\d", r"\usepackage{lmodern}")]     # Latin Modern's own designs, not T1 cm-super's (J6)          # \mathbb from bbold, lowercase included (2103.01507 p118's k)
 #: maths letters in Libertine (LinLibertineI 5 7 from an older newtx, LibertineMathMI from today's): newtxmath with
 #: its libertine option. Plain newtxmath sets them in Times-like NewTXMI (board 1805.01788 p3: 20 maths italics
 #: flagged with equal styles)
@@ -221,6 +221,13 @@ OT1_TT = r"\DeclareTextFontCommand{\texttt}{\fontencoding{OT1}\ttfamily}"
 #: one (board lib:d68e0271bd4d p334 L18: a reading's correct \textsl{CMel}, C solid 13, M solid 22)
 OT1_SL = r"\DeclareTextFontCommand{\textsl}{\fontencoding{OT1}\slshape}"
 CM_SLANTED = r"CM(?:SL|BXSL|SLTT|SSI)\d"
+#: \textsf and \textsc on a page whose sans or small caps are OT1 Computer Modern (CMSS, CMSSBX; CMCSC): the judge's
+#: T1 sets cm-super's SFSX and SFCC, outlines of the same designs that flag against them. A reading's correct
+#: \textsf{\textbf{..}} heading against CMSSBX10 was 21 glyph findings on heldout2 lib:9b9d0d0e9249 p22, hidden
+#: as style findings while SFSX's bold went unread (style())
+OT1_SF = r"\DeclareTextFontCommand{\textsf}{\fontencoding{OT1}\sffamily}"
+CM_SANS = r"CMSS(?:BX|DC|I|Q|QI)?\d"
+OT1_SC = r"\DeclareTextFontCommand{\textsc}{\fontencoding{OT1}\scshape}"
 #: the double quotes on a page that prints OT1 Computer Modern (CMR, no cm-super): its TeX set `` and '' from cmr's
 #: own glyphs (OT1 92 and 34); the judge's T1 sets them from cm-super's SFRM, another design (cmr10 against sfrm1000:
 #: xor 88, solid 21 at 10 pt; board 2103.01507 p118: a reading's correct quotes flagged at solid 58 and 9). The single
@@ -287,13 +294,22 @@ def style(font: str) -> str:
         suf = br.group(1)
         return (("x" if suf in ("mi", "sy") else "") + ("b" if suf in ("b", "bx", "bo", "bxsl") else "")
                 + ("i" if suf in ("o", "sl", "bo", "bxsl", "mi") else ""))
+    # cm-super and EC by their two-letter shape code: SFBX1000, ECSL1000 and SFCC1000 read plain before, so a page's
+    # bold, slanted or small-caps glyph met a reading's \\textbf, \\textsl or \\textsc as a shape, not a face
+    ec = re.match(r"(?:sf|ec|tc)([a-z]{2})\d{4}$", f)
+    if ec:
+        k = ec.group(1)
+        return (("m" if k in ("tt", "st", "it", "tc") else "")
+                + ("b" if k in ("bx", "bl", "bi", "xc", "oc", "sx", "so", "rb") else "")
+                + ("i" if k in ("sl", "ti", "bl", "bi", "sc", "oc", "si", "so", "st", "it", "ui") else "")
+                + ("c" if k in ("cc", "sc", "xc", "oc", "tc") else ""))
     mt = re.match(r"r?mt2?(mi|sy|ex|ms)([a-z0-9]{0,3})$", f)         # MathTime: MTMI, MTMIB, MTSYN, MTEX, MT2MIT
     if mt:
         return "x" + ("b" if re.match(r"[bh]", mt.group(2)) else "") + ("i" if mt.group(1) == "mi" else "")
     return (("x" if re.search(r"eurm|eusm|eufm|euex|cmmi|cmsy|cmex|msbm|msam|lmmath", f) else "")
             + ("m" if re.search(r"mono|monl|courier|cmtt|inconsolata|typewriter|tt\d", f) else "")
             + ("b" if re.search(r"bold|medi|bx|black|semibold|demi", f) else "")
-            + ("i" if re.search(r"ital|obli|ti\d|(?<!de)mi\d|slant|it$", f) else "")   # Demi3: no mi3
+            + ("i" if re.search(r"ital|obli|ti\d|(?<!de)mi\d|slant|it$|^cm(?:bx)?sl|^cmss(?:bxo|i)\d", f) else "")   # Demi3: no mi3; CMSL, CMBXSL, CMSLTT, CMSSI, CMSSBXO slanted
             + ("c" if re.search(r"smallca|small-caps|csc\d", f) else ""))
 
 
@@ -711,6 +727,10 @@ def font_preamble(pdf: str, page: int) -> tuple[str, str]:
         pre.append(OT1_TT)                            # whose m and - differ (board lib:d68e0271bd4d p334, 10 glyphs)
     if any(re.match(CM_SLANTED, n) for n in glyphs):   # its slanted faces too (OT1_SL)
         pre.append(OT1_SL)
+    if any(re.match(CM_SANS, n) for n in glyphs):      # its sans (OT1_SF)
+        pre.append(OT1_SF)
+    if any(re.match(r"CMCSC\d", n) for n in glyphs):   # its small caps
+        pre.append(OT1_SC)
 
     # text in nameless Type 3 (dvips's PK bitmaps) and no cm-super outline on the page: the reading's T1 text is set
     # from the same bitmaps, compared ink against ink (T-0158 J2; against cm-super's outlines 43 of p12's 590 flagged)

@@ -4240,6 +4240,34 @@ class JudgeCMBright(unittest.TestCase):
             self.assertIn("i", {judge.style(n) for n in names if n.startswith("SFBMO")}, names)
 
 
+class JudgeCMFaceNames(unittest.TestCase):
+    """CM's slanted faces and cm-super's/EC's two-letter shape codes name a face: CMSL10, SFSL1000, SFBX1000 and
+    SFCC1000 read plain before, so a page's bold or slanted glyph met a reading's \\textbf or \\textsl as a shape"""
+
+    def test_every_face_class_fires(self):
+        want = {"CMSL10": "i", "CMBXSL10": "bi", "CMSSI10": "i", "CMSSBXO10": "bi", "CMSLTT10": "mi", "CMSS10": "",
+                "CMR10": "", "SFRM1000": "", "SFSL1000": "i", "SFBX1000": "b", "SFBL1000": "bi", "SFCC1000": "c",
+                "SFXC1000": "bc", "SFTT1000": "m", "SFIT1000": "mi", "SFSS1000": "", "SFSO1000": "bi",
+                "ECBX1000": "b", "ECSL1200": "i", "TCRM1000": ""}
+        self.assertEqual({n: judge.style(n) for n in want}, want)
+
+    @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+    def test_ot1_sans_and_small_caps_are_set_in_ot1(self):
+        # their faces now read, cm-super's SFSX and SFCC against the page's CMSSBX and CMCSC were glyph findings
+        with tempfile.TemporaryDirectory(prefix="test-judge-ot1sf-") as d:
+            with open(os.path.join(d, "p.tex"), "w") as fh:
+                fh.write("\\documentclass{article}\\pagestyle{empty}\\begin{document}Die Annahme liefert eine Wurzel. "
+                         "\\textsf{\\textbf{Spezifische W\\\"arme}} und \\textsc{Kapit\\\"alchen}.\\end{document}\n")
+            subprocess.run(["pdflatex", "-interaction=nonstopmode", "p.tex"], cwd=d, capture_output=True, check=True)
+            pre = judge.font_preamble(os.path.join(d, "p.pdf"), 1)[1]
+        self.assertIn(judge.OT1_SF, pre)
+        self.assertIn(judge.OT1_SC, pre)
+
+    def test_maths_and_plain_cm_unchanged(self):
+        self.assertEqual([judge.style(n) for n in ("CMMI10", "CMSY10", "CMTI10", "CMBX10", "CMTT10", "CMCSC10")],
+                         ["xi", "x", "i", "b", "m", "c"])
+
+
 class JudgeFreeFaces(unittest.TestCase):
     """held-out pages that were FONT_UNMAPPED (census 2026-12-01): faces of the same design free in TeX Live, an
     OpenType maths font, pdfTeX's PK bitmap fonts by their F<n> names"""
