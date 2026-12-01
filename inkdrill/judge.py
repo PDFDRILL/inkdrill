@@ -105,7 +105,12 @@ class MathsFont(str):
     through every step that copies that field"""
     maths = True
 PGS = re.compile(r"<page [^>]*>(.*?)</page>", re.S)
-MATHFONT = r"CMSY|CMMI|CMEX|MSBM|MSAM|EU[RFSE]|MTMI|MTSY|MTEX|MT2(?:MI|SY|EX)"   # MathTime since 2026-11-21
+#: an OpenType maths font (unicode-math, XeTeX/LuaTeX): one font for every maths glyph, set from CM by the judge
+#: (held-out Chats-5 p6, LatinModernMath: Latin Modern is Computer Modern's design)
+OTFMATH = r"LatinModernMath|STIX(?:Two)?Math|XITSMath|TeXGyre\w*Math|LibertinusMath|FiraMath"
+#: its maths size is the page's own only where it differs from the text size by more than this share (`math_sizes`)
+OTFMATH_SCALED = 0.03
+MATHFONT = r"CMSY|CMMI|CMEX|MSBM|MSAM|EU[RFSE]|MTMI|MTSY|MTEX|MT2(?:MI|SY|EX)|" + OTFMATH   # MathTime since 2026-11-21
 #: the maths faces left out of a line's size vote: MATHFONT without MathTime. Leaving MathTime out too put display lines
 #: on their script size (board18 lib:3fe71b4ef018 p328 L20: 32 glyphs at 9.963 pt, 22 at 6.974; without MathTime 19
 #: and 20), so the line was set at 7 pt: MathPix glyph findings 33 -> 66 there.
@@ -113,7 +118,9 @@ MATHFONT = r"CMSY|CMMI|CMEX|MSBM|MSAM|EU[RFSE]|MTMI|MTSY|MTEX|MT2(?:MI|SY|EX)"  
 #: of maths letters votes by its few text glyphs, mostly script digits (a fixture's \frac{a_{i1}}{r_{i1}} = \sum_{j=1}^n
 #: x_j: 4 of its 5 CMR glyphs at 7 pt, so the line was set at 7 pt and all 14 pairs flagged). CMEX keeps its design
 #: size at every text size, MSBM/MSAM and Euler are left out as before.
-SIZEVOTE_SKIP = r"CMEX|MSBM|MSAM|EU[RFSE]"
+#: an OpenType maths font is left out too: its page may set maths larger than text (Chats-5 p6: 13.19 pt beside 10.95,
+#: and every line with maths was set at 13.19, 551 of 819 text glyphs flagged)
+SIZEVOTE_SKIP = r"CMEX|MSBM|MSAM|EU[RFSE]|" + OTFMATH
 #: faces TeX cannot set: no font program in the TeX tree (kpsewhich, 2026-11-21), so a glyph in one is unmeasurable --
 #: its shape against the stand-in face measures the judge, not the reading (coordinator, 2026-11-21: the per-glyph
 #: form of FONT_UNMAPPED). A list, not "what FAMILIES does not map": on the board18 pages that complement also held
@@ -142,6 +149,13 @@ FAMILIES = [  # (regex on the PDF font name, preamble, family)
     # a page wholly in DejaVu Sans, its code in DejaVu Sans Mono (board RE4B-DE p559: FONT_UNMAPPED before)
     (r"DejaVuSans(?!Mono|Condensed)", r"\usepackage{DejaVuSans}\usepackage{DejaVuSansMono}"
      r"\renewcommand{\familydefault}{\sfdefault}", "dejavusans"),
+    # the same designs, free in TeX Live (held-out FONT_UNMAPPED census, 2026-12-01; MathPix's flags on the regular
+    # face: DejaVuSerif 31 of 819 on Chats-5 p6, SourceSansPro 25 of 437 on lib:265db6b0a169 p110). Metric twins of
+    # another design are not taken: Caladea for Cambria (coordinator), Liberation Sans for Arial (32 of 34 flagged
+    # against Nimbus Sans), KaTeX's fonts for CM (94 of 189), all on lib:912a9f170ecc p1
+    (r"DejaVuSerif(?!Condensed)", r"\usepackage{DejaVuSerif}", "dejavuserif"),
+    (r"SourceSansPro", r"\usepackage[default,lining]{sourcesanspro}", "sourcesanspro"),
+    (r"NotoSans(?!Mono)", r"\usepackage[sfdefault,type1]{noto-sans}", "notosans"),
 ]
 #: eulervm only for Euler's maths letters (EURM). EUFM and EUSM are amsfonts' \mathfrak and \mathscr on a CM page:
 #: with them eulervm set every maths letter in Euler (held-out lib:cf848287cc59 p282 EUSM10, held-out2
@@ -183,12 +197,15 @@ LINE_FAMILIES = [(r"DejaVuSerifCondensed", "DejaVuSerifCondensed-TLF"), (r"DejaV
                  (r"Utopia", "put"),
                  # URW Gothic L is avantgar's own uagk8a (held-out lib:24ebb7777b90 p263: 500 of 508 flagged in Times)
                  (r"URWGothic|AvantGarde", "pag"),
-                 (r"LinBiolinum", "LinuxBiolinumT-TLF")]   # libertine's sans: board 1805.01788 p3, an acmart title
+                 (r"LinBiolinum", "LinuxBiolinumT-TLF"), (r"SourceSansPro", "SourceSansPro-LF"),
+                 (r"NotoSans(?!Mono)", "NotoSans-LF")]   # libertine's sans: board 1805.01788 p3, an acmart title
 #: the sans families among them: on a line set in one, a reading's \\textsf is that family, not the page's \\sfdefault
 #: (held-out lib:477e5c4130b0 p407: a NimbusSanL running head on a CM page, written \\textsf{...}, set in CM's sans)
-SANS_NFSS = {"phv", "pag", "DejaVuSans-TLF", "DejaVuSansCondensed-TLF", "LinuxBiolinumT-TLF"}
+SANS_NFSS = {"phv", "pag", "DejaVuSans-TLF", "DejaVuSansCondensed-TLF", "LinuxBiolinumT-TLF", "SourceSansPro-LF",
+             "NotoSans-LF"}
 NFSS = {"times": "ptm", "helvetica": "phv", "palatino": "ppl", "cm": "cmr", "libertine": "LinuxLibertineT-TLF",
-        "dejavusans": "DejaVuSans-TLF"}
+        "dejavusans": "DejaVuSans-TLF", "dejavuserif": "DejaVuSerif-TLF", "sourcesanspro": "SourceSansPro-LF",
+        "notosans": "NotoSans-LF"}
 #: \texttt on a page whose typewriter is CMTT: OT1 sets cmtt itself (CMTT8 at 7 pt on the page -> cmtt8), where the
 #: judge's T1 sets cm-super's sftt, an outline of the same design whose m and - flag against CMTT
 OT1_TT = r"\DeclareTextFontCommand{\texttt}{\fontencoding{OT1}\ttfamily}"
@@ -600,7 +617,9 @@ def pk_map() -> str:
 #: so it does not vote in `font_preamble`; its glyphs are compared against the page's ink like any Type 3 glyph.
 #: Counted as an unmapped family it made arxiv.0910.1368 p12 FONT_UNMAPPED (870 body-text glyphs in "Type3 (106 0
 #: R)" against CMR10's 124): T-0158 J2, its 6 rectangles NO_TEXT
-TYPE3_NAMELESS = re.compile(r"Type3 \(\d+ \d+ R\)")
+#: pdfTeX names the PK bitmap fonts it embeds F<n> (held-out lib:6f8e6028000c p2: its text in F28, 731 glyphs paired
+#: with 0 flagged when set from the same bitmaps; FONT_UNMAPPED before)
+TYPE3_NAMELESS = re.compile(r"Type3 \(\d+ \d+ R\)|F\d+")
 
 
 #: a Times page whose maths is mathptmx's: its letters Times italic, its digits Times, Computer Modern only for symbols
@@ -1620,6 +1639,19 @@ def math_sizes(ac: list) -> str:
     if not body:
         return ""
     T = body.most_common(1)[0][0]
+    pt = lambda z: round(z * 72.27 / 72, 2)
+    exact = collections.Counter(c[8] for c in ac if round(c[8], 3) == T)       # a line is set from its glyphs' own
+    t = set_size(exact.most_common(1)[0][0])                                    # size, not from its rounding
+    # an OpenType maths font's page may set maths larger than its text (held-out Chats-5 p6, unicode-math:
+    # LatinModernMath at 13.19 pt beside DejaVuSerif at 11.02): set at the text size, 433 of its 445 maths glyphs
+    # flagged; at the page's own maths size 119 (MathPix 0.2646 -> 0.0795). Its commonest size is the maths size, its
+    # scripts at CM's 0.7 and 0.5 of it
+    otf = collections.Counter(round(c[8], 3) for c in ac if c[8] > 0 and re.search(OTFMATH, c[7]))
+    if otf and sum(otf.values()) >= 5:
+        M = otf.most_common(1)[0][0]
+        if abs(M / T - 1) > OTFMATH_SCALED:
+            m = round(t * M / T, 2)                  # the page's ratio over the size the text is set at
+            return "\\DeclareMathSizes{%.4f}{%g}{%g}{%g}" % (t, m, round(0.7 * m, 2), round(0.5 * m, 2))
     ms = collections.Counter(round(c[8], 3) for c in ac if re.search(MATHLETTER, c[7].split("+")[-1]))
     ms.update(round(c[8], 3) for c in mathtime_scripts(ac, T))
     s1 = [(n, z) for z, n in ms.items() if 0.65 * T <= z < 0.95 * T]
@@ -1628,9 +1660,6 @@ def math_sizes(ac: list) -> str:
     s1 = max(s1)[1]
     s2 = [(n, z) for z, n in ms.items() if 0.35 * T <= z < 0.9 * s1]
     s2 = max(s2)[1] if s2 and max(s2)[0] >= 3 else 0.5 * T
-    pt = lambda z: round(z * 72.27 / 72, 2)
-    exact = collections.Counter(c[8] for c in ac if round(c[8], 3) == T)       # a line is set from its glyphs' own
-    t = set_size(exact.most_common(1)[0][0])                                    # size, not from its rounding
     return "\\DeclareMathSizes{%.4f}{%.4f}{%g}{%g}" % (t, t, pt(s1), pt(s2))
 
 

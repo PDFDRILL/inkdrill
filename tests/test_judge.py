@@ -2544,7 +2544,10 @@ class JudgeNamelessType3(unittest.TestCase):
 
     def test_names(self):
         self.assertTrue(judge.TYPE3_NAMELESS.fullmatch("Type3 (106 0 R)"))
-        for n in ("F32", "DejaVuSerif", "Type3", "CMR10"):
+        # pdfTeX's own name for a PK bitmap font it embeds (held-out lib:6f8e6028000c p2's text in F28, F31, F32;
+        # in the sets no font of another kind is named so)
+        self.assertTrue(judge.TYPE3_NAMELESS.fullmatch("F32"))
+        for n in ("F32-Bold", "DejaVuSerif", "Type3", "CMR10"):
             self.assertFalse(judge.TYPE3_NAMELESS.fullmatch(n), n)
 
     def test_nameless_type3_sizes_do_not_vote(self):
@@ -3867,6 +3870,56 @@ class JudgeOT1Accents(unittest.TestCase):
             self.assertNotIn("\u00fc", got)
             self.assertEqual(got[:4], ["P", "r", "u", "\u00a8"] if got.index("u") < got.index("\u00a8")
                              else ["P", "r", "\u00a8", "u"])
+
+
+class JudgeFreeFaces(unittest.TestCase):
+    """held-out pages that were FONT_UNMAPPED (census 2026-12-01): faces of the same design free in TeX Live, an
+    OpenType maths font, pdfTeX's PK bitmap fonts by their F<n> names"""
+
+    def page(self, d, body, pre=""):
+        with open(os.path.join(d, "p.tex"), "w") as fh:
+            fh.write("\\documentclass{article}" + pre + "\\pagestyle{empty}\\begin{document}" + body + "\\end{document}\n")
+        subprocess.run(["pdflatex", "-interaction=nonstopmode", "p.tex"], cwd=d, capture_output=True, check=True)
+        return os.path.join(d, "p.pdf")
+
+    @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+    def test_free_faces_are_families(self):
+        text = "Die Funktionenfolge konvergiert gleichm\\\"a\\ss ig gegen die Grenzfunktion. " * 4
+        for pre, fam in (("\\usepackage{DejaVuSerif}", "dejavuserif"), ("\\usepackage[default]{sourcesanspro}", "sourcesanspro"),
+                         ("\\usepackage[sfdefault,type1]{noto-sans}", "notosans"), ("", "cm")):
+            with tempfile.TemporaryDirectory(prefix="test-judge-face-") as d:
+                got, _ = judge.font_preamble(self.page(d, text, "\\usepackage[T1]{fontenc}" + pre), 1)
+                self.assertEqual(got, fam, pre)
+
+    def test_metric_twins_of_another_design_are_not_families(self):
+        for name in ("LiberationSans", "KaTeX_Main-Regular", "Cambria", "Caladea-Regular"):
+            self.assertFalse(any(re.search(r, name) for r, _, _ in judge.FAMILIES), name)
+
+    def test_pdftex_bitmap_fonts_are_nameless(self):
+        self.assertTrue(judge.TYPE3_NAMELESS.fullmatch("F28"))
+        self.assertTrue(judge.TYPE3_NAMELESS.fullmatch("Type3 (106 0 R)"))
+        self.assertFalse(judge.TYPE3_NAMELESS.fullmatch("F28-Bold"))
+        self.assertFalse(judge.TYPE3_NAMELESS.fullmatch("CMR10"))
+
+    def chars(self, maths_size):
+        # Chats-5 p6's sizes: text 11.02 bp, LatinModernMath 13.19 (unicode-math scales it)
+        text = [("a", 0, 0, 0, 0, 0, 0, "DejaVuSerif", 11.017641)] * 40
+        maths = [("x", 0, 0, 0, 0, 0, 0, "ABCDEF+LatinModernMath-Regular", maths_size)] * 12
+        return text + maths
+
+    def test_scaled_opentype_maths_is_set_at_its_own_size(self):
+        got = judge.math_sizes(self.chars(13.188))
+        m = re.fullmatch(r"\\DeclareMathSizes\{([\d.]+)\}\{([\d.]+)\}\{([\d.]+)\}\{([\d.]+)\}", got)
+        self.assertIsNotNone(m, got)
+        self.assertAlmostEqual(float(m[2]) / float(m[1]), 13.188 / 11.017641, delta=0.01)
+        self.assertAlmostEqual(float(m[3]) / float(m[2]), 0.7, delta=0.01)
+
+    def test_opentype_maths_at_text_size_changes_nothing(self):
+        self.assertEqual(judge.math_sizes(self.chars(11.017641)), "")
+
+    def test_opentype_maths_casts_no_size_vote(self):
+        voters, _ = judge.size_voters(self.chars(13.188))
+        self.assertEqual(sum(voters), 40)
 
 
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
