@@ -88,8 +88,11 @@ MATHS_COLOUR = "000001"
 #: pdfTeX's colour stack SET, and set back after the maths group, never the color package's \\color: its push and
 #: pop come apart in the standalone class's varwidth, and every glyph after the first $ came out marked. Each line
 #: starts black (INKOFF): the stack's state at a page's start is the last one set in any trial typesetting
-MATHMARK = ("\\def\\inkoff{\\pdfcolorstack0 set{0 g 0 G}}\\def\\inkon{\\pdfcolorstack0 set{0 0 0.004 rg 0 0 0.004 RG}"
-            "\\aftergroup\\inkoff}\\everymath\\expandafter{\\the\\everymath\\inkon}"
+#: Only the outermost maths sets it: an inner $..$ (\\boldsymbol's, \\text's) runs \\everymath again, and its set-back
+#: would turn the rest of the outer formula black (board lib:c57ac038ae5f p293: 70 of its k after \\boldsymbol{x}_k)
+MATHMARK = ("\\newif\\ifinkmaths\\def\\inkoff{\\pdfcolorstack0 set{0 g 0 G}}\\def\\inkon{\\ifinkmaths\\else\\inkmathstrue"
+            "\\pdfcolorstack0 set{0 0 0.004 rg 0 0 0.004 RG}\\aftergroup\\inkoff\\fi}"
+            "\\everymath\\expandafter{\\the\\everymath\\inkon}"
             "\\everydisplay\\expandafter{\\the\\everydisplay\\inkon}")
 INKOFF = "\\inkoff "
 
@@ -141,11 +144,12 @@ FAMILIES = [  # (regex on the PDF font name, preamble, family)
 #: eulervm only for Euler's maths letters (EURM). EUFM and EUSM are amsfonts' \mathfrak and \mathscr on a CM page:
 #: with them eulervm set every maths letter in Euler (held-out lib:cf848287cc59 p282 EUSM10, held-out2
 #: lib:327a74fce1f2 p79 EUFM10: CMMI letters read right in $..$ were rendered in EURM, all flagged)
-#: txfonts's own fonts (rtxmi, rtxr) by txfonts, not newtxmath: its Times brackets and letters, where newtxmath's
-#: differ (held-out lib:1184a1a2e3b8 p290: a right \\[ 1\\leq G(P)\\leq S \\] flagged on ( and ); with txfonts the
+#: txfonts by its symbol fonts (txsy, txex), not newtxmath: rtxmi and rtxr are both packages' names (newtx's own
+#: beside txsys, txexs, ntxsy*: board 1805.01788 p3, Libertine, set in txfonts read glyph 2704 of 5104). Its Times
+#: brackets and letters, where newtxmath's differ (held-out lib:1184a1a2e3b8 p290: a right \\[ 1\\leq G(P)\\leq S \\] flagged on ( and ); with txfonts the
 #: hybrid reading .0325 -> .0024, ours .0236 -> .0057, MathPix .0276 -> .0032)
-MATHFAM = [(r"EURM", r"\usepackage{eulervm}"), (r"^rtx(?:mi|r)\d*$", r"\usepackage{txfonts}"),
-           (r"NewTXMI|ntxmi|(?<!r)txmi|TXMI", r"\usepackage{newtxmath}"),
+MATHFAM = [(r"EURM", r"\usepackage{eulervm}"), (r"^tx(?:sy|ex)\d*$", r"\usepackage{txfonts}"),
+           (r"NewTXMI|ntxmi|txmi|TXMI", r"\usepackage{newtxmath}"),
            (r"zplm|NewPXMI|pxmi", r"\usepackage{newpxmath}"),
            (r"TeX-math[ab]\d|^math[ab]\d", r"\usepackage{mathabx}"),   # mathabx: its own designs of \in, \geq, ...
            (r"MTMI|MTSY|MTEX", r"\usepackage{mathptmx}"),  # MathTime: no free version; mathptmx is its Times relative
@@ -222,6 +226,9 @@ def style(font: str) -> str:
     """the face a font's name says: x maths, m mono, b bold, i italic, c small caps. Read from the name alone: the
     subset tag (ABCDEF+) and an obfuscation prefix are cut first -- "YvftdhLxcbxsTimes-Italic" read bold from "cbxs"."""
     f = PREFIX.sub("", font.split("+")[-1]).lower()
+    lmath = re.search(r"libertinemath(mi|[a-z]*)", f)                  # newtx's LibertineMathMI: maths italic
+    if lmath:                                                          # (board 1805.01788 p3 L100's log read "-")
+        return "x" + ("i" if lmath.group(1) == "mi" else "")
     lib = re.search(r"lin(?:libertine|biolinum)([a-z0-9]*)$", f)       # LinLibertineTI: T (Type 1), B bold, I italic
     if lib:
         suf = lib.group(1)
@@ -600,6 +607,15 @@ def mathptmx_page(kinds: dict) -> bool:
     return maths and not has(r"CMMI\d", "L") and not has(r"CMR\d", "D") and has(TIMES_ITALIC, "L")
 
 
+def maths_packages(names) -> list:
+    """the maths packages the page's font names call for (MATHFAM), in MATHFAM's order; txfonts alone where its
+    symbol fonts are, since its rtxmi matches newtxmath's rule too"""
+    pre = [p for r, p in MATHFAM if any(re.search(r, n) for n in names)]
+    if r"\usepackage{txfonts}" in pre:
+        pre = [x for x in pre if x != r"\usepackage{newtxmath}"]
+    return pre
+
+
 def font_preamble(pdf: str, page: int) -> tuple[str, str]:
     """the page's text family, chosen by glyph count, plus any maths family it uses; "unmapped" when most text
     glyphs are in fonts no FAMILIES entry sets (the judge then reports STATUS FONT_UNMAPPED, no residual)"""
@@ -626,7 +642,7 @@ def font_preamble(pdf: str, page: int) -> tuple[str, str]:
         return "unmapped", ""                                           # set, or in fonts with no name: no XOR
     fam = fams.most_common(1)[0][0] if fams else "cm"
     pre = [next(p for _, p, f in FAMILIES if f == fam)]
-    pre += [p for r, p in MATHFAM if any(re.search(r, n) for n in glyphs)]
+    pre += maths_packages(glyphs)
     if mathptmx_page(kinds) and MATHPTMX not in pre:
         pre.append(MATHPTMX)
     if any(re.match(r"(?:LinLibertineI|LibertineMathMI)\d*$", n) for n in glyphs):
@@ -2246,9 +2262,11 @@ def maths_face(t: str, sa: str, sb: str, fa: str, fb: str) -> bool:
     (1511.08771 p2709: 1626 bold table digits and parens, CMBX10, counted as maths by a reading-span rule, 0.0004 ->
     0.65). Nor is a letter the reading set in maths in the page's face but for x, the maths fonts' own mark: that is
     the judge's stand-in, not the reading's error (MathTime's MTMI x against mathptmx's Nimbus italic x, board
-    lib:3fe71b4ef018 p328: 17 of ours' 40)"""
+    lib:3fe71b4ef018 p328: 17 of ours' 40). Nor any letter of a MathTime page (MATHTIME): the judge has no font that
+    draws its faces, and mathptmx, its stand-in, has no bold maths italic, so a right \\boldsymbol{x} reads xbi against
+    i (board lib:c57ac038ae5f p293: 92 such, 6/6 formulas -> 0/6)"""
     c = html.unescape(t)
-    if not (len(c) == 1 and c.isalpha()):
+    if not (len(c) == 1 and c.isalpha()) or re.search(MATHTIME, fa):
         return False
     marked = getattr(fb, "maths", False)
     if marked and sa.replace("x", "") == sb.replace("x", ""):

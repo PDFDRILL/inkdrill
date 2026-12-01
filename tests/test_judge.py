@@ -330,6 +330,8 @@ class JudgeLinesThatDoNotCompile(unittest.TestCase):
         self.assertEqual(judge.style("ABCDEF+LinLibertineTI"), "i")
         self.assertEqual(judge.style("ABCDEF+LinLibertineTB"), "b")
         self.assertEqual(judge.style("ABCDEF+LinLibertineT"), "")
+        self.assertEqual(judge.style("ABCDEF+LibertineMathMI"), "xi")
+        self.assertEqual(judge.style("LibertineMathRM"), "x")
 
     def test_style_of_a_numbered_demi(self):
         """held-out lib:24ebb7777b90 p263: URWGothicL-Demi3's "mi3" is no maths italic (cmmi10's mi10 still is)"""
@@ -841,8 +843,8 @@ class JudgeSetter(unittest.TestCase):
                                  name)
 
     def test_a_txfonts_page_is_set_with_txfonts(self):
-        """rtxmi/rtxr are txfonts's: set with txfonts, not newtxmath (held-out lib:1184a1a2e3b8 p290, a right display
-        flagged on its brackets); a newtxmath page keeps newtxmath"""
+        """txfonts's page (txsy, txex) is set with txfonts, not newtxmath (held-out lib:1184a1a2e3b8 p290, a right display
+        flagged on its brackets); a newtxmath page keeps newtxmath, an older one's rtxmi included"""
         with tempfile.TemporaryDirectory(prefix="test-judge-tx-") as d:
             line = "Let $x + y = 2$ and $G(P) \\leq \\alpha$ here."
             for name, pkg, want, other in (("tx", "txfonts", "\\usepackage{txfonts}", "\\usepackage{newtxmath}"),
@@ -851,6 +853,12 @@ class JudgeSetter(unittest.TestCase):
                 pre = judge.font_preamble(os.path.join(d, name, "page.pdf"), 1)[1]
                 self.assertIn(want, pre, name)
                 self.assertNotIn(other, pre, name)
+        # an older newtx's own rtxmi and rtxr beside its txsys, txexs (board 1805.01788 p3's fonts, which today's
+        # newtx no longer names so): newtxmath, never txfonts; txfonts's txsy and txex (held-out p290's): txfonts only
+        board = ["LinLibertineT", "LinLibertineI", "ntxsyralt", "rtxmi", "rtxr", "txexs", "txsys"]
+        self.assertEqual(judge.maths_packages(board), ["\\usepackage{newtxmath}"])
+        self.assertEqual(judge.maths_packages(["NimbusRomNo9L-Regu", "rtxmi", "rtxr", "txex", "txsy"]),
+                         ["\\usepackage{txfonts}"])
 
     def test_no_ot1_tt_without_cmtt(self):
         with tempfile.TemporaryDirectory(prefix="test-judge-tt-") as d:
@@ -1968,17 +1976,21 @@ class JudgeMathsLetterFace(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="test-judge-mark-") as d:
             with open(os.path.join(d, "m.tex"), "w") as fh:
                 fh.write("\\documentclass[multi=pline,border=2pt,varwidth=60cm]{standalone}" + judge.MATHMARK +
-                         "\\usepackage{mathptmx}\\begin{document}\\begin{pline}" + judge.INKOFF +
+                         "\\usepackage{amsmath}\\usepackage{mathptmx}\\begin{document}\\begin{pline}" + judge.INKOFF +
                          "Tq \\textit{v} and $x+\\mathrm{y}^{z}$ and \\[ \\frac{a}{b} \\] end.\\end{pline}"
-                         "\\begin{pline}" + judge.INKOFF + "Next $w$ line.\\end{pline}\\end{document}\n")
+                         "\\begin{pline}" + judge.INKOFF + "Next $w$ line.\\end{pline}"
+                         "\\begin{pline}" + judge.INKOFF + "Bold $\\boldsymbol{g}_{k}+q$ s.\\end{pline}\\end{document}\n")
             subprocess.run(["pdflatex", "-interaction=nonstopmode", "m.tex"], cwd=d, capture_output=True, check=True)
             pdf = os.path.join(d, "m.pdf")
-            pages = judge.chars(pdf, 1, 2, marked=True)
+            pages = judge.chars(pdf, 1, 3, marked=True)
             got = [(c[0], getattr(c[7], "maths", False)) for c in pages[0]]
             self.assertEqual([c for c, m in got if m], ["x", "+", "y", "z", "a", "b"], got)
             self.assertEqual([c for c, m in got if not m], ["T", "q", "v", "a", "n", "d", "a", "n", "d", "e", "n", "d",
                                                           "."], "text, \\textit included, and text after maths")
             self.assertEqual([c[0] for c in pages[1] if getattr(c[7], "maths", False)], ["w"], "a line starts black")
+            nested = [(c[0], getattr(c[7], "maths", False)) for c in pages[2]]   # \\boldsymbol's own inner $..$
+            self.assertEqual([c for c, m in nested if m][-3:], ["k", "+", "q"], nested)
+            self.assertEqual([c for c, m in nested if not m][-2:], ["s", "."], nested)
             self.assertFalse(any(getattr(c[7], "maths", False) for c in judge.chars(pdf, 1, 2)[0]),
                              "the page's side is never read for the mark")
             self.assertEqual(judge.MathsFont("CMMI10"), "CMMI10")
@@ -1995,7 +2007,9 @@ class JudgeMathsLetterFace(unittest.TestCase):
         self.assertFalse(judge.maths_face("(", "-", "x", "CMR10", m))
         self.assertFalse(judge.maths_face("x", "xi", "i", "MjhtdgMTMI", mi), "MathTime against mathptmx: the stand-in")
         self.assertFalse(judge.maths_face("y", "i", "xi", "NimbusRomNo9L-ReguItal", judge.MathsFont("CMMI10")))
-        self.assertTrue(judge.maths_face("x", "xi", "x", "MjhtdgMTMI", judge.MathsFont("CMSY10")), "upright in maths")
+        self.assertTrue(judge.maths_face("x", "xi", "x", "CMMI10", judge.MathsFont("CMSY10")), "upright in maths")
+        self.assertFalse(judge.maths_face("p", "xbi", "i", "HcxldrTdxpbjMTMIB", mi), "MathTime: no font draws its bold")
+        self.assertFalse(judge.maths_face("x", "xi", "-", "MjhtdgMTMI", "NimbusRomNo9L-Regu"), "nor any MathTime face")
 
     def test_count_makes_a_maths_letter_face_a_glyph_finding(self):
         for maths, kind, keys in ((True, "g", ("glyph", "maths_style")), (False, "s", ("style",))):
