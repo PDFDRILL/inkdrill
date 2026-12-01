@@ -65,10 +65,32 @@ SUBSTITUTE = [(r"Times|Nimbus.*Rom|ptmr|utmr", "NimbusRomNo9L-Regu"), (r"Helveti
               "NimbusSanL-Regu"), (r"Palatino|Palladio|pplr|uplr", "URWPalladioL-Roma")]
 
 
-def glyph_name(c: str) -> str | None:
+_AGL = None
+
+
+def agl() -> dict:
+    """Adobe's glyph list as TeX Live ships it (glyphlist.txt): character -> its standard glyph name, the first name
+    a character has there; {} where kpsewhich does not find it"""
+    global _AGL
+    if _AGL is None:
+        _AGL = {}
+        path = subprocess.run(["kpsewhich", "glyphlist.txt"], capture_output=True, text=True).stdout.strip()
+        if path:
+            with open(path, encoding="latin-1") as fh:
+                for ln in fh:
+                    m = re.fullmatch(r"([A-Za-z0-9._]+);([0-9A-F]{4})", ln.strip())
+                    if m:
+                        _AGL.setdefault(chr(int(m[2], 16)), m[1])
+    return _AGL
+
+
+def glyph_name(c: str, full: bool = False) -> str | None:
+    """a character's glyph name: a letter its own, the small table NAME, and with `full` Adobe's glyph list (held-out
+    lib:1ad7028d4990 p312: "›" had none, so no fallback program could set it, and the page went unjudged; `build`
+    uses the list on a page no TeX family sets, so that no page judged before changes route)"""
     if c.isascii() and c.isalpha():
         return c
-    return NAME.get(c)
+    return NAME.get(c) or (agl().get(c) if full else None)
 
 
 #: the substitute for a character the page's program lacks in a face SUBSTITUTE does not name. Like every substitute
@@ -304,8 +326,8 @@ def build(trace_text: str, traced: list, fonts, texts: list, sizes: list, wd: st
     learned kerning is net of each baseline's own letter spacing. line_fonts: per line, the page font most of its
     glyphs are in, or None: the line is set in that font's family (`family`), its faces from that family (held-out
     DH2017 p433: Cambria, its headings Arial); without it every line is set in the page's one regular font.
-    truetype: whether the page's TrueType programs may be used (the judge: on a page no TeX family sets, so that no
-    page judged before changes instrument)."""
+    truetype: whether the page's TrueType programs and Adobe's full glyph list may be used (the judge: on a page no
+    TeX family sets, so that no page judged before changes instrument)."""
     count = collections.Counter(g[4] for g in traced)
     text_fonts = [f for f, _ in count.most_common() if not re.search(mathfont, f)]
     regular = [f for f in text_fonts if not style(f.split("+")[-1])]
@@ -466,7 +488,7 @@ def build(trace_text: str, traced: list, fonts, texts: list, sizes: list, wd: st
                     f = slot(F, False)
                     items.append((f, code(f, g), pr["adv"].get(g, 0.5), c, mode))
                     continue
-                name = glyph_name(c)
+                name = glyph_name(c, truetype)
                 a = fallback(F, name) if name else None
                 if a is None:
                     stats["setter_missing"] += 1

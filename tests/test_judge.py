@@ -3938,6 +3938,15 @@ class JudgeSetterTrueType(unittest.TestCase):
         self.assertIn("set by setter", out)
         self.assertGreaterEqual(res["glyph"] + res["a_unpaired"] + res["b_unpaired"], 1)
 
+    def test_a_character_outside_the_small_table_has_its_standard_name(self):
+        # held-out lib:1ad7028d4990 p312: ours' "(› Kap." had no glyph name, so no fallback, and the page was refused
+        # for every column
+        self.assertEqual(setter.glyph_name("›", True), "guilsinglright")
+        self.assertIsNone(setter.glyph_name("›"), "a mapped page keeps its route")
+        self.assertEqual(setter.glyph_name("–"), "endash")
+        self.assertEqual(setter.glyph_name("a"), "a")
+        self.assertIsNone(setter.glyph_name("\uE000", True))
+
     def test_truetype_only_where_no_tex_family_sets_the_page(self):
         traced = [("a", "68", 0, 0, "ABCDEF+Quattrocento-Regular", (10, 0, 0, 10))]
         class F:
