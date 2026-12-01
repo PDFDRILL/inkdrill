@@ -1575,6 +1575,50 @@ class JudgePdflatexNeverHangs(unittest.TestCase):
 
 
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and shutil.which("kpsewhich"), "needs " + ", ".join(TOOLS))
+class JudgePdflatexStopped(unittest.TestCase):
+    """a pdflatex pass that stops before its end under load (board147 lib:fe56cd934435 p56, gemma4, scan route: its
+    last pass wrote 4 log lines and no PDF) left the previous pass's lines.pdf, which lacked the fonts' page, to be read
+    as if it had it: every line one page off, 0.0796 -> 0.5819. Such a pass is run again; a run that never finishes
+    fails every line, and no stale PDF is left"""
+
+    def run_with(self, stop):
+        real, calls = judge.subprocess.run, []
+
+        def run(args, *a, **k):
+            if args and args[0] == "pdflatex":
+                calls.append(1)
+                if stop(len(calls)):                 # what a killed pdflatex leaves: its log begun, no PDF written
+                    with open(os.path.join(k["cwd"], "lines.log"), "w") as fh:
+                        fh.write("This is pdfTeX\nentering extended mode\n**lines.tex\n(./lines.tex")
+                    return subprocess.CompletedProcess(args, -9, b"", b"")
+            return real(args, *a, **k)
+        judge.subprocess.run = run
+        try:
+            with tempfile.TemporaryDirectory(prefix="test-judge-stopped-") as d:
+                pdf, got = judge.compile_group([(["one $\\alpha$", "two"], [10.0, 10.0])], "", d)
+                pages = None
+                if os.path.exists(pdf):
+                    info = real(["pdfinfo", pdf], capture_output=True, text=True).stdout
+                    pages = int(re.search(r"Pages:\s+(\d+)", info)[1])
+                return pages, got, len(calls)
+        finally:
+            judge.subprocess.run = real
+
+    def test_a_stopped_pass_is_run_again(self):
+        pages, got, calls = self.run_with(lambda n: n == 2)            # the pass that adds the fonts' page
+        self.assertEqual(got[0][0], {})
+        self.assertEqual(pages, got[0][2] + 2, "the fonts' page, then the two lines")
+        self.assertEqual(got[0][2], 1)
+        self.assertGreater(calls, 2)
+
+    def test_a_run_that_never_finishes_fails_every_line(self):
+        pages, got, _ = self.run_with(lambda n: n >= 2)
+        self.assertEqual(set(got[0][0]), {0, 1})
+        self.assertIn("pdflatex stopped", got[0][0][0])
+        self.assertIsNone(pages, "no stale PDF")
+
+
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and shutil.which("kpsewhich"), "needs " + ", ".join(TOOLS))
 class JudgeMathsDigitsReadAsText(unittest.TestCase):
     """numbers the author typed as maths on a Times page ($15$ cases, board 0864 p4) and a reading wrote as text: the
     same digits in another face, style findings, never glyph findings"""

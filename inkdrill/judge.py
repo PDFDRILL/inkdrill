@@ -1706,6 +1706,8 @@ def compile_lines(texts: list, sizes: list, pre: str, wd: str, passes: int = 12)
 
 #: seconds one pdflatex run of a group may take: a batch group of fifty pages takes well under a minute
 PDFLATEX_TIMEOUT = 600
+#: runs of a pass whose pdflatex stopped before its end (no 'Output written', no 'No pages of output.')
+PDFLATEX_RETRIES = 2
 
 
 def page_texts(pdf: str) -> list[str]:
@@ -1783,17 +1785,34 @@ def compile_group(jobs: list, pre: str, wd: str, passes: int = 12) -> tuple[str,
             with open(os.path.join(wd, PK_MAP), "w", encoding="latin-1") as fh:
                 fh.write(pk_map())
             env = dict(os.environ, VARTEXFONTS=os.path.join(os.path.abspath(wd), "pk"))
-        try:
-            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "lines.tex"], cwd=wd,
-                           capture_output=True, timeout=PDFLATEX_TIMEOUT, env=env)
-        except subprocess.TimeoutExpired:           # whatever made it loop: no line of the group is trusted
+        # a pass that stops before its end (a signal under load: board147 lib:fe56cd934435 p56 wrote 4 log lines)
+        # left the previous pass's lines.pdf to be read as this one's, a page short when this pass added the fonts'
+        # page: every line one page off. The PDF goes before each run, and a run whose log has no end is run again
+        pdf, stopped = os.path.join(wd, "lines.pdf"), None
+        for _ in range(1 + PDFLATEX_RETRIES):
+            if os.path.exists(pdf):
+                os.remove(pdf)
+            try:
+                r = subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "lines.tex"], cwd=wd,
+                                   capture_output=True, timeout=PDFLATEX_TIMEOUT, env=env)
+            except subprocess.TimeoutExpired:       # whatever made it loop: no line of the group is trusted
+                stopped = "pdflatex timed out"
+                break
+            try:
+                with open(os.path.join(wd, "lines.log"), encoding="utf-8", errors="replace") as fh:
+                    log = fh.read().splitlines()
+            except OSError:
+                log = []
+            if any(ln.startswith(("Output written on ", "No pages of output.")) for ln in log):
+                stopped = None
+                break
+            stopped = "pdflatex stopped before its end (exit %s)" % r.returncode
+        if stopped:
             for j, (texts, _) in enumerate(jobs):
-                failed[j] = {i: "pdflatex timed out" for i in range(len(texts))}
-            if os.path.exists(os.path.join(wd, "lines.pdf")):
-                os.remove(os.path.join(wd, "lines.pdf"))
+                failed[j] = {i: stopped for i in range(len(texts))}
+            if os.path.exists(pdf):
+                os.remove(pdf)
             break
-        with open(os.path.join(wd, "lines.log"), encoding="utf-8", errors="replace") as fh:
-            log = fh.read().splitlines()
         new = [dict() for _ in jobs]
         newdrop = [set() for _ in jobs]
         msg, uni = None, None
