@@ -4277,6 +4277,24 @@ class JudgeCMFaceNames(unittest.TestCase):
         self.assertTrue(tt and any('unicode="_"' in sp for sp in tt), "cmtt's own underscore glyph")
         self.assertNotIn("<fill_path", tr, "no drawn rule: T1's text \\_ is its glyph, the typewriter's cmtt's")
 
+    @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+    def test_an_ot1_pages_text_underscore_is_a_rule(self):
+        # OT1 draws \_ in text as a rule; the judge's T1 set a glyph (held-out ldow2014_paper_03 p6)
+        with tempfile.TemporaryDirectory(prefix="test-judge-us1-") as d:
+            with open(os.path.join(d, "p.tex"), "w") as fh:
+                fh.write("\\documentclass{article}\\pagestyle{empty}\\begin{document}Die Annahme liefert eine Wurzel "
+                         "\\textit{co\\_count} und Wort\\_Wort.\\end{document}\n")
+            subprocess.run(["pdflatex", "-interaction=nonstopmode", "p.tex"], cwd=d, capture_output=True, check=True)
+            pre = judge.font_preamble(os.path.join(d, "p.pdf"), 1)[1]
+            self.assertIn(judge.OT1_UNDERSCORE, pre)
+            with open(os.path.join(d, "q.tex"), "w") as fh:
+                fh.write("\\documentclass{article}\\usepackage[T1]{fontenc}" + judge.OT1_UNDERSCORE + "\\pagestyle{empty}"
+                         "\\begin{document}\\textit{co\\_count} \\texttt{a\\_b}\\end{document}\n")
+            subprocess.run(["pdflatex", "-interaction=nonstopmode", "q.tex"], cwd=d, capture_output=True, check=True)
+            tr = subprocess.run(["mutool", "trace", os.path.join(d, "q.pdf"), "1"], capture_output=True, text=True).stdout
+        self.assertEqual(tr.count('unicode="_"'), 1, "the typewriter keeps its glyph, the italic draws none")
+        self.assertRegex(tr, r"<(?:fill|stroke)_path", "the italic's \\_ is a rule (pdfTeX strokes it)")
+
     def test_maths_and_plain_cm_unchanged(self):
         self.assertEqual([judge.style(n) for n in ("CMMI10", "CMSY10", "CMTI10", "CMBX10", "CMTT10", "CMCSC10")],
                          ["xi", "x", "i", "b", "m", "c"])

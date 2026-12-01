@@ -253,6 +253,10 @@ OT1_ACCENTS = "".join(r"\DeclareUnicodeCharacter{%04X}{{\fontencoding{OT1}\selec
                                       ("ú", "'", "u"), ("à", "`", "a"), ("è", "`", "e"), ("ò", "`", "o"),
                                       ("ù", "`", "u"), ("â", "^", "a"), ("ê", "^", "e"), ("ô", "^", "o"),
                                       ("û", "^", "u"), ("î", "^", "\\i")))
+#: \_ in the text of such a page: OT1 draws it as a rule, where the judge's T1 sets a glyph (held-out ldow2014_paper_03
+#: p6: a right \_ in \textit cost 2 rule findings). A typewriter face keeps its glyph (no interword stretch), as OT1_TT
+OT1_UNDERSCORE = (r"\AtBeginDocument{\DeclareTextCommand{\textunderscore}{T1}{\ifdim\fontdimen3\font=0pt \char95 "
+                  r"\else\leavevmode\kern.06em\vbox{\hrule width.3em}\fi}}")
 NOTEXT = MATHFONT + r"|Inconsolata|Courier|CMTT|Mono|Symbol|Dingbat"
 
 
@@ -759,7 +763,7 @@ def font_preamble(pdf: str, page: int) -> tuple[str, str]:
     t1_text = sum(c for n, c in glyphs.items() if re.match(r"(?:LMRoman|LMSans|EC[A-Z]{2}\d|SF[A-Z]{2}\d{4}$)", n))
     if (fam == "cm" and cm_text > t1_text
             and PK_PRE not in pre and not any(re.match(r"SF[A-Z]{2}\d{4}$", n) for n in glyphs)):
-        pre += [x for x in (OT1_QUOTES, OT1_ACCENTS) if x not in pre]
+        pre += [x for x in (OT1_QUOTES, OT1_ACCENTS, OT1_UNDERSCORE) if x not in pre]
     if scaled_cmex(pdf, page):
         pre.append(CMEX_SCALED)
     return fam, "\n".join(x for x in pre if x)
