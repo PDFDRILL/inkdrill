@@ -53,6 +53,7 @@ CONTRACT unit 5).
 from __future__ import annotations
 
 import collections
+import functools
 import concurrent.futures
 import difflib
 import html
@@ -234,16 +235,25 @@ OT1_ACCENTS = "".join(r"\DeclareUnicodeCharacter{%04X}{{\fontencoding{OT1}\selec
 NOTEXT = MATHFONT + r"|Inconsolata|Courier|CMTT|Mono|Symbol|Dingbat"
 
 
+@functools.lru_cache(maxsize=None)
+def _font_family(f: str) -> tuple:
+    """(not text, the NFSS family) of a font name without its subset tag: line_family's per-glyph question, asked
+    once per name (21262 lines on heldout150 asked it per glyph: 26 s of 830)"""
+    if re.search(NOTEXT, f):
+        return True, None
+    return False, (next((nf for r, nf in LINE_FAMILIES if re.search(r, f)), None)
+                   or next((NFSS[x] for r, _, x in FAMILIES if re.search(r, f)), None))
+
+
 def line_family(fonts, fam: str) -> str | None:
     """the NFSS family a line is set in when most of its text glyphs (fonts: their PDF font names) are in a known
     family other than the page's `fam`; None otherwise (the line is set in the page's family, as before)"""
     n = collections.Counter()
     for f in fonts:
-        f = f.split("+")[-1]
-        if re.search(NOTEXT, f):
+        skip, nf = _font_family(f.split("+")[-1])
+        if skip:
             continue
-        n[next((nf for r, nf in LINE_FAMILIES if re.search(r, f)), None)
-          or next((NFSS[x] for r, _, x in FAMILIES if re.search(r, f)), None)] += 1
+        n[nf] += 1
     top = n.most_common(1)[0][0] if n else None
     return top if top is not None and top != NFSS.get(fam) else None
 
@@ -252,6 +262,7 @@ def line_family(fonts, fam: str) -> str | None:
 PREFIX = re.compile(r"^(?:[A-Z][b-df-hj-np-tv-z]{5})+(?=[A-Z])")
 
 
+@functools.lru_cache(maxsize=None)
 def style(font: str) -> str:
     """the face a font's name says: x maths, m mono, b bold, i italic, c small caps. Read from the name alone: the
     subset tag (ABCDEF+) and an obfuscation prefix are cut first -- "YvftdhLxcbxsTimes-Italic" read bold from "cbxs"."""
@@ -786,19 +797,29 @@ def trace(pdf: str, first: int, last, text: str | None = None) -> dict:
 class Origins:
     """the traced glyph at a stext origin: nearest within 0.02 pt, the same character first"""
     def __init__(self, glyphs):
+        self.memo = {}                                # (x, y, char) -> glyph: 3.5 million asks on heldout150
         self.b = collections.defaultdict(list)
         for g in glyphs:
             self.b[(int(g[2] // 1), int(g[3] // 1))].append(g)
 
     def get(self, x, y, ch):
+        key = (x, y, ch)
+        if key in self.memo:
+            return self.memo[key]
         best = None
+        cx, cy = int(x // 1), int(y // 1)
         for i in (-1, 0, 1):
+            if not (x - 0.02 < cx + i + 1 and x + 0.02 >= cx + i):   # no point within 0.02 in that column
+                continue
             for j in (-1, 0, 1):
-                for g in self.b.get((int(x // 1) + i, int(y // 1) + j), ()):
+                if not (y - 0.02 < cy + j + 1 and y + 0.02 >= cy + j):
+                    continue
+                for g in self.b.get((cx + i, cy + j), ()):
                     d = abs(g[2] - x) + abs(g[3] - y)
                     if d <= 0.02 and (best is None or (g[0] != ch, d) < best[0]):
                         best = ((g[0] != ch, d), g)
-        return best[1] if best else None
+        self.memo[key] = best[1] if best else None
+        return self.memo[key]
 
 
 def font_name(path: str) -> str:
@@ -1121,6 +1142,7 @@ class Spec:
         self.fontdir = fontdir                                 # where its `mutool run` wrote the font programs (a
         # batch keeps one Spec per page across jobs: read them there, not in each job's own folder)
         self.pages = textpos.origins(pdf, first, last, wd, self.trace_text, fontdir)
+        self.memo = {}                                # (page, x, y) -> origin: 3.1 million asks on heldout150
         self.b = collections.defaultdict(dict)
         for n, rec in self.pages.items():
             for (x, y), v in rec["map"].items():
@@ -1130,14 +1152,24 @@ class Spec:
         cells = self.b.get(page)
         if not cells:
             return x, y
+        key = (page, x, y)
+        hit = self.memo.get(key)
+        if hit is not None:
+            return hit
         best = None
+        cx, cy = int(x // 1), int(y // 1)
         for i in (-1, 0, 1):
+            if not (x - 0.002 < cx + i + 1 and x + 0.002 >= cx + i):  # no point within 0.002 in that column
+                continue
             for j in (-1, 0, 1):
-                for X, Y, v in cells.get((int(x // 1) + i, int(y // 1) + j), ()):
+                if not (y - 0.002 < cy + j + 1 and y + 0.002 >= cy + j):
+                    continue
+                for X, Y, v in cells.get((cx + i, cy + j), ()):
                     d = abs(X - x) + abs(Y - y)
                     if d <= 0.002 and (best is None or d < best[0]):
                         best = (d, v)
-        return best[1] if best else (x, y)
+        self.memo[key] = best[1] if best else (x, y)
+        return self.memo[key]
 
     def chars(self, page: int, cs: list) -> list:
         """stext characters moved to their specification origins, quads with them"""
@@ -2503,17 +2535,17 @@ def placed(pairs: list, near: int = 4, window: int = 24) -> list:
     but not from its neighbours. A line of fewer than 3 pairs has no neighbours to say so: all 0."""
     if len(pairs) < 3:
         return [0.0] * len(pairs)
-    cen = lambda c: ((c[3] + c[5]) / 2, (c[4] + c[6]) / 2)
-    order = sorted(range(len(pairs)), key=lambda k: cen(pairs[k][0])[0])
+    cens = [((a[3] + a[5]) / 2, (a[4] + a[6]) / 2) for a, _ in pairs]   # once: 28 million lambda calls before
+    order = sorted(range(len(pairs)), key=lambda k: cens[k][0])
     rank = {k: r for r, k in enumerate(order)}
     off = [a[2] - b[2] for a, b in pairs]
     whole = statistics.median(off)
     out = []
     for k, (a, _) in enumerate(pairs):
-        x, y = cen(a)
+        x, y = cens[k]
         r = rank[k]
         cand = [j for j in order[max(0, r - window):r + window + 1] if j != k]
-        cand.sort(key=lambda j: (cen(pairs[j][0])[0] - x) ** 2 + (cen(pairs[j][0])[1] - y) ** 2)
+        cand.sort(key=lambda j: (cens[j][0] - x) ** 2 + (cens[j][1] - y) ** 2)
         local = statistics.median(off[j] for j in cand[:near])
         d = min(off[k] - local, off[k] - whole, key=abs)
         out.append(d / max(a[8], 1.0))
@@ -3007,7 +3039,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     second = fam != "unmapped" and any(line_family([f], fam) for f in {c[7] for c in ac})
     if setter and lv and not second:
         mine = (lv, [box(ln) for ln in lv], sizes)
-        others = [r for r in (reading_of(pth) for pth in (peers or [])) if r is not None]
+        others = [r for r in (memo(("reading", a_pdf, pno, os.path.abspath(pth)), reading_of, pth) for pth in (peers or []))
+                  if r is not None]
         if not any(is_formula(x) and not (x.get("type") not in ("math", "equation") and setter_mod.text_line(x["text"]))
                    for r in [mine] + others for x in r[0]):    # a footnote marker's maths is text to the setter
             ok = all(try_set(*r, os.path.join(wd, "peer-%d" % n)) is not None for n, r in enumerate(others))
