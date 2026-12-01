@@ -4127,6 +4127,25 @@ class JudgeOwnFonts(unittest.TestCase):
         self.assertGreater(res["style"], 20)
 
 
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and shutil.which("kpsewhich"), "needs " + ", ".join(TOOLS))
+class JudgeCandidatePairs(unittest.TestCase):
+    """a wildcard's CM candidates are read for their shape only: sent as `cand`, the C job counts no holes for them
+    (held-out lib:2e7715ad935a p202: 41845 candidates, the job 57.6 -> about 11 s); every other number is the pair's"""
+
+    def test_a_candidate_is_the_pair_without_its_holes(self):
+        fc = judge.CandidateFonts(0)
+        f = fc.by["cmr10"]
+        m = (40.0, 0.0, 0.0, -40.0)
+        pairs = [(([f], "plus", m, 30.0, 60.0), ([f], "equal", m, 30.0, 60.0), (20, 20, 80, 80), []),
+                 (([f], "plus", m, 30.0, 60.0), ([f], "plus", m, 30.0, 60.0), (20, 20, 80, 80), [])]
+        full, _ = judge.glyph_job([fc], pairs, None)
+        shape, _ = judge.glyph_job([fc], pairs, None, shape_only={0})
+        self.assertEqual(shape[1], full[1], "a pair not marked is untouched")
+        self.assertEqual((shape[0][3], shape[0][4]), (-1, -1))
+        self.assertEqual(shape[0][:3] + shape[0][5:], full[0][:3] + full[0][5:])
+        self.assertGreater(full[0][5], 0, "plus and equal differ in shape")
+
+
 class JudgeFreeFaces(unittest.TestCase):
     """held-out pages that were FONT_UNMAPPED (census 2026-12-01): faces of the same design free in TeX Live, an
     OpenType maths font, pdfTeX's PK bitmap fonts by their F<n> names"""

@@ -1011,6 +1011,7 @@ def glyph_scores(side_a: tuple, side_b, spec_b, bpdf: str, ac: list, work: list,
     hit = lambda q, w: q[0] < w[2] and q[2] > w[0] and q[1] < w[3] and q[3] > w[1]
     jobs, keys, origin = [], [], []                 # origin: per job A's (X, Y) and font name
     cands, FC = collections.defaultdict(list), None     # per wildcard pair: (character, job) of each candidate
+    cand_jobs = set()                               # their jobs: read for their shape only
     names = {}                                      # (line, pair) -> the glyph names (A, B), for glyph_face
     fname = lambda f: f.split("+")[-1]
     t3c = []
@@ -1106,12 +1107,13 @@ def glyph_scores(side_a: tuple, side_b, spec_b, bpdf: str, ac: list, work: list,
                         jobs.append((sa, ([FC.by[f]], n, sa[2], X, Y), cw, []))
                         origin.append((X, Y, fname(pa[7])))
                         cands[(i, k)].append((ch, len(jobs) - 1))
+                        cand_jobs.add(len(jobs) - 1)
     need = any(j[0] is None for j in jobs)        # an A side that is the page's ink from the start
     pagebs = []
     if inkb:                                         # the reading's pages its ink sides read, at 400 dpi
         got = pgms(bpdf, list(inkb), DPI, wd)
         pagebs = [(k, got[p][3]) for p, k in inkb.items()]
-    r, _ = glyph_job([FA, FB] + ([FC] if FC else []), jobs, ink.get()[3] if need else None, pagebs)
+    r, _ = glyph_job([FA, FB] + ([FC] if FC else []), jobs, ink.get()[3] if need else None, pagebs, cand_jobs)
     redo = [j for j, v in enumerate(r) if isinstance(v, str) and v.startswith("A")]
     if redo:                                         # the page's ink where A's own program has no outline
         again = []
@@ -1120,7 +1122,8 @@ def glyph_scores(side_a: tuple, side_b, spec_b, bpdf: str, ac: list, work: list,
             if origin[j][2] in t3() and not (isinstance(sb, tuple) and isinstance(sb[0], str)):
                 sb, adds = snap(sb, adds, origin[j][0], origin[j][1])
             again.append((None, sb, jobs[j][2], adds))
-        r2, _ = glyph_job([FA, FB] + ([FC] if FC else []), again, ink.get()[3], pagebs)
+        r2, _ = glyph_job([FA, FB] + ([FC] if FC else []), again, ink.get()[3], pagebs,
+                          {n for n, j in enumerate(redo) if j in cand_jobs})
         for j, v in zip(redo, r2):
             r[j] = v
         res["a_page_ink"] += len(redo)
@@ -1243,7 +1246,7 @@ class Fonts:
         return out
 
 
-def glyph_job(fonts: list, pairs: list, page_pgm: str | None, pagebs: list = ()) -> tuple[list, dict]:
+def glyph_job(fonts: list, pairs: list, page_pgm: str | None, pagebs: list = (), shape_only=frozenset()) -> tuple[list, dict]:
     """one `inkcmp glyphs` run. pairs: (A side, B side, window[, adds]); a side is (font ids, glyph name, matrix, X, Y)
     or None (A: the page's ink); adds: ("A"|"B", font ids, glyph name, matrix, X, Y), neighbours' ink in the window. Font candidates are tried in order: the first whose program holds the glyph.
     Returns per pair (xor, solid, piece, holes A, holes B, shape) or the reason there is no outline, and the fonts'
@@ -1262,9 +1265,10 @@ def glyph_job(fonts: list, pairs: list, page_pgm: str | None, pagebs: list = ())
         ids, g, m, X, Y = s
         ids = ids if isinstance(ids, str) else ",".join(map(str, ids)) if ids else -2       # "=k": B's ink
         return f"{ids} {g} {m[0]!r} {m[1]!r} {m[2]!r} {m[3]!r} {X!r} {Y!r}"
-    for a, b, w, *more in pairs:
+    for n, (a, b, w, *more) in enumerate(pairs):
         sides = ["-1 - 0 0 0 0 0 0" if s is None else place(s) for s in (a, b)]
-        job.append(f"pair {sides[0]} {sides[1]} {w[0]} {w[1]} {w[2]} {w[3]}")
+        kind = "cand" if n in shape_only else "pair"    # shape_only: the caller reads no hole counts (candidates)
+        job.append(f"{kind} {sides[0]} {sides[1]} {w[0]} {w[1]} {w[2]} {w[3]}")
         for ad in (more[0] if more else ()):
             job.append(f"add {ad[0]} {place(ad[1:])}")
     job.append("end")

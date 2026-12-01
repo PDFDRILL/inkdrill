@@ -1058,6 +1058,7 @@ void ig_score(const uint8_t *a, const uint8_t *b, int w, int h, long *xor_px, lo
      pageb <k> <path.pgm> <ink>            optional: rendered page k (0..) of the reading at 400 dpi, for B sides `=k`
      holes <min area>                      optional: a white region counts as a hole from this many pixels (default 1)
      pair <fa> <ga> <a b c d> <X> <Y> <fb> <gb> <a b c d> <X> <Y> <x0> <y0> <x1> <y1>
+     cand ...                              as pair, for a caller that reads the shape only: holes -1 -1
      (a font field may list candidate ids, comma-separated: the first whose program holds the glyph is used)
      add A|B <ids> <glyph> <a b c d> <X> <Y>   more ink on one side of the pair above (a neighbour's glyph in the
                                            window); a neighbour without an outline adds nothing
@@ -1251,7 +1252,10 @@ int ig_main(FILE *in, FILE *out, FILE *errf) {
       for (size_t i = 0, N = (size_t)q.w * q.h; i < N; i++) d[i] |= mt[i];
       continue;
     }
-    if (strncmp(line, "pair ", 5)) { fprintf(errf, "inkcmp glyphs: unknown line\n"); goto done; }
+    /* `cand`: a pair whose caller reads its shape only (a wildcard's CM candidates): no hole counts, which on a
+       MathTime page's 41845 candidate windows were 47 of the job's 58 s (held-out lib:2e7715ad935a p202) */
+    int cand = !strncmp(line, "cand ", 5);
+    if (strncmp(line, "pair ", 5) && !cand) { fprintf(errf, "inkcmp glyphs: unknown line\n"); goto done; }
     if (!flush(&q, ma, mb, out, &none)) goto done;
     char ids[2][256]; char nm[2][512]; double m[2][4], O[2][2]; int x0, y0, x1, y1;
     int got = sscanf(line + 5, "%255s %511s %lf %lf %lf %lf %lf %lf %255s %511s %lf %lf %lf %lf %lf %lf %d %d %d %d",
@@ -1309,7 +1313,8 @@ int ig_main(FILE *in, FILE *out, FILE *errf) {
       if (place(F, nf, ids[sd], nm[sd], m[sd], O[sd][0], O[sd][1], x0, y0, w, h, mk[sd], q.why, sizeof q.why) < 0) q.bad = sd;
     }
     if (q.bad < 0) {                                /* the pair's own glyphs, no neighbours */
-      q.ha = holes_of(ma, w, h); q.hb = holes_of(mb, w, h); q.shape = shape_of(ma, mb, w, h);
+      if (!cand) { q.ha = holes_of(ma, w, h); q.hb = holes_of(mb, w, h); }
+      q.shape = shape_of(ma, mb, w, h);
     }
   }
   if (rc) fprintf(errf, "inkcmp glyphs: no end line\n");
