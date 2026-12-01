@@ -215,7 +215,12 @@ NFSS = {"times": "ptm", "helvetica": "phv", "palatino": "ppl", "cm": "cmr", "lib
         "notosans": "NotoSans-LF", "cmbright": "cmbr"}
 #: \texttt on a page whose typewriter is CMTT: OT1 sets cmtt itself (CMTT8 at 7 pt on the page -> cmtt8), where the
 #: judge's T1 sets cm-super's sftt, an outline of the same design whose m and - flag against CMTT
-OT1_TT = r"\DeclareTextFontCommand{\texttt}{\fontencoding{OT1}\ttfamily}"
+OT1_TT = (r"\DeclareTextFontCommand{\texttt}{\fontencoding{OT1}\ttfamily}"
+          # and \_ in it is cmtt's own underscore glyph (OT1 95), as the page prints it, not OT1's drawn rule, which
+          # a text face keeps (a monospace face has no interword stretch). Held-out ldow2014_paper_03 p6: every page
+          # underscore of \texttt{Barack\_Obama} and the like unpaired, CMTT9's glyph against a rule
+          r"\AtBeginDocument{\DeclareTextCommand{\textunderscore}{OT1}{\ifdim\fontdimen3\font=0pt \char95 "
+          r"\else\leavevmode\kern.06em\vbox{\hrule width.3em}\fi}}")
 #: \textsl on a page whose slanted faces are OT1 Computer Modern (CMSL8 at 6.97 pt -> cmsl8; cmbxsl, cmsltt, and the
 #: sans's slant cmssi likewise): the judge's T1 sets cm-super's SFSL0700, the 7 pt design, where the page has the 8 pt
 #: one (board lib:d68e0271bd4d p334 L18: a reading's correct \textsl{CMel}, C solid 13, M solid 22)

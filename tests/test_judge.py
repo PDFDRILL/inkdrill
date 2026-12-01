@@ -4263,6 +4263,20 @@ class JudgeCMFaceNames(unittest.TestCase):
         self.assertIn(judge.OT1_SF, pre)
         self.assertIn(judge.OT1_SC, pre)
 
+    @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+    def test_a_typewriter_underscore_is_cmtts_glyph(self):
+        # held-out ldow2014_paper_03 p6 prints CMTT9's underscore glyph; OT1's drawn rule left all 6 unpaired.
+        # In a text face \_ stays the rule
+        with tempfile.TemporaryDirectory(prefix="test-judge-us-") as d:
+            with open(os.path.join(d, "p.tex"), "w") as fh:
+                fh.write("\\documentclass{article}\\usepackage[T1]{fontenc}" + judge.OT1_TT + "\\pagestyle{empty}"
+                         "\\begin{document}\\texttt{Barack\\_Obama} und Roman\\_Text\\end{document}\n")
+            subprocess.run(["pdflatex", "-interaction=nonstopmode", "p.tex"], cwd=d, capture_output=True, check=True)
+            tr = subprocess.run(["mutool", "trace", os.path.join(d, "p.pdf"), "1"], capture_output=True, text=True).stdout
+        tt = [sp for sp in re.split(r"<span ", tr) if re.search(r'font="[A-Z]{6}\+CMTT', sp)]
+        self.assertTrue(tt and any('unicode="_"' in sp for sp in tt), "cmtt's own underscore glyph")
+        self.assertNotIn("<fill_path", tr, "no drawn rule: T1's text \\_ is its glyph, the typewriter's cmtt's")
+
     def test_maths_and_plain_cm_unchanged(self):
         self.assertEqual([judge.style(n) for n in ("CMMI10", "CMSY10", "CMTI10", "CMBX10", "CMTT10", "CMCSC10")],
                          ["xi", "x", "i", "b", "m", "c"])
