@@ -444,22 +444,31 @@ def swaps(A: list, said: dict, mask, wd: str, fonts: dict | None = None) -> tupl
 
 
 #: a picture's texture, from the page's own grey ink and nothing a reader says (a reading's image regions would let
-#: it hide ink by declaring them). Measured on heldout2 lib:df3bd169de3c p1, two stippled drawings beside text whose
-#: grey heading and caption are scanned in grey too (work/run-files/halftone, 15 scan pages of the 147 sets):
+#: it hide ink by declaring them). Measured on two stippled drawings (heldout2 lib:df3bd169de3c p1), a magazine photo
+#: (lib:554f13574fa5 p2) and two pages of printed halftone faces (lib:7a9534484e30 p9, p10), the last two outside the
+#: sets, against 32 text-only scan pages (the 147 sets' and work/run-files/scanheld's; work/run-files/photo2):
 #: - BLOCK: a third of an inch square;
-#: - MID: dark pixels (grey < 208) whose grey is a mid tone (48..207): a scanned drawing's 60-99 %, body text's 23-56 %,
-#:   but the grey heading's 72-85 %, so the mid tone alone takes text;
-#: - SPECK, SPECKS: the block's small components below SPECK of the letter height, at least SPECKS of them (the
-#:   drawing's stipple; a text block's i-dots and umlauts are a minority, and at 0.5 they took the caption's letters);
-#: - a picture starts at a block a figure-sized component touches and grows through neighbouring blocks of that
-#:   texture: grey dots in a text column with no drawing beside them stay text.
-#: On p1 693 components are picture ink, 609 of ours' 713 missing ones, the caption and heading not. On the other 14
-#: scan pages of the 147 sets: lib:f1de15bdd0ec p6 21 by a book's gutter shadow (3 of them line-end letters both
-#: readings set, a loss alike in every column; keeping letter-high ink as text would put back 64 drawing strokes on
-#: p1), lib:c29d37be97d3 p19 4 specks, 0 on 12. Plants (work/run-files/scan-ht): seen as before on every page.
+#: - SPECK, SPECKS: the block's small components below SPECK of the letter height, at least SPECKS of them (a text
+#:   block's i-dots and umlauts are a minority, and at 0.5 they took a caption's letters);
+#: - MID: and its dark pixels (grey < 208) mostly mid tone (48..207): a scanned drawing's 60-99 %, body text's 23-56 %,
+#:   a grey heading's 72-85 %, so the mid tone alone takes text; OR at least SCREEN specks: a printed halftone's dots
+#:   are black (lib:7a9534484e30's photo blocks 7-60 % mid tone, 12-26 specks q10-q50), and a text page's
+#:   speck-heavy blocks hold 8-13 (4 blocks on 14 pages);
+#: - SEED: a picture starts at a block a component of figure size touches whose smaller side is at least SEED of the
+#:   letter height (drawings and photos have pieces of 0.8 and more; table and footnote rules 0.1-0.3, which took a
+#:   table's header letters on cam-cocuma87 p8), and grows through neighbouring blocks of that texture;
+#: - BLACK, CORE: a letter-high component stays text when its share of near-black ink (grey < BLACK) is at least CORE
+#:   of the page's own letters' median: letters 0.33-0.87 (q10 by page), photo ink 0-0.02, drawing strokes 0.02-0.39
+#:   (q10-q90). It keeps a caption under a photo (lib:554f13574fa5 p2, 48 letters) and line ends at a gutter shadow
+#:   (lib:f1de15bdd0ec p6).
 PIC_MID = 0.6
 PIC_SPECK = 0.5
 PIC_SPECKS = 0.7
+PIC_SCREEN = 12
+PIC_SEED = 0.5
+PIC_BLACK = 48
+PIC_CORE = 0.5
+PIC_REF = 400
 MID_TONE = bytes(1 if 48 <= v < 208 else 0 for v in range(256))
 DARK_TONE = bytes(1 if v < 208 else 0 for v in range(256))
 
@@ -478,10 +487,12 @@ def pictures(img, A: list, text_like: list, big: int) -> set:
         seg = b"".join(g[y * W + bx * b: y * W + min(bx * b + b, W)] for y in range(by * b, min(by * b + b, H)))
         dark = sum(seg.translate(DARK_TONE))
         specks = sum(A[j][3] - A[j][1] < PIC_SPECK * big for j in js)
-        if dark and sum(seg.translate(MID_TONE)) >= PIC_MID * dark and specks >= PIC_SPECKS * len(js):
+        if dark and specks >= PIC_SPECKS * len(js) and (sum(seg.translate(MID_TONE)) >= PIC_MID * dark
+                                                     or specks >= PIC_SCREEN):
             textured.add((bx, by))
     tl = set(text_like)
-    figs = [c for j, c in enumerate(A) if j not in tl]
+    figs = [c for j, c in enumerate(A)              # a drawing or photo, not a rule: ink in two dimensions
+            if j not in tl and min(c[2] - c[0], c[3] - c[1]) >= PIC_SEED * big]
     region = {q for q in textured if any(c[0] // b <= q[0] <= (c[2] - 1) // b and c[1] // b <= q[1] <= (c[3] - 1) // b
                                          for c in figs)}
     todo = list(region)
@@ -491,7 +502,24 @@ def pictures(img, A: list, text_like: list, big: int) -> set:
             if q in textured and q not in region:
                 region.add(q)
                 todo.append(q)
-    return {j for q in region for j in blocks[q]}
+    pic = {j for q in region for j in blocks[q]}
+    # a letter in a picture's block stays text by its black core (PIC_CORE), against the page's own letters, so a
+    # pale scan is not judged by a fixed grey
+    tall = [j for j in text_like if A[j][3] - A[j][1] >= PIC_SPECK * big]
+    ref = [j for j in tall if j not in pic]
+    ref = ref[::max(1, len(ref) // PIC_REF)][:PIC_REF]
+    if ref and pic:
+        black = bytes(1 if v < PIC_BLACK else 0 for v in range(256))
+        ink = bytes(1 if v < 128 else 0 for v in range(256))
+
+        def core(c):
+            rows = b"".join(g[y * W + c[0]: y * W + c[2]] for y in range(c[1], c[3]))
+            n = sum(rows.translate(ink))
+            return sum(rows.translate(black)) / n if n else 0.0
+        cores = sorted(core(A[j]) for j in ref)
+        cut = PIC_CORE * cores[len(cores) // 2]
+        pic -= {j for j in pic if A[j][3] - A[j][1] >= PIC_SPECK * big and core(A[j]) >= cut}
+    return pic
 
 
 def judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout) -> dict:

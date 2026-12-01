@@ -1322,7 +1322,7 @@ class ScanPictures(unittest.TestCase):
         return img, A
 
     def found(self, img, A):
-        tl = [j for j, c in enumerate(A) if c[3] - c[1] < 100]
+        tl = [j for j, c in enumerate(A) if c[3] - c[1] <= 2.5 * 26 and c[2] - c[0] <= 5 * 26]   # judge_scan's
         return {A[j][0] // 300 for j in scanjudge.pictures(img, A, tl, 26)}
 
     def test_stipple_beside_a_drawing_is_picture_ink(self):
@@ -1353,14 +1353,56 @@ class ScanPictures(unittest.TestCase):
             self.assertEqual((res["comps"], res["picture"] > 50), (0, True))
             self.assertIn("STATUS NO_INK", out)
 
+    def mixed(self, letter_grey):
+        img, A = self.page(figure=True)                    # stipple inside the drawing's box, as above
+        for x in (20, 44, 68):                             # and three letters among it
+            box = (x, 240, x + 6, 261)                     # 6 px: the block stays mostly mid grey
+            A.append(box + (0,)); img.paint(box, letter_grey)
+        for x in range(610, 800, 16):                      # the page's own letters, black, in a text column
+            box = (x, 500, x + 10, 521)
+            A.append(box + (0,)); img.paint(box, 0)
+        tl = [j for j, c in enumerate(A) if c[3] - c[1] < 100]
+        pic = scanjudge.pictures(img, A, tl, 26)
+        return {A[j][1] for j in pic if A[j][3] - A[j][1] > 13}, len([j for j in pic if A[j][3] - A[j][1] <= 13])
+
+    def test_a_black_letter_in_a_picture_block_stays_text(self):
+        # lib:554f13574fa5 p2: a caption line under a photo, its letters among the photo's edge specks
+        letters, specks = self.mixed(0)
+        self.assertEqual((letters, specks), (set(), 49))
+
+    def test_a_grey_letter_high_blob_in_a_picture_block_is_picture(self):
+        letters, specks = self.mixed(128)                  # a drawing's stroke: mid grey, as the stipple
+        self.assertEqual((letters, specks), ({240}, 49))
+
     def test_without_a_drawing_grey_dots_stay_text(self):
         self.assertEqual(self.found(*self.page(figure=False)), set())
 
     def test_grey_letters_beside_a_drawing_stay_text(self):
-        self.assertEqual(self.found(*self.page(figure=True, letters=True)), set())
+        img, A = self.page(figure=True, letters=True)
+        for y in range(380, 580, 40):                      # the page's own letters, black and the most of them:
+            for x in range(610, 800, 16):                  # grey ones have no black core, so only their size
+                box = (x, y, x + 10, y + 21)               # keeps them text here
+                A.append(box + (0,)); img.paint(box, 0)
+        self.assertEqual(self.found(img, A), set())
 
-    def test_black_dots_beside_a_drawing_stay_text(self):
-        self.assertEqual(self.found(*self.page(figure=True, speck_grey=0)), set())
+    def test_a_black_screen_beside_a_drawing_is_picture(self):
+        # lib:7a9534484e30 p9: printed halftone faces, black dots, 12-26 of them to a block (q10-q50)
+        self.assertEqual(self.found(*self.page(figure=True, speck_grey=0)), {0})
+
+    def test_a_few_black_dots_beside_a_drawing_stay_text(self):
+        img, A = self.page(figure=True, speck_grey=0)
+        keep = [c for c in A if not (c[1] >= 210 and c[0] < 100 and (c[0] - 10) // 12 >= 1)]   # 1 of 7 per row
+        self.assertLess(sum(c[1] >= 210 and c[0] < 100 for c in keep), scanjudge.PIC_SCREEN)
+        self.assertEqual(self.found(img, keep), set())
+
+    def test_a_rule_seeds_no_picture(self):
+        # cam-cocuma87 p8: a table's rules (0.1-0.2 of the letter height thick) took its header letters
+        img, A = self.page(figure=False)
+        A.append((0, 200, 300, 203, 0)); img.paint((0, 200, 300, 203), 128)
+        self.assertEqual(self.found(img, A), set())
+        img, A = self.page(figure=True)                    # and a drawing does, the rule beside it or not
+        A.append((0, 200, 300, 203, 0)); img.paint((0, 200, 300, 203), 128)
+        self.assertEqual(self.found(img, A), {0})
 
 
 class ScanFloorUnit(unittest.TestCase):
