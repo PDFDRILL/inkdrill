@@ -39,7 +39,7 @@ OBFUSCATION = re.compile(r"^(?:[A-Z][b-df-hj-np-tv-z]{5})+(?=[A-Z])")
 #: already, with the judge's own care for its faces (OT1_TT, OT1_SL, small capitals, PK bitmaps), and keeps it.
 #: Another font of the same family name is not one of them: newpx's TeX Gyre Pagella X against URW Palladio,
 #: newtx's t1xtt against cm-super's typewriter (lib:840d3e7b6fef p242), Arial against Nimbus Sans
-TEX_LOADED = re.compile(r"^(?:CM[A-Z]{1,6}\d+|SF[A-Z]{2}\d{4}|EC[A-Z]{2}\d{4}|LM(?:Roman|Sans|Mono)|NimbusRomNo9L|"
+TEX_LOADED = re.compile(r"^(?:CM[A-Z]{1,6}\d+|SF[A-Z]{2}\d{4}|SFBM[A-Z]{1,2}\d+|HFBR[A-Z]{0,2}\d+|EC[A-Z]{2}\d{4}|LM(?:Roman|Sans|Mono)|NimbusRomNo9L|"
                         r"NimbusSanL|NimbusMonL|URWPalladioL|URWBookmanL|URWChanceryL|CenturySchL|LinLibertineT|"
                         r"LinBiolinumT|DejaVu|Utopia|URWGothic|Times-|Helvetica|Courier|Palatino-)")
 _ENC = None

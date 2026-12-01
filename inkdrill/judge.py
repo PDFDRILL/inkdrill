@@ -114,7 +114,7 @@ PGS = re.compile(r"<page [^>]*>(.*?)</page>", re.S)
 OTFMATH = r"LatinModernMath|STIX(?:Two)?Math|XITSMath|TeXGyre\w*Math|LibertinusMath|FiraMath"
 #: its maths size is the page's own only where it differs from the text size by more than this share (`math_sizes`)
 OTFMATH_SCALED = 0.03
-MATHFONT = r"CMSY|CMMI|CMEX|MSBM|MSAM|EU[RFSE]|MTMI|MTSY|MTEX|MT2(?:MI|SY|EX)|" + OTFMATH   # MathTime since 2026-11-21
+MATHFONT = r"CMSY|CMMI|CMEX|MSBM|MSAM|EU[RFSE]|MTMI|MTSY|MTEX|MT2(?:MI|SY|EX)|(?:HF|CM)BR(?:MI|SY)|" + OTFMATH   # MathTime since 2026-11-21
 #: the maths faces left out of a line's size vote: MATHFONT without MathTime. Leaving MathTime out too put display lines
 #: on their script size (board18 lib:3fe71b4ef018 p328 L20: 32 glyphs at 9.963 pt, 22 at 6.974; without MathTime 19
 #: and 20), so the line was set at 7 pt: MathPix glyph findings 33 -> 66 there.
@@ -148,6 +148,9 @@ FAMILIES = [  # (regex on the PDF font name, preamble, family)
     (r"NimbusSan|Helvetica|Arial|TeXGyreHeros|phvr|uhvr", r"\usepackage{helvet}\renewcommand{\familydefault}{\sfdefault}",
      "helvetica"),
     (r"Palatino|Palladio|TeXGyrePagella|pplr|uplr", r"\renewcommand{\rmdefault}{ppl}", "palatino"),
+    # CM Bright (cmbright: hfbright's Type 1 programs, cm-super's SFBM* in T1), its maths HFBRMI and HFBRSY;
+    # before ^CM, which would take CMBR (held-out lib:4fe66a01e509 p335: FONT_UNMAPPED before)
+    (r"^HFBR|^SFBM|^CMBR", r"\usepackage{cmbright}", "cmbright"),
     (r"^CM|^LM|SFRM|LMRoman", "", "cm"),
     (r"LinLibertine|LinBiolinum|Libertine", r"\usepackage{libertine}", "libertine"),
     # a page wholly in DejaVu Sans, its code in DejaVu Sans Mono (board RE4B-DE p559: FONT_UNMAPPED before)
@@ -205,11 +208,11 @@ LINE_FAMILIES = [(r"DejaVuSerifCondensed", "DejaVuSerifCondensed-TLF"), (r"DejaV
                  (r"NotoSans(?!Mono)", "NotoSans-LF")]   # libertine's sans: board 1805.01788 p3, an acmart title
 #: the sans families among them: on a line set in one, a reading's \\textsf is that family, not the page's \\sfdefault
 #: (held-out lib:477e5c4130b0 p407: a NimbusSanL running head on a CM page, written \\textsf{...}, set in CM's sans)
-SANS_NFSS = {"phv", "pag", "DejaVuSans-TLF", "DejaVuSansCondensed-TLF", "LinuxBiolinumT-TLF", "SourceSansPro-LF",
+SANS_NFSS = {"phv", "pag", "cmbr", "DejaVuSans-TLF", "DejaVuSansCondensed-TLF", "LinuxBiolinumT-TLF", "SourceSansPro-LF",
              "NotoSans-LF"}
 NFSS = {"times": "ptm", "helvetica": "phv", "palatino": "ppl", "cm": "cmr", "libertine": "LinuxLibertineT-TLF",
         "dejavusans": "DejaVuSans-TLF", "dejavuserif": "DejaVuSerif-TLF", "sourcesanspro": "SourceSansPro-LF",
-        "notosans": "NotoSans-LF"}
+        "notosans": "NotoSans-LF", "cmbright": "cmbr"}
 #: \texttt on a page whose typewriter is CMTT: OT1 sets cmtt itself (CMTT8 at 7 pt on the page -> cmtt8), where the
 #: judge's T1 sets cm-super's sftt, an outline of the same design whose m and - flag against CMTT
 OT1_TT = r"\DeclareTextFontCommand{\texttt}{\fontencoding{OT1}\ttfamily}"
@@ -276,6 +279,14 @@ def style(font: str) -> str:
     if lib:
         suf = lib.group(1)
         return ("b" if "b" in suf else "") + ("i" if "i" in suf else "")
+    # CM Bright by its suffix: cm-super's SFBMR (regular), SFBMO (oblique), SFBMB (bold); hfbright's HFBR, HFBRSL,
+    # HFBRBX, HFBRMI, HFBRSY. SFBMO read upright before: MathPix's plain text against the page's oblique was 89 glyph
+    # findings rather than style findings (held-out lib:4fe66a01e509 p335)
+    br = re.match(r"(?:sfbm|hfbr|cmbr)([a-z]*)\d+$", f)
+    if br:
+        suf = br.group(1)
+        return (("x" if suf in ("mi", "sy") else "") + ("b" if suf in ("b", "bx", "bo", "bxsl") else "")
+                + ("i" if suf in ("o", "sl", "bo", "bxsl", "mi") else ""))
     mt = re.match(r"r?mt2?(mi|sy|ex|ms)([a-z0-9]{0,3})$", f)         # MathTime: MTMI, MTMIB, MTSYN, MTEX, MT2MIT
     if mt:
         return "x" + ("b" if re.match(r"[bh]", mt.group(2)) else "") + ("i" if mt.group(1) == "mi" else "")

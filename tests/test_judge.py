@@ -4210,6 +4210,36 @@ class JudgeFullFontNames(unittest.TestCase):
             self.assertEqual(len(full), 2, "trace keeps the subset tags: each tagged cut names one font")
 
 
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+class JudgeCMBright(unittest.TestCase):
+    """CM Bright (\\usepackage{cmbright}) is a TeX family: held-out lib:4fe66a01e509 p335 was FONT_UNMAPPED, and its
+    oblique SFBMO read upright, so a plain reading against it was glyph findings rather than style findings"""
+
+    def test_faces_by_suffix(self):
+        self.assertEqual([judge.style(n) for n in ("SFBMR10", "SFBMO10", "SFBMB10", "HFBR8", "HFBRSL10", "HFBRBX10",
+                                                   "HFBRMI9", "HFBRSY10")],
+                         ["", "i", "b", "", "i", "b", "xi", "x"])
+        self.assertTrue(re.search(judge.MATHFONT, "HFBRMI10") and re.search(judge.MATHFONT, "HFBRSY8"))
+        self.assertFalse(re.search(judge.MATHFONT, "HFBR10") or re.search(judge.MATHFONT, "SFBMR10"))
+        self.assertTrue(ownfont.TEX_LOADED.match("SFBMR10") and ownfont.TEX_LOADED.match("HFBR10"))
+
+    def test_a_cmbright_page_is_its_family(self):
+        if not subprocess.run(["kpsewhich", "cmbright.sty"], capture_output=True, text=True).stdout.strip():
+            self.skipTest("needs cmbright")
+        with tempfile.TemporaryDirectory(prefix="test-judge-cmbr-") as d:
+            with open(os.path.join(d, "p.tex"), "w") as fh:
+                fh.write("\\documentclass{article}\\usepackage[T1]{fontenc}\\usepackage{cmbright}\\pagestyle{empty}"
+                         "\\begin{document}Die Annahme liefert eine positive Wurzel, und die rechte Seite bleibt gleich: "
+                         "$x_1 + \\alpha \\leq y$. \\textsl{Schr\\\"ag gesetzt.}\\end{document}\n")
+            subprocess.run(["pdflatex", "-interaction=nonstopmode", "p.tex"], cwd=d, capture_output=True, check=True)
+            pdf = os.path.join(d, "p.pdf")
+            fam, pre = judge.font_preamble(pdf, 1)[:2]
+            self.assertEqual(fam, "cmbright")
+            self.assertIn("cmbright", pre)
+            names = set(re.findall(r'<font name="([^"]*)"', judge.stext(pdf, "1")))
+            self.assertIn("i", {judge.style(n) for n in names if n.startswith("SFBMO")}, names)
+
+
 class JudgeFreeFaces(unittest.TestCase):
     """held-out pages that were FONT_UNMAPPED (census 2026-12-01): faces of the same design free in TeX Live, an
     OpenType maths font, pdfTeX's PK bitmap fonts by their F<n> names"""
