@@ -1414,6 +1414,44 @@ def latex_text(s: str, drop: frozenset = frozenset()) -> str:
 ACCENTS = set("\u00af\u02c6\u02dc\u00b4\u0060\u02d9\u00a8\u02c7\u02d8\u02da\u02c9\u02ca\u02cb\u2192\u20d7\u007e\u005e")
 
 
+#: the spacing accents a page draws over a base letter as a glyph of their own, as combining marks (`composed`)
+ABOVE = {"\u00a8": "\u0308", "\u00b4": "\u0301", "\u02ca": "\u0301", "`": "\u0300", "\u02cb": "\u0300",
+         "\u02c6": "\u0302", "^": "\u0302", "\u02dc": "\u0303", "~": "\u0303", "\u02c7": "\u030c",
+         "\u02d8": "\u0306", "\u00af": "\u0304", "\u02c9": "\u0304", "\u02d9": "\u0307", "\u02da": "\u030a"}
+
+
+def composed(ca: list, cb: list) -> list:
+    """a line's page glyphs with each accent the page drew as a glyph of its own folded into the base letter under
+    it, where the two make one precomposed character the reading's glyphs of the line hold (TeX's \\"u: u and a
+    dieresis on the page, one u-dieresis glyph in the reading, both left unpaired; lib:99ced4f13e9a p5, 25 of them).
+    The base is the letter whose quad holds the accent's centre in x, on its baseline (within its size), the nearest
+    in x. The folded glyph keeps the base's origin and takes the two quads' union; it is a new tuple, so the glyph
+    route judges it on the page's own ink, the accent's included. An accent the reading also sets as a glyph of its
+    own (\\ddot{a} in maths) is left as it is."""
+    want = {html.unescape(c[0]): c[0] for c in cb}
+    if not any(html.unescape(c[0]) in ABOVE for c in ca) or not any(len(k) == 1 and ord(k) > 0x7f for k in want):
+        return ca
+    out, gone = list(ca), set()
+    for acc in ca:
+        mark = ABOVE.get(html.unescape(acc[0]))
+        if mark is None:
+            continue
+        x = (acc[3] + acc[5]) / 2
+        base = [k for k, c in enumerate(out) if id(c) not in gone and c is not acc and not is_accent(c[0])
+                and c[3] <= x <= c[5] and abs(c[2] - acc[2]) <= max(c[8], 1.0)]
+        if not base:
+            continue
+        k = min(base, key=lambda k: abs((out[k][3] + out[k][5]) / 2 - x))
+        c = out[k]
+        nfc = unicodedata.normalize("NFC", html.unescape(c[0]) + mark)
+        if len(nfc) != 1 or nfc not in want:
+            continue
+        out[k] = (want[nfc],) + tuple(c[1:3]) + (min(c[3], acc[3]), min(c[4], acc[4]), max(c[5], acc[5]),
+                                                  max(c[6], acc[6])) + tuple(c[7:])
+        gone.add(id(acc))
+    return [c for c in out if id(c) not in gone]
+
+
 def is_accent(c: str) -> bool:
     """a spacing or combining accent glyph as mutool reports it (entity-encoded or not)"""
     c = html.unescape(c)
@@ -2814,7 +2852,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     # CircularStd); where it cannot either, the page is not judged
     if fam == "unmapped" and set_by != "setter":
         print(f"# page {pno}: family unmapped, {len(lv)} lines, A chars {len(ac)}", file=out)
-        print(f"JUDGE1 a_glyphs {len(ac)} a_unpaired {len(ac)} accents_on_ink 0 b_unpaired 0 misplaced 0 maths_style 0 wildcard 0 wildcard_flagged 0 flagged 0 glyph 0 rules_a 0 rules_invented 0 rules_missing 0 "
+        print(f"JUDGE1 a_glyphs {len(ac)} a_unpaired {len(ac)} accents_folded 0 accents_on_ink 0 b_unpaired 0 misplaced 0 maths_style 0 wildcard 0 wildcard_flagged 0 flagged 0 glyph 0 rules_a 0 rules_invented 0 rules_missing 0 "
               f"glyphs 0 lines 0 not_compiled 0 style 0 unmappable 0 unmeasurable 0 unpaired_A 0 unpaired_B 0", file=out)
         print("STATUS FONT_UNMAPPED", file=out)
         return collections.Counter(lines=0, glyphs=0, flagged=0, style=0, glyph=0, not_compiled=0)
@@ -2848,7 +2886,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         bc = [by_outline(spelled(identified(spec_b.chars(bo + n + 1, cs), t), t))
               for n, cs in enumerate(bc) for t in (spec_b.traced(bo + n + 1, tr_b.get(bo + n + 1, [])),)]
     res = collections.Counter(lines=0, glyphs=0, flagged=0, style=0, glyph=0, not_compiled=0, unpaired_A=0,
-                              unpaired_B=0, accents_on_ink=0, misplaced=0, maths_style=0, wildcard=0, wildcard_flagged=0, unmappable=0, unmeasurable=0, rules_a=0,
+                              unpaired_B=0, accents_on_ink=0, accents_folded=0, misplaced=0, maths_style=0, wildcard=0, wildcard_flagged=0, unmappable=0, unmeasurable=0, rules_a=0,
                               rules_missing=0, rules_invented=0)
     b_total = 0                                     # rendered glyphs of the lines that typeset
     print(f"# page {pno}: family {fam}, {len(lv)} lines, A chars {len(ac)}, snippet pages {len(bc)}, set by {set_by}",
@@ -2936,6 +2974,10 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         if u:                                       # a rotated line: its glyphs in the order they are written
             ca = sorted(ca, key=lambda c: c[1] * u[0] + c[2] * u[1])
         cb = sorted(bc[i], key=lambda c: c[1])
+        if not u:                                   # the page's u + dieresis against the reading's u-dieresis
+            n = len(ca)
+            ca = composed(ca, cb)
+            res["accents_folded"] += n - len(ca)
         if not ca or not cb:
             res["lines_empty"] += 1
             continue
@@ -3079,7 +3121,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     # with nothing (outside any line, in an empty or uncompiled line, or skipped by the alignment) and every
     # rendered glyph with no partner
     res["a_glyphs"] = len(ac)
-    res["a_unpaired"] = len(ac) - (res["glyphs"] - res["accents_on_ink"])   # accents on ink pair no A glyph
+    # accents on ink pair no A glyph; an accent folded into its base letter (`composed`) is paired with it
+    res["a_unpaired"] = len(ac) - (res["glyphs"] - res["accents_on_ink"] + res["accents_folded"])
     res["b_unpaired"] = b_total - res["glyphs"]
     if route == "glyph" and _MEMO is None:         # the page renders were intermediate (about 15 MB a page); a
         for f in os.listdir(wd):                    # batch shares one page's render between jobs: removed at its end

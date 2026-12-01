@@ -3570,3 +3570,34 @@ class JudgeMathTimeWildcards(unittest.TestCase):
         self.assertEqual(shapes[0], 0, "place drops out")
         self.assertGreater(shapes[1] - shapes[2], judge.MARGIN, "a bracket is farther than a bigger parenthesis")
         self.assertGreater(shapes[3], 900)
+
+
+class JudgeComposedAccents(unittest.TestCase):
+    """TeX's \\"u draws u and a dieresis, two glyphs; the reading's u-dieresis is one (T1). The page's accent folds into
+    its base where the reading's line holds the composed character (lib:99ced4f13e9a p5: 25 dieresis and their bases
+    unpaired, and the reading's 25 u/a/o-dieresis). Sizes: 10 pt, CMR10's u (quad 5.6 pt wide) and dieresis."""
+
+    @staticmethod
+    def g(t, x0, x1, y=100.0, font="CMR10"):
+        return (t, x0, y, x0, y - 7.5, x1, y + 2.5, font, 10.0)
+
+    def test_the_accent_folds_into_the_base_the_reading_composes(self):
+        u, die, n = self.g("u", 10.0, 15.6), self.g("&#xa8;", 10.6, 15.6), self.g("n", 15.6, 21.2)
+        read = [self.g("&#xfc;", 10.0, 15.6), self.g("n", 15.6, 21.2)]
+        got = judge.composed([u, die, n], read)
+        self.assertEqual([c[0] for c in got], ["&#xfc;", "n"])
+        self.assertEqual(got[0][1:3], u[1:3], "the base's origin")
+        self.assertEqual(got[0][3:7], (10.0, 92.5, 15.6, 102.5))
+        self.assertIsNot(got[0], u, "a new glyph: judged on the page's ink")
+
+    def test_the_accent_stays_where_the_reading_sets_it_apart(self):
+        a, die = self.g("a", 10.0, 15.0, font="CMMI10"), self.g("&#xa8;", 10.4, 15.0)
+        apart = [self.g("a", 10.0, 15.0, font="CMMI10"), self.g("&#xa8;", 10.4, 15.0)]   # \\ddot{a} in maths
+        self.assertEqual(judge.composed([a, die], apart), [a, die])
+        other = [self.g("&#xe4;", 30.0, 35.0)]                                  # composed, but not a + dieresis here
+        u, udie = self.g("u", 10.0, 15.6), self.g("&#xa8;", 10.6, 15.6)
+        self.assertEqual(judge.composed([u, udie], other), [u, udie], "u + dieresis is not a-dieresis")
+        far = self.g("&#xa8;", 30.0, 35.0)                                      # over no letter
+        self.assertEqual(judge.composed([u, far], [self.g("&#xfc;", 10.0, 15.6)]), [u, far])
+        low = self.g("&#xa8;", 10.6, 15.6, y=130.0)                             # another baseline
+        self.assertEqual(judge.composed([u, low], [self.g("&#xfc;", 10.0, 15.6)]), [u, low])
