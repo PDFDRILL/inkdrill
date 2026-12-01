@@ -2644,13 +2644,15 @@ def bands(cs: list) -> list:
 
 def wild_align(ca: list, cb: list) -> tuple:
     """the sequence pairing of a line that holds MathTime Pro 2 glyphs (`wild`): an alignment of the two glyph orders
-    at least cost: a pair of one character costs 0, a wildcard with another character 1, any other pair 4, and a
+    at least cost: a pair of one character costs 0, a wildcard with another character 3, any other pair 4, and a
     glyph left unpaired 4 (difflib's pairing needs equal characters to anchor, and a wildcard's character is its code:
     D for =). A wildcard pairs with any character for less than leaving two glyphs unpaired, and a pair of one
-    character is preferred, so the reading's own characters anchor the alignment (with every wildcard pair free, an
-    alignment shifted by one glyph cost as little). Ties keep pairs. Returns (pairs, unpaired A, unpaired B)"""
+    character is preferred, so the reading's own characters anchor the alignment: with every wildcard pair free, an
+    alignment shifted by one glyph cost as little, and at 1 a chain of four shifted pairs (p202 L5's figure labels,
+    3 3 F 0 2 against 3 F 0 2 3) cost less than one 3 left unpaired on each side. Ties keep pairs. Returns (pairs,
+    unpaired A, unpaired B)"""
     n, m, GAP = len(ca), len(cb), 4
-    cost = lambda a, b: 0 if a[0] == b[0] else 1 if wild(a[7]) else 4
+    cost = lambda a, b: 0 if a[0] == b[0] else 3 if wild(a[7]) else 4
     D = [[0] * (m + 1) for _ in range(n + 1)]
     for i in range(n + 1):
         D[i][0] = GAP * i

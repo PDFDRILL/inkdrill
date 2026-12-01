@@ -3515,6 +3515,17 @@ class JudgeMathTimeWildcards(unittest.TestCase):
         self.assertEqual([c[0] for c in ua], ["/"])
         self.assertEqual(judge.wild_align(page, read)[0], judge.sequence_pairs(page, read)[0])
 
+    def test_a_figure_label_line_is_not_aligned_by_a_shifted_chain(self):
+        # p202 L5, figure labels: the page's 3 3 F 0 2 in x order, the reading's 3 F 0 2 3. A chain of wildcard
+        # pairs shifted by one (3-F, F-0, 0-2, 2-3) costs less than leaving one 3 unpaired on each side if a
+        # wildcard pairs with another character too cheaply; every label then reads as another symbol
+        mt = "AIFOKK+MT2MIS"
+        page = [self.g(c, 10.0 + 8 * k, mt) for k, c in enumerate("33F02")]
+        read = [self.g(c, 10.0 + 8 * k, "CMR10") for k, c in enumerate("3F023")]
+        pairs, ua, ub = judge.sequence_pairs(page, read)
+        self.assertEqual([(a[0], b[0]) for a, b in pairs], [("3", "3"), ("F", "F"), ("0", "0"), ("2", "2")])
+        self.assertEqual(([c[0] for c in ua], [c[0] for c in ub]), (["3"], ["3"]))
+
     def test_a_stack_paired_crosswise_is_swapped(self):
         mt = "AIFOKJ+MT2MIT"
         q, two = self.g("q", 50.0, mt, y=95.0), self.g("2", 50.2, mt, y=104.0)          # q over 2, 0.2 pt apart
