@@ -808,6 +808,20 @@ TR = re.compile(r'<page number="(\d+)"|<fill_text [^>]*transform="([^"]+)"|<span
                 r'<(?:stroke_text|clip_text|clip_stroke_text|ignore_text)\b')
 
 
+#: LaTeX's own \\baselineskip per size (size10.clo, size11.clo, size12.clo), where 1.2 times the size had stood:
+#: array rows and their \\left( \\right) are as tall as the baselineskip makes them, and on an 11 pt page 13.14 pt
+#: against the page's 13.6 set every bracket of held-out Uebung_02 p1's matrices a size short (6 glyph findings in
+#: MathPix's column, 4 in ours; none with the table)
+LATEX_SKIP = ((5, 6), (6, 7), (7, 8), (8, 9.5), (9, 11), (10, 12), (10.95, 13.6), (12, 14.5), (14.4, 18), (17.28, 22),
+              (20.74, 25), (24.88, 30))
+
+
+def latex_skip(pt: float) -> float:
+    """the \\baselineskip LaTeX sets a size at; 1.2 times a size it has no entry for"""
+    near = min(LATEX_SKIP, key=lambda x: abs(x[0] - pt))
+    return near[1] if abs(near[0] - pt) < .06 else pt * 1.2
+
+
 def trace_text(pdf: str, first: int, last) -> str:
     return uncut(subprocess.run(["mutool", "trace", pdf, f"{first}-{'N' if last is None else last}"],
                                 capture_output=True, text=True, check=True).stdout, pdf, first, last)
@@ -1943,7 +1957,7 @@ def compile_group(jobs: list, pre: str, wd: str, passes: int = 12) -> tuple[str,
             for i, (t, sz) in enumerate(zip(texts, sizes)):
                 src = "\\mbox{}" if i in setas[j][0] else latex_text(t, frozenset(setas[j][1]))
                 pt = set_size(sz)
-                line = "\\begin{pline}%s\\fontsize{%.4f}{%.4f}\\selectfont %s\\end{pline}" % (INKOFF, pt, pt * 1.2, src)
+                line = "\\begin{pline}%s\\fontsize{%.4f}{%.4f}\\selectfont %s\\end{pline}" % (INKOFF, pt, latex_skip(pt), src)
                 starts.append(n)
                 owner_of.append((j, i))
                 n += line.count("\n") + 1

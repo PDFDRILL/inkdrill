@@ -4282,6 +4282,19 @@ class JudgeCMFaceNames(unittest.TestCase):
                          ["xi", "x", "i", "b", "m", "c"])
 
 
+class JudgeBaselineSkip(unittest.TestCase):
+    """a line is set at LaTeX's own baselineskip for its size: matrices' rows and brackets are as tall as it makes
+    them (held-out Uebung_02 p1, 13.6 pt at 10.95, where 1.2 times gave 13.14)"""
+
+    def test_latex_sizes(self):
+        self.assertEqual([judge.latex_skip(x) for x in (10, 10.95, 9, 12, 8)], [12, 13.6, 11, 14.5, 9.5])
+        self.assertEqual(judge.latex_skip(10.98), 13.6, "a size read to 0.03 pt is still LaTeX's 11 pt")
+
+    def test_other_sizes_keep_one_point_two(self):
+        self.assertAlmostEqual(judge.latex_skip(11.5), 13.8)
+        self.assertAlmostEqual(judge.latex_skip(7.5), 9.0)
+
+
 class JudgeFreeFaces(unittest.TestCase):
     """held-out pages that were FONT_UNMAPPED (census 2026-12-01): faces of the same design free in TeX Live, an
     OpenType maths font, pdfTeX's PK bitmap fonts by their F<n> names"""
