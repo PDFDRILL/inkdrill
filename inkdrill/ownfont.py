@@ -116,6 +116,9 @@ def available() -> bool:
 def make(src: str, face: str, mono: bool, cache: str, kern: str | None = None) -> str | None:
     """one program as a T1 text font: its TeX name (also its FontName, which names the face for `style`), or None
     when fontforge or afm2tfm cannot make it"""
+    # absolute: board_run's batch names its work folders relative to its own, and afm2tfm runs in the cache folder,
+    # where a relative AFM path finds nothing (state 151: no face made, the stand-ins set the page again)
+    src, cache = os.path.abspath(src), os.path.abspath(cache)
     with open(src, "rb") as fh:
         h = hashlib.sha256(fh.read()).hexdigest()[:6]
     # short: a font name in a PDF trace is cut at 31 characters with its subset tag (XXXXXX+), and a cut name finds
@@ -250,6 +253,7 @@ def preamble(counts: collections.Counter, program, style, mathfont: str, sans: b
     reading's \\textbf on a page with no bold is still another face, and still a style finding)"""
     if not available():
         return "", {}
+    cache = os.path.abspath(cache)                   # the \\pdfmapline names its pfb from here (make)
     chosen, seen = {}, set()                         # (mono, face) -> (tag, page font); the faces decided
     for name, n in counts.most_common():
         st = style(name)

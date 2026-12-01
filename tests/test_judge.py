@@ -4116,6 +4116,24 @@ class JudgeOwnFonts(unittest.TestCase):
         self.assertGreater(pl.count("(KRN "), 100)
         self.assertIn("(LIG C i O 34)", pl)
 
+    def test_a_relative_cache_folder_works(self):
+        # board_run's batch gives every work folder relative to its own (work/heldout151/...): afm2tfm, run in the
+        # cache folder, found no AFM there, no face was made, and state 151 set lib:840d3e7b6fef p242 and eiii_2011
+        # p38 in the stand-ins again (.2160 and .1093 against .0599 and .0121)
+        src = subprocess.run(["kpsewhich", "zplr.pfb"], capture_output=True, text=True).stdout.strip()
+        if not src:
+            self.skipTest("needs newpx's zplr.pfb")
+        here = os.getcwd()
+        with tempfile.TemporaryDirectory(prefix="test-judge-relcache-") as d:
+            os.chdir(d)
+            try:
+                tag = ownfont.make(src, "", False, os.path.join("work", "own"))
+            finally:
+                os.chdir(here)
+            self.assertIsNotNone(tag)
+            self.assertTrue(os.path.isabs(ownfont.TFM[tag]))
+            self.assertTrue(os.path.exists(ownfont.TFM[tag]))
+
     def test_a_tex_font_behind_an_obfuscation_prefix_keeps_its_setting(self):
         # "KhnwyxTimes-Roman" is URW Times, which pdflatex loads itself (board lib:3fe71b4ef018 p328)
         pre, fams = ownfont.preamble(collections.Counter({"SQJWRA+KhnwyxTimes-Roman": 100}), lambda n: "/x.pfa",
