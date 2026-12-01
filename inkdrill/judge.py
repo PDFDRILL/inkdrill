@@ -38,7 +38,8 @@ with nothing; b_unpaired: rendered glyphs with no partner; the board's ink resid
 set (UNSETTABLE: MathTime, Optima, Myriad Pro, Helvetica Neue condensed). They stay in glyphs but are never a glyph finding, and the board takes
 them out of the denominator; a face difference there is still a style finding; lines_flat: reading lines whose
 region has height or width 0, judged empty, their page glyphs left unpaired -- a reader's fault, counted apart so
-it shows, lib:d68e0271bd4d p334), and
+it shows, lib:d68e0271bd4d p334; own_faces: the page's faces set in its own font programs (ownfont), 0 where the
+stand-ins set it; the header line names them after "own:"), and
 `STATUS OK|NOT_COMPILED|NO_TEXT|FONT_UNMAPPED`: a page with 0 paired glyphs has no residual. FONT_UNMAPPED: most of
 the page's text glyphs are in a family TeX cannot set (e.g. a commercial font), so same-font XOR does not apply.
 Line text goes through `latex_text` first: characters pdflatex cannot set (U+2212, Greek, arrows, ...) become LaTeX,
@@ -3101,7 +3102,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     # CircularStd); where it cannot either, the page is not judged
     if fam == "unmapped" and set_by != "setter":
         print(f"# page {pno}: family unmapped, {len(lv)} lines, A chars {len(ac)}", file=out)
-        print(f"JUDGE1 a_glyphs {len(ac)} a_unpaired {len(ac)} accents_folded 0 accents_on_ink 0 b_unpaired 0 lines_flat 0 misplaced 0 maths_style 0 wildcard 0 wildcard_flagged 0 flagged 0 glyph 0 rules_a 0 rules_invented 0 rules_missing 0 "
+        print(f"JUDGE1 a_glyphs {len(ac)} a_unpaired {len(ac)} accents_folded 0 accents_on_ink 0 b_unpaired 0 lines_flat 0 misplaced 0 maths_style 0 own_faces 0 wildcard 0 wildcard_flagged 0 flagged 0 glyph 0 rules_a 0 rules_invented 0 rules_missing 0 "
               f"glyphs 0 lines 0 not_compiled 0 style 0 unmappable 0 unmeasurable 0 unpaired_A 0 unpaired_B 0", file=out)
         print("STATUS FONT_UNMAPPED", file=out)
         return collections.Counter(lines=0, glyphs=0, flagged=0, style=0, glyph=0, not_compiled=0)
@@ -3136,10 +3137,13 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
               for n, cs in enumerate(bc) for t in (spec_b.traced(bo + n + 1, tr_b.get(bo + n + 1, [])),)]
     res = collections.Counter(lines=0, glyphs=0, flagged=0, style=0, glyph=0, not_compiled=0, unpaired_A=0,
                               unpaired_B=0, accents_on_ink=0, accents_folded=0, lines_flat=0, misplaced=0, maths_style=0, wildcard=0, wildcard_flagged=0, unmappable=0, unmeasurable=0, rules_a=0,
-                              rules_missing=0, rules_invented=0)
+                              rules_missing=0, rules_invented=0, own_faces=len(own_fams))
     b_total = 0                                     # rendered glyphs of the lines that typeset
-    print(f"# page {pno}: family {fam}, {len(lv)} lines, A chars {len(ac)}, snippet pages {len(bc)}, set by {set_by}",
-          file=out)
+    # the faces set in the page's own programs: the header read the same whether the own-font route acted or not
+    # (state 151: lib:840d3e7b6fef p242 "family palatino" with no own face, and nothing showed it)
+    own_note = (", own: " + ", ".join(sorted(own_fams))) if own_fams else ""
+    print(f"# page {pno}: family {fam}, {len(lv)} lines, A chars {len(ac)}, snippet pages {len(bc)}, set by {set_by}"
+          f"{own_note}", file=out)
     if set_by == "setter":
         res["setter"] = 1
     if len(bc) != len(lv):            # the document itself did not come out page for page: no line is trusted

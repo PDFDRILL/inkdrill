@@ -4084,6 +4084,10 @@ class JudgeOwnFonts(unittest.TestCase):
         self.assertGreaterEqual(before["glyph"], 10, "the typewriter line set in the stand-in body face")
         self.assertLessEqual(res["glyph"], 4, [l for l in out.splitlines() if l.startswith("G ") and l.split()[8] == "1"])
         self.assertEqual((res["a_unpaired"], res["b_unpaired"]), (0, 0), "fi, ffi set as the page sets them")
+        # the header and JUDGE1 say the route acted, and say it only where it did (state 151 could not tell)
+        self.assertGreaterEqual(res["own_faces"], 2, "a body face and a typewriter face of the page's own")
+        self.assertRegex(re.search(r"^# page .*$", out, re.M)[0], r", own: \S")
+        self.assertEqual(before["own_faces"], 0)
 
     def test_another_kind_of_face_is_still_charged(self):
         right, _ = self.run_judge("plain", [self.BODY, self.BODY, self.CODE])
