@@ -510,8 +510,10 @@ def memo(key, f, *a):
 def stext(pdf: str, pages: str) -> str:
     key = (os.path.abspath(pdf), pages, os.stat(pdf).st_mtime_ns)
     if key not in _STEXT:
-        _STEXT[key] = subprocess.run(["mutool", "draw", "-F", "stext", "-o", "-", pdf, pages],
-                                     capture_output=True, text=True, check=True).stdout
+        f, _, l = pages.partition("-")
+        _STEXT[key] = uncut(subprocess.run(["mutool", "draw", "-F", "stext", "-o", "-", pdf, pages],
+                                           capture_output=True, text=True, check=True).stdout,
+                            pdf, int(f), int(l) if l and l != "N" else (int(f) if not l else None))
     return _STEXT[key]
 
 
@@ -770,8 +772,51 @@ TR = re.compile(r'<page number="(\d+)"|<fill_text [^>]*transform="([^"]+)"|<span
 
 
 def trace_text(pdf: str, first: int, last) -> str:
-    return subprocess.run(["mutool", "trace", pdf, f"{first}-{'N' if last is None else last}"], capture_output=True,
-                          text=True, check=True).stdout
+    return uncut(subprocess.run(["mutool", "trace", pdf, f"{first}-{'N' if last is None else last}"],
+                                capture_output=True, text=True, check=True).stdout, pdf, first, last)
+
+
+#: mutool keeps a font's name in 32 bytes: a longer one comes out cut to 31 characters, subset tag included
+MUTOOL_NAME = 31
+_FULL = {}
+
+
+def full_names(pdf: str, first: int, last) -> dict:
+    """the pages' cut font names -> their full BaseFonts: a name of MUTOOL_NAME characters that begins exactly one
+    longer BaseFont of those pages (pdffonts), as trace writes it (subset tag kept), and the same cut without its tag,
+    as stext writes it, where that too names one font only. Two such fonts leave the name as it is. Board lib:a38c1f512260 p149:
+    an obfuscation prefix of 24 letters after the subset tag left no family (…Times-Roman) and no maths font (…MTMI)
+    to read, and the page was FONT_UNMAPPED"""
+    key = (os.path.abspath(pdf), first, last)
+    if key not in _FULL:
+        args = ["pdffonts", "-f", str(first)] + (["-l", str(last)] if last is not None else [])
+        lines = subprocess.run(args + [pdf], capture_output=True, text=True).stdout.splitlines()[2:]
+        # a Type 0 font's BaseFont ends in its CMap, which no glyph's face is read from: SourceSansPro-SemiboldIt-
+        # Identity-H, read in full, lost its italic (held-out lib:265db6b0a169 p110: three style findings became
+        # glyph findings)
+        names = {re.sub(r"-Identity-[HV]$", "", ln.split()[0]) for ln in lines if ln.split()}
+        bases = {n.split("+")[-1] for n in names}
+        out, untagged = {}, collections.defaultdict(set)
+        for n in names:
+            if len(n) > MUTOOL_NAME:
+                cut = n[:MUTOOL_NAME]
+                full = {m for m in names if m.startswith(cut) and m != cut}
+                if len(full) == 1 and cut not in names:
+                    out[cut] = n                              # trace: the tag kept, the name cut after it
+                untagged[cut.split("+")[-1]].add(n.split("+")[-1])
+        for cut, full in untagged.items():                    # stext: the tag dropped after the cut
+            if len(full) == 1 and cut not in bases:
+                out[cut] = next(iter(full))
+        _FULL[key] = out
+    return _FULL[key]
+
+
+def uncut(text: str, pdf: str, first: int, last) -> str:
+    """mutool's XML (stext, trace) with each cut font name given in full (full_names)"""
+    full = full_names(pdf, first, last)
+    if not full:
+        return text
+    return re.sub(r'((?:name|font)=")([^"]+)(")', lambda m: m[1] + full.get(m[2], m[2]) + m[3], text)
 
 
 def trace(pdf: str, first: int, last, text: str | None = None) -> dict:

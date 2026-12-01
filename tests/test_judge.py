@@ -4164,6 +4164,48 @@ class JudgeCandidatePairs(unittest.TestCase):
         self.assertGreater(full[0][5], 0, "plus and equal differ in shape")
 
 
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+class JudgeFullFontNames(unittest.TestCase):
+    """mutool cuts a font name at 31 characters (trace, subset tag kept) and drops the tag after the cut (stext): an
+    obfuscation prefix of 24 letters left nothing of the family to read (held-out lib:a38c1f512260 p149,
+    FONT_UNMAPPED). The name comes back from the PDF's own BaseFonts where the cut names exactly one"""
+    PREFIX = "QwrtzpXbcdfgHjklmnVbnmkl"            # 24 letters, as lib:a38c1f512260's
+
+    def page(self, d, renames, bold=False):
+        with open(os.path.join(d, "p.tex"), "w") as fh:
+            fh.write("\\documentclass{article}\\usepackage{times}\\pagestyle{empty}\\begin{document}"
+                     "Die Annahme liefert eine positive Wurzel, und die rechte Seite bleibt gleich."
+                     + (" \\textbf{Fett gesetzt und noch mehr fett.}" if bold else "") + "\\end{document}\n")
+        subprocess.run(["pdflatex", "-interaction=nonstopmode", "p.tex"], cwd=d, capture_output=True, check=True)
+        subprocess.run(["mutool", "clean", "-d", "p.pdf", "u.pdf"], cwd=d, capture_output=True, check=True)
+        with open(os.path.join(d, "u.pdf"), "rb") as fh:
+            raw = fh.read()
+        for old, new in renames:
+            raw = raw.replace(old.encode(), new.encode())
+        with open(os.path.join(d, "v.pdf"), "wb") as fh:
+            fh.write(raw)
+        subprocess.run(["mutool", "clean", "v.pdf", "w.pdf"], cwd=d, capture_output=True, check=True)
+        return os.path.join(d, "w.pdf")
+
+    def test_a_cut_name_is_read_in_full(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-cut-") as d:
+            pdf = self.page(d, [("NimbusRomNo9L-Regu", self.PREFIX + "Times-Roman")])
+            st = set(re.findall(r'<font name="([^"]*)"', judge.stext(pdf, "1")))
+            self.assertIn(self.PREFIX + "Times-Roman", st)
+            self.assertNotIn(self.PREFIX, st)
+            self.assertIn(self.PREFIX + "Times-Roman", judge.trace_text(pdf, 1, 1))
+            self.assertEqual(judge.font_preamble(pdf, 1)[0], "times")
+
+    def test_a_cut_two_fonts_share_stays_as_it_is(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-cut2-") as d:
+            pdf = self.page(d, [("NimbusRomNo9L-Regu", self.PREFIX + "Times-Roman"),
+                                ("NimbusRomNo9L-Medi", self.PREFIX + "Times-Bold")], bold=True)
+            self.assertIn(self.PREFIX, set(re.findall(r'<font name="([^"]*)"', judge.stext(pdf, "1"))))
+            full = judge.full_names(pdf, 1, 1)
+            self.assertNotIn(self.PREFIX, full, "stext's untagged cut names two fonts: neither is guessed")
+            self.assertEqual(len(full), 2, "trace keeps the subset tags: each tagged cut names one font")
+
+
 class JudgeFreeFaces(unittest.TestCase):
     """held-out pages that were FONT_UNMAPPED (census 2026-12-01): faces of the same design free in TeX Live, an
     OpenType maths font, pdfTeX's PK bitmap fonts by their F<n> names"""
