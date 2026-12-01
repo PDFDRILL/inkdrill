@@ -4103,6 +4103,19 @@ class JudgeOwnFonts(unittest.TestCase):
         self.assertIn("N f ; B 0 0 1 1 ; L i fi ;", text)
         self.assertNotIn("L l fl", text, "no fl glyph, no fl ligature")
 
+    def test_kerning_and_ligatures_reach_the_tfm(self):
+        # afm2tfm writes neither into a raw TFM: without kerning a kerned neighbour stood elsewhere in a glyph's
+        # window (heldout2 dmoi4 p471: Yo, three Y flagged; MathPix .0365 -> .0144 with it)
+        src = subprocess.run(["kpsewhich", "zplr.pfb"], capture_output=True, text=True).stdout.strip()
+        afm = ownfont.tex_afm("TeXGyrePagellaX-Regular")
+        if not (src and afm):
+            self.skipTest("needs newpx's zplr.pfb and TeXGyrePagellaX-Regular.afm")
+        with tempfile.TemporaryDirectory(prefix="test-judge-kern-") as d:
+            tag = ownfont.make(src, "", False, d, afm)
+            pl = subprocess.run(["tftopl", os.path.join(d, tag + ".tfm")], capture_output=True, text=True).stdout
+        self.assertGreater(pl.count("(KRN "), 100)
+        self.assertIn("(LIG C i O 34)", pl)
+
     def test_a_tex_font_behind_an_obfuscation_prefix_keeps_its_setting(self):
         # "KhnwyxTimes-Roman" is URW Times, which pdflatex loads itself (board lib:3fe71b4ef018 p328)
         pre, fams = ownfont.preamble(collections.Counter({"SQJWRA+KhnwyxTimes-Roman": 100}), lambda n: "/x.pfa",

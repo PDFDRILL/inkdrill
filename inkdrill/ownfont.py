@@ -65,14 +65,14 @@ def encoding_vector() -> list:
     return re.findall(r"/([^\s/\[\]]+)", m[1]) if m else []
 
 
-def ligtable(tfm: str) -> None:
+def ligtable(tfm: str, afm: str | None = None) -> None:
     """T1's f-ligatures written into a TFM whose font has their glyphs: afm2tfm writes none into a raw TFM (neither
     from the AFM nor from the encoding), and pdflatex set f and i apart where the page prints fi. The TFM goes
     through tftopl, gains a LIGTABLE, and back through pltotf"""
     vec = encoding_vector()
     code = {n: i for i, n in enumerate(vec) if n != ".notdef"}
     pl = subprocess.run(["tftopl", tfm], capture_output=True, text=True, timeout=60).stdout
-    if not pl or "(LIGTABLE" in pl:
+    if not pl:
         return
     have = {int(m[1], 8) for m in re.finditer(r"^\(CHARACTER O (\d+)", pl, re.M)}
     have |= {ord(m[1]) for m in re.finditer(r"^\(CHARACTER C (\S)", pl, re.M)}
@@ -80,12 +80,27 @@ def ligtable(tfm: str) -> None:
     for first, second, lig in LIGS:
         if all(n in code and code[n] in have for n in (first, second, lig)):
             blocks[first].append("   (LIG O %o O %o)" % (code[second], code[lig]))
+    if afm and "(KRN" not in pl:                       # the AFM's kerning (`kerning`): afm2tfm wrote none either
+        with open(afm, encoding="latin-1") as fh:
+            for a, b, v in re.findall(r"^KPX (\S+) (\S+) (-?[\d.]+)", fh.read(), re.M):
+                if a in code and b in code and code[a] in have and code[b] in have:
+                    blocks[a].append("   (KRN O %o R %.6f)" % (code[b], float(v) / 1000))
     if not blocks:
         return
-    table = "(LIGTABLE\n" + "".join("   (LABEL O %o)\n%s\n   (STOP)\n" % (code[f], "\n".join(v))
-                                    for f, v in blocks.items()) + "   )\n"
-    at = pl.find("(CHARACTER")
-    pl = pl[:at] + table + pl[at:]
+    if "(LIGTABLE" not in pl:                          # no kerning: a table of its own
+        table = "(LIGTABLE\n" + "".join("   (LABEL O %o)\n%s\n   (STOP)\n" % (code[f], "\n".join(v))
+                                        for f, v in blocks.items()) + "   )\n"
+        at = pl.find("(CHARACTER")
+        pl = pl[:at] + table + pl[at:]
+    else:                                              # kerning's table: the ligatures join a letter's own program
+        for f, v in blocks.items():
+            c = code[f]
+            m = re.search(r"^\s*\(LABEL (?:O %o|C %s)\)\n" % (c, re.escape(chr(c)) if 33 <= c < 127 else "\x00"), pl, re.M)
+            if m:
+                pl = pl[:m.end()] + "\n".join(v) + "\n" + pl[m.end():]
+            else:
+                at = pl.find("(LIGTABLE") + len("(LIGTABLE\n")
+                pl = pl[:at] + "   (LABEL O %o)\n%s\n   (STOP)\n" % (c, "\n".join(v)) + pl[at:]
     plf = tfm[:-4] + ".pl"
     with open(plf, "w", encoding="latin-1") as fh:
         fh.write(pl)
@@ -96,7 +111,7 @@ def available() -> bool:
     return bool(shutil.which("fontforge") and shutil.which("afm2tfm") and enc()[0])
 
 
-def make(src: str, face: str, mono: bool, cache: str) -> str | None:
+def make(src: str, face: str, mono: bool, cache: str, kern: str | None = None) -> str | None:
     """one program as a T1 text font: its TeX name (also its FontName, which names the face for `style`), or None
     when fontforge or afm2tfm cannot make it"""
     with open(src, "rb") as fh:
@@ -117,9 +132,11 @@ def make(src: str, face: str, mono: bool, cache: str) -> str | None:
         if not (os.path.exists(pfb) and os.path.exists(afm)):
             return None
         ligatures(afm)
+        if kern:
+            kerning(afm, kern)
         subprocess.run(["afm2tfm", afm, "-T", enc()[0], tfm], capture_output=True, text=True, cwd=cache, timeout=60)
         if os.path.exists(tfm):
-            ligtable(tfm)
+            ligtable(tfm, afm)
         # a TFM TeX refuses ("Bad metric (TFM) file": held-out DE102006022948B4 p1's ArialUnicodeMS) fails the whole
         # snippet: tftopl reads it first, and a face it refuses keeps the stand-in
         if not os.path.exists(tfm) or subprocess.run(["tftopl", tfm], capture_output=True, timeout=60).returncode:
@@ -179,6 +196,34 @@ def ligatures(afm: str) -> None:
         fh.write("\n".join(lines))
 
 
+def kerning(afm: str, source: str) -> None:
+    """the kerning pairs of the TeX tree's AFM of the same font (source) whose glyphs the program has, as the AFM's
+    KPX: a PDF's program carries none, and a kerned pair's neighbour then stood elsewhere in the glyph's window
+    (heldout2 dmoi4 p471: Yo, three Y flagged at XOR 107-111)"""
+    with open(afm, encoding="latin-1") as fh:
+        text = fh.read()
+    if "StartKernPairs" in text:
+        return
+    names = set(re.findall(r"\bN (\S+) ;", text))
+    with open(source, encoding="latin-1") as fh:
+        pairs = [m for m in re.findall(r"^KPX (\S+) (\S+) (-?[\d.]+)", fh.read(), re.M) if m[0] in names and m[1] in names]
+    if not pairs:
+        return
+    block = "StartKernData\nStartKernPairs %d\n%s\nEndKernPairs\nEndKernData\n" % (
+        len(pairs), "\n".join("KPX %s %s %s" % p for p in pairs))
+    at = text.rfind("EndFontMetrics")
+    text = text[:at] + block + text[at:] if at >= 0 else text + block
+    with open(afm, "w", encoding="latin-1") as fh:
+        fh.write(text)
+
+
+def tex_afm(name: str) -> str | None:
+    """the TeX tree's AFM of a page font, by its name (TeXGyrePagellaX-Regular.afm), else None"""
+    base = OBFUSCATION.sub("", name.split("+")[-1])
+    path = subprocess.run(["kpsewhich", base + ".afm"], capture_output=True, text=True).stdout.strip()
+    return path or None
+
+
 def same_tex_font(name: str) -> str | None:
     """the TeX tree's own copy of a page font (its FontName is the page font's name), else None"""
     from . import setter, type1
@@ -218,7 +263,7 @@ def preamble(counts: collections.Counter, program, style, mathfont: str, sans: b
         # the page's own program first: TeX Live's TeXGyrePagellaX is another version of the page's (lib:840d3e7b6fef
         # p242: 116 findings against 17); the TeX tree's copy where the page's cannot be made
         src = program(name) or same_tex_font(name)
-        tag = make(src, face, mono, cache) if src else None
+        tag = make(src, face, mono, cache, tex_afm(name)) if src else None
         if tag:
             chosen[(mono, face)] = (tag, name)
     if not any(not mono and face == "" for mono, face in chosen):   # no regular text face of its own: as before
