@@ -264,9 +264,36 @@ def caps_scale(traced: list) -> float | None:
     return sorted(scales)[len(scales) // 2] if scales else None
 
 
+def id_ligatures(trace_text: str) -> dict:
+    """(font, glyph id) -> the ligature a font traced by glyph id draws there: mutool traces the ligature's glyph under
+    its first letter and its other letters with no glyph at the same place (XeTeX's Lato: f under 89, then l with
+    none). A TrueType font names no glyph, so lig_of cannot tell a ligature from its first letter: the letter f would
+    take the fl glyph"""
+    out = {}
+    for sp in re.finditer(r'<span font="([^"]+)"[^>]*>(.*?)</span>', trace_text, re.S):
+        gs = re.findall(r'<g unicode="([^"]*)"(?: glyph="([^"]*)")? x="([^"]+)"', sp[2])
+        i = 0
+        while i < len(gs):
+            u, g, x = gs[i]
+            j, rest = i + 1, ""
+            while j < len(gs) and not gs[j][1] and gs[j][2] == x:
+                rest += gs[j][0]
+                j += 1
+            if g.isdigit() and rest and html.unescape(u + rest) in LIGS:
+                out[(sp[1], g)] = html.unescape(u + rest)
+            i = j
+    return out
+
+
+def family(font: str) -> str:
+    """a font's family by its name: the part before the face, without a vendor's MT or PS (ArialMT and Arial-BoldMT,
+    TimesNewRomanPSMT and TimesNewRomanPS-ItalicMT, CharisSIL and CharisSIL-Italic are one family each)"""
+    return re.sub(r"(?:MT|PS)+$", "", font.split("+")[-1].split("-")[0].split(",")[0])
+
+
 def build(trace_text: str, traced: list, fonts, texts: list, sizes: list, wd: str, style, mathfont: str,
           stats: collections.Counter, line_ligs: list | None = None, line_gaps: list | None = None,
-          line_tcs: list | None = None) -> str | None:
+          line_tcs: list | None = None, line_fonts: list | None = None, truetype: bool = False) -> str | None:
     """the snippet PDF (one page per line), or None when a character has no glyph in either program.
     traced: the page's glyphs [(char, glyph, x, y, font, matrix)]; fonts: judge.Fonts of the page (files written);
     line_ligs: per line, the ligature glyphs the page itself uses inside that line's box -- a ligature is set only
@@ -274,7 +301,11 @@ def build(trace_text: str, traced: list, fonts, texts: list, sizes: list, wd: st
     line, the page's median word gap there in em (a justified line's spaces are wider than 0.25 em, and a window
     holds its neighbour's ink: lib_88d76967110e p170 line 52, "repeated dosing"); line_tcs: per line, the page's
     letter spacing in em (the same line is also justified by Tc: d->o 5.20 pt on the page, 4.85 without it). The
-    learned kerning is net of each baseline's own letter spacing."""
+    learned kerning is net of each baseline's own letter spacing. line_fonts: per line, the page font most of its
+    glyphs are in, or None: the line is set in that font's family (`family`), its faces from that family (held-out
+    DH2017 p433: Cambria, its headings Arial); without it every line is set in the page's one regular font.
+    truetype: whether the page's TrueType programs may be used (the judge: on a page no TeX family sets, so that no
+    page judged before changes instrument)."""
     count = collections.Counter(g[4] for g in traced)
     text_fonts = [f for f, _ in count.most_common() if not re.search(mathfont, f)]
     regular = [f for f in text_fonts if not style(f.split("+")[-1])]
@@ -282,22 +313,30 @@ def build(trace_text: str, traced: list, fonts, texts: list, sizes: list, wd: st
         return None
     R = regular[0]
     progs = {}
+    idl = id_ligatures(trace_text) if truetype else {}
 
     def program(F):
         """a page font's own program and what the page shows of it: glyphs by character, advances, kerning"""
         if F in progs:
             return progs[F]
         ids = fonts.find(F)
-        if not ids:
+        # a TrueType program (Word, Google Docs, XeTeX's CID fonts): its glyphs are traced by glyph id, set by the
+        # same ids (CIDFontType2, CIDToGIDMap): held-out lib:f3fa5addf076 p10's CharisSIL, DH2017 p433's Cambria,
+        # redrawn from their own programs at the page's places, 0 XOR on 99 % of 9032 glyphs (work/run-files/stepB)
+        ttf = None if ids or not truetype else (fonts.truetype(F) if hasattr(fonts, "truetype") else None)
+        if ttf and not all(g[1].isdigit() for g in traced if g[4] == F):   # traced by name (DH2017's
+            ttf = None                                 # LucidaGrande-Bold "four"): no glyph id to set it by
+        if not ids and not ttf:
             progs[F] = None
             return None
-        path = fonts.ids()[ids[0]]
+        path = ttf or fonts.ids()[ids[0]]
         uni, lig_names, lig_glyph = {}, set(), {}
         for g in traced:
             if g[4] == F:
-                if lig_of(g[1]):                     # traced under its first letter: kept apart, never for that letter
-                    lig_names.add(lig_of(g[1]))
-                    lig_glyph[lig_of(g[1])] = g[1]   # its own name in this program (fi or f_i)
+                lg = lig_of(g[1]) or idl.get((F, g[1]))
+                if lg:                               # traced under its first letter: kept apart, never for that letter
+                    lig_names.add(lg)
+                    lig_glyph[lg] = g[1]             # its own name in this program (fi or f_i), or its glyph id
                 else:
                     uni.setdefault(html.unescape(g[0]), g[1])
         adv, kern_obs, prev, cur, em = {}, collections.defaultdict(collections.Counter), None, None, 1.0
@@ -327,25 +366,35 @@ def build(trace_text: str, traced: list, fonts, texts: list, sizes: list, wd: st
             kern_obs[pq][round(k - base_tc[yb], 3)] += 1
         kern = {pq: c.most_common(1)[0][0] for pq, c in kern_obs.items() if abs(c.most_common(1)[0][0]) >= 0.005}
         progs[F] = {"path": path, "uni": uni, "ligs": lig_names, "lig_glyph": lig_glyph, "adv": adv, "kern": kern,
-                    "fb": {"path": None, "font": None, "adv": {}}}
+                    "fb": {"path": None, "font": None, "adv": {}}, "ttf": bool(ttf)}
         return progs[F]
     if program(R) is None:
         return None
-    face_font = {"": R}
+    face_font = {("", family(R)): R}
 
-    def font_of(face):
-        """the page's font of a face (its most traced); a face the page has no font program of is set in R, the
-        command stripped and its argument kept"""
-        if face not in face_font:
+    def font_of(face, base=R):
+        """the page's font of a face (its most traced) in base's family, else in any; a face the page has no font
+        program of is set in base, the command stripped and its argument kept"""
+        key = (face, family(base))
+        if key not in face_font:
             want = face.replace("f", "")
-            face_font[face] = next((f for f in text_fonts if style(f.split("+")[-1]) == want
-                                    and ("f" not in face or SANS.search(f.split("+")[-1])) and program(f)), None)
-            if face_font[face] is None and "f" in face:
-                face_font[face] = font_of(want)
-            elif face_font[face] is None:
+            ok = lambda f: (style(f.split("+")[-1]) == want and ("f" not in face or SANS.search(f.split("+")[-1]))
+                            and program(f))
+            face_font[key] = (next((f for f in text_fonts if family(f) == key[1] and ok(f)), None)
+                              or (next((f for f in text_fonts if ok(f)), None) if base == R else None))
+            if face_font[key] is None and "f" in face:
+                face_font[key] = font_of(want, base)
+            elif face_font[key] is None:
                 stats["setter_face_stripped"] += 1
-                face_font[face] = R
-        return face_font[face]
+                face_font[key] = base
+        return face_font[key]
+
+    def line_base(li):
+        """the regular font a line is set in: its own family's (line_fonts), else the page's"""
+        D = line_fonts[li] if line_fonts and li < len(line_fonts) else None
+        if D is None or family(D) == family(R):
+            return R
+        return next((f for f in regular if family(f) == family(D) and program(f)), R)
 
     def fallback(F, name):
         fb = progs[F]["fb"]
@@ -384,12 +433,15 @@ def build(trace_text: str, traced: list, fonts, texts: list, sizes: list, wd: st
     scale = lambda up: sc if up is True else caps if up == "c" else 1
     for li, (text, size) in enumerate(zip(texts, sizes)):
         items = []                                   # (slot, code, advance em, text) or (None, None, 0.25, " ")
+        base = line_base(li)
+        if base != R:
+            stats["setter_line_family"] += 1
         for face, part in faced(supered(text)):
             sup = "s" in face
-            F = font_of(face.replace("s", ""))
+            F = font_of(face.replace("s", ""), base)
             # small capitals the page fakes (no program of that face: the face's font is the one without "c"): a
             # lower-case letter is its capital at the page's own scale (caps_scale), as psnfss sets it
-            fake = "c" in face and caps is not None and F == font_of(face.replace("s", "").replace("c", ""))
+            fake = "c" in face and caps is not None and F == font_of(face.replace("s", "").replace("c", ""), base)
             pr = progs[F]
             here = pr["ligs"] if line_ligs is None else pr["ligs"] & line_ligs[li]
             s, i = plain(part), 0
@@ -457,9 +509,36 @@ def build(trace_text: str, traced: list, fonts, texts: list, sizes: list, wd: st
                    "/Type /Encoding /Differences [1 %s] >> /FontDescriptor %d 0 R /ToUnicode %d 0 R >>"
                    % (base, max(1, len(names)), " ".join("%g" % (advs(g) * 1000) for g in names) or "0",
                       " ".join("/" + g for g in names), fd, tu))
+    def ttf_obj(prog_path, base, names, advs, uni, ligs):
+        """a TrueType program as a Type 0 font: code k (two bytes) is the k-th glyph the lines use, its CIDToGIDMap
+        the glyph id the page traced"""
+        with open(prog_path, "rb") as fh:
+            prog = fh.read()
+        ff = obj(b"<< /Length %d /Length1 %d >>\nstream\n" % (len(prog), len(prog)) + prog + b"\nendstream")
+        fd = obj("<< /Type /FontDescriptor /FontName /%s /Flags 32 /FontBBox [-500 -500 1500 1500] /ItalicAngle 0 "
+                 "/Ascent 900 /Descent -300 /CapHeight 700 /StemV 80 /FontFile2 %d 0 R >>" % (base, ff))
+        gmap = b"\0\0" + b"".join(int(g).to_bytes(2, "big") for g in names)
+        cg = obj(b"<< /Length %d >>\nstream\n" % len(gmap) + gmap + b"\nendstream")
+        cid = obj("<< /Type /Font /Subtype /CIDFontType2 /BaseFont /%s /CIDSystemInfo << /Registry (Adobe) /Ordering "
+                  "(Identity) /Supplement 0 >> /FontDescriptor %d 0 R /CIDToGIDMap %d 0 R /DW 500 /W [1 [%s]] >>"
+                  % (base, fd, cg, " ".join("%g" % (advs(g) * 1000) for g in names) or "0"))
+        rev = {g: lg for lg, g in ligs.items()}        # a ligature's code stands for its letters, as on the page
+        for u, g in uni.items():
+            rev.setdefault(g, u)
+        bf = ["<%04X> <%s>\n" % (k + 1, "".join("%04X" % ord(ch) for ch in rev.get(g, "?"))) for k, g in enumerate(names)]
+        cmap = ("/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /R def 1 begincodespacerange "
+                "<0000> <FFFF> endcodespacerange %d beginbfchar\n" % len(bf) + "".join(bf)
+                + "endbfchar endcmap CMapName currentdict /CMap defineresource pop end end")
+        tu = obj(b"<< /Length %d >>\nstream\n" % len(cmap) + cmap.encode() + b"\nendstream")
+        return obj("<< /Type /Font /Subtype /Type0 /BaseFont /%s /Encoding /Identity-H /DescendantFonts [%d 0 R] "
+                   "/ToUnicode %d 0 R >>" % (base, cid, tu))
     fids = []
     for F, tex in slots:
         pr = progs[F]
+        if not tex and pr["ttf"]:
+            fids.append(ttf_obj(pr["path"], F.split("+")[-1].replace(" ", ""), glyphs[len(fids)],
+                                lambda g, pr=pr: pr["adv"].get(g, 0.5), pr["uni"], pr["lig_glyph"]))
+            continue
         if tex:
             fb = pr["fb"]
             # the BaseFont is the program's own FontName, by which the judge finds the program (lib:88d76967110e
@@ -480,7 +559,8 @@ def build(trace_text: str, traced: list, fonts, texts: list, sizes: list, wd: st
 
         def flush():
             if run:
-                parts.append(_pdf_string(run))
+                two = not slots[cur_f][1] and progs[slots[cur_f][0]]["ttf"]   # a TrueType font's codes: two bytes
+                parts.append("<%s>" % "".join("%04X" % c for c in run) if two else _pdf_string(run))
                 run.clear()
         tc = (line_tcs[li] if line_tcs else 0.0) * size
         ops = ["BT /F1 %.4f Tf %.4f Tc 2 %.4f Td" % (size, tc, 2 + size * 0.35)]
@@ -525,5 +605,5 @@ def build(trace_text: str, traced: list, fonts, texts: list, sizes: list, wd: st
     pdf = os.path.join(wd, "set.pdf")
     with open(pdf, "wb") as fh:
         fh.write(out)
-    stats["setter_font_" + ("cff" if progs[R]["path"].endswith(".cff") else "t1")] += 1
+    stats["setter_font_" + ("ttf" if progs[R]["ttf"] else "cff" if progs[R]["path"].endswith(".cff") else "t1")] += 1
     return pdf

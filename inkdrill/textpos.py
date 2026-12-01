@@ -59,17 +59,23 @@ function forms(res, depth) {
 }
 var doc = Document.openDocument(scriptArgs[0]);
 var first = parseInt(scriptArgs[1]), last = parseInt(scriptArgs[2]), fontdir = scriptArgs[3] || "";
-// the embedded Type 1 and Type 1C programs of the whole document (what `mutool extract` wrote), as font-<obj>.pfa|cff
+// the embedded Type 1, Type 1C and TrueType programs of the whole document, as font-<obj>.pfa|cff and
+// font-<obj>-<BaseFont>.ttf (the setter's; `Fonts` lists only the first two)
 if (fontdir) {
   var seen = {};
   function save(f) {
-    var fd = f.get("FontDescriptor");
+    var fd = f.get("FontDescriptor"), base = String(f.get("BaseFont")).replace(/^\//, "");
+    var df = f.get("DescendantFonts");                // a Type 0 font: its CIDFont holds the descriptor
+    if ((!fd || !fd.isDictionary()) && df && df.isArray() && df.length > 0) fd = df.get(0).get("FontDescriptor");
     if (fd && fd.isDictionary()) {
       var ff = fd.get("FontFile"), ext = "pfa";
       if (!ff || !ff.isStream()) { ff = fd.get("FontFile3"); ext = "cff"; }
-      if (ff && ff.isStream() && (ext == "pfa" || String(ff.get("Subtype")) == "/Type1C")) {
+      if (!ff || !ff.isStream()) { ff = fd.get("FontFile2"); ext = "ttf"; }
+      if (ff && ff.isStream() && (ext != "cff" || String(ff.get("Subtype")) == "/Type1C")) {
         var n = ff.asIndirect();
-        if (!seen[n]) { seen[n] = 1; ff.readStream().save(fontdir + "/font-" + ("000" + n).slice(-4) + "." + ext); }
+        // a TrueType program names itself nowhere the judge reads: its file carries the font's BaseFont
+        var tail = ext == "ttf" ? "-" + base.replace(/[^A-Za-z0-9+_.-]/g, "_") : "";
+        if (!seen[n]) { seen[n] = 1; ff.readStream().save(fontdir + "/font-" + ("000" + n).slice(-4) + tail + "." + ext); }
       }
     }
   }

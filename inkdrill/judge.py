@@ -1026,6 +1026,12 @@ def glyph_scores(side_a: tuple, side_b, spec_b, bpdf: str, ac: list, work: list,
                 res["resized"] += 1
             sb = (FB.find(gb[4]), gb[1], mb, X, Y) if gb else "none"
             ink_b = fname(gb[4] if gb else pbb[7]) in t3b     # a ligature's second letter too: its ink is there
+            # the setter's TrueType program (the page's own, set by glyph id) has no outline the C job reads: its
+            # rendered ink, as the page's own glyphs of such a font are (held-out lib:f3fa5addf076 p10, CharisSIL).
+            # By the glyph, not the name: a TeX-tree Type 1 of the same name may stand in for a letter the subset
+            # lacks (Lato-Regular twice in one snippet), and its own glyphs keep their outlines
+            ink_b = ink_b or bool(gb and gb[1].isdigit() and FB.truetype(gb[4])) \
+                or bool(gb is None and FB.truetype(pbb[7]))     # a ligature's second letter in such a font
             if ink_b:
                 k_b = inkb.setdefault(bo + i + 1, len(inkb))
                 sb = (f"={k_b}", "-", (0.0, 0.0, 0.0, 0.0), math.floor(pbb[1] * S) - math.floor(pa[1] * S),
@@ -1156,6 +1162,17 @@ class Fonts:
         self.files = sorted(os.path.join(wd, f) for f in os.listdir(wd) if f.endswith((".pfa", ".pfb", ".cff")))
         self.base = base
         self.names = {base + i: font_name(f) for i, f in enumerate(self.files)}
+        self.wd = wd
+
+    def truetype(self, font: str) -> str | None:
+        """the page's own TrueType program of a traced font (textpos writes it as font-<obj>-<BaseFont>.ttf), by its
+        full name only: a glyph id means a glyph in one subset, and another subset of the same face numbers its
+        glyphs otherwise; for the setter only"""
+        if not os.path.isdir(self.wd):
+            return None
+        want = re.sub(r"[^A-Za-z0-9+_.-]", "_", font)
+        hit = sorted(f for f in os.listdir(self.wd) if f.endswith(".ttf") and re.sub(r"^font-\d+-", "", f[:-4]) == want)
+        return os.path.join(self.wd, hit[0]) if hit else None
 
     def ids(self):
         return {self.base + i: f for i, f in enumerate(self.files)}
@@ -2917,6 +2934,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         sst = collections.Counter()
         traced = trace(a_pdf, pno, pno, spec_a.trace_text).get(pno, [])
         traced_spec = spec_a.traced(pno, traced)
+        idl = setter_mod.id_ligatures(spec_a.trace_text) if fam == "unmapped" else {}   # a TrueType font's ligatures
+        line_fonts = []                               # per line box: the page font most of its glyphs are in
         line_ligs, line_gaps, line_tcs = [], [], []  # per line box: the page's ligature glyphs, word gap and
         adv_em = setter_mod.advances(spec_a.trace_text)   # letter spacing (em)
         for b in b2:
@@ -2925,7 +2944,10 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
             # the line's own ligature was not seen and the setter set f and i apart, J11)
             inl = sorted((g for g in traced_spec if b[0] - 8 <= g[2] * S < b[2] + 8 and b[1] - 8 <= g[3] * S < b[3] + 8
                           and g[0].strip()), key=lambda g: g[2])     # a drawn space glyph is part of the gap
-            line_ligs.append({setter_mod.lig_of(g[1]) for g in inl if setter_mod.lig_of(g[1])})
+            line_ligs.append({setter_mod.lig_of(g[1]) or idl.get((g[4], g[1])) for g in inl
+                              if setter_mod.lig_of(g[1]) or idl.get((g[4], g[1]))})
+            fc = collections.Counter(g[4] for g in inl if not re.search(MATHFONT, g[4]))
+            line_fonts.append(fc.most_common(1)[0][0] if fc else None)
             gaps, small = [], []
             for p, q in zip(inl, inl[1:]):
                 em = abs(p[5][0]) or abs(p[5][1]) or 1.0
@@ -2939,14 +2961,18 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
             line_gaps.append((sorted(gaps)[len(gaps) // 2] if gaps else 0.25) - tc)
         os.makedirs(d2, exist_ok=True)
         return setter_mod.build(spec_a.trace_text, traced, Fonts(a_pdf, spec_a.fontdir, 0, extract=False),
-                                [x["text"] for x in l2], s2, d2, style, MATHFONT, sst, line_ligs, line_gaps, line_tcs)
+                                [x["text"] for x in l2], s2, d2, style, MATHFONT, sst, line_ligs, line_gaps, line_tcs,
+                                line_fonts if fam == "unmapped" else None, truetype=fam == "unmapped")
 
     # the route is the page's, not the reading's: every judged reading of this page (this one and its peers) must be
     # free of formula lines and settable, or pdflatex sets them all (coordinator, 2026-11-17: one instrument per page)
     # the setter sets every line in the page's one regular font: a page with text in a second family it cannot set
     # (judged by the page's own glyphs, so every reading of it takes the same route) goes to pdflatex, which sets
     # each line in its own family (line_family)
-    second = any(line_family([f], fam) for f in {c[7] for c in ac})
+    # A page no TeX family sets (FONT_UNMAPPED otherwise) goes to the setter with a second family too: each line is
+    # set in its own family's program (held-out DH2017 p433: Cambria, its headings Arial). A mapped page keeps its
+    # route, so no page measured before changes instrument
+    second = fam != "unmapped" and any(line_family([f], fam) for f in {c[7] for c in ac})
     if setter and lv and not second:
         mine = (lv, [box(ln) for ln in lv], sizes)
         others = [r for r in (reading_of(pth) for pth in (peers or [])) if r is not None]

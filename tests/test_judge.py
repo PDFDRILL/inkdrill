@@ -21,7 +21,7 @@ import subprocess
 import tempfile
 import unittest
 
-from inkdrill import judge, rects, scanjudge
+from inkdrill import judge, rects, scanjudge, setter
 
 TOOLS = ("pdflatex", "mutool", "pdftoppm", "pdfinfo", "pdftotext")
 LINES = [
@@ -3870,6 +3870,97 @@ class JudgeOT1Accents(unittest.TestCase):
             self.assertNotIn("\u00fc", got)
             self.assertEqual(got[:4], ["P", "r", "u", "\u00a8"] if got.index("u") < got.index("\u00a8")
                              else ["P", "r", "\u00a8", "u"])
+
+
+LINE_BOX = re.compile(r'<line xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">')
+
+
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS + ("xelatex",)), "needs " + ", ".join(TOOLS + ("xelatex",)))
+class JudgeSetterTrueType(unittest.TestCase):
+    """a page in TrueType fonts no TeX family sets (held-out lib:f3fa5addf076 p10, CharisSIL as CID TrueType; DH2017
+    p433, Cambria with Arial headings): the setter sets the reading from the page's own programs by glyph id, each
+    line in its own family. XeTeX embeds TrueType as those pages do (Type 0, CIDFontType2, Identity-H)"""
+    BODY = ["Die Samen keimen bereits bei Temperaturen ab drei Grad.",
+            "Der optimale Bereich liegt zwischen achtzehn und zwanzig Grad."]
+    HEAD = "Aufzucht und Pflege"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix="test-judge-ttf-")
+        d = cls.tmp.name
+        with open(os.path.join(d, "page.tex"), "w") as fh:
+            fh.write("\\documentclass[11pt]{article}\\usepackage[margin=2.5cm]{geometry}\\usepackage{fontspec}"
+                     "\\setmainfont{Quattrocento-Regular.ttf}\\pagestyle{empty}\\begin{document}\\noindent"
+                     "{\\fontspec{Lato-Regular.ttf}\\Large " + cls.HEAD + "}\\par\\bigskip\\noindent "
+                     + "\\par\\noindent ".join(cls.BODY) + "\\end{document}\n")
+        subprocess.run(["xelatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                       capture_output=True, check=True)
+        cls.pdf = os.path.join(d, "page.pdf")
+        x = subprocess.run(["pdftotext", "-bbox-layout", cls.pdf, "-"], capture_output=True, text=True, check=True).stdout
+        cls.boxes = [tuple(float(v) for v in m) for m in LINE_BOX.findall(x)]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def run_judge(self, name, texts):
+        d = os.path.join(self.tmp.name, name)
+        os.makedirs(d)
+        wpt, hpt = judge.page_size(self.pdf, 1)
+        k = 200 / 72
+        lines = [{"type": "text", "text": t, "region": {"top_left_x": int(b[0] * k) - 2, "top_left_y": int(b[1] * k) - 2,
+                                                        "width": int((b[2] - b[0]) * k) + 4,
+                                                        "height": int((b[3] - b[1]) * k) + 4}}
+                 for t, b in zip(texts, self.boxes)]
+        lj = os.path.join(d, "r.lines.json")
+        with open(lj, "w") as fh:
+            json.dump({"pages": [{"page": 1, "page_width": round(wpt * k), "page_height": round(hpt * k),
+                                  "lines": lines}]}, fh)
+        out = io.StringIO()
+        res = judge.judge(self.pdf, 1, lj, os.path.join(d, "w"), out=out, route="glyph", setter=True)
+        return res, out.getvalue()
+
+    def test_the_fixture_is_unmapped_cid_truetype(self):
+        self.assertEqual(len(self.boxes), 3)
+        fonts = subprocess.run(["pdffonts", self.pdf], capture_output=True, text=True).stdout
+        self.assertIn("CID TrueType", fonts)
+        self.assertEqual(judge.font_preamble(self.pdf, 1)[0], "unmapped")
+
+    def test_a_right_reading_is_set_from_the_page_programs(self):
+        res, out = self.run_judge("right", [self.HEAD] + self.BODY)
+        self.assertIn("set by setter", out)
+        self.assertIn("STATUS OK", out)
+        self.assertEqual((res["a_unpaired"], res["b_unpaired"]), (0, 0))
+        self.assertEqual(res["glyph"], 0, [ln for ln in out.splitlines() if ln.startswith("G ") and ln.split()[8] == "1"])
+
+    def test_a_wrong_letter_is_a_glyph_finding(self):
+        res, out = self.run_judge("wrong", [self.HEAD, self.BODY[0].replace("Samen", "Sarnen"), self.BODY[1]])
+        self.assertIn("set by setter", out)
+        self.assertGreaterEqual(res["glyph"] + res["a_unpaired"] + res["b_unpaired"], 1)
+
+    def test_truetype_only_where_no_tex_family_sets_the_page(self):
+        traced = [("a", "68", 0, 0, "ABCDEF+Quattrocento-Regular", (10, 0, 0, 10))]
+        class F:
+            def find(self, f): return []
+            def truetype(self, f): return "/nonexistent.ttf"
+        with tempfile.TemporaryDirectory(prefix="test-judge-ttf-off-") as d:
+            self.assertIsNone(setter.build("", traced, F(), ["a"], [10.0], d, lambda f: "", judge.MATHFONT,
+                                           collections.Counter()))
+
+    def test_a_truetype_font_traced_by_name_is_not_set(self):
+        # DH2017 p433's LucidaGrande-Bold: "four", no glyph id; set by id it raised (int("four"))
+        traced = [("4", "four", 0, 0, "ABCDEF+LucidaGrande-Bold", (10, 0, 0, 10))]
+        class F:
+            def find(self, f): return []
+            def truetype(self, f): return "/nonexistent.ttf"
+        with tempfile.TemporaryDirectory(prefix="test-judge-ttf-name-") as d:
+            self.assertIsNone(setter.build("", traced, F(), ["4"], [10.0], d, lambda f: "", judge.MATHFONT,
+                                           collections.Counter(), truetype=True))
+
+    def test_families_by_name(self):
+        self.assertEqual({setter.family(n) for n in ("ArialMT", "ABCDEF+Arial-BoldMT", "Arial,Bold")}, {"Arial"})
+        self.assertEqual(setter.family("TimesNewRomanPS-ItalicMT"), setter.family("TimesNewRomanPSMT"))
+        self.assertNotEqual(setter.family("Cambria"), setter.family("ArialMT"))
 
 
 class JudgeFreeFaces(unittest.TestCase):
