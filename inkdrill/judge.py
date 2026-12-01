@@ -201,6 +201,16 @@ CM_SLANTED = r"CM(?:SL|BXSL|SLTT|SSI)\d"
 #: quotes are the same design in both
 OT1_QUOTES = (r"\AtBeginDocument{\renewcommand{\textquotedblleft}{{\fontencoding{OT1}\selectfont\char92}}"
               r"\renewcommand{\textquotedblright}{{\fontencoding{OT1}\selectfont\char34}}}")
+#: the accented letters on such a page: its TeX built them from the letter and cmr's own accent (\\"u: u and a
+#: dieresis, two glyphs); the judge's T1 sets cm-super's precomposed glyph, whose dieresis sits elsewhere
+#: (lib:df2a41d5c1f2 p1 and lib:99ced4f13e9a p5: 7 right umlauts flagged at solid 8 to 17)
+OT1_ACCENTS = "".join(r"\DeclareUnicodeCharacter{%04X}{{\fontencoding{OT1}\selectfont\%s%s}}" % (ord(c), a, b)
+                      for c, a, b in (("ä", '"', "a"), ("ö", '"', "o"), ("ü", '"', "u"), ("Ä", '"', "A"),
+                                      ("Ö", '"', "O"), ("Ü", '"', "U"), ("ë", '"', "e"), ("ï", '"', "\\i"),
+                                      ("á", "'", "a"), ("é", "'", "e"), ("í", "'", "\\i"), ("ó", "'", "o"),
+                                      ("ú", "'", "u"), ("à", "`", "a"), ("è", "`", "e"), ("ò", "`", "o"),
+                                      ("ù", "`", "u"), ("â", "^", "a"), ("ê", "^", "e"), ("ô", "^", "o"),
+                                      ("û", "^", "u"), ("î", "^", "\\i")))
 NOTEXT = MATHFONT + r"|Inconsolata|Courier|CMTT|Mono|Symbol|Dingbat"
 
 
@@ -664,6 +674,12 @@ def font_preamble(pdf: str, page: int) -> tuple[str, str]:
     if (fam == "cm" and any(re.match(r"CMR\d", n) for n in glyphs) and PK_T1 not in pre
             and not any(re.match(r"SF[A-Z]{2}\d{4}$", n) for n in glyphs)):
         pre.append(OT1_QUOTES)
+    # and in any CM face, with its accented letters, letter and accent (OT1_ACCENTS): lib:99ced4f13e9a p5 prints only
+    # CMTI, its italic quotes and umlauts flagged; not where it is T1 (cm-super), nor where the reading is set in the
+    # page's own bitmaps (PK_PRE)
+    if (fam == "cm" and any(re.match(r"CM(?:R|TI|BX|BXTI|SL|SS|SSBX|SSI|CSC|U)\d", n) for n in glyphs)
+            and PK_PRE not in pre and not any(re.match(r"SF[A-Z]{2}\d{4}$", n) for n in glyphs)):
+        pre += [x for x in (OT1_QUOTES, OT1_ACCENTS) if x not in pre]
     return fam, "\n".join(x for x in pre if x)
 
 
@@ -1685,6 +1701,40 @@ def compile_lines(texts: list, sizes: list, pre: str, wd: str, passes: int = 12)
 
 #: seconds one pdflatex run of a group may take: a batch group of fifty pages takes well under a minute
 PDFLATEX_TIMEOUT = 600
+
+
+def page_texts(pdf: str) -> list[str]:
+    """each page's text (pdftotext), in page order"""
+    p = subprocess.run(["pdftotext", "-enc", "UTF-8", pdf, "-"], capture_output=True, text=True, errors="replace")
+    return p.stdout.split("\f")
+
+
+def in_step(texts: list, pages: list, first: int, failed=(), reach: int = 3) -> bool:
+    """whether a job's lines sit on their own pages of a group's PDF: line i on page first + i + 1. Each line's
+    letters (its source without its commands) against each page's letters, as the share of the line's letters the page
+    holds; the job is out of step where the pages `reach` or fewer pages off hold its lines better than its own, by
+    more than half a line. A line that did not compile (`failed`: set as an empty box) is not counted.
+    The group's page count alone cannot tell: a line that set on no page and another that set on two leave the count
+    right and every job between them on another job's pages (board-hybrid lib:1b0220837bfd p310 at b866b9a: its L3
+    took a formula of another page, L4 an equation number, residual 1.73 for .0424 alone)"""
+    def letters(t):
+        return collections.Counter(c for c in re.sub(r"\\[A-Za-z]+", "", t) if c.isalpha())
+
+    src = [collections.Counter() if i in failed else letters(t) for i, t in enumerate(texts)]
+    if sum(sum(c.values()) for c in src) < 20:      # too few letters to tell
+        return True
+    got = [letters(t) for t in pages]
+
+    def score(d):
+        total = 0.0
+        for i, c in enumerate(src):
+            k = first + i + d
+            n = sum(c.values())
+            if n and 0 <= k < len(got):
+                total += sum((c & got[k]).values()) / n
+        return total
+    own = score(0)
+    return all(score(d) <= own + 0.5 for d in range(-reach, reach + 1) if d)
 
 
 def compile_group(jobs: list, pre: str, wd: str, passes: int = 12) -> tuple[str, list]:
@@ -3197,6 +3247,10 @@ def judge_batch(jobs: list, route: str = "render", bwd: str | None = None, sette
             m = re.search(r"Pages:\s+(\d+)", info)
             if not m or int(m[1]) != want:           # one page's fatal error took the group down: page by page
                 stats["groups_set_again"] += 1
+                continue
+            texts = page_texts(pdf)
+            if not all(in_step(reqs[j][0], texts, first, set(failed)) for j, (failed, _, first) in zip(js, got)):
+                stats["groups_out_of_step"] += 1     # a job given another job's pages: page by page
                 continue
             stats["groups"] += 1
             for j, (failed, dropped, first) in zip(js, got):

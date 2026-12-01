@@ -3612,3 +3612,77 @@ class JudgeComposedAccents(unittest.TestCase):
         self.assertEqual(judge.composed([u, far], [self.g("&#xfc;", 10.0, 15.6)]), [u, far])
         low = self.g("&#xa8;", 10.6, 15.6, y=130.0)                             # another baseline
         self.assertEqual(judge.composed([u, low], [self.g("&#xfc;", 10.0, 15.6)]), [u, low])
+
+
+class JudgeGroupInStep(unittest.TestCase):
+    """A batch group's PDF passes its page count; a job's lines must also sit on their own pages (`in_step`): a line
+    set on no page and another on two leave the count right and the jobs between on other jobs' pages
+    (board-hybrid lib:1b0220837bfd p310 at b866b9a: residual 1.73 against .0424 alone)."""
+
+    LINES = ["We can see that there are also singlets in the decomposition of the",
+             "three-forms. This means that there is also a non-vanishing",
+             "defined real \\(2\\)-form \\(J\\) and complex \\(3\\)-form \\(\\Omega\\). These are called",
+             "and \\(\\Omega\\). We can also define the five-forms, which are",
+             "One can actually show that the forms \\((J, \\Omega)\\) where"]
+
+    def pages(self, lines):
+        return [re.sub(r"\\[()]|\\[A-Za-z]+|[{}]", "", t) for t in lines]
+
+    def test_a_job_on_its_own_pages_is_in_step(self):
+        other = ["(144.13)", "electromagnetic potential A"]
+        self.assertTrue(judge.in_step(self.LINES, other + self.pages(self.LINES) + other, 2))
+
+    def test_a_job_shifted_by_a_page_is_not(self):
+        pages = ["(144.13)", "(144.13)"] + self.pages(self.LINES) + ["electromagnetic potential A"]
+        self.assertFalse(judge.in_step(self.LINES, pages, 1), "one page early")
+        self.assertFalse(judge.in_step(self.LINES, pages, 3), "one page late")
+        self.assertTrue(judge.in_step(self.LINES, pages, 2))
+
+    def test_a_line_that_did_not_compile_is_not_counted(self):
+        # one-line jobs of near-alike text (JudgeBatch): the failed line's page is an empty box, which any
+        # neighbour's page would beat
+        lines = ["A line \\textbf{bold} with \\nosuchmacro and a sign here."]
+        pages = ["The mean value of the sample, and 70% of it.", "",
+                 "The mean value M of the sample in question."]
+        self.assertFalse(judge.in_step(lines, pages, 1))
+        self.assertTrue(judge.in_step(lines, pages, 1, {0}))
+
+    def test_a_job_with_too_few_letters_is_not_judged(self):
+        self.assertTrue(judge.in_step(["\\( 2 \\)", "\\( 0 \\)", "\\( F_{1} \\)"], ["1", "2", "0", "F"], 0))
+
+
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+class JudgeOT1Accents(unittest.TestCase):
+    """A page whose text is OT1 Computer Modern built its accented letters from the letter and cm's own accent (\\"u:
+    u and a dieresis); the judge's T1 would set cm-super's precomposed glyph, whose dieresis sits elsewhere
+    (lib:df2a41d5c1f2 p1, lib:99ced4f13e9a p5: right umlauts flagged at solid 8 to 17). In any CM face: p5 prints only
+    CMTI, its quotes too."""
+
+    def page(self, d, body, pre=""):
+        with open(os.path.join(d, "p.tex"), "w") as fh:
+            fh.write("\\documentclass{article}" + pre + "\\pagestyle{empty}\\begin{document}" + body + "\\end{document}\n")
+        subprocess.run(["pdflatex", "-interaction=nonstopmode", "p.tex"], cwd=d, capture_output=True, check=True)
+        return os.path.join(d, "p.pdf")
+
+    def test_an_ot1_page_in_italic_only_gets_cm_accents_and_quotes(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-ot1-") as d:
+            pdf = self.page(d, "\\itshape \\\"Ubung ``f\\\"ur'' die Pr\\\"ufung")
+            fam, pre = judge.font_preamble(pdf, 1)
+            self.assertEqual(fam, "cm")
+            self.assertIn(judge.OT1_ACCENTS, pre)
+            self.assertIn(judge.OT1_QUOTES, pre)
+
+    def test_a_t1_page_keeps_cm_super(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-t1-") as d:
+            pdf = self.page(d, "\\\"Ubung ``f\\\"ur'' die Pr\\\"ufung", "\\usepackage[T1]{fontenc}")
+            fam, pre = judge.font_preamble(pdf, 1)
+            self.assertNotIn(judge.OT1_ACCENTS, pre)
+            self.assertNotIn(judge.OT1_QUOTES, pre)
+
+    def test_the_reading_sets_the_letter_and_the_accent(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-ot1-set-") as d:
+            pdf = self.page(d, "Pr\u00fcfung", "\\usepackage[utf8]{inputenc}\\usepackage[T1]{fontenc}" + judge.OT1_ACCENTS)
+            got = [judge.html.unescape(c[0]) for c in judge.chars(pdf, 1, 1)[0]]
+            self.assertNotIn("\u00fc", got)
+            self.assertEqual(got[:4], ["P", "r", "u", "\u00a8"] if got.index("u") < got.index("\u00a8")
+                             else ["P", "r", "\u00a8", "u"])
