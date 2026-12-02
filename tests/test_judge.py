@@ -3008,6 +3008,18 @@ class JudgeRenderedRulesSameTest(unittest.TestCase):
         self.assertFalse(judge.inside_quads(stroke, [r_quad], 1))                   # the 1 px pad: outside
         bar = [(x, y) for x in range(125, 137) for y in (20, 21)]                   # 6 px above it: an overline
         self.assertFalse(judge.inside_quads(bar, [r_quad], judge.OWN_PAD))
+        # held-out lib:b5bb54d3f554 p163: mathptmx's sigma strokes 3.5 px past its own quad (24 x 5, joined to it)
+        sigma_quad, top = (188.0, 50.0, 221.0, 78.0), [(x, y) for x in range(201, 225) for y in range(49, 54)]
+        self.assertTrue(judge.inside_quads(top, [sigma_quad], judge.OWN_PAD))
+
+    def test_a_planted_bar_past_the_own_pad_is_still_ink_of_its_own(self):
+        """coordinator, 2026-12-02: the wider pad must not hide a reading's extra ink. Only ink joined to a glyph and
+        within OWN_PAD of its own quad is the glyph's: a joined bar reaching 5 px or more past it stays a rule
+        candidate (a bar free of every glyph is one at any pad)"""
+        sigma_quad = (188.0, 50.0, 221.0, 78.0)
+        for past in (5, 8, 20):
+            bar = [(x, y) for x in range(205, 221 + past) for y in (60, 61)]
+            self.assertFalse(judge.inside_quads(bar, [sigma_quad], judge.OWN_PAD), past)
 
     @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
     def test_misplaced_hyphen_is_no_rule(self):

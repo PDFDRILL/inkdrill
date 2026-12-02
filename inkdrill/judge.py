@@ -48,6 +48,11 @@ was validated on its Type 1 fonts.
 A style is x (maths font), m (mono), b (bold), i (italic) or `-`. A flag where the two styles differ is a
 style finding (MathPix lost italic or bold). One where they are equal is a glyph finding.
 
+BLIND (what the judge cannot see, stated so a clean row is not read as more than it measures):
+- a bar beside a glyph, with no maths glyph above or below it, is no maths rule on either side (page_rules' maths
+  test), so a reading's stray \\rule beside an x is not charged; no reader is known to write one (coordinator,
+  2026-12-02; found with lib:b5bb54d3f554 p163's plant).
+
 Needs pdflatex, mutool and pdftoppm on PATH. Cost: about 22 s per page (8x crops dominate,
 CONTRACT unit 5).
 """
@@ -2495,8 +2500,10 @@ def page_rules(comps: list, ac: list, page=None, pair_table=None) -> list:
 
 #: how far a rendered glyph's own ink may poke out of its quad (px, 400 grid) and still be that glyph's on the J10 path:
 #: measured 1.25 (0864 p4 L168, small-caps R and E set upright for a rotated label) and 1.11 (its minus); at 1 px they
-#: were invented rules in two columns (board102)
-OWN_PAD = 2
+#: were invented rules in two columns (board102); 2.1 to 3.5 (held-out lib:b5bb54d3f554 p163: the stand-in's sigma and
+#: asterisk, mathptmx's for MathTime's, stroke past their own advance boxes, read as 7 invented rules in our column). A
+#: free bar beside a glyph (touch 0) is a rule at any pad: only ink joined to the glyph's is its own
+OWN_PAD = 4
 #: the same for a PAGE glyph, whose quad comes from the PDF's advance box: measured 3.6 and 4.4 (0864 p4 L168 and L169,
 #: the rotated italic F of F^_0 reaches past its quad's top, a 9 x 3 piece joined to it read as a page rule, missing in
 #: every column)
