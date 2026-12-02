@@ -2639,6 +2639,25 @@ def inside_quads(comp, quads, pad) -> bool:
     return any(q[0] - pad <= x0 and x1 <= q[2] + pad and q[1] - pad <= y0 and y1 <= q[3] + pad for q in quads)
 
 
+
+def bar_on_ink(page, g) -> bool:
+    """a vertical bar's place on the page holds a drawn stroke of its height, as a rule pairs with a rule: within 6 px
+    of the bar's centre a column of ink at most 6 px wide inked on >= 80 % of the bar's rows (400 grid). A drawn
+    evaluation bar is thicker and longer than CMSY's | and would never pair on ink (lib:2ffb2566c9f4 p78: XOR 257)"""
+    aw, ah, ab, _ = page
+    x0, y0, x1, y1 = g[3] * S, g[4] * S, g[5] * S, g[6] * S
+    cx, rows = int((x0 + x1) / 2), range(max(0, int(y0)), min(ah, int(y1) + 1))
+    best = 0
+    for x in range(max(0, cx - 6), min(aw - 6, cx + 6)):
+        n = 0
+        for y in rows:
+            run = [ab[y * aw + xx] < INK for xx in range(x - 1, x + 7) if 0 <= xx < aw]
+            n += any(run[1:-1]) and not (run[0] and run[-1])      # ink here, and no wider than 6 px
+        best = max(best, n)
+    return len(rows) > 0 and best >= 0.8 * len(rows)
+
+#: characters whose whole glyph is a vertical bar: paired on the page's ink where it has no glyph (`bars_on_ink`)
+BARS = frozenset("|\u2223\u2225\u2016") | {"&#x2223;", "&#x2225;", "&#x2016;"}
 #: characters whose whole glyph is a horizontal bar: on the rendered side, ink inside one's own quad is the glyph (J10)
 DASHES = frozenset("-\u2010\u2011\u2012\u2013\u2014\u2212_") | {"&#x2010;", "&#x2013;", "&#x2014;", "&#x2212;"}
 
@@ -3390,7 +3409,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     # CircularStd); where it cannot either, the page is not judged
     if fam == "unmapped" and set_by != "setter":
         print(f"# page {pno}: family unmapped, {len(lv)} lines, A chars {len(ac)}", file=out)
-        print(f"JUDGE1 a_glyphs {len(ac)} a_unpaired {len(ac)} accents_folded 0 accents_on_ink 0 b_unpaired 0 lines_flat 0 misplaced 0 maths_style 0 own_faces 0 wildcard 0 wildcard_flagged 0 flagged 0 glyph 0 rules_a 0 rules_invented 0 rules_missing 0 "
+        print(f"JUDGE1 a_glyphs {len(ac)} a_unpaired {len(ac)} accents_folded 0 accents_on_ink 0 b_unpaired 0 bars_on_ink 0 lines_flat 0 misplaced 0 maths_style 0 own_faces 0 wildcard 0 wildcard_flagged 0 flagged 0 glyph 0 rules_a 0 rules_invented 0 rules_missing 0 "
               f"glyphs 0 lines 0 not_compiled 0 style 0 unmappable 0 unmeasurable 0 unpaired_A 0 unpaired_B 0", file=out)
         print("STATUS FONT_UNMAPPED", file=out)
         return collections.Counter(lines=0, glyphs=0, flagged=0, style=0, glyph=0, not_compiled=0)
@@ -3424,7 +3443,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         bc = [by_outline(spelled(identified(spec_b.chars(bo + n + 1, cs), t), t))
               for n, cs in enumerate(bc) for t in (spec_b.traced(bo + n + 1, tr_b.get(bo + n + 1, [])),)]
     res = collections.Counter(lines=0, glyphs=0, flagged=0, style=0, glyph=0, not_compiled=0, unpaired_A=0,
-                              unpaired_B=0, accents_on_ink=0, accents_folded=0, lines_flat=0, misplaced=0, maths_style=0, wildcard=0, wildcard_flagged=0, unmappable=0, unmeasurable=0, rules_a=0,
+                              unpaired_B=0, accents_on_ink=0, bars_on_ink=0, accents_folded=0, lines_flat=0, misplaced=0, maths_style=0, wildcard=0, wildcard_flagged=0, unmappable=0, unmeasurable=0, rules_a=0,
                               rules_missing=0, rules_invented=0, own_faces=len(own_fams))
     b_total = 0                                     # rendered glyphs of the lines that typeset
     # the faces set in the page's own programs: the header read the same whether the own-font route acted or not
@@ -3504,7 +3523,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     for ci, c in enumerate(ac):
         if ci in owner:
             of_line[owner[ci]].append(c)
-    work, places = [], {}                                      # per judged line: (i, ln, b, ca, cb, pairs, U lines)
+    work, places, bar_pairs = [], {}, set()                    # per judged line: (i, ln, b, ca, cb, pairs, U lines)
     for i, ln in enumerate(lv[:len(bc)]):
         if i in failed:
             continue
@@ -3561,6 +3580,24 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
             pairs.append((pseudo, acc))
             res["unpaired_B"] -= 1
             res["accents_on_ink"] += 1
+        # a rendered vertical bar the page has as ink but not as a glyph (a drawn evaluation bar where the reading
+        # wrote |: held-out lib:2ffb2566c9f4 p78, the C reading's two |, a 3 px page stroke beside each, unpaired):
+        # placed by the offset of the nearest pair in x and XORed against the page's ink there, as an accent on ink
+        # is. Where the page has no such ink, the XOR flags it: a glyph finding instead of an unpaired one
+        for bar in cb:
+            if id(bar) in used_b or bar[0] not in BARS or not pairs or any(q is bar for _, q in pairs):
+                continue
+            cx = (bar[3] + bar[5]) / 2
+            pa, pbb = min(pairs, key=lambda pq: abs((pq[1][3] + pq[1][5]) / 2 - cx))
+            dx, dy = pa[1] - pbb[1], pa[2] - pbb[2]
+            pseudo = (bar[0], bar[1] + dx, bar[2] + dy, bar[3] + dx, bar[4] + dy, bar[5] + dx, bar[6] + dy, bar[7], bar[8])
+            pairs.append((pseudo, bar))
+            bar_pairs.add(id(pseudo))
+            res["unpaired_B"] -= 1
+            res["bars_on_ink"] += 1
+            gone = next((k for k, x in enumerate(ulines) if x.startswith(f"U L{i} B {bar[0]} ")), None)
+            if gone is not None:
+                del ulines[gone]
         res["lines"] += 1
         places[i] = [0.0] * len(pairs) if u else placed(pairs)   # a rotated line: not measured
         work.append((i, ln, b, ca, cb, pairs, ulines))
@@ -3609,6 +3646,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 holes = r[3:5] if len(r) >= 5 and min(r[3:5]) >= 0 else None
                 shape = wild_shape(r, near.get((i, k), ()), html.unescape(tb)) if wild(fa) else None
                 flag = glyph_flag(so, holes, t, tb) if shape is None else shape >= MARGIN
+                if id(pairs[k][0]) in bar_pairs:    # a bar against a drawn stroke pairs as rules do (bar_on_ink)
+                    flag = not bar_on_ink(page400.get(), pairs[k][0])
                 ga, gb = gnames.get((i, k), ("", ""))
                 sa, sb = face(fa, ga), face(fb, gb)
                 if maths_digit(t, tb, fa, fb, fam) and "x" not in sa:

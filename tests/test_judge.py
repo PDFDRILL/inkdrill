@@ -4511,6 +4511,31 @@ class JudgeStandInFaces(unittest.TestCase):
         self.assertEqual(judge.finding("u", "u", "xi", "i", 0), "style", "a settable face: as before")
 
 
+class JudgeBarsOnInk(unittest.TestCase):
+    """a rendered | the page has as a drawn stroke pairs as rules do (lib:2ffb2566c9f4 p78); no stroke, or a block
+    wider than a stroke, does not"""
+    W, H = 200, 200
+
+    def page(self, x0, x1, y0=40, y1=120):
+        ab = bytearray([255]) * (self.W * self.H)
+        for y in range(y0, y1):
+            for x in range(x0, x1):
+                ab[y * self.W + x] = 0
+        return (self.W, self.H, bytes(ab), None)
+
+    def bar(self):
+        s = judge.S                                  # a | at x 98-102, y 42-118 (400 grid), in pt
+        return ("|", 0, 0, 98 / s, 42 / s, 102 / s, 118 / s, "CMSY10", 10)
+
+    def test_a_drawn_stroke_pairs(self):
+        self.assertTrue(judge.bar_on_ink(self.page(102, 105), self.bar()), "a 3 px stroke beside it")
+
+    def test_no_stroke_or_a_block_does_not(self):
+        self.assertFalse(judge.bar_on_ink(self.page(0, 0), self.bar()), "nothing there")
+        self.assertFalse(judge.bar_on_ink(self.page(90, 115), self.bar()), "a 25 px block is no stroke")
+        self.assertFalse(judge.bar_on_ink(self.page(102, 105, 40, 60), self.bar()), "a stroke a quarter its height")
+
+
 class JudgeFreeFaces(unittest.TestCase):
     """held-out pages that were FONT_UNMAPPED (census 2026-12-01): faces of the same design free in TeX Live, an
     OpenType maths font, pdfTeX's PK bitmap fonts by their F<n> names"""
