@@ -52,6 +52,9 @@ BLIND (what the judge cannot see, stated so a clean row is not read as more than
 - a bar beside a glyph, with no maths glyph above or below it, is no maths rule on either side (page_rules' maths
   test), so a reading's stray \\rule beside an x is not charged; no reader is known to write one (coordinator,
   2026-12-02; found with lib:b5bb54d3f554 p163's plant).
+- two words run together (a lost space) changes no glyph, and the judge reads ink and height, not the gaps
+  between words: planted merges were seen 57 of 2643 times (tools/plant_errors.py). agree_text sees them on
+  born-digital pages; a per-line horizontal step test is listed (coordinator, 2026-12-02).
 
 Needs pdflatex, mutool and pdftoppm on PATH. Cost: about 22 s per page (8x crops dominate,
 CONTRACT unit 5).
@@ -88,7 +91,9 @@ THRESHOLD = 7
 #: belongs is a glyph finding, however equal its ink (`placed`). The J1 cases read 0.84 (\\sin_2 for \\sin^2) and
 #: 1.47 (\\bigr)_{2} for \\right)^2); on the 49 board jobs every pair not already a finding read 0.40 or less, where
 #: the page's and TeX's metrics differ (a display sum's limits, 1805.01788 p3 L81, whose sum is itself a finding)
-PLACE = 0.5
+#: 0.33 since 2026-12-02: planted sub <-> superscript moves (tools/plant_errors.py) read 0.33 to 0.46 and passed at
+#: 0.5, 29 of 49 misses (A_{N,1} -> A^{N,1}: 0.366); of 593,705 right pairs on the 3 sets 93 read over 0.33
+PLACE = 0.33
 CH = re.compile(r'<font name="([^"]*)"(?: size="([\d.]+)")?|<char c="(.*?)"(?: hexc="([0-9a-fA-F]+)")? quad="([^"]+)" '
                 r'x="([\d.\-]+)" y="([\d.\-]+)"(?: bidi="\d+")?(?: color="#([0-9a-fA-F]{6})")?')
 #: the reading's maths, marked: the snippet sets everything in maths mode ($..$, \[..\], the AMS displays) in this
@@ -3688,7 +3693,11 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 holes = r[3:5] if len(r) >= 5 and min(r[3:5]) >= 0 else None
                 shape = wild_shape(r, near.get((i, k), ()), html.unescape(tb)) if wild(fa) else None
                 ga, gb = gnames.get((i, k), ("", ""))
-                trusted = twin_strict(t, tb, ga)
+                # under \\textsc a lowercase letter IS the small capital: a case-only difference on such a line is the
+                # page's faked small caps (held-out lib:2e7715ad935a p202, FIGURE: a full F, smaller IGURE), not a
+                # reading error; MathPix's plain lowercase Figure stays strict
+                trusted = twin_strict(t, tb, ga) and not (
+                    "\\textsc" in ln.get("text", "") and html.unescape(t) == html.unescape(tb).upper())
                 flag = glyph_flag(so, holes, t, tb, trusted) if shape is None else shape >= MARGIN
                 if trusted and unsettable(fa):         # the stand-in's ink says nothing there; the character does
                     flag = True

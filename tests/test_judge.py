@@ -238,6 +238,11 @@ class JudgeBornDigital(unittest.TestCase):
         for k in ("glyphs", "style", "a_unpaired", "b_unpaired"):
             self.assertEqual(um[k], res[k], k)
 
+    def test_place_is_a_third(self):
+        # planted sub <-> superscript moves read 0.33 to 0.46 (tools/plant_errors.py); A_{N,1} -> A^{N,1}: 0.366
+        self.assertLess(judge.PLACE, 0.366)
+        self.assertGreater(judge.PLACE, 0.30)
+
     def test_threshold_is_the_frozen_value(self):
         self.assertEqual(judge.THRESHOLD, 7)
         self.assertEqual(judge.UP, 8)
