@@ -768,7 +768,13 @@ def font_preamble(pdf: str, page: int) -> tuple[str, str]:
 
     # text in nameless Type 3 (dvips's PK bitmaps) and no cm-super outline on the page: the reading's T1 text is set
     # from the same bitmaps, compared ink against ink (T-0158 J2; against cm-super's outlines 43 of p12's 590 flagged)
-    if nameless and fam == "cm" and not any(re.match(r"SF[A-Z]{2}\d{4}$", n) for n in glyphs):
+    # ... and the bitmaps carry the text: a page of CMR10 outlines with five glyphs in two nameless Type 3 fonts
+    # (held-out lib:cf848287cc59 p282: 1734 CM outline text glyphs) had its whole text set from those bitmaps, and its
+    # t, h flagged in both columns
+    pk_text = sum(c for n, c in glyphs.items() if TYPE3_NAMELESS.fullmatch(n))
+    cm_outline = sum(c for n, c in glyphs.items() if re.match(r"CM(?:R|TI|BX|BXTI|SL|SS|SSBX|SSI|CSC|U|B)\d", n))
+    if (nameless and fam == "cm" and pk_text >= cm_outline
+            and not any(re.match(r"SF[A-Z]{2}\d{4}$", n) for n in glyphs)):
         pre.append(PK_PRE)
         if t1_bitmaps(pdf, [n for n in glyphs if TYPE3_NAMELESS.fullmatch(n)]):
             pre.append(PK_T1)
