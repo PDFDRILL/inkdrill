@@ -308,6 +308,11 @@ def preamble(counts: collections.Counter, program, style, mathfont: str, sans: b
     main = next((g for g, _ in size.most_common() if g and g in regular), None)
     if main is None or (main, False, "") not in chosen:
         return "", {}
+    # a further family only where TeX has no copy: the TeX tree's maths and symbol fonts (Rpxmi, txsys, zplx: no
+    # name says maths) became families of their own, and maths lines were set in them (held-out lib:8ca48a6a4709
+    # p130, lib:840d3e7b6fef p242 at a76b10c); the families this is for are Formata, Arial, Times LT Std, Aperto
+    for key in [k for k, (_, name) in chosen.items() if k[0] not in ("", main) and same_tex_font(name)]:
+        del chosen[key]
     path, ename = enc()
     pre = []
     for tag, _ in chosen.values():

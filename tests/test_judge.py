@@ -4580,19 +4580,31 @@ class OwnFontCidSubset(unittest.TestCase):
 
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS + ("fontforge", "afm2tfm")), "needs fontforge, afm2tfm")
 class JudgeOwnSecondFamily(JudgeOwnFonts):
-    """a page in two families of its own (newpx Pagella body, TeX Gyre Heros lines): the Heros lines in Heros, a
-    reading's \textsf there in Heros too, and \textrm or \textbf there still another face"""
+    """a page in two families of its own (newpx Pagella body; lines in a sans TeX has no copy of, TeX Gyre Heros
+    renamed InkTestSans as a Formata or an Arial is): those lines in it, a reading's \\textsf there in it too, and
+    \\textrm or \\textbf there still another face"""
     HEAD = "Die Annahme gilt, und wir finden Effizienz und Wurzel."
 
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory(prefix="test-judge-own2-")
         d = cls.tmp.name
+        heros = subprocess.run(["kpsewhich", "qhvr.pfb"], capture_output=True, text=True).stdout.strip()
+        subprocess.run(["fontforge", "-quiet", "-lang=py", "-c",
+                        "import fontforge, sys\nf = fontforge.open(sys.argv[1])\n"
+                        "f.fontname = 'InkTestSans-Regular'; f.familyname = f.fullname = 'InkTestSans'\n"
+                        "f.generate(sys.argv[2], flags=('afm',))\n", heros, os.path.join(d, "inktestsans.pfb")],
+                       capture_output=True, check=True, timeout=120)
+        enc, ename = ownfont.enc()
+        subprocess.run(["afm2tfm", "inktestsans.afm", "-T", enc, "inktestsans.tfm"], cwd=d, capture_output=True,
+                       check=True)
         with open(os.path.join(d, "page.tex"), "w") as fh:
             fh.write("\\documentclass[10pt]{article}\\usepackage[T1]{fontenc}\\usepackage{newpxtext}"
-                     "\\pagestyle{empty}\\begin{document}\\noindent " + cls.BODY + "\\par\\noindent " + cls.BODY
-                     + "\\par\\noindent " + cls.BODY + "\\par\\noindent{\\fontfamily{qhv}\\selectfont " + cls.HEAD
-                     + "}\\par\\noindent{\\fontfamily{qhv}\\selectfont " + cls.HEAD + "}\\end{document}\n")
+                     "\\pdfmapline{+inktestsans InkTestSans-Regular \" %s ReEncodeFont \" <%s <inktestsans.pfb}"
+                     "\\DeclareFontFamily{T1}{its}{}\\DeclareFontShape{T1}{its}{m}{n}{<-> inktestsans}{}"
+                     "\\pagestyle{empty}\\begin{document}\\noindent " % (ename, enc) + cls.BODY + "\\par\\noindent "
+                     + cls.BODY + "\\par\\noindent " + cls.BODY + "\\par\\noindent{\\fontfamily{its}\\selectfont "
+                     + cls.HEAD + "}\\par\\noindent{\\fontfamily{its}\\selectfont " + cls.HEAD + "}\\end{document}\n")
         subprocess.run(["pdflatex", "-interaction=nonstopmode", "page.tex"], cwd=d, capture_output=True, check=True)
         cls.pdf = os.path.join(d, "page.pdf")
         x = subprocess.run(["pdftotext", "-bbox-layout", cls.pdf, "-"], capture_output=True, text=True, check=True).stdout
@@ -4611,7 +4623,7 @@ class JudgeOwnSecondFamily(JudgeOwnFonts):
         res, out = self.run_judge("own", [self.BODY] * 3 + [self.HEAD] * 2)
         tex = open(os.path.join(self.tmp.name, "own", "w", "lines.tex")).read()
         self.assertIn("\\fontfamily{%s2}" % ownfont.FAMILY, tex, "the Heros lines in the second own family")
-        self.assertIn("TeXGyreHeros", re.search(r"^# page .*$", out, re.M)[0])
+        self.assertIn("InkTestSans", re.search(r"^# page .*$", out, re.M)[0])
         self.assertLessEqual(self.heros(out), 2, [l for l in out.splitlines() if l.startswith("G L3")])
         self.assertEqual(res["style"], 0)
 
@@ -4623,9 +4635,26 @@ class JudgeOwnSecondFamily(JudgeOwnFonts):
     def test_another_kind_of_face_is_still_charged(self):
         right, rout = self.run_judge("plain3", [self.BODY] * 3 + [self.HEAD] * 2)
         _, out = self.run_judge("rm3", [self.BODY] * 3 + ["\\textrm{%s}" % self.HEAD] * 2)
-        self.assertGreater(self.heros(out), self.heros(rout) + 20, "Pagella where the page prints Heros")
+        self.assertGreater(self.heros(out), self.heros(rout) + 20, "Pagella where the page prints the sans")
         bf, _ = self.run_judge("bf3", [self.BODY] * 3 + ["\\textbf{%s}" % self.HEAD] * 2)
         self.assertGreater(bf["glyph"] + bf["style"], right["glyph"] + right["style"] + 20)
+
+    def test_a_tex_font_is_no_further_family(self):
+        # the TeX tree's maths and symbol fonts (Rpxmi, txsys) became families, and maths lines were set in them
+        # (held-out lib:8ca48a6a4709 p130 at a76b10c): only a font TeX has no copy of is one
+        counts = collections.Counter({"TeXGyrePagellaX-Regular": 900, "Rpxmi": 300, "InkTestSans-Regular": 100})
+        files = {"TeXGyrePagellaX-Regular": subprocess.run(["kpsewhich", "TeXGyrePagellaX-Regular.pfb"],
+                                                            capture_output=True, text=True).stdout.strip()
+                 or subprocess.run(["kpsewhich", "texgyrepagella-regular.pfb"], capture_output=True,
+                                   text=True).stdout.strip(),
+                 "Rpxmi": subprocess.run(["kpsewhich", "rpxmi.pfb"], capture_output=True, text=True).stdout.strip(),
+                 "InkTestSans-Regular": os.path.join(self.tmp.name, "inktestsans.pfb")}
+        if not all(files.values()):
+            self.skipTest("pxfonts or TeX Gyre not installed")
+        _, fams = ownfont.preamble(counts, files.get, judge.style, judge.MATHFONT, False, "pplx",
+                                   os.path.join(self.tmp.name, "pre"))
+        self.assertIn("InkTestSans-Regular", fams)
+        self.assertNotIn("Rpxmi", fams)
 
     test_f_ligatures_are_written_where_the_program_has_them = None
 
