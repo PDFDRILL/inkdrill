@@ -590,6 +590,16 @@ def math_alpha(c: str) -> str:
     return f if " " < f < "\x7f" else f"&#x{ord(f):x};"
 
 
+#: Adobe's private-use pieces of built-up delimiters (cmex's glyph names: parenlefttp ...) -> Unicode's own (U+239B ...):
+#: pdfTeX's rendering says one, the page's producer the other, for the same piece (held-out lib:daabfbd3281b p32: the
+#: page's [ built from U+23A1-23A3, ours from U+F8EE-F8F0; none paired, both sides unpaired in every column)
+PIECES = {"&#x%x;" % a: "&#x%x;" % b for a, b in (
+    (0xf8eb, 0x239b), (0xf8ec, 0x239c), (0xf8ed, 0x239d), (0xf8ee, 0x23a1), (0xf8ef, 0x23a2), (0xf8f0, 0x23a3),
+    (0xf8f1, 0x23a7), (0xf8f2, 0x23a8), (0xf8f3, 0x23a9), (0xf8f4, 0x23aa), (0xf8f5, 0x23ae), (0xf8f6, 0x239e),
+    (0xf8f7, 0x239f), (0xf8f8, 0x23a0), (0xf8f9, 0x23a4), (0xf8fa, 0x23a5), (0xf8fb, 0x23a6), (0xf8fc, 0x23ab),
+    (0xf8fd, 0x23ac), (0xf8fe, 0x23ad))}
+
+
 def t1_text() -> dict:
     """T1 code -> its text in mutool's spelling (ASCII bare, else &#x..;), from the TeX tree's own tables:
     cm-super-t1.enc (code -> glyph name) and glyphtounicode.tex (name -> Unicode; fi -> f i)"""
@@ -631,7 +641,7 @@ def chars(pdf: str, first: int, last: int, codes: dict | None = None, marked: bo
                     continue
                 w = (x1 - x0) / len(ts)
                 f = MathsFont(font) if marked and col.lower() == MATHS_COLOUR else font
-                cs.append((math_alpha(t), float(ox) + k * w, float(oy), x0 + k * w, y0, x0 + (k + 1) * w, y1, f, size))
+                cs.append((PIECES.get(t.lower(), math_alpha(t)), float(ox) + k * w, float(oy), x0 + k * w, y0, x0 + (k + 1) * w, y1, f, size))
         out.append(cs)
     return out
 

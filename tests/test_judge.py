@@ -4451,6 +4451,22 @@ class JudgeTableRules(unittest.TestCase):
             self.assertEqual([tuple(round(v) for v in t) for t in got], [(100, 200, 400, 300)])
 
 
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+class JudgeBuiltUpPieces(unittest.TestCase):
+    """a built-up delimiter's pieces are read under Unicode's code points on both sides: pdfTeX's say Adobe's private
+    use (U+F8EB ...), a page's producer may say U+239B ... (held-out lib:daabfbd3281b p32: none paired)"""
+
+    def test_pdftex_pieces_read_as_unicode(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-pieces-") as d:
+            with open(os.path.join(d, "p.tex"), "w") as fh:
+                fh.write("\\documentclass{article}\\pagestyle{empty}\\begin{document}"
+                         "$\\left(\\rule{0pt}{80pt}\\right) \\left[\\rule{0pt}{80pt}\\right]$\\end{document}\n")
+            subprocess.run(["pdflatex", "-interaction=nonstopmode", "p.tex"], cwd=d, capture_output=True, check=True)
+            got = {c[0] for c in judge.chars(os.path.join(d, "p.pdf"), 1, 1)[0]}
+        self.assertFalse({c for c in got if c.startswith("&#xf8")}, got)
+        self.assertTrue({"&#x239b;", "&#x239d;", "&#x23a1;", "&#x23a3;"} <= got, got)
+
+
 class JudgeFreeFaces(unittest.TestCase):
     """held-out pages that were FONT_UNMAPPED (census 2026-12-01): faces of the same design free in TeX Live, an
     OpenType maths font, pdfTeX's PK bitmap fonts by their F<n> names"""
