@@ -552,7 +552,23 @@ def pictures(img, A: list, text_like: list, big: int) -> set:
     return pic
 
 
+#: the images a scan judge renders into its work folder: read from disk while it runs, removed when it ends. A page
+#: (DPI) and a snippet page per line (SNIP_DPI) stayed in every scan page folder of board_run's gates (board156,
+#: 7 scan pages: scan-page-N and dozens of scan-snip-N per column; coordinator, 2026-12-02)
+SCAN_IMAGES = ("scan-page-*.pgm", "scan-snip-*.pgm")
+
+
 def judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout) -> dict:
+    """`_judge_scan`, leaving no image in `wd` (SCAN_IMAGES), whether it returns or raises"""
+    try:
+        return _judge_scan(a_pdf, pno, lines_json, wd, out)
+    finally:
+        for pat in SCAN_IMAGES:
+            for p in glob.glob(os.path.join(glob.escape(wd), pat)):
+                os.remove(p)
+
+
+def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout) -> dict:
     from . import judge as J                         # the reading's lines and their setting are the glyph route's
     os.makedirs(wd, exist_ok=True)
     with open(lines_json, encoding="utf-8") as fh:

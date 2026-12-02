@@ -1297,6 +1297,23 @@ class ScanSwap(unittest.TestCase):
         _, out = _accent_case(d, name, page, read, route="scan")
         return [ln for ln in out if " swap " in ln], next(ln for ln in out if ln.startswith("SCAN1"))
 
+    def test_a_scan_judge_leaves_no_image(self):
+        # a page and a snippet page per line stayed in every scan judge's folder (board156: scan-page-N, dozens of
+        # scan-snip-N per column; coordinator, 2026-12-02), and the swap templates beside them
+        keep = dict(scanjudge._SWAP_T)
+        scanjudge._SWAP_T.clear()
+        try:
+            with tempfile.TemporaryDirectory(prefix="test-scan-img-") as d:
+                _, out = _accent_case(d, "img", self.PAGE, self.SWAP, route="scan")
+                self.assertTrue(any(ln.startswith("SCAN1") for ln in out), "the scan route ran")
+                self.assertTrue(any(" swap " in ln for ln in out), "it read its images: the swap was found")
+                left = [os.path.join(r, f) for r, _, fs in os.walk(os.path.join(d, "img", "w")) for f in fs
+                        if re.search(r"\.(?:pgm|ppm|pbm|pnm|png)$", f)]
+                self.assertEqual(left, [])
+        finally:
+            scanjudge._SWAP_T.clear()
+            scanjudge._SWAP_T.update(keep)
+
     def test_the_templates_leave_no_files(self):
         # two full-page PGMs, ~35 MB each, were left per scan judge (board_run: 2.1 GB in a six-page gate)
         keep = dict(scanjudge._SWAP_T)
