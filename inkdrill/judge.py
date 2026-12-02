@@ -308,8 +308,13 @@ def trace_gids(trace: str, pno: int) -> dict:
                 bad[font].add(g)
             out[font][g] = ord(u)
     res = {f: {g: u for g, u in d.items() if g not in bad[f]} for f, d in out.items()}
-    for f in list(res):                              # the glyph table may name a font without its subset tag
-        res.setdefault(f.split("+")[-1], res[f])
+    # the glyph table may name a font without its subset tag; only where one subset has that name: glyph ids are
+    # one subset's, and another subset of the face numbers its glyphs otherwise (held-out lib:a5bfafbb1e44 p8, eight
+    # CharisSIL subsets: GEAJXH's ids named the glyphs of the largest, QFHAQS, and 47 of its letters came out empty)
+    bare = collections.Counter(f.split("+")[-1] for f in res)
+    for f in list(res):
+        if bare[f.split("+")[-1]] == 1:
+            res.setdefault(f.split("+")[-1], res[f])
     return res
 
 

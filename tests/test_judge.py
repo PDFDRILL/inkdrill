@@ -4569,6 +4569,12 @@ class OwnFontFamilies(unittest.TestCase):
                          "two readings of one id (8) and a ligature (9) name nothing; page 2 is another page")
         self.assertEqual(g["ArialUnicodeMS"], g["EAAAAF+ArialUnicodeMS"], "the name without its subset tag too")
         self.assertEqual(judge.trace_gids(t, 2)["ArialUnicodeMS"], {10: 0x7A})
+        # two subsets of one face number their glyphs each their own way: the bare name is neither's
+        two = ('<page number="1"><span font="GEAJXH+CharisSIL"><g unicode="t" glyph="2" x="0"/></span>'
+               '<span font="QFHAQS+CharisSIL"><g unicode="S" glyph="2" x="0"/></span></page>')
+        g2 = judge.trace_gids(two, 1)
+        self.assertEqual((g2["GEAJXH+CharisSIL"], g2["QFHAQS+CharisSIL"]), ({2: 0x74}, {2: 0x53}))
+        self.assertNotIn("CharisSIL", g2)
 
 
 class OwnFaceIsMeasured(unittest.TestCase):
