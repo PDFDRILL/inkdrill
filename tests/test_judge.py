@@ -4495,6 +4495,16 @@ class JudgeBuiltUpPieces(unittest.TestCase):
         self.assertTrue({"&#x239b;", "&#x239d;", "&#x23a1;", "&#x23a3;"} <= got, got)
 
 
+class JudgeStandInFaces(unittest.TestCase):
+    """in a face TeX cannot set, the stand-in's missing maths mark is no style finding; a lost italic still is"""
+
+    def test_mathtime_letters_and_symbols(self):
+        self.assertEqual(judge.finding("u", "u", "xi", "i", 1), "", "MTMI u against mathptmx's u")
+        self.assertEqual(judge.finding("+", "+", "x", "-", 1), "", "MTSY + against StandardSymL's +")
+        self.assertEqual(judge.finding("u", "u", "xi", "-", 1), "style", "an upright u for the page's italic")
+        self.assertEqual(judge.finding("u", "u", "xi", "i", 0), "style", "a settable face: as before")
+
+
 class JudgeFreeFaces(unittest.TestCase):
     """held-out pages that were FONT_UNMAPPED (census 2026-12-01): faces of the same design free in TeX Live, an
     OpenType maths font, pdfTeX's PK bitmap fonts by their F<n> names"""

@@ -2791,7 +2791,11 @@ def finding(t: str, tb: str, sa: str, sb: str, um: int) -> str:
     same character in the same face is a glyph finding unless the face cannot be set (unmeasurable)."""
     if t != tb and not same_letter(t, tb, sa, sb):
         return "" if um else "glyph"
-    if sa != sb:
+    # in a face TeX cannot set, the stand-in's fonts are not named as maths (mathptmx's Nimbus italic and
+    # StandardSymL for MathTime's MTMI and MTSY), so x alone is the judge's, not the reading's: held-out
+    # lib:a30b60dd1ebb p16, 145 MTMI letters xi against i and 49 MTSY symbols x against -, in both columns
+    bare = lambda f: f.replace("x", "").replace("-", "")
+    if sa != sb and not (um and bare(sa) == bare(sb)):
         return "style"
     return "" if um else "glyph"
 
