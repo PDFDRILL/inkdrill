@@ -35,7 +35,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from inkdrill import judge as J  # noqa: E402
 
-PRIVATE = ("9027b2a8b957", "scan-20260723-1130")      # the owner's private pages: never sampled
+PRIVATE = ("9027b2a8b957", "scan-20260723-1130", "scan_20260530_213608")   # the owner's private documents: never read
 COMMAND = re.compile(r"\\[A-Za-z]+|\\.")
 MATHS = re.compile(r"\\\(.*?\\\)|\\\[.*?\\\]|\$\$.*?\$\$|\$[^$]*\$", re.S)
 SIMILAR = [("rn", "m"), ("l", "1"), ("1", "l"), ("O", "0"), ("0", "O"), ("e", "c"), ("I", "l"), ("m", "rn")]
