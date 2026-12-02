@@ -33,6 +33,14 @@ class PlantKinds(unittest.TestCase):
         for k, f in P.plants("\\(\\alpha\\)", True).items():
             self.assertIn("\\alpha", f(random.Random(1)), k)
 
+    def test_a_script_move_never_doubles_a_script(self):
+        # x_{a}^{b} -> x^{a}^{b} is not LaTeX: the line does not compile, a planter's error, not the reading's
+        for seed in range(20):
+            got = P.plants("\\(x_{a}^{b}\\)", True).get("script-move")
+            self.assertIsNone(got, "both scripts are next to another")
+        moved = P.plants("\\(x_{a} + y^{b}\\)", True)["script-move"](random.Random(1))
+        self.assertNotIn("}^{", moved.replace(" ", ""))
+
     def test_a_seed_repeats_the_plants(self):
         a = {k: f(random.Random(3)) for k, f in P.plants(FORMULA, True).items()}
         b = {k: f(random.Random(3)) for k, f in P.plants(FORMULA, True).items()}

@@ -16,7 +16,8 @@ Kinds (each line takes one, drawn by the seeded RNG among those that apply to it
   frac          \\frac <-> \\tfrac                                 sign  + -> -, or - -> +
   merge         two words of text joined (a space removed)      maths-space  \\, \\; \\quad removed
   face          a maths letter x -> \\mathrm{x}                    line-drop  a whole line emptied (own run)
-Detected: the planted line has a finding (G with kind g or s, U, or R) where the clean run had none on it; for
+Detected: the planted line has a finding (G with kind g or s, U, R, or N: not compiled) where the clean run had
+none on it; for
 line-drop, the page's unpaired page glyphs grow by at least half the dropped line's clean pairs.
 """
 from __future__ import annotations
@@ -65,8 +66,13 @@ def plants(text: str, formula: bool) -> dict:
     scripts = list(re.finditer(r"[_^](?:\{[^{}]*\}|[A-Za-z0-9])", text))
     if scripts:
         out["script-drop"] = lambda r, s=scripts: (lambda m: text[:m.start()] + text[m.end():])(r.choice(s))
-        out["script-move"] = lambda r, s=scripts: (lambda m: text[:m.start()] + ("^" if m.group()[0] == "_" else "_")
-                                                   + text[m.start() + 1:])(r.choice(s))
+        # a move that would set two scripts of one kind side by side is not LaTeX (x_{a}^{b} -> x^{a}^{b})
+        movable = [m for m in scripts
+                   if not re.match(r"[_^]", text[m.end():m.end() + 1]) and not re.search(r"[_^](?:\{[^{}]*\}|\w)$",
+                                                                                      text[:m.start()])]
+        if movable:
+            out["script-move"] = lambda r, s=movable: (lambda m: text[:m.start()] + ("^" if m.group()[0] == "_" else "_")
+                                                       + text[m.start() + 1:])(r.choice(s))
     fr = list(re.finditer(r"\\[td]?frac\b", text))
     if fr:
         out["frac"] = lambda r, f=fr: (lambda m: text[:m.start()] + ("\\frac" if m.group() != "\\frac" else "\\tfrac")
@@ -95,7 +101,7 @@ def judged(path: str) -> dict:
     per = collections.defaultdict(lambda: {"pairs": 0, "found": 0})
     for ln in t.splitlines():
         p = ln.split()
-        if not p or p[0] not in ("G", "U", "R") or not p[1].startswith("L"):
+        if not p or p[0] not in ("G", "U", "R", "N") or not p[1].startswith("L"):
             continue
         i = int(p[1][1:])
         if p[0] == "G":
