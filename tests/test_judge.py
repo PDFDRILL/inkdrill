@@ -1297,6 +1297,20 @@ class ScanSwap(unittest.TestCase):
         _, out = _accent_case(d, name, page, read, route="scan")
         return [ln for ln in out if " swap " in ln], next(ln for ln in out if ln.startswith("SCAN1"))
 
+    def test_the_templates_leave_no_files(self):
+        # two full-page PGMs, ~35 MB each, were left per scan judge (board_run: 2.1 GB in a six-page gate)
+        keep = dict(scanjudge._SWAP_T)
+        scanjudge._SWAP_T.clear()
+        try:
+            with tempfile.TemporaryDirectory(prefix="test-swap-t-") as d:
+                T = scanjudge._swap_templates(d)
+                self.assertEqual(sorted(T), ["n", "t"])
+                self.assertNotEqual(T["t"][0], T["n"][0])
+                self.assertEqual(os.listdir(d), [])
+        finally:
+            scanjudge._SWAP_T.clear()
+            scanjudge._SWAP_T.update(keep)
+
     def test_a_swap_pays_and_the_right_reading_does_not(self):
         with tempfile.TemporaryDirectory(prefix="test-scan-swap-") as d:
             bad, s1 = self.swaps(d, "bad", self.PAGE, self.SWAP)

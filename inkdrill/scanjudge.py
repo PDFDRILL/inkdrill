@@ -54,6 +54,7 @@ import math
 import os
 import re
 import statistics
+import shutil
 import subprocess
 import sys
 
@@ -399,16 +400,21 @@ def _swap_templates(wd: str) -> dict:
     from .raster import InkMask
     d = os.path.join(wd, "swap-templates")
     os.makedirs(d, exist_ok=True)
-    with open(os.path.join(d, "t.tex"), "w") as fh:
-        fh.write("\\documentclass[10pt]{article}\\usepackage[T1]{fontenc}\\pagestyle{empty}\\begin{document}"
-                 "\\noindent t\\newpage\\noindent n\\end{document}\n")
-    subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "t.tex"], cwd=d, capture_output=True,
-                   check=True)
-    for ch, p in zip("tn", render(os.path.join(d, "t.pdf"), os.path.join(d, "tp"), dpi=SNIP_DPI)):
-        m = pnmio.load_mask(p, dpi=SNIP_DPI)
-        x0, y0, x1, y1 = components(p, SNIP_DPI)[0][:4]
-        rows = [m.data[y * m.width + x0: y * m.width + x1] for y in range(y0, y1)]
-        _SWAP_T[ch] = (classify.normalise(InkMask(b"".join(rows), x1 - x0, y1 - y0)), (x1 - x0) / max(y1 - y0, 1))
+    # the folder goes as soon as the templates are read: two full-page PGMs at SNIP_DPI, ~35 MB each, were left in
+    # every scan judge's work folder (board_run: 68 of them, 2.1 GB, in a six-page gate; glyphdrill3-66, 2026-12-02)
+    try:
+        with open(os.path.join(d, "t.tex"), "w") as fh:
+            fh.write("\\documentclass[10pt]{article}\\usepackage[T1]{fontenc}\\pagestyle{empty}\\begin{document}"
+                     "\\noindent t\\newpage\\noindent n\\end{document}\n")
+        subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "t.tex"], cwd=d,
+                       capture_output=True, check=True)
+        for ch, p in zip("tn", render(os.path.join(d, "t.pdf"), os.path.join(d, "tp"), dpi=SNIP_DPI)):
+            m = pnmio.load_mask(p, dpi=SNIP_DPI)
+            x0, y0, x1, y1 = components(p, SNIP_DPI)[0][:4]
+            rows = [m.data[y * m.width + x0: y * m.width + x1] for y in range(y0, y1)]
+            _SWAP_T[ch] = (classify.normalise(InkMask(b"".join(rows), x1 - x0, y1 - y0)), (x1 - x0) / max(y1 - y0, 1))
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
     return _SWAP_T
 
 
