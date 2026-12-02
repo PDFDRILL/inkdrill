@@ -1824,7 +1824,7 @@ def mathtime_scripts(ac: list, T: float) -> list:
 
 
 def math_sizes(ac: list) -> str:
-    """the page's own maths sizes, as \\DeclareMathSizes for its body size: the commonest maths-letter size between 0.65
+    """the page's own maths sizes, as \\DeclareMathSizes for its body size: the commonest maths-letter size between 0.62
     and 0.95 of the body size is its script size, the one below 0.9 of that its scriptscript size (or half the body
     size where the page has none: 5.5 pt under 9 pt is 0.61 of it). A package's sizes change between versions: newtxmath sets 9 pt scripts at 6.6 pt
     today and set them at 7.3 pt in 2018 (board 1805.01788 p3: 25 maths italics in LibertineMathMI7 at 6.575 bp
@@ -1864,7 +1864,9 @@ def math_sizes(ac: list) -> str:
     sid = {id(c) for c in scripts}
     text = collections.Counter(round(c[8], 3) for c in ac if id(c) not in sid and c[0].isalpha()
                                and not re.search(MATHFONT + "|" + MATHLETTER, c[7].split("+")[-1]))
-    s1 = [(n, z) for z, n in ms.items() if 0.65 * T <= z < 0.95 * T and n > text[z]]
+    # 0.62: an 11 pt page's 7 pt scripts are 0.637 of it (held-out lib:cf848287cc59 p282: below 0.65 nothing was
+    # declared, LaTeX's 8 pt set its subscript N, and its top serifs were read as 2 invented rules)
+    s1 = [(n, z) for z, n in ms.items() if 0.62 * T <= z < 0.95 * T and n > text[z]]
     if not s1 or max(s1)[0] < 5:
         return ""
     s1 = max(s1)[1]

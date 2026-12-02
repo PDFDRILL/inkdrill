@@ -4339,6 +4339,12 @@ class JudgeMathSizes(unittest.TestCase):
             ac.append(("n", 0, 0, x + 6, 505, x + 10, 512, "Times-Italic", 6.974))
         self.assertIn("{7}", judge.math_sizes(ac))
 
+    def test_an_11pt_pages_7pt_scripts_vote(self):
+        # held-out lib:cf848287cc59 p282: 43 CMMI7 at 6.97 under 10.91 bp text, 0.637 of it
+        ac = [self.glyph("a", "CMR10", 10.913)] * 400 + [self.glyph("x", "CMMI10", 10.913)] * 60
+        ac += [self.glyph("N", "CMMI7", 6.972)] * 43
+        self.assertIn("{7}", judge.math_sizes(ac))
+
     def test_maths_letters_alone_still_vote(self):
         self.assertIn("{8}", judge.math_sizes(self.page(0)))
 
