@@ -3277,6 +3277,19 @@ def wild_align(ca: list, cb: list) -> tuple:
     return pairs[::-1], ua[::-1], ub[::-1]
 
 
+#: characters that are one character to the alignment: SPELLINGS, and the micro sign beside the Greek mu. The page
+#: and the judge's rendering spell some differently (the page's U+22C5 dot operator, pdflatex's U+00B7 for \\cdot;
+#: Symbol's U+03BC, the rendering's U+00B5): as different keys, a run with one of them fell out of the pairing
+#: unpaired on both sides (held-out lib:4333fb33b38b p51: 3 page and 3 rendered dots in ours, 1 and 1 in MathPix).
+#: The pair keeps both characters; finding() judges them as before
+ALIGNED = {c: min(s) for s in SPELLINGS + [set("\u00b5\u03bc")] for c in s}
+
+
+def aligned(t: str) -> str:
+    u = html.unescape(t)
+    return ALIGNED.get(u, u) if len(u) == 1 else u
+
+
 def sequence_pairs(ca: list, cb: list) -> tuple:
     """the sequence pairing of two glyph orders: equal runs pair, and a replaced run of equal length pairs glyph for
     glyph (a different character is a finding); the rest is unpaired. A line with MathTime Pro 2 glyphs is aligned
@@ -3284,7 +3297,7 @@ def sequence_pairs(ca: list, cb: list) -> tuple:
     if any(wild(c[7]) for c in ca):
         return wild_align(ca, cb)
     pairs, ua, ub = [], [], []
-    sm = difflib.SequenceMatcher(a=[c[0] for c in ca], b=[c[0] for c in cb], autojunk=False)
+    sm = difflib.SequenceMatcher(a=[aligned(c[0]) for c in ca], b=[aligned(c[0]) for c in cb], autojunk=False)
     for op, a0, a1, b0, b1 in sm.get_opcodes():
         if op == "equal" or (op == "replace" and a1 - a0 == b1 - b0):
             pairs += list(zip(ca[a0:a1], cb[b0:b1]))

@@ -29,6 +29,13 @@ class PlantKinds(unittest.TestCase):
     def test_text_lines_take_no_maths_plants(self):
         self.assertEqual(sorted(P.plants(TEXT, False)), ["merge", "swap-other", "swap-similar", "text-face"])
 
+    def test_spelling_swaps_a_hyphen_and_an_en_dash(self):
+        got = P.plants("well-known results", False)["spelling"](random.Random(1))
+        self.assertEqual(got, "well\u2013known results")
+        self.assertEqual(P.plants("pages 3\u20134 here", False)["spelling"](random.Random(1)), "pages 3-4 here")
+        self.assertNotIn("spelling", P.plants("a -- b", False), "a LaTeX en dash is not a hyphen")
+        self.assertNotIn("spelling", P.plants("\\(a - b\\)", True), "maths minus: another kind (sign)")
+
     def test_command_names_are_never_planted_into(self):
         for k, f in P.plants("\\(\\alpha\\)", True).items():
             self.assertIn("\\alpha", f(random.Random(1)), k)

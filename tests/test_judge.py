@@ -4577,6 +4577,32 @@ class OwnFontFamilies(unittest.TestCase):
         self.assertNotIn("CharisSIL", g2)
 
 
+class AlignedSpellings(unittest.TestCase):
+    """two spellings of one character are one key to the line alignment: the page's U+22C5 and pdflatex's U+00B7 for
+    \\cdot fell out of the pairing on both sides (held-out lib:4333fb33b38b p51, ours 3+3 unpaired)"""
+
+    @staticmethod
+    def glyphs(chars):
+        return [(c, i, 0, 0, 0, 0, 0, "CMR10") for i, c in enumerate(chars)]
+
+    def test_a_dot_pairs_across_spellings(self):
+        # a replaced run of unequal length around the dot: "a⋅bc" against "a·b": the dot and a, b pair, c is extra
+        ca, cb = self.glyphs(["a", "&#x22c5;", "b", "c"]), self.glyphs(["a", "&#xb7;", "b"])
+        pairs, ua, ub = judge.sequence_pairs(ca, cb)
+        self.assertIn(("&#x22c5;", "&#xb7;"), [(p[0][0], p[1][0]) for p in pairs])
+        self.assertEqual(([u[0] for u in ua], ub), (["c"], []))
+        mu = judge.sequence_pairs(self.glyphs(["&#x3bc;", "x"]), self.glyphs(["&#xb5;"]))[0]
+        self.assertEqual([(p[0][0], p[1][0]) for p in mu], [("&#x3bc;", "&#xb5;")])
+
+    def test_another_character_is_still_another(self):
+        # an unequal replaced run of other characters stays unpaired, as before
+        ca, cb = self.glyphs(["a", "&#x22c5;", "&#x22c5;", "b"]), self.glyphs(["a", "x", "b"])
+        pairs, ua, ub = judge.sequence_pairs(ca, cb)
+        self.assertEqual(([u[0] for u in ua], [u[0] for u in ub]), (["&#x22c5;", "&#x22c5;"], ["x"]))
+        self.assertEqual(judge.aligned("&#x2013;"), judge.aligned("-"))
+        self.assertNotEqual(judge.aligned("a"), judge.aligned("b"))
+
+
 class OwnFaceIsMeasured(unittest.TestCase):
     """a face TeX cannot set (UNSETTABLE) that the page's own program sets is measured: held-out
     lib:434944130896 p5, Times New Roman by its own program, let 70 of 227 planted wrong letters go uncharged"""

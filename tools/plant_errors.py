@@ -17,6 +17,8 @@ Kinds (each line takes one, drawn by the seeded RNG among those that apply to it
   merge         two words of text joined (a space removed)      maths-space  \\, \\; \\quad removed
   face          a maths letter x -> \\mathrm{x}                    line-drop  a whole line emptied (own run)
   text-face     a word of text -> \\textbf{word} (\\textit{word} on a line that has \\textbf already)
+  spelling      a hyphen in text -> en dash (U+2013), or an en dash -> hyphen: two members of one judge.SPELLINGS
+                class, which the alignment treats as one key; only the ink can tell them apart
 Detected: the planted line has a finding (G with kind g or s, U, R, or N: not compiled) where the clean run had
 none on it; for
 line-drop, the page's unpaired page glyphs grow by at least half the dropped line's clean pairs.
@@ -95,6 +97,12 @@ def plants(text: str, formula: bool) -> dict:
         out["merge"] = lambda r, g=gaps: (lambda m: text[:m.start()] + text[m.end():])(r.choice(g))
     # a reading that names the wrong face of a word: the judge sets a line in the page's own family, so the face
     # the reading writes is what must still be charged (coordinator, 2026-12-02, the own-family gate)
+    # two spellings of one alignment key (judge.ALIGNED): the pairing joins them, so the ink must see the swap
+    # (coordinator, 2026-12-02, the spelling-class alignment gate)
+    dashes = [k for k in tpos if text[k] in "-\u2013" and not text[k - 1:k + 1] == "--" and text[k:k + 2] != "--"]
+    if dashes:
+        out["spelling"] = lambda r, d=dashes: (lambda k: text[:k] + ("\u2013" if text[k] == "-" else "-")
+                                               + text[k + 1:])(r.choice(d))
     words = [m for m in re.finditer(r"(?<![\\A-Za-z{])[A-Za-z]{3,}(?![A-Za-z}])", text)
              if all(k in tpos for k in range(m.start(), m.end()))]
     wrap = "\\textit" if "\\textbf" in text else "\\textbf"
