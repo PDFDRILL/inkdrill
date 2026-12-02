@@ -855,6 +855,86 @@ def latex_skip(pt: float) -> float:
     return near[1] if abs(near[0] - pt) < .06 else pt * 1.2
 
 
+_BOXES = {}
+
+
+def letter_boxes(path: str) -> dict:
+    """some letters' outline boxes (x0, x1, font units) in a font program, by fontforge"""
+    if path not in _BOXES:
+        code = ("import fontforge, sys\nf = fontforge.open(sys.argv[1])\n"
+                "print(' '.join('%s:%d,%d' % (g, f[g].boundingBox()[0], f[g].boundingBox()[2]) "
+                "for g in 'CDrmxBEn' if g in f and f[g].isWorthOutputting()))")
+        out = subprocess.run(["fontforge", "-lang=py", "-c", code, path], capture_output=True, text=True,
+                             timeout=120).stdout.split()
+        _BOXES[path] = {w.split(":")[0]: tuple(int(v) for v in w.split(":")[1].split(",")) for w in out if ":" in w}
+    return _BOXES[path]
+
+
+def urw_italic(src: str) -> bool:
+    """the page's Times-Italic program is URW's (NimbusRomNo9L-ReguItal, utmri8a), letter for letter: its outline
+    boxes equal URW's within 2 units. lib:bdac87f1694c, lib:a38c1f512260 and lib:55414ef637fe embed it under the name
+    Times-Italic; set from their own program the letters gained nothing and a long display re-paired worse"""
+    ref = kpse.which("utmri8a.pfb").strip()
+    if not ref:
+        return False
+    a, b = letter_boxes(src), letter_boxes(ref)
+    common = [g for g in a if g in b]
+    return len(common) >= 2 and all(abs(a[g][0] - b[g][0]) <= 2 and abs(a[g][1] - b[g][1]) <= 2 for g in common)
+
+
+def maths_copy(tag: str) -> str | None:
+    """a built text TFM as a maths letter font: the same glyphs (the same pfb, by its FontName) with no LIGTABLE. TeX
+    kerns and ligates consecutive letters of one font in maths too, and mathptmx's letters (zptmcmrm) carry neither:
+    with the page's text kerning lib:bdac87f1694c p50's long display drifted, an m paired with its neighbour's
+    partner (place -4.5) and letters went unpaired"""
+    mtag = tag.replace("-Italic", "-MathItalic", 1) if "-Italic" in tag else tag + "-Math"
+    src = ownfont.TFM.get(tag)
+    if not src:
+        return None
+    dst = os.path.join(os.path.dirname(src), mtag + ".tfm")
+    if not os.path.exists(dst):
+        pl = subprocess.run(["tftopl", src], capture_output=True, text=True, timeout=60).stdout
+        pl = re.sub(r"\(LIGTABLE\n(?:   .*\n)*   \)\n", "", pl)
+        pl = re.sub(r"\(BOUNDARYCHAR [^)]*\)\n", "", pl)
+        plf = dst[:-4] + ".pl"
+        with open(plf, "w") as fh:
+            fh.write(pl)
+        if subprocess.run(["pltotf", plf, dst], capture_output=True, text=True, timeout=60).returncode:
+            return None
+    ownfont.TFM[mtag] = dst
+    return mtag
+
+
+def mathtime_italic(ac: list, program, cache: str) -> str:
+    """on a MathTime page, the maths letters a-z A-Z from the page's own Times-Italic program (the own-font route's
+    make), declared as \\mathalpha symbols. MathTime sets its Latin letters in Times-Italic, and mathptmx, standing
+    in, takes URW's italic, which is not the close clone its roman is (C at x 66-689 against Adobe's 32-653): held-out
+    lib:d01eda628d3e p110, 37 italic letter findings in each column, MathPix .0256 -> .0087, ours .0240 -> .0158.
+    Not on a page with no MathTime: its Times-Italic letters beside Symbol (lib:4333fb33b38b p51, lib:2ffb2566c9f4 p78)
+    gained 3 to 8 findings of 40 (out/mathown, coordinator's kill line). Text and \\mathrm stay as they are"""
+    names = collections.Counter(c[7] for c in ac)
+    if not any(re.search(MATHTIME, n.split("+")[-1]) for n in names) or not ownfont.available():
+        return ""
+    itn = next((n for n, _ in names.most_common() if re.search(TIMES_ITALIC, n.split("+")[-1])
+                or re.search(r"Times\w*-Italic\d*$", n.split("+")[-1])), None)
+    src = program(itn) if itn else None
+    if not src or urw_italic(src):
+        return ""                                    # URW's own italic: mathptmx sets these very outlines
+    tag = ownfont.make(src, "i", False, cache, ownfont.tex_afm(itn))
+    if not tag:
+        return ""
+    mtag = maths_copy(tag)
+    if not mtag:
+        return ""
+    path, ename = ownfont.enc()
+    pfb = os.path.join(os.path.dirname(ownfont.TFM[tag]), tag + ".pfb")
+    return "\n".join(["\\pdfmapline{+%s %s \" %s ReEncodeFont \" <%s <%s}" % (mtag, tag, ename, path, pfb),
+                      "\\DeclareFontFamily{T1}{ownmit}{}", "\\DeclareFontShape{T1}{ownmit}{m}{it}{<-> %s}{}" % mtag,
+                      "\\DeclareSymbolFont{ownletters}{T1}{ownmit}{m}{it}"]
+                     + ["\\DeclareMathSymbol{%s}{\\mathalpha}{ownletters}{`%s}" % (ch, ch)
+                        for ch in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"])
+
+
 def times_parens(pdf: str, page: int) -> bool:
     """the page prints MathTime and ( but no ( in a MathTime font (MT_PARENS); a page set with mathptmx itself
     (lib:58b03e9a7cdb p263) prints no MathTime, and its maths ( ) are CM's"""
@@ -3149,6 +3229,9 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                                  NFSS.get(fam) in SANS_NFSS, NFSS.get(fam, "cmr"), os.path.join(wd, "own"))
         if own_pre:
             pre = pre + "\n" + own_pre if pre else own_pre
+        mit = mathtime_italic(ac, program, os.path.join(wd, "own"))
+        if mit:
+            pre = pre + "\n" + mit if pre else mit
 
     def own(texts, sizes, pre, wd):                 # one page alone: a group of one, the fonts' page included
         pdf, got = compile_group([(texts, sizes)], pre, wd)

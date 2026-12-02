@@ -4380,6 +4380,15 @@ class JudgeMathTimeParens(unittest.TestCase):
     """MathTime prints maths ( ) from Times-Roman; mathptmx's operators font takes CM's (held-out lib:55414ef637fe p63:
     40 maths parens flagged)"""
 
+    def test_urws_italic_is_told_from_another_design(self):
+        # the page's own italic only where it is not URW's: lib:bdac87f1694c embeds URW's under the name Times-Italic
+        urw, pal = (subprocess.run(["kpsewhich", n], capture_output=True, text=True).stdout.strip()
+                    for n in ("utmri8a.pfb", "uplri8a.pfb"))
+        if not (urw and pal and shutil.which("fontforge")):
+            self.skipTest("needs utmri8a.pfb, uplri8a.pfb and fontforge")
+        self.assertTrue(judge.urw_italic(urw))
+        self.assertFalse(judge.urw_italic(pal))
+
     def test_only_where_mathtime_has_no_parens_of_its_own(self):
         st = ('<font name="AB+Times-Roman" size="9.96"><char c="(" x="1"/><char c="a" x="2"/>'
               '<font name="CD+MTMI" size="9.96"><char c="x" x="3"/>')
