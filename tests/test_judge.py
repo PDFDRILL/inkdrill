@@ -222,12 +222,20 @@ class JudgeBornDigital(unittest.TestCase):
         keep = judge.UNSETTABLE
         judge.UNSETTABLE = re.compile(r"^CMR")
         try:
-            um, _ = self.run_judge(planted_doc, "unsettable-cmr")
+            um, rows = self.run_judge(planted_doc, "unsettable-cmr")
         finally:
             judge.UNSETTABLE = keep
-        self.assertEqual(um["glyph"], 0)
+        # the same character in the stand-in's design is never a glyph finding; a different character the page's
+        # glyph name confirms is one, the ink being the stand-in's (twin_strict, 2026-12-02: planted e -> c in Myriad,
+        # Optima, Times New Roman were counted as nothing)
+        self.assertFalse([r for r in rows if r[2] == r[3] and r[-1] == "g"], "a pair of one character")
+        if self.ROUTE == "glyph":                  # glyph names: the page's character is confirmed (twin_strict)
+            self.assertEqual(um["glyph"], sum(1 for r in rows if r[2] != r[3] and r[-1] == "g"))
+            self.assertGreaterEqual(um["glyph"], res["glyph"], "every planted letter, the thin ones too")
+        else:                                      # the reference route reads no glyph names: as before
+            self.assertEqual(um["glyph"], 0)
         self.assertEqual(um["unmeasurable"], um["glyphs"])
-        for k in ("glyphs", "flagged", "style", "a_unpaired", "b_unpaired"):
+        for k in ("glyphs", "style", "a_unpaired", "b_unpaired"):
             self.assertEqual(um[k], res[k], k)
 
     def test_threshold_is_the_frozen_value(self):
@@ -4534,6 +4542,28 @@ class JudgeBarsOnInk(unittest.TestCase):
         self.assertFalse(judge.bar_on_ink(self.page(0, 0), self.bar()), "nothing there")
         self.assertFalse(judge.bar_on_ink(self.page(90, 115), self.bar()), "a 25 px block is no stroke")
         self.assertFalse(judge.bar_on_ink(self.page(102, 105, 40, 60), self.bar()), "a stroke a quarter its height")
+
+
+class JudgeTwins(unittest.TestCase):
+    """two different characters, where the page's glyph name confirms its own, are judged at TWIN_THRESHOLD, and count
+    in a face TeX cannot set too (planted errors: - -> + missed 64 of 70 at 7 pt, e -> c in Myriad, Optima)"""
+
+    def test_trusted_only(self):
+        self.assertTrue(judge.twin_strict("&#x2212;", "+", "minus"))
+        self.assertTrue(judge.twin_strict("e", "c", "e"))
+        self.assertFalse(judge.twin_strict("!", "&#x2192;", "arrowright"), "the page's text layer misnames its arrow")
+        self.assertFalse(judge.twin_strict("&#xfffd;", ")", "g12"), "an unknown character")
+        self.assertFalse(judge.twin_strict("&#x2013;", "&#x2212;", "endash"), "one character's spellings")
+        self.assertFalse(judge.twin_strict("e", "e", "e"))
+
+    def test_the_stricter_threshold(self):
+        self.assertTrue(judge.glyph_flag(4, None, "&#x2212;", "+", strict=True))
+        self.assertFalse(judge.glyph_flag(4, None, "&#x2212;", "+", strict=False))
+        self.assertFalse(judge.glyph_flag(1, None, "&#x2212;", "+", strict=True))
+
+    def test_an_unsettable_face_counts_a_trusted_other_character(self):
+        self.assertEqual(judge.finding("e", "c", "b", "b", 1, trusted=True), "glyph")
+        self.assertEqual(judge.finding("e", "c", "b", "b", 1, trusted=False), "")
 
 
 class JudgeFreeFaces(unittest.TestCase):

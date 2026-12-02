@@ -1219,13 +1219,52 @@ def resized(za: float, zb: float, body: float) -> bool:
     return SIZE_MIN < abs(za / zb - 1) <= SIZE_STEP
 
 
-def glyph_flag(solid: int, holes: tuple | None, t: str, tb: str) -> bool:
+def glyph_flag(solid: int, holes: tuple | None, t: str, tb: str, strict: bool = False) -> bool:
     """a pair is flagged at solid >= THRESHOLD, or when its two glyphs have another number of holes: then it is another
     glyph, however thin the stroke that makes the difference (e -> c: the crossbar, solid 4 at 10 pt). Holes tell two
     LETTERS apart only: two of one letter are told apart by their ink alone, since a stroke under a pixel wide can
     close an eye on one side and leave it open on the other (board 113 lib:3fe71b4ef018 p328 L20: the subscript e of
     alpha_e at 7 pt, xor 1 px on its own, its eye open on the page and closed in Nimbus)"""
-    return solid >= THRESHOLD or (holes is not None and holes[0] != holes[1] and t != tb)
+    return (solid >= (TWIN_THRESHOLD if strict else THRESHOLD)
+            or (holes is not None and holes[0] != holes[1] and t != tb))
+
+
+#: the solid count a pair of two DIFFERENT characters is flagged at, where the page's character is trusted
+#: (`twin_strict`): the stroke that tells them apart may be thin. Planted errors (tools/plant_errors.py, dff4249):
+#: a - read as + was missed 64 of 70 times at 7 pt (the + 's stem: xor 19, solid 4), e -> c 164 of 1906, l -> 1,
+#: 0 -> O likewise; the THRESHOLD was set for two glyphs of ONE character
+TWIN_THRESHOLD = 2
+#: characters that are one character in two spellings: no stricter test between them
+SPELLINGS = [set("-\u2010\u2011\u2012\u2013\u2014\u2212"), set("'\u2019\u2018`\u00b4\u2032"),
+         set('"\u201c\u201d\u2033'), set("|\u2223"), set("~\u223c\u02dc"), set("*\u2217"),
+         set("\u00b7\u22c5\u2219"), set("\u2225\u2016")]
+_NAME_CHAR = None
+
+
+def name_char(name: str) -> str | None:
+    """a glyph name's character: Adobe's glyph list, uniXXXX/uXXXX[XX], a one-letter name; else None"""
+    global _NAME_CHAR
+    if _NAME_CHAR is None:
+        _NAME_CHAR = {v: k for k, v in setter_mod.agl().items()}
+    n = (name or "").split(".")[0]
+    m = re.fullmatch(r"uni([0-9A-F]{4})|u([0-9A-F]{4,6})", n)
+    if m:
+        return chr(int(m[1] or m[2], 16))
+    if len(n) == 1:
+        return n
+    return _NAME_CHAR.get(n)
+
+
+def twin_strict(t: str, tb: str, ga: str) -> bool:
+    """a pair whose characters differ, outside TWINS, where the page's glyph NAME gives the page's character: then
+    the reading's other character is a reading error however thin its difference in ink, and TWIN_THRESHOLD applies
+    (SPELLINGS: one character's spellings, never strict).
+    Where the name says otherwise or nothing (a page whose text layer reads ! for its arrow, D for =, numbered glyphs),
+    the page's character is not trusted and THRESHOLD stays"""
+    a, b = html.unescape(t), html.unescape(tb)
+    if a == b or len(a) != 1 or len(b) != 1 or any(a in s and b in s for s in SPELLINGS):
+        return False
+    return name_char(ga) == a
 
 
 def glyph_scores(side_a: tuple, side_b, spec_b, bpdf: str, ac: list, work: list, wd: str, res, bo: int = 0) -> tuple:
@@ -2810,13 +2849,16 @@ def same_letter(t: str, tb: str, sa: str, sb: str) -> bool:
     return "c" in sa + sb and len(t) == len(tb) == 1 and t.lower() == tb.lower()
 
 
-def finding(t: str, tb: str, sa: str, sb: str, um: int) -> str:
+def finding(t: str, tb: str, sa: str, sb: str, um: int, trusted: bool = False) -> str:
     """what a flagged pair counts as: "glyph", "style" or nothing. Another character is a glyph finding whatever the two
     faces (T-0158 gate: a reading's b for the page's a, the page in LinLibertineI and the snippet in LibertineMathMI,
     read as style and left the residual 0); the same character in another face is style (bold or italic lost); the
     same character in the same face is a glyph finding unless the face cannot be set (unmeasurable)."""
     if t != tb and not same_letter(t, tb, sa, sb):
-        return "" if um else "glyph"
+        # in a face TeX cannot set the ink is the stand-in's and says nothing, but a character the page's glyph name
+        # confirms still does (`twin_strict`): planted e -> c in MyriadPro, Optima, TimesNewRomanPSMT were flagged and
+        # counted as nothing
+        return "" if um and not trusted else "glyph"
     # in a face TeX cannot set, the stand-in's fonts are not named as maths (mathptmx's Nimbus italic and
     # StandardSymL for MathTime's MTMI and MTSY), so x alone is the judge's, not the reading's: held-out
     # lib:a30b60dd1ebb p16, 145 MTMI letters xi against i and 49 MTSY symbols x against -, in both columns
@@ -2927,7 +2969,7 @@ def maths_face(t: str, sa: str, sb: str, fa: str, fb: str) -> bool:
 
 
 def count(res, t: str, tb: str, sa: str, sb: str, fa: str, flag: bool, pl: float, stand: bool = False,
-          maths: bool = False, shape: int | None = None) -> str:
+          maths: bool = False, shape: int | None = None, trusted: bool = False) -> str:
     """one judged pair into the page's counts: flagged by its ink, a glyph or style finding by `finding`; a pair
     whose ink agrees but which sits more than PLACE of its size off its place (`placed`) is a glyph finding and
     `misplaced`, in an unmeasurable face too: its place is read from the page's text, not from a font program.
@@ -2956,7 +2998,7 @@ def count(res, t: str, tb: str, sa: str, sb: str, fa: str, flag: bool, pl: float
     res["unmeasurable"] += um
     if flag:
         res["flagged"] += 1
-        kind = finding(t, tb, sa, sb, um)
+        kind = finding(t, tb, sa, sb, um, trusted)
         if kind == "style" and maths:
             res["maths_style"] += 1
             kind = "glyph"
@@ -3645,16 +3687,19 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 xo, so, pc = r[:3]
                 holes = r[3:5] if len(r) >= 5 and min(r[3:5]) >= 0 else None
                 shape = wild_shape(r, near.get((i, k), ()), html.unescape(tb)) if wild(fa) else None
-                flag = glyph_flag(so, holes, t, tb) if shape is None else shape >= MARGIN
+                ga, gb = gnames.get((i, k), ("", ""))
+                trusted = twin_strict(t, tb, ga)
+                flag = glyph_flag(so, holes, t, tb, trusted) if shape is None else shape >= MARGIN
+                if trusted and unsettable(fa):         # the stand-in's ink says nothing there; the character does
+                    flag = True
                 if id(pairs[k][0]) in bar_pairs:    # a bar against a drawn stroke pairs as rules do (bar_on_ink)
                     flag = not bar_on_ink(page400.get(), pairs[k][0])
-                ga, gb = gnames.get((i, k), ("", ""))
                 sa, sb = face(fa, ga), face(fb, gb)
                 if maths_digit(t, tb, fa, fb, fam) and "x" not in sa:
                     sa = "x" if sa == "-" else sa + "x"  # a digit the page set as maths, the reading as text
                 pl = places[i][k]
                 stand = set_by == "setter" and setter_mod.stand_in(fa, fb)
-                kind = count(res, t, tb, sa, sb, fa, flag, pl, stand, maths_face(t, sa, sb, fa, fb), shape)
+                kind = count(res, t, tb, sa, sb, fa, flag, pl, stand, maths_face(t, sa, sb, fa, fb), shape, trusted)
                 print(f"G L{i} {t} {tb} {int(t == tb)} {xo} {so} {pc} {int(flag or abs(pl) > PLACE)} {sa} {sb} {fa} "
                       f"{pbox((t, ax, ay, qx0, qy0, qx1, qy1))} {round(pl, 3) + 0.0:.3f} {kind}", file=out)
             if is_formula(ln) and pairs:
