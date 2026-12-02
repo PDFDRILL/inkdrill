@@ -4498,6 +4498,12 @@ class JudgeBuiltUpPieces(unittest.TestCase):
 class JudgeStandInFaces(unittest.TestCase):
     """in a face TeX cannot set, the stand-in's missing maths mark is no style finding; a lost italic still is"""
 
+    def test_txfonts_typewriter_is_mono(self):
+        # txfonts' txtt and txbtt and newtx's t1xtt carry no size digit (pdfdrill-51; coordinator, 2026-12-02):
+        # heldout2 p1272-beyer p6's code, set right in \\texttt, was charged as a face difference
+        self.assertEqual([judge.style(n) for n in ("ABCDEF+txtt", "txbtt", "t1xtt", "CMTT10", "txsys")],
+                         ["m", "mb", "m", "m", ""])
+
     def test_mathtime_letters_and_symbols(self):
         self.assertEqual(judge.finding("u", "u", "xi", "i", 1), "", "MTMI u against mathptmx's u")
         self.assertEqual(judge.finding("+", "+", "x", "-", 1), "", "MTSY + against StandardSymL's +")

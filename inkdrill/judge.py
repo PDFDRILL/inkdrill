@@ -331,8 +331,8 @@ def style(font: str) -> str:
     if mt:
         return "x" + ("b" if re.match(r"[bh]", mt.group(2)) else "") + ("i" if mt.group(1) == "mi" else "")
     return (("x" if re.search(r"eurm|eusm|eufm|euex|cmmi|cmsy|cmex|msbm|msam|lmmath|lm(?:mi|sy|ex)\d", f) else "")
-            + ("m" if re.search(r"mono|monl|courier|cmtt|inconsolata|typewriter|tt\d", f) else "")
-            + ("b" if re.search(r"bold|medi|bx|black|semibold|demi", f) else "")
+            + ("m" if re.search(r"mono|monl|courier|cmtt|inconsolata|typewriter|tt\d|^t1?xb?tt$|^txb?tt$", f) else "")
+            + ("b" if re.search(r"bold|medi|bx|black|semibold|demi|^t1?xbtt$", f) else "")
             + ("i" if re.search(r"ital|obli|ti\d|(?<!de)mi\d|slant|it$|^cm(?:bx)?sl|^cmss(?:bxo|i)\d", f) else "")   # Demi3: no mi3; CMSL, CMBXSL, CMSLTT, CMSSI, CMSSBXO slanted
             + ("c" if re.search(r"smallca|small-caps|csc\d", f) else ""))
 
@@ -761,6 +761,13 @@ def font_preamble(pdf: str, page: int) -> tuple[str, str]:
         pre.append(OT1_TT)                            # whose m and - differ (board lib:d68e0271bd4d p334, 10 glyphs)
     if any(re.match(CM_SLANTED, n) for n in glyphs):   # its slanted faces too (OT1_SL)
         pre.append(OT1_SL)
+    # its typewriter in txfonts' own: read as typewriter since txtt/txbtt/t1xtt are (style), a right \\texttt is then
+    # compared on shape, and the judge's cm-super typewriter differs from txtt in every glyph (heldout2 p1272-beyer p6:
+    # ours' code, 323 glyph findings against the page's txtt)
+    if any(re.match(r"txb?tt$", n) for n in glyphs):
+        pre.append(r"\DeclareTextFontCommand{\texttt}{\fontencoding{OT1}\fontfamily{txtt}\selectfont}")
+    elif any(re.match(r"t1xb?tt$", n) for n in glyphs):
+        pre.append(r"\renewcommand{\ttdefault}{txtt}")
     if any(re.match(CM_SANS, n) for n in glyphs):      # its sans (OT1_SF)
         pre.append(OT1_SF)
     if any(re.match(r"CMCSC\d", n) for n in glyphs):   # its small caps
