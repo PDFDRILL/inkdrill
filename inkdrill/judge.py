@@ -286,6 +286,10 @@ def _font_family(f: str) -> tuple:
                    or next((NFSS[x] for r, _, x in FAMILIES if re.search(r, f)), None))
 
 
+#: a font ownfont made from a page's program, as pdflatex names it in the snippet (ownfont.make: O<hash>-<face>)
+OWN_TAG = re.compile(r"^O[0-9a-f]{6}-")
+
+
 def trace_gids(trace: str, pno: int) -> dict:
     """page font name -> {glyph id: Unicode} as the page's `mutool trace` pairs them: one character per glyph id,
     a glyph id with two readings dropped (ownfont names a CID subset's glyphs by it)"""
@@ -3732,7 +3736,10 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 trusted = twin_strict(t, tb, ga) and not (
                     "\\textsc" in ln.get("text", "") and html.unescape(t) == html.unescape(tb).upper())
                 flag = glyph_flag(so, holes, t, tb, trusted) if shape is None else shape >= MARGIN
-                own = fa.split("+")[-1] in own_fams    # set in the page's own program: measured
+                # measured where the page's own program drew BOTH sides: a face in own_fams that the reading set in
+                # maths (\\mathrm{K}: TeX's maths roman, not the page's Times Ten) is two designs again (held-out
+                # lib:7e9f02b4f39f p287 at 7055e8b, MathPix 3/4 -> 2/4 formulas exact on \\mathrm{K}_5, \\mathrm{A}_1)
+                own = fa.split("+")[-1] in own_fams and bool(OWN_TAG.match(fb.split("+")[-1]))
                 if trusted and unsettable(fa) and not own:  # the stand-in's ink says nothing there; the character does
                     flag = True
                 if id(pairs[k][0]) in bar_pairs:    # a bar against a drawn stroke pairs as rules do (bar_on_ink)

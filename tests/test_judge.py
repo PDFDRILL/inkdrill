@@ -4583,6 +4583,14 @@ class OwnFaceIsMeasured(unittest.TestCase):
         self.assertEqual(judge.count(res, "a", "a", "-", "-", "TimesNewRomanPSMT", False, 0.0, own=True), "-")
         self.assertEqual(res["glyph"], 1, "an agreeing pair stays no finding")
 
+    def test_only_a_glyph_from_the_own_program_is_own(self):
+        # \\mathrm{K} in maths on a Times Ten page: TeX's maths roman against the page's own Times Ten, two designs
+        # (held-out lib:7e9f02b4f39f p287 at 7055e8b, MathPix 3/4 -> 2/4 formulas exact)
+        for name in ("O1a2b3c-Regular", "ABCDEF+O1a2b3c-BoldItalic", "Of62538-MonoRegular"):
+            self.assertTrue(judge.OWN_TAG.match(name.split("+")[-1]), name)
+        for name in ("CMR10", "NimbusRomNo9L-Regu", "TimesTen-Roman", "Optima-Bold", "OT1cmr"):
+            self.assertFalse(judge.OWN_TAG.match(name), name)
+
 
 @unittest.skipUnless(all(shutil.which(t) for t in ("fontforge", "afm2tfm", "tftopl", "kpsewhich")),
                      "needs fontforge, afm2tfm, tftopl")
@@ -4619,6 +4627,8 @@ class OwnFontCidSubset(unittest.TestCase):
             self.assertIsNone(ownfont.make(ttf, "", False, os.path.join(d, "none")), "no names: no TFM, as before")
             tag = ownfont.make(ttf, "", False, os.path.join(d, "named"), None, gids)
             self.assertIsNotNone(tag)
+            # a glyph drawn from it is the page's own design: judge.OWN_TAG knows it by the name make gives it
+            self.assertTrue(judge.OWN_TAG.match(tag), tag)
             afm = open(os.path.join(d, "named", tag + ".afm"), encoding="latin-1").read()
             for n in ("A", "n", "a", "h", "m", "e", "g", "i", "l", "t"):
                 self.assertRegex(afm, r"\bN %s ;" % n)
