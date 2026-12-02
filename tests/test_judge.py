@@ -4521,8 +4521,9 @@ class JudgeFreeFaces(unittest.TestCase):
 
     def test_scaled_opentype_maths_is_set_at_its_own_size(self):
         got = judge.math_sizes(self.chars(13.188))
-        m = re.fullmatch(r"\\DeclareMathSizes\{([\d.]+)\}\{([\d.]+)\}\{([\d.]+)\}\{([\d.]+)\}", got)
+        m = re.match(r"\\DeclareMathSizes\{([\d.]+)\}\{([\d.]+)\}\{([\d.]+)\}\{([\d.]+)\}", got)
         self.assertIsNotNone(m, got)
+        self.assertIn(r"\DeclareSymbolFont{letters}{OML}{lmfm}{m}{it}", got, "and Latin Modern's three designs")
         self.assertAlmostEqual(float(m[2]) / float(m[1]), 13.188 / 11.017641, delta=0.01)
         self.assertAlmostEqual(float(m[3]) / float(m[2]), 0.7, delta=0.01)
 
