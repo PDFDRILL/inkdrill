@@ -349,7 +349,12 @@ def group(name: str) -> str:
     Arial-BoldMT, TimesNewRomanPSMT and TimesNewRomanPS-BoldMT are one family)"""
     n = OBFUSCATION.sub("", name.split("+")[-1])
     n = re.split(r"[-,]", n)[0]
-    return re.sub(r"(?:PS)?MT$|PS$", "", n)
+    n = re.sub(r"(?:PS)?MT$|PS$", "", n)
+    # a face glued on without a hyphen (FormataOTFMdIt, FormataOTFMd beside FormataOTF-Reg: held-out
+    # lib:a9db7ec66ffd p2's italic was a family of its own, so \\textit on a Formata line met the stand-in's).
+    # Not Cond (another width, its own design) and not Roman (TimesNewRoman would lose its name)
+    return re.sub(r"(?<=[a-z0-9A-Z])(?:Md|Medium|Medi|Bd|Bold|It|Ital|Italic|Reg|Regular|Lt|Light|Bk|Book|Sb|"
+                  r"Semibold|SemiBold|Obl|Oblique)+$", "", n) or n
 
 
 #: sans families by name, for a family TeX's maps do not know (FormataOTF, ArialUnicodeMS, OfficinaSans)

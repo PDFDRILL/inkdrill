@@ -4548,7 +4548,9 @@ class OwnFontFamilies(unittest.TestCase):
         for name, fam in (("ABCDEF+ArialMT", "Arial"), ("Arial-BoldMT", "Arial"), ("Arial,Bold", "Arial"),
                           ("TimesNewRomanPSMT", "TimesNewRoman"), ("TimesNewRomanPS-BoldMT", "TimesNewRoman"),
                           ("FormataOTF-Reg", "FormataOTF"), ("TimesLTStd-Italic", "TimesLTStd"),
-                          ("HkdspqLpfnkjKhtxrsTimes-Italic", "Times")):
+                          ("HkdspqLpfnkjKhtxrsTimes-Italic", "Times"), ("FormataOTFMdIt", "FormataOTF"),
+                          ("FormataOTFMd", "FormataOTF"), ("FormataOTFCond-Md", "FormataOTFCond"),
+                          ("TimesTen-Roman", "TimesTen"), ("MinionPro-It", "MinionPro")):
             self.assertEqual(ownfont.group(name), fam, name)
 
     def test_sans_by_name(self):
