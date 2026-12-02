@@ -171,6 +171,12 @@ FAMILIES = [  # (regex on the PDF font name, preamble, family)
 #: beside txsys, txexs, ntxsy*: board 1805.01788 p3, Libertine, set in txfonts read glyph 2704 of 5104). Its Times
 #: brackets and letters, where newtxmath's differ (held-out lib:1184a1a2e3b8 p290: a right \\[ 1\\leq G(P)\\leq S \\] flagged on ( and ); with txfonts the
 #: hybrid reading .0325 -> .0024, ours .0236 -> .0057, MathPix .0276 -> .0032)
+#: a MathTime page's maths ( ) where it prints them in Times-Roman: mathptmx's operators font takes CM's (held-out
+#: lib:55414ef637fe p63: 40 of MathPix's 53 glyph findings were maths parens; with Times', MathPix .0347 -> .0111,
+#: ours .0474 -> .0260). Not where MTMI carries its own ( ), as an older MathTime does (lib:bdac87f1694c p50: 25 in
+#: MTMI3, and Times' parens there moved a display's layout, 21 page glyphs unpaired)
+MT_PARENS = (r"\DeclareSymbolFont{tparens}{OT1}{ptm}{m}{n}"
+             r"\DeclareMathSymbol{(}{\mathopen}{tparens}{40}\DeclareMathSymbol{)}{\mathclose}{tparens}{41}")
 MATHFAM = [(r"EURM", r"\usepackage{eulervm}"), (r"^tx(?:sy|ex)\d*$", r"\usepackage{txfonts}"),
            (r"NewTXMI|ntxmi|txmi|TXMI", r"\usepackage{newtxmath}"),
            (r"zplm|NewPXMI|pxmi", r"\usepackage{newpxmath}"),
@@ -764,6 +770,8 @@ def font_preamble(pdf: str, page: int) -> tuple[str, str]:
     if (fam == "cm" and cm_text > t1_text
             and PK_PRE not in pre and not any(re.match(r"SF[A-Z]{2}\d{4}$", n) for n in glyphs)):
         pre += [x for x in (OT1_QUOTES, OT1_ACCENTS, OT1_UNDERSCORE) if x not in pre]
+    if r"\usepackage{mathptmx}" in pre and times_parens(pdf, page):
+        pre.append(MT_PARENS)
     if scaled_cmex(pdf, page):
         pre.append(CMEX_SCALED)
     return fam, "\n".join(x for x in pre if x)
@@ -830,6 +838,22 @@ def latex_skip(pt: float) -> float:
     """the \\baselineskip LaTeX sets a size at; 1.2 times a size it has no entry for"""
     near = min(LATEX_SKIP, key=lambda x: abs(x[0] - pt))
     return near[1] if abs(near[0] - pt) < .06 else pt * 1.2
+
+
+def times_parens(pdf: str, page: int) -> bool:
+    """the page prints MathTime and ( but no ( in a MathTime font (MT_PARENS); a page set with mathptmx itself
+    (lib:58b03e9a7cdb p263) prints no MathTime, and its maths ( ) are CM's"""
+    st = stext(pdf, str(page))
+    if not any(re.search(MATHTIME, n.split("+")[-1]) for n in re.findall(r'<font name="([^"]*)"', st)):
+        return False
+    font, n, mt = None, 0, 0
+    for m in re.finditer(r'<font name="([^"]*)"|<char c="\("', st):
+        if m[1] is not None:
+            font = m[1]
+        elif font:
+            n += 1
+            mt += bool(re.search(MATHTIME, font.split("+")[-1]))
+    return n > 0 and mt == 0
 
 
 def scaled_cmex(pdf: str, page: int) -> bool:

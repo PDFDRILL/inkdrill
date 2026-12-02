@@ -4358,6 +4358,45 @@ class JudgeMathSizes(unittest.TestCase):
             self.assertIn(judge.CMEX_SCALED, judge.font_preamble(os.path.join(d, "nine.pdf"), 1)[1])
 
 
+class JudgeMathTimeParens(unittest.TestCase):
+    """MathTime prints maths ( ) from Times-Roman; mathptmx's operators font takes CM's (held-out lib:55414ef637fe p63:
+    40 maths parens flagged)"""
+
+    def test_only_where_mathtime_has_no_parens_of_its_own(self):
+        st = ('<font name="AB+Times-Roman" size="9.96"><char c="(" x="1"/><char c="a" x="2"/>'
+              '<font name="CD+MTMI" size="9.96"><char c="x" x="3"/>')
+        old = judge.stext
+        try:
+            judge.stext = lambda pdf, pages: st
+            self.assertTrue(judge.times_parens("p.pdf", 1))
+            judge.stext = lambda pdf, pages: st + '<char c="(" x="4"/>'   # a ( in MTMI: an older MathTime's own
+            self.assertFalse(judge.times_parens("p.pdf", 1))
+            judge.stext = lambda pdf, pages: '<font name="CD+MTMI" size="9.96"><char c="x" x="3"/>'
+            self.assertFalse(judge.times_parens("p.pdf", 1), "no ( at all")
+            judge.stext = lambda pdf, pages: ('<font name="AB+Times-Roman" size="9.96"><char c="(" x="1"/>'
+                                              '<font name="CD+CMMI10" size="9.96"><char c="x" x="3"/>')
+            self.assertFalse(judge.times_parens("p.pdf", 1), "no MathTime: a mathptmx page's maths ( ) are CM's")
+        finally:
+            judge.stext = old
+
+    @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+    def test_the_parens_are_times_and_letters_stay_maths(self):
+        # only ( and ) move: a maths letter keeps its maths italic (a \\mathrm{x} still differs from $x$, S2)
+        with tempfile.TemporaryDirectory(prefix="test-judge-mtp-") as d:
+            with open(os.path.join(d, "p.tex"), "w") as fh:
+                fh.write("\\documentclass{article}\\usepackage{mathptmx}" + judge.MT_PARENS +
+                         "\\pagestyle{empty}\\begin{document}$f(x)$ $\\mathrm{x}$\\end{document}\n")
+            subprocess.run(["pdflatex", "-interaction=nonstopmode", "p.tex"], cwd=d, capture_output=True, check=True)
+            tr = subprocess.run(["mutool", "trace", os.path.join(d, "p.pdf"), "1"], capture_output=True, text=True).stdout
+        font = {}
+        for sp in re.split(r"<span ", tr)[1:]:
+            f = re.search(r'font="([^"]*)"', sp)[1].split("+")[-1]
+            for u in re.findall(r'unicode="([^"]*)"', sp):
+                font.setdefault(u, set()).add(f)
+        self.assertTrue(all(re.search(r"Nimbus|Times|ptm", f) for f in font["("] | font[")"]), font)
+        self.assertEqual(len(font["x"]), 2, "the maths x and the \\mathrm x come from two fonts: " + str(font["x"]))
+
+
 class JudgeFreeFaces(unittest.TestCase):
     """held-out pages that were FONT_UNMAPPED (census 2026-12-01): faces of the same design free in TeX Live, an
     OpenType maths font, pdfTeX's PK bitmap fonts by their F<n> names"""
