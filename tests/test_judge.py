@@ -4357,6 +4357,14 @@ class JudgeMathSizes(unittest.TestCase):
         ac += [self.glyph("N", "CMMI7", 6.972)] * 43
         self.assertIn("{7}", judge.math_sizes(ac))
 
+    def test_an_opentype_maths_page_takes_three_designs(self):
+        # held-out Chats-5 p6: LatinModernMath at 13.06 pt, its script alternates (the 7 pt design) at 9.14
+        d = judge.otf_designs(13.06, 9.14, 6.53)
+        self.assertIn("<-7.84> lmmi5 <7.84-11.1> lmmi7 <11.1-> lmmi10", d)
+        self.assertIn("rm-lmr7", d)
+        self.assertIn(r"\DeclareSymbolFont{letters}{OML}{lmfm}{m}{it}", d)
+        self.assertEqual([judge.style(n) for n in ("lmmi7", "lmsy10", "lmex10")], ["xi", "x", "x"])
+
     def test_maths_letters_alone_still_vote(self):
         self.assertIn("{8}", judge.math_sizes(self.page(0)))
 

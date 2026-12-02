@@ -330,7 +330,7 @@ def style(font: str) -> str:
     mt = re.match(r"r?mt2?(mi|sy|ex|ms)([a-z0-9]{0,3})$", f)         # MathTime: MTMI, MTMIB, MTSYN, MTEX, MT2MIT
     if mt:
         return "x" + ("b" if re.match(r"[bh]", mt.group(2)) else "") + ("i" if mt.group(1) == "mi" else "")
-    return (("x" if re.search(r"eurm|eusm|eufm|euex|cmmi|cmsy|cmex|msbm|msam|lmmath", f) else "")
+    return (("x" if re.search(r"eurm|eusm|eufm|euex|cmmi|cmsy|cmex|msbm|msam|lmmath|lm(?:mi|sy|ex)\d", f) else "")
             + ("m" if re.search(r"mono|monl|courier|cmtt|inconsolata|typewriter|tt\d", f) else "")
             + ("b" if re.search(r"bold|medi|bx|black|semibold|demi", f) else "")
             + ("i" if re.search(r"ital|obli|ti\d|(?<!de)mi\d|slant|it$|^cm(?:bx)?sl|^cmss(?:bxo|i)\d", f) else "")   # Demi3: no mi3; CMSL, CMBXSL, CMSLTT, CMSSI, CMSSBXO slanted
@@ -1918,6 +1918,24 @@ def mathtime_scripts(ac: list, T: float) -> list:
     return out
 
 
+def otf_designs(t: float, s1: float, s2: float) -> str:
+    """the maths fonts of an OpenType maths page (OTFMATH), as it draws them: Latin Modern, which is Computer Modern's
+    design, in three designs each scaled to the page's size for its style -- the text style the 10 pt design, the script
+    style (ssty 1) the 7 pt, the scriptscript style (ssty 2) the 5 pt -- where CM's optical sizes pick another design for
+    each size (held-out Chats-5 p6: its 32 script n's at 9.2 pt, LatinModernMath's script alternate, against CMMI9;
+    with unicode-math's faces read (`math_italic`), MathPix .1114 -> .0759 on that page)"""
+    c1, c2 = round((s2 + s1) / 2, 2), round((s1 + t) / 2, 2)
+    sh = lambda f5, f7, f10: "<-%s> %s <%s-%s> %s <%s-> %s" % (c1, f5, c1, c2, f7, c2, f10)
+    return (r"\DeclareFontFamily{OT1}{lmfr}{}\DeclareFontShape{OT1}{lmfr}{m}{n}{%s}{}" % sh("rm-lmr5", "rm-lmr7", "rm-lmr10")
+            + r"\DeclareFontFamily{OML}{lmfm}{\skewchar\font127 }\DeclareFontShape{OML}{lmfm}{m}{it}{%s}{}"
+            % sh("lmmi5", "lmmi7", "lmmi10")
+            + r"\DeclareFontFamily{OMS}{lmfs}{\skewchar\font48 }\DeclareFontShape{OMS}{lmfs}{m}{n}{%s}{}"
+            % sh("lmsy5", "lmsy7", "lmsy10")
+            + r"\DeclareFontFamily{OMX}{lmfx}{}\DeclareFontShape{OMX}{lmfx}{m}{n}{<-> lmex10}{}"
+            + r"\DeclareSymbolFont{operators}{OT1}{lmfr}{m}{n}\DeclareSymbolFont{letters}{OML}{lmfm}{m}{it}"
+            + r"\DeclareSymbolFont{symbols}{OMS}{lmfs}{m}{n}\DeclareSymbolFont{largesymbols}{OMX}{lmfx}{m}{n}")
+
+
 def math_sizes(ac: list) -> str:
     """the page's own maths sizes, as \\DeclareMathSizes for its body size: the commonest maths-letter size between 0.62
     and 0.95 of the body size is its script size, the one below 0.9 of that its scriptscript size (or half the body
@@ -1947,7 +1965,8 @@ def math_sizes(ac: list) -> str:
         M = otf.most_common(1)[0][0]
         if abs(M / T - 1) > OTFMATH_SCALED:
             m = round(t * M / T, 2)                  # the page's ratio over the size the text is set at
-            return "\\DeclareMathSizes{%.4f}{%g}{%g}{%g}" % (t, m, round(0.7 * m, 2), round(0.5 * m, 2))
+            return ("\\DeclareMathSizes{%.4f}{%g}{%g}{%g}" % (t, m, round(0.7 * m, 2), round(0.5 * m, 2))
+                    + otf_designs(m, round(0.7 * m, 2), round(0.5 * m, 2)))
     ms = collections.Counter(round(c[8], 3) for c in ac if re.search(MATHLETTER, c[7].split("+")[-1]))
     scripts = mathtime_scripts(ac, T)
     ms.update(round(c[8], 3) for c in scripts)
