@@ -4140,6 +4140,8 @@ class JudgeOwnFonts(unittest.TestCase):
         self.assertTrue(afm.endswith("qtmr.afm"))
         self.assertTrue(ownfont.tex_afm("TeXGyreTermes-BoldItalic").endswith("qtmbi.afm"))
         self.assertIsNone(ownfont.tex_afm("TeXGyreTermesQ-Regular"), "no such face: no q file guessed")
+        # Linotype's Times LT Std: kerned by Adobe's Times metrics (lib:7fb3308a542d p15)
+        self.assertTrue(ownfont.tex_afm("ABCDEF+TimesLTStd-Italic").endswith("ptmri8a.afm"))
 
     def test_a_relative_cache_folder_works(self):
         # board_run's batch gives every work folder relative to its own (work/heldout151/...): afm2tfm, run in the

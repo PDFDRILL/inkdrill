@@ -228,6 +228,12 @@ def tex_afm(name: str) -> str | None:
     path = kpse.which(base + ".afm").strip()
     gyre = re.match(r"TeXGyre(Termes|Heros|Pagella|Bonum|Schola|Adventor|Cursor|Chorus)-(Regular|Bold|Italic|BoldItalic)$",
                     base)
+    # Linotype's Times LT Std has Adobe's Times metrics, kerning included: with none, held-out lib:7fb3308a542d p15's
+    # Times LT Std findings sat on A T V W Y f v w y (ours 48 -> 3 with ptmr8a's kerning)
+    times = re.match(r"TimesLTStd-(Roman|Italic|Bold|BoldItalic)$", base)
+    if not path and times:
+        path = kpse.which({"Roman": "ptmr8a", "Italic": "ptmri8a", "Bold": "ptmb8a",
+                           "BoldItalic": "ptmbi8a"}[times[1]] + ".afm").strip()
     if not path and gyre:                            # the TeX tree names TeX Gyre's AFMs qtmr.afm, ...: the page's own
         path = kpse.which(GYRE[gyre[1]] + GYRE_FACE[gyre[2]] + ".afm").strip()   # Termes went unkerned (held-out
     return path or None                              # lib:8ca48a6a4709 p130: its f, v, w, W, y flagged in both columns)
