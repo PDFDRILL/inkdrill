@@ -226,7 +226,16 @@ def tex_afm(name: str) -> str | None:
     """the TeX tree's AFM of a page font, by its name (TeXGyrePagellaX-Regular.afm), else None"""
     base = OBFUSCATION.sub("", name.split("+")[-1])
     path = kpse.which(base + ".afm").strip()
-    return path or None
+    gyre = re.match(r"TeXGyre(Termes|Heros|Pagella|Bonum|Schola|Adventor|Cursor|Chorus)-(Regular|Bold|Italic|BoldItalic)$",
+                    base)
+    if not path and gyre:                            # the TeX tree names TeX Gyre's AFMs qtmr.afm, ...: the page's own
+        path = kpse.which(GYRE[gyre[1]] + GYRE_FACE[gyre[2]] + ".afm").strip()   # Termes went unkerned (held-out
+    return path or None                              # lib:8ca48a6a4709 p130: its f, v, w, W, y flagged in both columns)
+
+
+GYRE = {"Termes": "qtm", "Heros": "qhv", "Pagella": "qpl", "Bonum": "qbk", "Schola": "qcs", "Adventor": "qag",
+        "Cursor": "qcr", "Chorus": "qzc"}
+GYRE_FACE = {"Regular": "r", "Bold": "b", "Italic": "ri", "BoldItalic": "bi"}
 
 
 def same_tex_font(name: str) -> str | None:

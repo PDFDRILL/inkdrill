@@ -4132,6 +4132,15 @@ class JudgeOwnFonts(unittest.TestCase):
         self.assertGreater(pl.count("(KRN "), 100)
         self.assertIn("(LIG C i O 34)", pl)
 
+    def test_tex_gyre_is_kerned_by_its_q_afm(self):
+        # the TeX tree names TeX Gyre Termes' AFM qtmr.afm: found by the page font's name, the own Termes is kerned
+        afm = ownfont.tex_afm("ABCDEF+TeXGyreTermes-Regular")
+        if not afm:
+            self.skipTest("needs tex-gyre's qtmr.afm")
+        self.assertTrue(afm.endswith("qtmr.afm"))
+        self.assertTrue(ownfont.tex_afm("TeXGyreTermes-BoldItalic").endswith("qtmbi.afm"))
+        self.assertIsNone(ownfont.tex_afm("TeXGyreTermesQ-Regular"), "no such face: no q file guessed")
+
     def test_a_relative_cache_folder_works(self):
         # board_run's batch gives every work folder relative to its own (work/heldout151/...): afm2tfm, run in the
         # cache folder, found no AFM there, no face was made, and state 151 set lib:840d3e7b6fef p242 and eiii_2011
