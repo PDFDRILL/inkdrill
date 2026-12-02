@@ -4403,6 +4403,42 @@ class JudgeMathTimeParens(unittest.TestCase):
         self.assertEqual(len(font["x"]), 2, "the maths x and the \\mathrm x come from two fonts: " + str(font["x"]))
 
 
+class JudgeTableRules(unittest.TestCase):
+    """two equal long rules are a table's where MathPix reads a table there; without a MathPix reading, as before.
+    Held-out lib:a9647f8e368f p267 prints one formula twice, and its four \\frac bars were dropped as tables"""
+    W, H = 2400, 3000
+
+    def bar(self, y):
+        return [(x, yy) for x in range(1298, 1672) for yy in (y, y + 1)]
+
+    def test_the_decision_is_mathpixs(self):
+        rules = [self.bar(1360), self.bar(2694)]
+        page = (self.W, self.H, bytes([255]) * (self.W * self.H))
+        self.assertEqual(judge.table_rules(rules, page), {0, 1}, "no MathPix reading: as before")
+        none = lambda a, b: judge.in_tables([], *judge.comp_centre(a)) and judge.in_tables([], *judge.comp_centre(b))
+        self.assertEqual(judge.table_rules(rules, page, none), set(), "MathPix reads no table there")
+        tab = [(1200, 1300, 1800, 2800)]
+        inside = lambda a, b: judge.in_tables(tab, *judge.comp_centre(a)) and judge.in_tables(tab, *judge.comp_centre(b))
+        self.assertEqual(judge.table_rules(rules, page, inside), {0, 1}, "both inside MathPix's table")
+        rules3 = rules + [self.bar(2000)]
+        self.assertEqual(judge.table_rules(rules3, page, none), {0, 1, 2}, "three equal rules: a table, as before")
+
+    def test_mathpix_is_told_by_its_file(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-mpt-") as d:
+            mp, ours = os.path.join(d, "a.json"), os.path.join(d, "b.json")
+            page = {"page": 1, "image_id": "x", "page_width": 1000, "page_height": 1400,
+                    "lines": [{"type": "table", "region": {"top_left_x": 100, "top_left_y": 200, "width": 300,
+                                                           "height": 100}, "children": []}]}
+            with open(mp, "w") as fh:
+                json.dump({"pages": [page]}, fh)
+            with open(ours, "w") as fh:
+                json.dump({"source": "pdfminer-docmodel", "pages": [dict(page, lines=[])]}, fh)
+            self.assertIsNone(judge.mathpix_tables([ours], 1, 72 * 1000 / judge.S))
+            got = judge.mathpix_tables([ours, mp], 1, 1000 * 72 / 400)
+            # page_width 1000 px over a page of 1000 * 72 / 400 pt: one lines.json px is one 400-grid px
+            self.assertEqual([tuple(round(v) for v in t) for t in got], [(100, 200, 400, 300)])
+
+
 class JudgeFreeFaces(unittest.TestCase):
     """held-out pages that were FONT_UNMAPPED (census 2026-12-01): faces of the same design free in TeX Live, an
     OpenType maths font, pdfTeX's PK bitmap fonts by their F<n> names"""

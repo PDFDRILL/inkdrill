@@ -2321,6 +2321,45 @@ def rules_job(requests: list, wd: str) -> list:
     return out
 
 
+def mathpix_tables(paths, pno: int, pw_pt: float):
+    """MathPix's table regions on page pno (400 grid), from whichever of these readings is MathPix's own (a lines.json
+    with no top-level "source", its pages carrying an image_id); None when none is. The judge's page side uses them
+    for one thing only: whether a pair of equal long page rules is a table's (table_rules)"""
+    for path in paths:
+        try:
+            with open(path, encoding="utf-8") as fh:
+                d = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        pages = d.get("pages") or []
+        if "source" in d or not pages or not all("image_id" in q for q in pages):
+            continue
+        pg = next((q for q in pages if q.get("page") == pno), None) or (pages[pno - 1] if len(pages) >= pno else None)
+        if pg is None or not pg.get("page_width"):
+            return []
+        k = pw_pt * S / pg["page_width"]
+        out, todo = [], list(pg.get("lines", []))
+        while todo:
+            ln = todo.pop()
+            todo += ln.get("children", []) if isinstance(ln.get("children"), list) else []
+            r = ln.get("region")
+            if ln.get("type") == "table" and isinstance(r, dict):
+                out.append((r["top_left_x"] * k, r["top_left_y"] * k, (r["top_left_x"] + r["width"]) * k,
+                            (r["top_left_y"] + r["height"]) * k))
+        return out
+    return None
+
+
+def in_tables(tables, x, y, pad=20) -> bool:
+    """(x, y) inside one of the boxes (x0, y0, x1, y1), each widened by `pad` px"""
+    return any(t[0] - pad <= x <= t[2] + pad and t[1] - pad <= y <= t[3] + pad for t in tables)
+
+
+def comp_centre(comp) -> tuple:
+    xs, ys = [p[0] for p in comp], [p[1] for p in comp]
+    return (min(xs) + max(xs) + 1) / 2, (min(ys) + max(ys) + 1) / 2
+
+
 def rule_owner(comp, boxes, glyphs, inside_only=False):
     """the reading line (index into `boxes`) a page rule belongs to: the smallest box holding its centre; else the line
     of the glyph under it (an overline); else the nearest box it overlaps in x. None: no line (`inside_only`: outside
@@ -2355,11 +2394,17 @@ def rule_owner(comp, boxes, glyphs, inside_only=False):
     return best[1] if best else None
 
 
-def table_rules(rules: list, page) -> set:
+def table_rules(rules: list, page, pair_table=None) -> set:
     """indices of rules that rule a table: long (>= 300 px) rules sharing their x span (within 3 px) with two or more
     long rules, or with one unless the two are a frame's top and bottom edges (its left and right sides inked on >= 90 % of the rows
     between them: J5's \\boxed). A table rule sits next to maths cells and passed page_rules' maths test (board
-    lib:d68e0271bd4d p334: 8 booktabs rules, 2312.11532 p7: 4)"""
+    lib:d68e0271bd4d p334: 8 booktabs rules, 2312.11532 p7: 4).
+
+    `pair_table(a, b)`: whether two such rules (pixel lists) are a table's, from MathPix's own table regions of the
+    page (`mathpix_tables`), the same for every column (coordinator, 2026-12-02). Held-out lib:a9647f8e368f p267 prints
+    one formula twice, 1334 px apart: its four \\frac bars were dropped as two 2-rule tables, so every reading's correct
+    bars were invented; nothing drawn from the ink alone told them from a table (four attempts, out/rules3). None (no
+    MathPix reading): the rule above, unchanged"""
     aw, ah, ab = page
     ext = []
     for k, comp in enumerate(rules):
@@ -2376,6 +2421,8 @@ def table_rules(rules: list, page) -> set:
         same = [b for b in ext if b[0] != a[0] and abs(a[1] - b[1]) <= 3 and abs(a[2] - b[2]) <= 3]
         if len(same) > 1:                            # three or more: a table, ruled or not (a frame has two edges;
             out.add(a[0])                            # a ruled table's verticals ink every pair's sides: d68e p334)
+        elif same and pair_table is not None and not pair_table(rules[a[0]], rules[same[0][0]]):
+            pass                                     # MathPix reads no table there
         elif same:
             b = same[0]
             top, bot = (a, b) if a[3] < b[3] else (b, a)
@@ -2392,7 +2439,7 @@ def not_page_glyphs(comps: list, ac: list) -> list:
     return [(comp, touch) for comp, touch in comps if not (touch > 0 and inside_quads(comp, own, OWN_PAD_A))]
 
 
-def page_rules(comps: list, ac: list, page=None) -> list:
+def page_rules(comps: list, ac: list, page=None, pair_table=None) -> list:
     """the page's rules, from the page alone (J9): of the rule-like components of the ink no page glyph quad covers
     ([(pixels, touch)] over the whole page), those free of glyph ink (touch <= 30 %) that are maths -- a maths-font glyph
     overlaps them in x within 1.5 of its heights above or below (a fraction bar, an overline, a vinculum, a frame's
@@ -2441,7 +2488,7 @@ def page_rules(comps: list, ac: list, page=None) -> list:
                 or cover(tight) >= 0.8 * (x1 - x0)):
             out.append(comp)
     if page is not None:
-        drop = table_rules(out, page)
+        drop = table_rules(out, page, pair_table)
         out = [c for k, c in enumerate(out) if k not in drop]
     return out
 
@@ -2468,7 +2515,7 @@ DASHES = frozenset("-\u2010\u2011\u2012\u2013\u2014\u2212_") | {"&#x2010;", "&#x
 
 
 def rule_ink(i, b, ca, cb, pairs, acrop, bpage, res, out, pad=1, tol=2, boxes=None, glyphs=None, display=False,
-             up=UP, stage=None, inside_only=False, a_page=None, a_owner=None):
+             up=UP, stage=None, inside_only=False, a_page=None, a_owner=None, tables=None):
     """Non-glyph ink of a formula line (rules, fraction bars, radical vincula), page against rendering.
     - page rules: the page's ink in the line box (+4 px) that none of the page's own glyph quads covers;
     - rendered rules: the snippet page's ink that no glyph covers, where a paired glyph's cover is its PARTNER's page
@@ -2569,9 +2616,13 @@ def rule_ink(i, b, ca, cb, pairs, acrop, bpage, res, out, pad=1, tol=2, boxes=No
               else c[:7] + (partner[id(c)][7],) + c[8:] for c in cb]              # digits paired with nothing
         dash_b = [(c[3] * S, c[4] * S, c[5] * S, c[6] * S) for c in cb if c[0] in DASHES]
         in_dash = lambda comp: inside_quads(comp, dash_b, op)    # a misplaced hyphen's own ink (c9da p68 MathPix L23)
+        # a pair on one snippet is a table's where MathPix reads a table at this line's place on the page (tables:
+        # MathPix's table regions, 400 grid; None: no MathPix reading, as before)
+        lt = (None if tables is None else
+              (lambda ra, rb, t=in_tables(tables, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2): t))
         kept = page_rules([(comp, touch) for comp, touch in b_comps if not glyph_piece(comp, touch)
                            and not in_dash(comp)], gb,
-                          (pw, ph, pb) if up == 1 else None)       # (1511.08771 p2709's 8 overlines: 8 missing)
+                          (pw, ph, pb) if up == 1 else None, lt)   # (1511.08771 p2709's 8 overlines: 8 missing)
     bars = [(min(p[0] for p in c), max(p[0] for p in c) + 1, (min(p[1] for p in c) + max(p[1] for p in c) + 1) / 2)
             for c in kept]
     for comp, bar in zip(kept, bars):
@@ -3381,7 +3432,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     glyph_owners = [(c, owner[ci]) for ci, c in enumerate(ac) if ci in owner]
     if route == "glyph" and work:
         scores, page400, bpages, gnames, near = glyph_scores(side_a, side_b, spec_b, bpdf, ac, work, wd, res, bo)
-    stages = {}
+    stages, mt = {}, None
     if route == "glyph" and work:                   # rule_ink's pixel stage for every formula line in one C call:
         aw, ah, ab, a400 = page400.get()
         # a first pass collects the requests, the second reads them; the page's own rules are one request (J9)
@@ -3401,7 +3452,10 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                          boxes=boxes, glyphs=[], display=ln.get("type") in ("math", "equation"), up=1,
                          stage=collect(i), inside_only=rules_inside, a_page=[])
         got = rules_job(reqs, wd)
-        a_page = page_rules(not_page_glyphs(got[0], ac), ac, (aw, ah, ab))
+        mt = mathpix_tables([lines_json] + list(peers or []), pno, pw_pt)
+        a_page = page_rules(not_page_glyphs(got[0], ac), ac, (aw, ah, ab),
+                            None if mt is None else (lambda ra, rb: in_tables(mt, *comp_centre(ra))
+                                                     and in_tables(mt, *comp_centre(rb))))
         for i, *_ in work:
             stages[i] = (lambda i: lambda side, quads, reg: got[where[(i, side)]])(i)
         a_owner = [rule_owner(c, boxes, glyph_owners, rules_inside) for c in a_page]
@@ -3432,7 +3486,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 aw, ah, ab, _ = page400.get()
                 rule_ink(i, b, ca, cb, pairs, (aw, ah, ab, 0, 0), bpages[i][:3], res, out, boxes=boxes,
                          glyphs=glyph_owners, display=ln.get("type") in ("math", "equation"), up=1, stage=stages[i],
-                         inside_only=rules_inside, a_page=a_page, a_owner=a_owner)
+                         inside_only=rules_inside, a_page=a_page, a_owner=a_owner, tables=mt)
             continue
         pw, ph, pb = pgm(bpdf, bo + i + 1, DPI * UP)
         mg = 240                                              # 30 px at 400 dpi: ink above a tight box (accents)
