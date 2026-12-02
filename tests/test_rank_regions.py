@@ -38,6 +38,11 @@ class Classes(unittest.TestCase):
     def test_an_obfuscated_name_is_read_bare(self):
         self.assertEqual(R.bare("ABCDEF+VnlgnrCtgyqnPxckwgMxhvywHdsvfjTimes-Roman"), "Times-Roman")
         self.assertEqual(R.family("NimbusRomNo9L-Regu"), "NimbusRomNo9L")
+        self.assertEqual(R.bare("HkdspqLpfnkjKhtxrsTimes-Italic"), "Times-Italic", "18 letters")
+        self.assertEqual(R.bare("QjvvnhCMR10"), "CMR10", "6 letters")
+        self.assertEqual(R.bare("ByndwfRxkskhYvqlvsCMMI10"), "CMMI10")
+        self.assertEqual(R.bare("MinionPro-Regular"), "MinionPro-Regular", "a real name keeps its first word")
+        self.assertEqual(R.bare("FormataOTF-Md"), "FormataOTF-Md")
 
 
 if __name__ == "__main__":

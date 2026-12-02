@@ -16,6 +16,7 @@ Kinds (each line takes one, drawn by the seeded RNG among those that apply to it
   frac          \\frac <-> \\tfrac                                 sign  + -> -, or - -> +
   merge         two words of text joined (a space removed)      maths-space  \\, \\; \\quad removed
   face          a maths letter x -> \\mathrm{x}                    line-drop  a whole line emptied (own run)
+  text-face     a word of text -> \\textbf{word} (\\textit{word} on a line that has \\textbf already)
 Detected: the planted line has a finding (G with kind g or s, U, R, or N: not compiled) where the clean run had
 none on it; for
 line-drop, the page's unpaired page glyphs grow by at least half the dropped line's clean pairs.
@@ -92,6 +93,14 @@ def plants(text: str, formula: bool) -> dict:
     gaps = [m for m in re.finditer(r"(?<=[A-Za-z]{2}) (?=[A-Za-z]{2})", text) if m.start() in tpos]
     if gaps:
         out["merge"] = lambda r, g=gaps: (lambda m: text[:m.start()] + text[m.end():])(r.choice(g))
+    # a reading that names the wrong face of a word: the judge sets a line in the page's own family, so the face
+    # the reading writes is what must still be charged (coordinator, 2026-12-02, the own-family gate)
+    words = [m for m in re.finditer(r"(?<![\\A-Za-z{])[A-Za-z]{3,}(?![A-Za-z}])", text)
+             if all(k in tpos for k in range(m.start(), m.end()))]
+    wrap = "\\textit" if "\\textbf" in text else "\\textbf"
+    if words and not ("\\textbf" in text and "\\textit" in text):
+        out["text-face"] = lambda r, w=words: (lambda m: text[:m.start()] + "%s{%s}" % (wrap, m.group())
+                                               + text[m.end():])(r.choice(w))
     return out
 
 

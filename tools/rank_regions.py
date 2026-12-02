@@ -41,9 +41,15 @@ TEXFONT = re.compile(r"^(CM|LM|SF|EC|TC|MSAM|MSBM|EU[FSRE]|rsfs|LASY|txs|txex|tx
                      r"SFBM|LMMath|LatinModernMath|Utopia|t1x|lmmi|lmsy|lmex|rm-lm|F\d+$|Type3)")
 
 
+#: font names an obfuscation prefix may hide: the prefix is cut only before one, so MinionPro keeps its Minion
+KNOWN = (r"Times|CM|MT|RMT|Helvetica|Arial|Symbol|Zapf|Nimbus|LM|Courier|Palatino|Minion|Myriad|Optima|Lin|SF|EC|"
+         r"MS[AB]M|EU|Euler|BL|TeX")
+
+
 def bare(font: str) -> str:
-    """a font name without its subset tag and an obfuscation prefix of 24 or 30 letters"""
-    return re.sub(r"^[A-Z][a-z]{5}[A-Z][a-z]{5}[A-Z][a-z]{5}[A-Z][a-z]{5}(?:[A-Z][a-z]{5})?", "", font.split("+")[-1])
+    """a font name without its subset tag and an obfuscation prefix: one to five groups of six letters (an upper,
+    five lower) before a known font name (HkdspqLpfnkjKhtxrsTimes-Italic, QjvvnhCMR10)"""
+    return re.sub(r"^(?:[A-Z][a-z]{5}){1,5}(?=(?:%s))" % KNOWN, "", font.split("+")[-1])
 
 
 def family(font: str) -> str:

@@ -113,14 +113,15 @@ def available() -> bool:
     return bool(shutil.which("fontforge") and shutil.which("afm2tfm") and enc()[0])
 
 
-def make(src: str, face: str, mono: bool, cache: str, kern: str | None = None) -> str | None:
+def make(src: str, face: str, mono: bool, cache: str, kern: str | None = None,
+         gids: dict | None = None) -> str | None:
     """one program as a T1 text font: its TeX name (also its FontName, which names the face for `style`), or None
     when fontforge or afm2tfm cannot make it"""
     # absolute: board_run's batch names its work folders relative to its own, and afm2tfm runs in the cache folder,
     # where a relative AFM path finds nothing (state 151: no face made, the stand-ins set the page again)
     src, cache = os.path.abspath(src), os.path.abspath(cache)
     with open(src, "rb") as fh:
-        h = hashlib.sha256(fh.read()).hexdigest()[:6]
+        h = hashlib.sha256(fh.read() + repr(sorted((gids or {}).items())).encode()).hexdigest()[:6]
     # short: a font name in a PDF trace is cut at 31 characters with its subset tag (XXXXXX+), and a cut name finds
     # no program ("Ownb3fa0bf0e0-MonoRegula", held-out lib:840d3e7b6fef p242's typewriter lines)
     tag = "O%s-%s%s" % (h, "Mono" if mono else "", WORD.get(face, "Regular"))
@@ -132,7 +133,11 @@ def make(src: str, face: str, mono: bool, cache: str, kern: str | None = None) -
         # misses it); then an f where the subset has only its ligatures (`ligatures`), and the f-ligatures written
         # into the TFM (`ligtable`): a PDF's program carries no ligature table, and without one pdflatex set f and i
         # apart where the page prints fi
-        subprocess.run(["fontforge", "-quiet", "-lang=py", "-c", FONTFORGE, src, pfb, tag],
+        # a CID subset (Identity-H) carries no cmap: its glyphs are glyph5, glyph6, and none is in T1's encoding
+        # (held-out DE102006022948B4 p1, all of its text). The page's own trace gives each glyph id its Unicode; a
+        # glyph that has one (a control character is none: an identity cmap) keeps it
+        names = ",".join("%d:%d" % kv for kv in sorted((gids or {}).items()))
+        subprocess.run(["fontforge", "-quiet", "-lang=py", "-c", FONTFORGE, src, pfb, tag, names],
                        capture_output=True, text=True, timeout=120)
         if not (os.path.exists(pfb) and os.path.exists(afm)):
             return None
@@ -155,6 +160,10 @@ def make(src: str, face: str, mono: bool, cache: str, kern: str | None = None) -
 FONTFORGE = ("import fontforge, sys\n"
              "LIG = {0xFB00: 'ff', 0xFB01: 'fi', 0xFB02: 'fl', 0xFB03: 'ffi', 0xFB04: 'ffl'}\n"
              "f = fontforge.open(sys.argv[1])\n"
+             "gid = dict(map(int, kv.split(':')) for kv in sys.argv[4].split(',') if kv) if len(sys.argv) > 4 else {}\n"
+             "for g in list(f.glyphs()):\n"
+             "    if g.unicode < 32 and g.originalgid in gid:\n"
+             "        g.unicode = gid[g.originalgid]\n"
              "for g in list(f.glyphs()):\n"
              "    if g.unicode > 0:\n"
              "        n = LIG.get(g.unicode) or fontforge.nameFromUnicode(g.unicode)\n"
@@ -260,7 +269,7 @@ def same_tex_font(name: str) -> str | None:
 
 
 def preamble(counts: collections.Counter, program, style, mathfont: str, sans: bool, standin: str, cache: str,
-             standin_mono: str = "cmtt") -> tuple[str, dict]:
+             standin_mono: str = "cmtt", gids=None) -> tuple[str, dict]:
     """the preamble lines that set the page's text in its own programs, and page font name -> the NFSS family
     a line in it is set in. counts: page font name -> its text glyphs; program(name) -> its file or None;
     sans: the page's text family is a sans (its own family then replaces \\sfdefault, else \\rmdefault); standin:
@@ -269,25 +278,35 @@ def preamble(counts: collections.Counter, program, style, mathfont: str, sans: b
     if not available():
         return "", {}
     cache = os.path.abspath(cache)                   # the \\pdfmapline names its pfb from here (make)
-    chosen, seen = {}, set()                         # (mono, face) -> (tag, page font); the faces decided
+    chosen, seen = {}, set()                         # (group, mono, face) -> (tag, page font); the faces decided
+    size, regular = collections.Counter(), set()
+    for name, n in counts.most_common():
+        size[group(name)] += n
     for name, n in counts.most_common():
         st = style(name)
         if re.search(mathfont, name) or "x" in st:
             continue
         mono = bool(MONO_RE.search(name.split("+")[-1])) or "m" in st
         face = ("b" if "b" in st else "") + ("i" if "i" in st else "")
-        if (mono, face) in seen:                     # a face is the page's most used font of it, or none: a
+        g = "" if mono else group(name)
+        if not mono and face == "":
+            regular.add(g)
+        if (g, mono, face) in seen:                  # a face is the page's most used font of it, or none: a
             continue                                 # minority font (a Utopia running head) never takes it over
-        seen.add((mono, face))
+        seen.add((g, mono, face))
         if TEX_LOADED.match(OBFUSCATION.sub("", name.split("+")[-1])):
             continue
         # the page's own program first: TeX Live's TeXGyrePagellaX is another version of the page's (lib:840d3e7b6fef
         # p242: 116 findings against 17); the TeX tree's copy where the page's cannot be made
         src = program(name) or same_tex_font(name)
-        tag = make(src, face, mono, cache, tex_afm(name)) if src else None
+        tag = make(src, face, mono, cache, tex_afm(name), gids(name) if gids else None) if src else None
         if tag:
-            chosen[(mono, face)] = (tag, name)
-    if not any(not mono and face == "" for mono, face in chosen):   # no regular text face of its own: as before
+            chosen[(g, mono, face)] = (tag, name)
+    # the page's family: its largest group with a regular face on the page (DE102006022948B4 p1's bold Arial
+    # headings have none: the text is ArialUnicodeMS). Where that face is TeX's own or cannot be made, nothing of
+    # the page's own is set, as before: a CM page's esint10 is no text family (JudgeEsintIntegrals)
+    main = next((g for g, _ in size.most_common() if g and g in regular), None)
+    if main is None or (main, False, "") not in chosen:
         return "", {}
     path, ename = enc()
     pre = []
@@ -295,8 +314,10 @@ def preamble(counts: collections.Counter, program, style, mathfont: str, sans: b
         pre.append("\\pdfmapline{+%s %s \" %s ReEncodeFont \" <%s <%s}"
                    % (tag, tag, ename, path, os.path.join(os.path.dirname(TFM[tag]), tag + ".pfb")))
     families = {}
-    for fam, mono in ((FAMILY, False), (MONO, True)):
-        faces = {face: tag for (m, face), (tag, _) in chosen.items() if m == mono}
+    others = sorted({g for g, m, _ in chosen if not m and g != main}, key=lambda g: -size[g])
+    fams = [(FAMILY, main, False)] + [("%s%d" % (FAMILY, k + 2), g, False) for k, g in enumerate(others)] + [(MONO, "", True)]
+    for fam, grp, mono in fams:
+        faces = {face: tag for (g, m, face), (tag, _) in chosen.items() if m == mono and g == grp}
         if not faces:
             continue
         pre.append("\\DeclareFontFamily{T1}{%s}{}" % fam)
@@ -309,13 +330,30 @@ def preamble(counts: collections.Counter, program, style, mathfont: str, sans: b
                            % (fam, "b" if "b" in face else "m", "it" if "i" in face else "n",
                               standin_mono if mono else standin, "b" if "b" in face else "m",
                               "it" if "i" in face else "n"))
-        for (m, _), (_, name) in chosen.items():
-            if m == mono:
+        for (g, m, _), (_, name) in chosen.items():
+            if m == mono and g == grp:
                 families[name.split("+")[-1]] = fam
     pre.append("\\renewcommand{\\%s}{%s}" % ("sfdefault" if sans else "rmdefault", FAMILY))
-    if any(m for m, _ in chosen):
+    if any(m for _, m, _ in chosen):
         pre.append("\\renewcommand{\\ttdefault}{%s}" % MONO)
     return "\n".join(pre), families
+
+
+def group(name: str) -> str:
+    """a text font's family: its name without subset tag, obfuscation prefix, face suffix and MT/PS (ArialMT and
+    Arial-BoldMT, TimesNewRomanPSMT and TimesNewRomanPS-BoldMT are one family)"""
+    n = OBFUSCATION.sub("", name.split("+")[-1])
+    n = re.split(r"[-,]", n)[0]
+    return re.sub(r"(?:PS)?MT$|PS$", "", n)
+
+
+#: sans families by name, for a family TeX's maps do not know (FormataOTF, ArialUnicodeMS, OfficinaSans)
+SANS = re.compile(r"Sans|Arial|Helvetica|Formata|Officina|Aperto|Myriad|Frutiger|Univers|Gill|Futura|Verdana|Tahoma|"
+                  r"Calibri|Segoe|Grotesk|Grotesque|Avenir|Optima|DIN|Heros|Biolinum", re.I)
+
+
+def is_sans(group_name: str) -> bool:
+    return bool(SANS.search(group_name))
 
 
 def place(pre: str, wd: str) -> None:

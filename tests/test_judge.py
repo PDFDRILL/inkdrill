@@ -4508,6 +4508,128 @@ class JudgeBuiltUpPieces(unittest.TestCase):
         self.assertTrue({"&#x239b;", "&#x239d;", "&#x23a1;", "&#x23a3;"} <= got, got)
 
 
+class OwnFontFamilies(unittest.TestCase):
+    """every text family a page uses, each its own family (inkown, inkown2, ...): on held-out lib:a9db7ec66ffd p2 and
+    lib:7fb3308a542d p15 (Times LT Std body, Formata headings) only the larger family was built, and Formata was set
+    in a TeX stand-in (coordinator, 2026-12-02, ranking (c))"""
+
+    def test_a_family_is_its_name_without_face_and_mt(self):
+        for name, fam in (("ABCDEF+ArialMT", "Arial"), ("Arial-BoldMT", "Arial"), ("Arial,Bold", "Arial"),
+                          ("TimesNewRomanPSMT", "TimesNewRoman"), ("TimesNewRomanPS-BoldMT", "TimesNewRoman"),
+                          ("FormataOTF-Reg", "FormataOTF"), ("TimesLTStd-Italic", "TimesLTStd"),
+                          ("HkdspqLpfnkjKhtxrsTimes-Italic", "Times")):
+            self.assertEqual(ownfont.group(name), fam, name)
+
+    def test_sans_by_name(self):
+        for name in ("FormataOTF", "ArialUnicodeMS", "Arial", "OfficinaSans", "LinotypeAperto", "TeXGyreHeros"):
+            self.assertTrue(ownfont.is_sans(name), name)
+        for name in ("TimesLTStd", "MinionPro", "TimesNewRoman", "TeXGyrePagellaX", ""):
+            self.assertFalse(ownfont.is_sans(name), name)
+
+    def test_the_traces_glyph_ids_name_their_characters(self):
+        t = ('<page number="1"><span font="EAAAAF+ArialUnicodeMS"><g unicode="(" glyph="5" x="0"/>'
+             '<g unicode="1" glyph="6" x="3"/><g unicode="1" glyph="6" x="9"/><g unicode="&amp;" glyph="7" x="1"/>'
+             '<g unicode="a" glyph="8" x="1"/><g unicode="b" glyph="8" x="2"/><g unicode="fi" glyph="9" x="2"/>'
+             '</span></page><page number="2"><span font="EAAAAF+ArialUnicodeMS"><g unicode="z" glyph="10" x="0"/>')
+        g = judge.trace_gids(t, 1)
+        self.assertEqual(g["EAAAAF+ArialUnicodeMS"], {5: 0x28, 6: 0x31, 7: 0x26},
+                         "two readings of one id (8) and a ligature (9) name nothing; page 2 is another page")
+        self.assertEqual(g["ArialUnicodeMS"], g["EAAAAF+ArialUnicodeMS"], "the name without its subset tag too")
+        self.assertEqual(judge.trace_gids(t, 2)["ArialUnicodeMS"], {10: 0x7A})
+
+
+@unittest.skipUnless(all(shutil.which(t) for t in ("fontforge", "afm2tfm", "tftopl", "kpsewhich")),
+                     "needs fontforge, afm2tfm, tftopl")
+class OwnFontCidSubset(unittest.TestCase):
+    """a CID subset (Identity-H) has no cmap: its glyphs are glyph5, glyph6, ..., none is in T1's encoding, and no
+    TFM came of it (held-out DE102006022948B4 p1: ArialUnicodeMS, the whole text, in a stand-in)"""
+
+    def test_the_traces_names_make_the_font(self):
+        pfb = subprocess.run(["kpsewhich", "qhvr.pfb"], capture_output=True, text=True).stdout.strip()
+        if not pfb:
+            self.skipTest("TeX Gyre Heros not installed")
+        with tempfile.TemporaryDirectory(prefix="test-own-cid-") as d:
+            ttf = os.path.join(d, "cid.ttf")
+            # a TrueType with no Unicode and no glyph names, as a PDF's CID subset is; it prints glyph id -> letter
+            script = ("import fontforge, sys, json\n"
+                      "f = fontforge.open(sys.argv[1])\n"
+                      "keep = set('Annahmegilt')\n"
+                      "f.selection.none()\n"
+                      "for g in f.glyphs():\n"
+                      "    if g.unicode > 0 and chr(g.unicode) in keep: f.selection.select(('more',), g.glyphname)\n"
+                      "f.selection.invert(); f.clear(); f.selection.none()\n"
+                      "f.generate(sys.argv[2], flags=('omit-instructions',))\n"
+                      "t = fontforge.open(sys.argv[2])\n"
+                      "print(json.dumps({g.originalgid: g.unicode for g in t.glyphs() if g.unicode > 0}))\n"
+                      "for g in list(t.glyphs()):\n"
+                      "    if g.glyphname != '.notdef': g.glyphname = 'glyph%d' % g.originalgid\n"
+                      "    g.unicode = -1\n"
+                      "t.encoding = 'Original'\n"
+                      "t.generate(sys.argv[2], flags=('omit-instructions',))\n")
+            out = subprocess.run(["fontforge", "-quiet", "-lang=py", "-c", script, pfb, ttf],
+                                 capture_output=True, text=True, timeout=120)
+            gids = {int(k): v for k, v in json.loads(out.stdout.strip().splitlines()[-1]).items()}
+            self.assertEqual(sorted(chr(u) for u in gids.values()), sorted(set("Annahmegilt")))
+            self.assertIsNone(ownfont.make(ttf, "", False, os.path.join(d, "none")), "no names: no TFM, as before")
+            tag = ownfont.make(ttf, "", False, os.path.join(d, "named"), None, gids)
+            self.assertIsNotNone(tag)
+            afm = open(os.path.join(d, "named", tag + ".afm"), encoding="latin-1").read()
+            for n in ("A", "n", "a", "h", "m", "e", "g", "i", "l", "t"):
+                self.assertRegex(afm, r"\bN %s ;" % n)
+
+
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS + ("fontforge", "afm2tfm")), "needs fontforge, afm2tfm")
+class JudgeOwnSecondFamily(JudgeOwnFonts):
+    """a page in two families of its own (newpx Pagella body, TeX Gyre Heros lines): the Heros lines in Heros, a
+    reading's \textsf there in Heros too, and \textrm or \textbf there still another face"""
+    HEAD = "Die Annahme gilt, und wir finden Effizienz und Wurzel."
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix="test-judge-own2-")
+        d = cls.tmp.name
+        with open(os.path.join(d, "page.tex"), "w") as fh:
+            fh.write("\\documentclass[10pt]{article}\\usepackage[T1]{fontenc}\\usepackage{newpxtext}"
+                     "\\pagestyle{empty}\\begin{document}\\noindent " + cls.BODY + "\\par\\noindent " + cls.BODY
+                     + "\\par\\noindent " + cls.BODY + "\\par\\noindent{\\fontfamily{qhv}\\selectfont " + cls.HEAD
+                     + "}\\par\\noindent{\\fontfamily{qhv}\\selectfont " + cls.HEAD + "}\\end{document}\n")
+        subprocess.run(["pdflatex", "-interaction=nonstopmode", "page.tex"], cwd=d, capture_output=True, check=True)
+        cls.pdf = os.path.join(d, "page.pdf")
+        x = subprocess.run(["pdftotext", "-bbox-layout", cls.pdf, "-"], capture_output=True, text=True, check=True).stdout
+        cls.boxes = [tuple(float(v) for v in m) for m in LINE_BOX.findall(x)]
+
+    def heros(self, out):
+        """the glyph findings on the two Heros lines"""
+        return sum(1 for ln in out.splitlines() if ln.startswith("G ") and ln.split()[1] in ("L3", "L4")
+                   and ln.split()[-1] == "g")
+
+    def test_the_fixture(self):
+        self.assertEqual(len(self.boxes), 5)
+        self.assertEqual(judge.font_preamble(self.pdf, 1)[0], "palatino")
+
+    def test_a_right_reading_pairs_with_the_pages_own_faces(self):
+        res, out = self.run_judge("own", [self.BODY] * 3 + [self.HEAD] * 2)
+        tex = open(os.path.join(self.tmp.name, "own", "w", "lines.tex")).read()
+        self.assertIn("\\fontfamily{%s2}" % ownfont.FAMILY, tex, "the Heros lines in the second own family")
+        self.assertIn("TeXGyreHeros", re.search(r"^# page .*$", out, re.M)[0])
+        self.assertLessEqual(self.heros(out), 2, [l for l in out.splitlines() if l.startswith("G L3")])
+        self.assertEqual(res["style"], 0)
+
+    def test_textsf_on_a_sans_line_stays_in_its_family(self):
+        _, rout = self.run_judge("plain2", [self.BODY] * 3 + [self.HEAD] * 2)
+        _, out = self.run_judge("sf2", [self.BODY] * 3 + ["\\textsf{%s}" % self.HEAD] * 2)
+        self.assertLessEqual(self.heros(out), self.heros(rout) + 2)
+
+    def test_another_kind_of_face_is_still_charged(self):
+        right, rout = self.run_judge("plain3", [self.BODY] * 3 + [self.HEAD] * 2)
+        _, out = self.run_judge("rm3", [self.BODY] * 3 + ["\\textrm{%s}" % self.HEAD] * 2)
+        self.assertGreater(self.heros(out), self.heros(rout) + 20, "Pagella where the page prints Heros")
+        bf, _ = self.run_judge("bf3", [self.BODY] * 3 + ["\\textbf{%s}" % self.HEAD] * 2)
+        self.assertGreater(bf["glyph"] + bf["style"], right["glyph"] + right["style"] + 20)
+
+    test_f_ligatures_are_written_where_the_program_has_them = None
+
+
 class JudgeStandInFaces(unittest.TestCase):
     """in a face TeX cannot set, the stand-in's missing maths mark is no style finding; a lost italic still is"""
 

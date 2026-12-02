@@ -286,6 +286,29 @@ def _font_family(f: str) -> tuple:
                    or next((NFSS[x] for r, _, x in FAMILIES if re.search(r, f)), None))
 
 
+def trace_gids(trace: str, pno: int) -> dict:
+    """page font name -> {glyph id: Unicode} as the page's `mutool trace` pairs them: one character per glyph id,
+    a glyph id with two readings dropped (ownfont names a CID subset's glyphs by it)"""
+    out, font, page = collections.defaultdict(dict), None, 0
+    bad = collections.defaultdict(set)
+    for m in re.finditer(r'<page number="(\d+)"|<span font="([^"]*)"|<g unicode="([^"]*)" glyph="(\d+)"', trace):
+        if m[1]:
+            page = int(m[1])
+        elif m[2] is not None:
+            font = m[2]
+        elif page == pno and font:
+            u, g = html.unescape(m[3]), int(m[4])
+            if len(u) != 1 or ord(u) < 32:
+                continue
+            if out[font].get(g, ord(u)) != ord(u):
+                bad[font].add(g)
+            out[font][g] = ord(u)
+    res = {f: {g: u for g, u in d.items() if g not in bad[f]} for f, d in out.items()}
+    for f in list(res):                              # the glyph table may name a font without its subset tag
+        res.setdefault(f.split("+")[-1], res[f])
+    return res
+
+
 def line_family(fonts, fam: str) -> str | None:
     """the NFSS family a line is set in when most of its text glyphs (fonts: their PDF font names) are in a known
     family other than the page's `fam`; None otherwise (the line is set in the page's family, as before)"""
@@ -3328,7 +3351,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
             return FO.ids()[ids[0]] if ids else (FO.truetype(name) or FO.truetype_face(name))
         counts = collections.Counter(c[7] for c in ac if c[7] and not re.search(MATHFONT + r"|Symbol|Dingbat", c[7].split("+")[-1]))
         own_pre, own_fams = memo(("own", a_pdf, pno), ownfont.preamble, counts, program, style, MATHFONT,
-                                 NFSS.get(fam) in SANS_NFSS, NFSS.get(fam, "cmr"), os.path.join(wd, "own"))
+                                 NFSS.get(fam) in SANS_NFSS, NFSS.get(fam, "cmr"), os.path.join(wd, "own"),
+                                 "cmtt", trace_gids(spec_a.trace_text, pno).get)
         if own_pre:
             pre = pre + "\n" + own_pre if pre else own_pre
         mit = mathtime_italic(ac, program, os.path.join(wd, "own"))
@@ -3363,6 +3387,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         lfams.append([ac[ci][7] for ci in near if inside(ac[ci], b)])
         lpairs.append(f_pairs([ac[ci] for ci in near if inside(ac[ci], b) and not re.search(MATHFONT, ac[ci][7])]))
     set_by = "pdflatex"
+    own_group = {v: ownfont.group(k) for k, v in own_fams.items()}    # inkown2 -> FormataOTF
     texts = []
     for ln, fs, fp in zip(lv, lfams, lpairs):
         t, lf = line_tex(ln), line_family(fs, fam)
@@ -3372,8 +3397,13 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
             if of and of[0][0] is not None:
                 lf = None if of[0][0] == ownfont.FAMILY else of[0][0]
         t = t if ln.get("type") in ("math", "equation", "code") else unligature(t, fp)
+        # a further own family (inkown2, ...) stands for the default of its kind, \\sfdefault for a sans: a reading's
+        # \\textsf on an Arial line stays in Arial (DE102006022948B4 p1: bold headings in \\textsf fell to
+        # ArialUnicodeMS, which has no bold, and so to the stand-in's), and a \\textrm there still meets the stand-in
+        own2 = lf is not None and lf.startswith(ownfont.FAMILY) and lf != ownfont.MONO
+        dflt = ("sfdefault" if ownfont.is_sans(own_group.get(lf, "")) else "rmdefault") if own2 else "sfdefault"
         texts.append(t if lf is None else "{%s\\fontfamily{%s}\\selectfont %s}"
-                     % ("\\renewcommand{\\sfdefault}{%s}" % lf if lf in SANS_NFSS else "", lf, t))
+                     % ("\\renewcommand{\\%s}{%s}" % (dflt, lf) if lf in SANS_NFSS or own2 else "", lf, t))
 
     def reading_of(path):
         """a peer reading of this page: its leaf lines, their boxes (400 grid) and sizes, as for the own reading"""

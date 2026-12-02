@@ -16,7 +16,7 @@ class PlantKinds(unittest.TestCase):
     def test_every_kind_plants_what_it_names(self):
         got = {k: f(random.Random(7)) for k, f in P.plants(FORMULA, True).items()}
         self.assertEqual(sorted(got), ["face", "frac", "maths-space", "merge", "script-drop", "script-move", "sign",
-                                       "swap-other", "swap-similar"])
+                                       "swap-other", "swap-similar", "text-face"])
         self.assertIn("\\tfrac", got["frac"])
         self.assertIn("\\mathrm{", got["face"])
         self.assertNotIn("\\,", got["maths-space"])
@@ -27,7 +27,7 @@ class PlantKinds(unittest.TestCase):
             self.assertNotEqual(t, FORMULA, k)
 
     def test_text_lines_take_no_maths_plants(self):
-        self.assertEqual(sorted(P.plants(TEXT, False)), ["merge", "swap-other", "swap-similar"])
+        self.assertEqual(sorted(P.plants(TEXT, False)), ["merge", "swap-other", "swap-similar", "text-face"])
 
     def test_command_names_are_never_planted_into(self):
         for k, f in P.plants("\\(\\alpha\\)", True).items():
@@ -46,6 +46,23 @@ class PlantKinds(unittest.TestCase):
         b = {k: f(random.Random(3)) for k, f in P.plants(FORMULA, True).items()}
         self.assertEqual(a, b)
 
+
+
+class TextFace(unittest.TestCase):
+
+    def test_a_word_of_text_takes_another_face(self):
+        import random
+        o = P.plants("Die Annahme gilt hier.", False)
+        self.assertIn("text-face", o)
+        got = o["text-face"](random.Random(1))
+        self.assertRegex(got, r"\\textbf\{(Die|Annahme|gilt|hier)\}")
+        got = P.plants("\\textbf{Satz 1} Die Annahme gilt.", False)["text-face"](random.Random(1))
+        self.assertRegex(got, r"\\textit\{(Die|Annahme|gilt)\}", "bold already: italic")
+        self.assertNotIn("textit{Satz}", got)
+
+    def test_no_word_in_maths_or_a_command(self):
+        self.assertNotIn("text-face", P.plants("\\(abc + def\\)", True))
+        self.assertNotIn("text-face", P.plants("\\textbf{x} \\textit{y} Die Annahme", False), "both faces taken")
 
 if __name__ == "__main__":
     unittest.main()
