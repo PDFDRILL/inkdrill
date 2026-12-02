@@ -4538,6 +4538,21 @@ class OwnFontFamilies(unittest.TestCase):
         self.assertEqual(judge.trace_gids(t, 2)["ArialUnicodeMS"], {10: 0x7A})
 
 
+class OwnFaceIsMeasured(unittest.TestCase):
+    """a face TeX cannot set (UNSETTABLE) that the page's own program sets is measured: held-out
+    lib:434944130896 p5, Times New Roman by its own program, let 70 of 227 planted wrong letters go uncharged"""
+
+    def test_both_sides(self):
+        res = collections.Counter()
+        self.assertEqual(judge.count(res, "a", "k", "-", "-", "ABCDEF+TimesNewRomanPSMT", True, 0.0), "-")
+        self.assertEqual(res["unmeasurable"], 1)
+        res = collections.Counter()
+        self.assertEqual(judge.count(res, "a", "k", "-", "-", "ABCDEF+TimesNewRomanPSMT", True, 0.0, own=True), "g")
+        self.assertEqual((res["unmeasurable"], res["glyph"]), (0, 1))
+        self.assertEqual(judge.count(res, "a", "a", "-", "-", "TimesNewRomanPSMT", False, 0.0, own=True), "-")
+        self.assertEqual(res["glyph"], 1, "an agreeing pair stays no finding")
+
+
 @unittest.skipUnless(all(shutil.which(t) for t in ("fontforge", "afm2tfm", "tftopl", "kpsewhich")),
                      "needs fontforge, afm2tfm, tftopl")
 class OwnFontCidSubset(unittest.TestCase):

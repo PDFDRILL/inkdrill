@@ -2997,7 +2997,7 @@ def maths_face(t: str, sa: str, sb: str, fa: str, fb: str) -> bool:
 
 
 def count(res, t: str, tb: str, sa: str, sb: str, fa: str, flag: bool, pl: float, stand: bool = False,
-          maths: bool = False, shape: int | None = None, trusted: bool = False) -> str:
+          maths: bool = False, shape: int | None = None, trusted: bool = False, own: bool = False) -> str:
     """one judged pair into the page's counts: flagged by its ink, a glyph or style finding by `finding`; a pair
     whose ink agrees but which sits more than PLACE of its size off its place (`placed`) is a glyph finding and
     `misplaced`, in an unmeasurable face too: its place is read from the page's text, not from a font program.
@@ -3008,6 +3008,9 @@ def count(res, t: str, tb: str, sa: str, sb: str, fa: str, flag: bool, pl: float
     A MathTime Pro 2 page glyph (`shape` given: `wild_shape`, WILD) is judged by its shape alone, whatever the two
     characters and faces: from MARGIN on it is another symbol, a glyph finding (counted also as `wildcard_flagged`
     among the page's `wildcard` pairs); it is measured, not unmeasurable.
+    `own`: the face is set in the page's own program (ownfont), so it is measured even where TeX has no copy of it
+    (held-out lib:434944130896 p5: Times New Roman's own program set every line, and 70 of 227 planted wrong
+    letters went uncharged as "unmeasurable").
     Returns what was counted for the pair, the G line's last field: g (glyph finding), s (style finding), - (none;
     so a flagged pair in a face TeX cannot set, J4)"""
     res["glyphs"] += 1
@@ -3020,7 +3023,7 @@ def count(res, t: str, tb: str, sa: str, sb: str, fa: str, flag: bool, pl: float
             return "g"
         flag, stand = False, False
         fa = ""                                 # measured: its place below, as any measured glyph's
-    um = unsettable(fa) or stand                # stand: the setter's glyph from another design (setter.stand_in)
+    um = (unsettable(fa) and not own) or stand  # stand: the setter's glyph from another design (setter.stand_in)
     if stand:
         res["stand_in"] += 1
     res["unmeasurable"] += um
@@ -3729,7 +3732,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 trusted = twin_strict(t, tb, ga) and not (
                     "\\textsc" in ln.get("text", "") and html.unescape(t) == html.unescape(tb).upper())
                 flag = glyph_flag(so, holes, t, tb, trusted) if shape is None else shape >= MARGIN
-                if trusted and unsettable(fa):         # the stand-in's ink says nothing there; the character does
+                own = fa.split("+")[-1] in own_fams    # set in the page's own program: measured
+                if trusted and unsettable(fa) and not own:  # the stand-in's ink says nothing there; the character does
                     flag = True
                 if id(pairs[k][0]) in bar_pairs:    # a bar against a drawn stroke pairs as rules do (bar_on_ink)
                     flag = not bar_on_ink(page400.get(), pairs[k][0])
@@ -3738,7 +3742,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                     sa = "x" if sa == "-" else sa + "x"  # a digit the page set as maths, the reading as text
                 pl = places[i][k]
                 stand = set_by == "setter" and setter_mod.stand_in(fa, fb)
-                kind = count(res, t, tb, sa, sb, fa, flag, pl, stand, maths_face(t, sa, sb, fa, fb), shape, trusted)
+                kind = count(res, t, tb, sa, sb, fa, flag, pl, stand, maths_face(t, sa, sb, fa, fb), shape, trusted,
+                             own)
                 print(f"G L{i} {t} {tb} {int(t == tb)} {xo} {so} {pc} {int(flag or abs(pl) > PLACE)} {sa} {sb} {fa} "
                       f"{pbox((t, ax, ay, qx0, qy0, qx1, qy1))} {round(pl, 3) + 0.0:.3f} {kind}", file=out)
             if is_formula(ln) and pairs:
