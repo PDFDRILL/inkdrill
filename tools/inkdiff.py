@@ -158,8 +158,24 @@ def normalize_pair(A0, B0, ref_extent, dpi_a=300.0, dpi_b=300.0):
         sby_note = k
     else:
         sby_note = 1.0
-    return (_norm_one(A0, ax0, abase, sa), _norm_one(B0, bx0, bbase, sb),
-            sa, sb)
+    A, B = _norm_one(A0, ax0, abase, sa), _norm_one(B0, bx0, bbase, sb)
+    # vertical registration for multi-line equations: the crop carries the
+    # DOCUMENT's line pitch, the render our 12pt baselineskip — without a y
+    # scale, rows drift apart and row alignment degenerates into
+    # rowdel/rowins cascades (measured: 352 vs 221 units on a 6-line eq)
+    def _span(bs, key):
+        vs = sorted(b[key] for b in bs)
+        return vs[0], vs[-1]
+    if len(A) >= 3 and len(B) >= 3:
+        a0, a1 = _span(A, 'cy')
+        b0, b1 = _span(B, 'cy')
+        ra, rb = a1 - a0, b1 - b0
+        if ra > 40 and rb > 40:
+            ys = max(0.6, min(1.8, ra / rb))
+            mid = (a0 + a1) / 2 - (b0 + b1) / 2 * ys
+            B = [dict(b, y0=b['y0'] * ys + mid, y1=b['y1'] * ys + mid,
+                      cy=b['cy'] * ys + mid) for b in B]
+    return (A, B, sa, sb)
 
 
 EXTENT = 1000.0
@@ -282,8 +298,9 @@ def align_row(A, B):
 
 def row_signature(r):
     if not r:
-        return (0, 0, 0)
-    return (len(r), round(sum(b['cx'] for b in r) / len(r) / 50))
+        return (0, 0)
+    yc = (min(b['y0'] for b in r) + max(b['y1'] for b in r)) / 2
+    return (round(yc / 40), len(r) // 3)
 
 
 def align_rows(RA, RB):
@@ -361,6 +378,36 @@ def diff(ta, tb, meta_a=None, meta_b=None):
     amap = {b['id']: b for b in A0}
     bmap = {b['id']: b for b in B0}
     RA, RB = rows(A), rows(B)
+    # drift calibration: fonts space glyphs differently and the drift
+    # ACCUMULATES along a row — a single global offset is not enough
+    # (measured: known-good stayed suspect). Estimate one offset PER ROW
+    # from a first alignment pass, then re-align corrected rows.
+    def _row_offsets(RA, RB):
+        offs = []
+        for op, ra, rb in align_rows(RA, RB):
+            if op != 'row':
+                offs.append(0.0)
+                continue
+            pairs = []
+            for kind, ag, bg in align_row(ra, rb):
+                if kind in ('pair', 'merge'):
+                    pairs.append(union(ag)['cx'] - bg[0]['cx'])
+            offs.append(sorted(pairs)[len(pairs) // 2] if len(pairs) >= 3
+                        else 0.0)
+        return offs
+    row_ops = []
+    for op, ra, rb in align_rows(RA, RB):
+        if op == 'row':
+            pairs = []
+            for kind, ag, bg in align_row(ra, rb):
+                if kind in ('pair', 'merge'):
+                    pairs.append(union(ag)['cx'] - bg[0]['cx'])
+            if len(pairs) >= 3:
+                o = sorted(pairs)[len(pairs) // 2]
+                if abs(o) > 15:
+                    rb = [dict(b, x0=b['x0'] + o, x1=b['x1'] + o,
+                               cx=b['cx'] + o) for b in rb]
+        row_ops.append((op, ra, rb))
     # placeholder; label limits computed after alignment from matched blobs
     lim_a = lim_b = None
     entries = []
@@ -368,7 +415,7 @@ def diff(ta, tb, meta_a=None, meta_b=None):
     matched_right_a = matched_right_b = 0.0
     nr_a = [0.0]
     nr_b = [0.0]
-    for op, ra, rb in align_rows(RA, RB):
+    for op, ra, rb in row_ops:
         if op == 'rowdel':
             for a in ra:
                 entries.append(dict(kind='missing', original_ids=[a['id']],
@@ -465,7 +512,7 @@ def diff(ta, tb, meta_a=None, meta_b=None):
         else:
             e['role'] = role_of(a_, b_, row, None)
         differences.append(e)
-    return dict(schema='inkdiff/1', counts=counts, differences=differences,
+    return dict(schema='inkdiff/4', counts=counts, differences=differences,
                 normalization=dict(extent=EXTENT,
                                    original=dict(scale=[sax, say], blobs=len(A0),
                                                 tree=meta_a),
