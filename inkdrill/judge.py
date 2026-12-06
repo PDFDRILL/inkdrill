@@ -3578,12 +3578,6 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                                  "cmtt", trace_gids(spec_a.trace_text, pno).get, subsets_of(FO.wd))
         if own_pre:
             pre = pre + "\n" + own_pre if pre else own_pre
-        # a font TeX also has by name, from the page's own program (`ownfont.same_name_maps`)
-        same = memo(("same", a_pdf, pno), ownfont.same_name_maps,
-                    tuple(sorted({PREFIX.sub("", c[7].split("+")[-1]) for c in ac if c[7]})), program,
-                    os.path.join(wd, "own"))
-        if same:
-            pre = pre + "\n" + same if pre else same
         mit = mathtime_italic(ac, program, os.path.join(wd, "own"))
         if mit:
             pre = pre + "\n" + mit if pre else mit
