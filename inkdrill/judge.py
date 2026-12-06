@@ -27,6 +27,10 @@ line say it belongs, as a share of the page glyph's size, `placed`; over PLACE t
 counted also as `misplaced` in JUDGE1) <kind> (appended 2026-11-27, J4: what JUDGE1 counted for the pair, g glyph
 finding (a maths letter in the wrong face included, counted also as maths_style, S2), s style finding, - none; a flagged
 pair in a face TeX cannot set is -)
+After a G line whose finding is excused (`excused`, 2026-12-06): `E L<i> <char> delimiter|maths_text`: the reading
+is right by text there and not by ink. The G line and JUDGE1's glyph and style counts stay as they were, so "formulas
+exact" (ink) is unchanged; a formula line is "right by text" where each of its findings is a G line with an E line and
+it has no U, R or N line. JUDGE1 counts them as delimiter and maths_text (subsets of glyph and style).
 Then `U L<i> A|B <char> <x0 y0 x1 y1>` for unpaired glyphs. The box is the glyph's quad box in the R lines' frame (the
 page at 400 dpi, px): the page glyph's on G and side-A U lines, the rendered glyph's carried into the page by its line's
 median pair offset on side-B U lines (fields appended 2026-11-21, so a parser by index from the front still reads), `N L<i> NOT_COMPILED <LaTeX error> <x0 y0 x1 y1>` (the line's region box, same frame: read it as the last four
@@ -786,6 +790,39 @@ TYPE3_NAMELESS = re.compile(r"Type3 \(\d+ \d+ R\)|F\d+")
 #: a Times page whose maths is mathptmx's: its letters Times italic, its digits Times, Computer Modern only for symbols
 MATHPTMX = r"\usepackage{mathptmx}"
 
+#: CM's lowercase Greek and \\partial under mathptmx: a page whose Latin maths letters are Times italic and whose
+#: Greek is CMMI's (eqlists final-clean lib:9d15a1a1b1d3 p278, lib:ca0ee04488eb p74/p86: mathptmx set \\rho, \\epsilon,
+#: \\partial in StandardSymL-Slant against the page's CMMI, faces xi against i and the ink another design)
+GREEK_OML = (
+        ("alpha", 0x0B), ("beta", 0x0C), ("gamma", 0x0D), ("delta", 0x0E), ("epsilon", 0x0F), ("zeta", 0x10),
+        ("eta", 0x11), ("theta", 0x12), ("iota", 0x13), ("kappa", 0x14), ("lambda", 0x15), ("mu", 0x16), ("nu", 0x17),
+        ("xi", 0x18), ("pi", 0x19), ("rho", 0x1A), ("sigma", 0x1B), ("tau", 0x1C), ("upsilon", 0x1D), ("phi", 0x1E),
+        ("chi", 0x1F), ("psi", 0x20), ("omega", 0x21), ("varepsilon", 0x22), ("vartheta", 0x23), ("varpi", 0x24),
+        ("varrho", 0x25), ("varsigma", 0x26), ("varphi", 0x27), ("partial", 0x40))
+
+
+def greek_preamble(kinds: dict, pre: list) -> list:
+    """[cm_greek(..)] where the preamble takes mathptmx and CMMI draws the page's Greek (`kinds`: glyph count per
+    (font, kind), G a Greek letter or \\partial); [] otherwise"""
+    cmmi = {PREFIX.sub("", f) for (f, k), n in kinds.items() if n and re.match(r"CMMI\d", PREFIX.sub("", f))}
+    if MATHPTMX in pre and any(n for (f, k), n in kinds.items() if k == "G" and re.match(r"CMMI\d", PREFIX.sub("", f))):
+        return [cm_greek(all(re.match(r"CMMI10", f) for f in cmmi))]
+    return []
+
+
+def cm_greek(scaled: bool) -> str:
+    """CM_GREEK's declarations: from CMMI's designed sizes, or from CMMI10 at every size where the page has no other
+    CMMI (eqlists final-clean lib:9d15a1a1b1d3 p278: one font CMMI106 at 9.96, 6.97 and 4.98 bp; CMMI7's design at
+    script size was flagged against it)"""
+    fam = "cmm"
+    pre = ""
+    if scaled:
+        fam = "inkcmmten"
+        pre = ("\\DeclareFontFamily{OML}{inkcmmten}{\\skewchar\\font=127 }"
+               "\\DeclareFontShape{OML}{inkcmmten}{m}{it}{<-> cmmi10}{}")
+    return pre + "\\DeclareSymbolFont{inkcmgreek}{OML}{%s}{m}{it}" % fam + "".join(
+        "\\DeclareMathSymbol{\\%s}{\\mathord}{inkcmgreek}{\"%02X}" % (n, k) for n, k in GREEK_OML)
+
 
 def mathptmx_page(kinds: dict) -> bool:
     """the page's maths is set by mathptmx: maths fonts on the page (mathptmx takes . , < > from CMMI, + = ( ) from
@@ -817,7 +854,8 @@ def font_preamble(pdf: str, page: int) -> tuple[str, str]:
             font = fn.split("+")[-1]
         elif c.strip():
             glyphs[font] += 1
-            kinds[(font, "L" if re.fullmatch("[A-Za-z]", c) else "D" if c.isdigit() else "O")] += 1
+            kinds[(font, "L" if re.fullmatch("[A-Za-z]", c) else "D" if c.isdigit()
+                   else "G" if re.fullmatch("[\u03b1-\u03c9\u03d1\u03d5\u03d6\u03f1\u03f5\u2202]", html.unescape(c)) else "O")] += 1
     fams, unmapped, nameless = collections.Counter(), 0, 0
     for n, cnt in glyphs.items():
         if re.search(MATHFONT + r"|Inconsolata|Courier|CMTT|Mono|Symbol|Dingbat", n):
@@ -837,6 +875,7 @@ def font_preamble(pdf: str, page: int) -> tuple[str, str]:
     pre += maths_packages(glyphs)
     if mathptmx_page(kinds) and MATHPTMX not in pre:
         pre.append(MATHPTMX)
+    pre += greek_preamble(kinds, pre)
     if any(re.match(r"(?:LinLibertineI|LibertineMathMI)\d*$", n) for n in glyphs):
         pre = [x for x in pre if x != r"\usepackage{newtxmath}"] + [NEWTX_LIBERTINE]
     if any(re.search(TIMES_ITALIC, n) for n in glyphs) and not any(re.match(r"CMTI\d", n) for n in glyphs):
@@ -3060,6 +3099,33 @@ def placed(pairs: list, near: int = 4, window: int = 24) -> list:
     return out
 
 
+def excused(t: str, tb: str, sa: str, sb: str, fa: str, kind: str) -> str | None:
+    """a finding on a reading right by text, not by ink (coordinator, 2026-12-06): the formula stays non-exact, and
+    is counted "right by text" where every finding on it is excused. Of one character only (another character is
+    the reading's), a glyph or style finding (g, s):
+      delimiter   a non-letter whose faces differ only by the maths mark or italic (bold alike), or any non-letter
+                  of a MathTime page font, which the judge has none of: a parenthesis's face is the font set's or the
+                  page's, never a reading's choice (eqlists final-clean: 280 of 402 style findings, 113 MathTime's)
+      maths_text  a letter whose faces differ only by the maths mark: maths italic where the page has text italic
+                  (Palladio italic against PazoMath, CMSSI against CMMI: 105 of the 402)
+    None otherwise"""
+    if kind not in ("g", "s") or t != tb:
+        return None
+    c = html.unescape(t)
+    if len(c) != 1:
+        return None
+    bold = lambda f: "b" in f
+    if not c.isalpha():
+        if re.search(MATHTIME, fa.split("+")[-1]):
+            return "delimiter"
+        if kind == "s" and bold(sa) == bold(sb):
+            return "delimiter"
+        return None
+    if kind == "s" and sa.replace("x", "") == sb.replace("x", ""):
+        return "maths_text"
+    return None
+
+
 def maths_face(t: str, sa: str, sb: str, fa: str, fb: str) -> bool:
     """a pair's other face is a maths letter's face error: one letter (Latin or Greek), set by the page in a
     maths-letter font (MATHLETTER, lmodern's LMMathItalic) or by the reading in maths (its glyph marked, MathsFont).
@@ -3353,7 +3419,9 @@ def wild_align(ca: list, cb: list) -> tuple:
     3 3 F 0 2 against 3 F 0 2 3) cost less than one 3 left unpaired on each side. Ties keep pairs. Returns (pairs,
     unpaired A, unpaired B)"""
     n, m, GAP = len(ca), len(cb), 4
-    cost = lambda a, b: 0 if a[0] == b[0] else 3 if wild(a[7]) else 4
+    # one key per spelling (`aligned`), as sequence_pairs: CM's \\mu is U+00B5 against the page's U+03BC (eqlists
+    # final-clean lib:ca0ee04488eb p86 under CM_GREEK: 8 and 8 unpaired, and the line's minus signs after them)
+    cost = lambda a, b: 0 if aligned(a[0]) == aligned(b[0]) else 3 if wild(a[7]) else 4
     D = [[0] * (m + 1) for _ in range(n + 1)]
     for i in range(n + 1):
         D[i][0] = GAP * i
@@ -3657,7 +3725,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
               for n, cs in enumerate(bc) for t in (spec_b.traced(bo + n + 1, tr_b.get(bo + n + 1, [])),)]
     res = collections.Counter(lines=0, glyphs=0, flagged=0, style=0, glyph=0, not_compiled=0, unpaired_A=0,
                               unpaired_B=0, accents_on_ink=0, bars_on_ink=0, accents_folded=0, lines_flat=0, misplaced=0, maths_style=0, wildcard=0, wildcard_flagged=0, unmappable=0, unmeasurable=0, rules_a=0,
-                              rules_missing=0, rules_invented=0, own_faces=len(own_fams))
+                              rules_missing=0, rules_invented=0, own_faces=len(own_fams), delimiter=0, maths_text=0)
     b_total = 0                                     # rendered glyphs of the lines that typeset
     # the faces set in the page's own programs: the header read the same whether the own-font route acted or not
     # (state 151: lib:840d3e7b6fef p242 "family palatino" with no own face, and nothing showed it)
@@ -3882,6 +3950,10 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                              own)
                 print(f"G L{i} {t} {tb} {int(t == tb)} {xo} {so} {pc} {int(flag or abs(pl) > PLACE)} {sa} {sb} {fa} "
                       f"{pbox((t, ax, ay, qx0, qy0, qx1, qy1))} {round(pl, 3) + 0.0:.3f} {kind}", file=out)
+                why = excused(t, tb, sa, sb, fa, kind)
+                if why:                                  # E: right by text, not by ink (board: "right by text")
+                    res[why] += 1
+                    print(f"E L{i} {t} {why}", file=out)
             if is_formula(ln) and pairs:
                 aw, ah, ab, _ = page400.get()
                 rule_ink(i, b, ca, cb, pairs, (aw, ah, ab, 0, 0), bpages[i][:3], res, out, boxes=boxes,
@@ -3913,6 +3985,10 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
             kind = count(res, t, tb, sa, sb, fa, flag, pl, maths=maths_face(t, sa, sb, fa, fb))
             print(f"G L{i} {t} {tb} {int(t == tb)} {xo} {so} {pc} {int(flag or abs(pl) > PLACE)} {sa} {sb} {fa} "
                   f"{pbox((t, ax, ay, qx0, qy0, qx1, qy1))} {round(pl, 3) + 0.0:.3f} {kind}", file=out)
+            why = excused(t, tb, sa, sb, fa, kind)
+            if why:
+                res[why] += 1
+                print(f"E L{i} {t} {why}", file=out)
         if is_formula(ln) and pairs:
             rule_ink(i, b, ca, cb, pairs, (aw, ah, ab, cx0, cy0), (pw, ph, pb), res, out, boxes=boxes,
                      glyphs=glyph_owners,

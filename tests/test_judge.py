@@ -4611,6 +4611,66 @@ class NegativePage(unittest.TestCase):
         self.assertTrue(judge.dark_half(bytes([0, 0, 0, 255])))
 
 
+class RightByText(unittest.TestCase):
+    """findings on a reading right by text, not by ink (coordinator, 2026-12-06): a delimiter's face, maths italic
+    against text italic. The G line and the glyph/style counts stay; an E line marks them (eqlists final-clean: 357
+    of 402 style findings)"""
+
+    def test_delimiters(self):
+        self.assertEqual(judge.excused("(", "(", "xi", "-", "RMTMI", "s"), "delimiter", "MathTime's ( against CM's")
+        self.assertEqual(judge.excused("(", "(", "-", "x", "CMR10", "s"), "delimiter", "only the maths mark")
+        self.assertEqual(judge.excused(")", ")", "-", "-", "MTEX", "g"), "delimiter", "a MathTime page font: no copy")
+        self.assertIsNone(judge.excused("(", "(", "b", "-", "CMBX10", "s"), "bold lost is the reading's")
+        self.assertIsNone(judge.excused("(", "(", "-", "-", "CMR10", "g"), "same face, other ink: a glyph finding")
+
+    def test_maths_and_text_italic(self):
+        self.assertEqual(judge.excused("X", "X", "i", "xi", "URWPalladioL-Ital", "s"), "maths_text")
+        self.assertEqual(judge.excused("&#x3c1;", "&#x3c1;", "xi", "i", "CMMI10", "s"), "maths_text")
+        self.assertIsNone(judge.excused("x", "x", "xi", "x", "CMMI10", "s"), "upright for italic is the reading's")
+        self.assertIsNone(judge.excused("x", "x", "xi", "xbi", "CMMI10", "s"), "bold too")
+
+    def test_never_another_character_nor_no_finding(self):
+        self.assertIsNone(judge.excused("(", "[", "xi", "-", "RMTMI", "s"))
+        self.assertIsNone(judge.excused("(", "(", "xi", "-", "RMTMI", "-"))
+
+
+class CMGreekUnderMathptmx(unittest.TestCase):
+    """a page whose Latin maths letters are Times italic and whose Greek is CMMI's keeps CM's Greek under mathptmx
+    (eqlists final-clean lib:9d15a1a1b1d3 p278, lib:ca0ee04488eb p74: \\rho in StandardSymL-Slant against CMMI)"""
+
+    def test_where_cmmi_draws_the_greek(self):
+        pre = [judge.MATHPTMX]
+        kinds = {("Times-Italic", "L"): 200, ("CMMI10", "G"): 12, ("CMMI7", "G"): 4}
+        got = judge.greek_preamble(kinds, pre)
+        self.assertEqual(len(got), 1)
+        self.assertIn("{OML}{cmm}{m}{it}", got[0], "the designed sizes where the page has CMMI7")
+        self.assertIn("\\DeclareMathSymbol{\\rho}{\\mathord}{inkcmgreek}{\"1A}", got[0])
+        self.assertIn("\\DeclareMathSymbol{\\partial}{\\mathord}{inkcmgreek}{\"40}", got[0])
+
+    def test_one_cmmi10_at_every_size(self):
+        got = judge.greek_preamble({("CMMI106", "G"): 31, ("MTMI8", "L"): 40}, [judge.MATHPTMX])
+        self.assertIn("{<-> cmmi10}", got[0], "lib:9d15: one CMMI106 at 10, 7 and 5 pt")
+        obf = judge.greek_preamble({("BgfcvfQdrswkNxkjlxQrmvwlBgyydnCMMI10", "G"): 9}, [judge.MATHPTMX])
+        self.assertEqual(len(obf), 1, "an obfuscation prefix is cut first (lib:ca0e)")
+
+    def test_not_without_mathptmx_or_cmmi_greek(self):
+        self.assertEqual(judge.greek_preamble({("CMMI10", "G"): 12}, ["\\usepackage{times}"]), [])
+        self.assertEqual(judge.greek_preamble({("StandardSymL-Slant", "G"): 12}, [judge.MATHPTMX]), [])
+
+    def test_the_declarations_compile(self):
+        with tempfile.TemporaryDirectory(prefix="test-cm-greek-") as d:
+            with open(os.path.join(d, "g.tex"), "w") as fh:
+                fh.write("\\documentclass{article}\\usepackage{amsmath,amssymb}\\usepackage{mathrsfs}"
+                         "\\usepackage{times}\\usepackage{mathptmx}" + judge.cm_greek(True)
+                         + "\\begin{document}$\\rho_{\\rho_{\\rho}}\\partial\\varepsilon$\\end{document}\n")
+            r = subprocess.run(["pdflatex", "-interaction=nonstopmode", "g.tex"], cwd=d, capture_output=True,
+                               text=True)
+            self.assertEqual(r.returncode, 0, r.stdout[-800:])
+            fonts = subprocess.run(["pdffonts", os.path.join(d, "g.pdf")], capture_output=True, text=True).stdout
+            self.assertIn("CMMI10", fonts)
+            self.assertNotIn("CMMI7", fonts, "CMMI10 at script size too")
+
+
 class MatrixRows(unittest.TestCase):
     """a matrix's identical entries pair in their own rows (eqlists final-clean lib:c40541b7c020 p151: an 8x8 matrix of
     0 and 1, right by text, had 30 entries paired up to six rows off: its parentheses chained all rows into one band,
