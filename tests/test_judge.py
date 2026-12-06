@@ -4611,6 +4611,39 @@ class NegativePage(unittest.TestCase):
         self.assertTrue(judge.dark_half(bytes([0, 0, 0, 255])))
 
 
+class MatrixRows(unittest.TestCase):
+    """a matrix's identical entries pair in their own rows (eqlists final-clean lib:c40541b7c020 p151: an 8x8 matrix of
+    0 and 1, right by text, had 30 entries paired up to six rows off: its parentheses chained all rows into one band,
+    and on a tie in pair count the x order, which crosses rows, was kept)"""
+
+    @staticmethod
+    def g(ch, x, y, h=10.0):
+        return (ch, x, y, x, y - h, x + 5, y, "CMR10", 10.0)
+
+    def test_a_tall_delimiter_does_not_join_the_rows(self):
+        rows = [self.g("0", 20 + 15 * k, 20 + 20 * r) for r in range(3) for k in range(3)]
+        paren = self.g("(", 5, 72, h=62)
+        self.assertEqual([len(b) for b in judge.bands(rows + [paren])], [3, 4, 3], "the ( in the band of its centre")
+        self.assertEqual(len(judge.bands(rows[:3] + [paren])), 1, "one row and a tall glyph: one band, as before")
+
+    def test_rows_of_their_own_keep_their_bands(self):
+        line = [self.g("a", 10, 20), self.g("b", 20, 20), self.g("c", 10, 50), self.g("d", 20, 50)]
+        self.assertEqual([len(b) for b in judge.bands(line)], [2, 2])
+
+    def test_a_tie_takes_the_order_that_keeps_rows(self):
+        # x order interleaves the rows differently on the two sides: every pair crosses a row
+        # in x order, as the judge passes them
+        ca = sorted([self.g("0", 10, 20), self.g("0", 30, 20), self.g("0", 11, 40), self.g("0", 29, 40)],
+                    key=lambda c: c[1])
+        cb = sorted([self.g("0", 10.5, 20), self.g("0", 29.5, 20), self.g("0", 10.2, 40), self.g("0", 30.4, 40)],
+                    key=lambda c: c[1])
+        _, _, pairs, ua, ub, by_row = judge.choose_order(ca, cb)
+        self.assertEqual((by_row, ua, ub), (1, [], []))
+        self.assertTrue(all(a[2] == b[2] for a, b in pairs), [(a[2], b[2]) for a, b in pairs])
+        _, _, pairs, *_ = judge.choose_order(ca, cb, rows_allowed=False)
+        self.assertTrue(any(a[2] != b[2] for a, b in pairs), "the fixture: x order crosses rows")
+
+
 class AlignedSpellings(unittest.TestCase):
     """two spellings of one character are one key to the line alignment: the page's U+22C5 and pdflatex's U+00B7 for
     \\cdot fell out of the pairing on both sides (held-out lib:4333fb33b38b p51, ours 3+3 unpaired)"""

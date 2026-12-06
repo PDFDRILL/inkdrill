@@ -3310,6 +3310,11 @@ def b_to_a(pairs, ca, cb) -> tuple:
 def bands(cs: list) -> list:
     """a line's glyphs cut into horizontal bands: glyphs whose quads overlap in y chain into one band (scripts join
     their base); the bands top to bottom, each its glyphs in x order"""
+    # a glyph more than twice the line's median height (a matrix's parentheses, a big operator) chains nothing: it
+    # spanned every row of eqlists final-clean lib:c40541b7c020 p151's 8x8 matrix into one band; it joins the band
+    # its centre falls in
+    if not cs:
+        return []
     out = []
     for c in sorted(cs, key=lambda c: c[4]):
         if out and c[4] < out[-1][1]:
@@ -3317,6 +3322,24 @@ def bands(cs: list) -> list:
             out[-1][2].append(c)
         else:
             out.append([c[4], c[6], [c]])
+    if len(out) > 1:                                 # rows of their own: as before
+        return [sorted(b[2], key=lambda c: c[1]) for b in out]
+    med = statistics.median(c[6] - c[4] for c in cs)
+    tall = [c for c in cs if c[6] - c[4] > 2 * med]
+    out = []
+    for c in sorted((c for c in cs if c[6] - c[4] <= 2 * med), key=lambda c: c[4]):
+        if out and c[4] < out[-1][1]:
+            out[-1][1] = max(out[-1][1], c[6])
+            out[-1][2].append(c)
+        else:
+            out.append([c[4], c[6], [c]])
+    for c in tall:
+        y = (c[4] + c[6]) / 2
+        b = min(out, key=lambda b: 0 if b[0] <= y <= b[1] else min(abs(y - b[0]), abs(y - b[1]))) if out else None
+        if b is None:
+            out.append([c[4], c[6], [c]])
+        else:
+            b[2].append(c)
     return [sorted(b[2], key=lambda c: c[1]) for b in out]
 
 
@@ -3388,9 +3411,20 @@ def choose_order(ca: list, cb: list, rows_allowed: bool = True) -> tuple:
     rows = printed_rows(ca, cb) if rows_allowed else None
     if rows:
         p2, a2, b2 = sequence_pairs(*rows)
-        if len(p2) > len(pairs):
+        # as many pairs both ways: the order whose pairs lie at one vertical offset. A matrix's identical entries
+        # pair across its rows in x order (eqlists final-clean lib:c40541b7c020 p151: 30 zeros and ones paired up
+        # to six rows off, on a reading right by text); the row order keeps each in its row
+        if len(p2) > len(pairs) or (len(p2) == len(pairs) and p2 and spread(p2) < 0.5 * spread(pairs)):
             return rows[0], rows[1], p2, a2, b2, 1
     return ca, cb, pairs, ua, ub, 0
+
+
+def spread(pairs: list) -> float:
+    """the pairs' summed vertical distance from their median offset (page minus rendered origin)"""
+    if not pairs:
+        return 0.0
+    dy = statistics.median(a[2] - b[2] for a, b in pairs)
+    return sum(abs(a[2] - b[2] - dy) for a, b in pairs)
 
 
 def printed_rows(ca: list, cb: list) -> tuple | None:
