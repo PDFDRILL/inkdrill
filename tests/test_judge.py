@@ -4672,6 +4672,8 @@ class OneCharacter(unittest.TestCase):
         self.assertEqual(judge.page_character("&#x3c9;", "theta", "Times-Italic"), "&#x3c9;", "not a TeX font")
         self.assertEqual(judge.page_character("&#x2202;", "delta", "CMMI12"), "&#x3b4;", "lib:8fb4 code 14")
         self.assertEqual(judge.page_character("(", "delta", "CMMI12"), "(", "other symbols stay the ToUnicode's")
+        for name in ("ff", "fi", "fl", "ffi", "ffl"):
+            self.assertEqual(judge.page_character("f", name, "CMR10"), "f", "a ligature's name is no letter: " + name)
         self.assertEqual(judge.page_character("a", "", "CMMI12"), "a", "no name: the ToUnicode's")
         self.assertEqual(judge.page_character("&#x3b8;", "theta", "CMMI12"), "&#x3b8;")
 

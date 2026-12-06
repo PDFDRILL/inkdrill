@@ -1419,7 +1419,11 @@ def page_character(t: str, ga: str, fa: str) -> str:
         return t
     c = name_char(ga)
     u = html.unescape(t)
-    if c and len(c) == 1 and c.isalpha() and len(u) == 1 and (u.isalpha() or u == "\u2202") and c != u:
+    # one plain letter only: a ligature's name ("ff", "fi", "fl") gives U+FB00-FB04, alphabetic too, and the judge
+    # splits the ligature into its letters, so the page's f became ﬀ against the reading's f (board 159: 12 MathPix
+    # columns up, lib:a1fc36f4ab01 p19, lib:8fb4c29480b2 p4; 8ee1b3a went out without a gate)
+    if c and len(c) == 1 and c.isalpha() and unicodedata.normalize("NFKC", c) == c and len(u) == 1 \
+            and (u.isalpha() or u == "\u2202") and c != u:
         return "&#x%x;" % ord(c)
     return t
 
