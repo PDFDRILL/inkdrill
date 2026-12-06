@@ -2,12 +2,18 @@
 
 Input, one row per rectangle, tab-separated, `#` lines skipped:
 
-    source  doc  page  obj_id  x0  y0  x1  y1  latex  pdf
+    source  doc  page  obj_id  x0  y0  x1  y1  latex  pdf  [packages]
 
 The box is in PDF points in the page's CropBox frame, y down from the top (MathPix's and the board's frame). `latex`
 is the reader's LaTeX for the rectangle. Without math delimiters it is set as display maths (`\\[ ... \\]`), with
 them as written. The LaTeX is one line: an exporter writes a tab or a newline in it as a space (no escapes are
 decoded: LaTeX is full of `\\t`, `\\to`, `\\theta`).
+
+`packages`, optional: a comma list of the author's maths packages, loaded as `\\usepackage{...}` after the judge's own
+preamble (amsmath, amssymb, amsfonts, mathrsfs, the page font's family). Only the packages in PACKAGES are taken, none
+that chooses a face: the page's fonts decide the face. A row naming another is status ERROR. A package that changes
+the glyphs (bm) is still compared by ink, so a wrong set fails rather than passes (eqlists-37, 2026-12-06: 690 of
+1,771 NOT_COMPILED author candidates failed only on an author package).
 
 Each rectangle is a one-line reading of its page: a lines.json holding one `math` line whose region is the rectangle.
 `judge_batch` judges it on the glyph route, the board's judge: the page glyphs whose centre lies in the rectangle
@@ -40,6 +46,10 @@ import subprocess
 from . import judge
 
 COLS = ("source", "doc", "page", "obj_id", "x0", "y0", "x1", "y1", "latex", "pdf")
+OPTIONAL = ("packages",)
+#: the author packages a row may load: maths macros and environments, never a font package
+PACKAGES = ("bm", "xspace", "tensor", "graphicx", "xy", "bbm", "physics", "cancel", "mathtools", "slashed", "siunitx",
+            "tikz-cd", "breqn", "blkarray", "mathrsfs", "dsfont", "stmaryrd", "xcolor")
 OUT_COLS = ("source", "doc", "page", "obj_id", "x0", "y0", "x1", "y1", "status", "residual", "glyph", "unpaired_A",
             "unpaired_B", "rules_missing", "rules_invented", "a_glyphs", "rules_a", "unmeasurable", "style", "crop",
             "judge_out")
@@ -57,9 +67,10 @@ def read_rows(path: str) -> list[dict]:
             f = line.split("\t")
             if f[0] == "source" and f[3] == "obj_id":
                 continue                                   # a header row
-            if len(f) != len(COLS):
-                raise ValueError(f"{path}:{n}: {len(f)} columns, want {len(COLS)} ({' '.join(COLS)})")
-            rows.append(dict(zip(COLS, f)))
+            if not len(COLS) <= len(f) <= len(COLS) + len(OPTIONAL):
+                raise ValueError(f"{path}:{n}: {len(f)} columns, want {len(COLS)} ({' '.join(COLS)}) "
+                                 f"or {len(COLS) + len(OPTIONAL)} (+ {' '.join(OPTIONAL)})")
+            rows.append(dict(dict.fromkeys(OPTIONAL, ""), **dict(zip(COLS + OPTIONAL, f))))
     return rows
 
 
@@ -74,6 +85,15 @@ def reading(r: dict) -> dict:
     return {"pages": [{"page": pno, "page_width": round(w * s), "page_height": round(h * s), "lines": [
         {"type": "math", "id": r["obj_id"], "text": text,
          "region": {"top_left_x": x0 * s, "top_left_y": y0 * s, "width": (x1 - x0) * s, "height": (y1 - y0) * s}}]}]}
+
+
+def packages(r: dict) -> str:
+    """the row's author packages as preamble lines, in its order, each once; ValueError for one not in PACKAGES"""
+    names = list(dict.fromkeys(p.strip() for p in r.get("packages", "").split(",") if p.strip()))
+    bad = [p for p in names if p not in PACKAGES]
+    if bad:
+        raise ValueError("package %s not in rects.PACKAGES" % ",".join(bad))
+    return "".join("\\usepackage{%s}" % p for p in names)
 
 
 def counts(out: str) -> dict:
@@ -127,13 +147,13 @@ def judge_rects(rects: str, wd: str) -> list[dict]:
         os.makedirs(rw, exist_ok=True)
         lj = os.path.join(rw, "reading.lines.json")
         try:
-            doc = reading(r)
+            doc, extra = reading(r), packages(r)
         except (OSError, ValueError, subprocess.CalledProcessError, TypeError) as e:   # its page cannot be read: this
             bad[n] = "%s: %s" % (type(e).__name__, e)                                   # row fails, the others run
             continue
         with open(lj, "w", encoding="utf-8") as fh:
             json.dump(doc, fh, ensure_ascii=False)
-        jobs.append((r["pdf"], int(r["page"]), lj, rw))
+        jobs.append((r["pdf"], int(r["page"]), lj, rw, None, extra))
     if jobs:
         judge.judge_batch(jobs, route="glyph", bwd=os.path.join(wd, "batch"), rules_inside=True)
     out = []

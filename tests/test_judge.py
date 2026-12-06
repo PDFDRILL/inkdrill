@@ -2416,6 +2416,27 @@ class RectsUnit(unittest.TestCase):
             self.assertEqual([(o["status"], o["residual"], o["crop"]) for o in out], [("ERROR", "", "")])
             self.assertTrue(open(out[0]["judge_out"]).read().startswith("ERROR "))
 
+    def test_packages_column(self):
+        """an optional eleventh column: the author's maths packages, in order, each once; a font package or any
+        other is refused for its row only"""
+        with tempfile.TemporaryDirectory(prefix="test-rects-pkg-") as d:
+            p = os.path.join(d, "r.tsv")
+            with open(p, "w") as fh:
+                fh.write("source\tdoc\tpage\tobj_id\tx0\ty0\tx1\ty1\tlatex\tpdf\tpackages\n")
+                fh.write("s\td\t1\to1\t1\t2\t3\t4\tx\tx.pdf\n")
+                fh.write("s\td\t1\to2\t1\t2\t3\t4\tx\tx.pdf\t bm, mathtools,bm\n")
+                fh.write("s\td\t1\to3\t1\t2\t3\t4\tx\tx.pdf\tbm,times\n")
+            rows = rects.read_rows(p)
+            self.assertEqual([r["packages"] for r in rows], ["", " bm, mathtools,bm", "bm,times"])
+            self.assertEqual(rects.packages(rows[0]), "")
+            self.assertEqual(rects.packages(rows[1]), "\\usepackage{bm}\\usepackage{mathtools}")
+            with self.assertRaises(ValueError):
+                rects.packages(rows[2])                                    # times chooses the face
+            with open(p, "a") as fh:
+                fh.write("s\td\t1\to1\t1\t2\t3\t4\tx\tx.pdf\tbm\textra\n")
+            with self.assertRaises(ValueError):
+                rects.read_rows(p)
+
     def test_delimiters(self):
         for t in ("$x$", "\\[x\\]", "\\(x\\)", "\\begin{equation}x\\end{equation}", "\\begin{align*}x\\end{align*}"):
             self.assertTrue(rects.DELIMITED.match(t), t)
@@ -2470,6 +2491,32 @@ class JudgeRects(unittest.TestCase):
             self.assertGreater(float(one["residual"]), 0.02, one)            # b for a: a finding, paired or not
             self.assertGreater(one["glyph"] + one["unpaired_A"] + one["unpaired_B"], 0, one)
             self.assertTrue(os.path.getsize(own["crop"]) > 0)
+
+
+    def test_author_package(self):
+        """\\bm without its package does not compile; with packages=bm it is set and reads 0 (eqlists-37's ask)"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-rects-pkg-") as d:
+            eq = "\\bm{x} + \\bm{\\alpha} = y"
+            with open(os.path.join(d, "page.tex"), "w") as fh:
+                fh.write("\\documentclass[10pt]{article}\n\\usepackage{amsmath,bm}\\pagestyle{empty}\n"
+                         "\\begin{document}\nText above.\n\\[" + eq + "\\]\nMore text.\n\\end{document}\n")
+            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                           capture_output=True, check=True)
+            pdf = os.path.join(d, "page.pdf")
+            x = subprocess.run(["pdftotext", "-bbox-layout", pdf, "-"], capture_output=True, text=True,
+                               check=True).stdout
+            bs = sorted((tuple(float(v) for v in m) for m in WORD.findall(x)), key=lambda v: v[1])
+            mid = bs[1:-1]
+            b = (min(v[0] for v in mid) - 2, min(v[1] for v in mid) - 2, max(v[2] for v in mid) + 2,
+                 max(v[3] for v in mid) + 2)
+            tsv = os.path.join(d, "r.tsv")
+            with open(tsv, "w") as fh:
+                for src, pk in (("none", None), ("bm", "bm")):
+                    fh.write("\t".join([src, "fx", "1", src] + ["%.2f" % v for v in b] + [eq, pdf]
+                                       + ([pk] if pk else [])) + "\n")
+            none, bm = rects.judge_rects(tsv, os.path.join(d, "w"))
+            self.assertEqual(none["status"], "NOT_COMPILED", none)
+            self.assertEqual((bm["status"], bm["residual"]), ("OK", "0.0000"), bm)
 
 
 class JudgeScriptPlace(unittest.TestCase):

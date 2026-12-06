@@ -3600,10 +3600,11 @@ def printed_rows(ca: list, cb: list) -> tuple | None:
 
 def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route: str = "render",
           compiler=None, setter: bool = True, peers: list | None = None,
-          rules_inside: bool = False) -> collections.Counter:
+          rules_inside: bool = False, extra_pre: str = "") -> collections.Counter:
     """one page. compiler(texts, sizes, preamble, wd) -> (snippet pdf, failed, dropped, first page) sets the
     reading's lines; by default one pdflatex run of this page's lines alone (`judge_batch` sets many pages' lines
-    in one run and hands each page its part)"""
+    in one run and hands each page its part). extra_pre: preamble lines after the judge's own (rects.py's author
+    packages)"""
     if route == "scan":                              # a page without a glyph layer (inkdrill/scanjudge.py)
         from . import scanjudge
         return collections.Counter(scanjudge.judge_scan(a_pdf, pno, lines_json, wd, out=out))
@@ -3648,6 +3649,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         mit = mathtime_italic(ac, program, os.path.join(wd, "own"))
         if mit:
             pre = pre + "\n" + mit if pre else mit
+    if extra_pre:
+        pre = pre + "\n" + extra_pre if pre else extra_pre
 
     def own(texts, sizes, pre, wd):                 # one page alone: a group of one, the fonts' page included
         pdf, got = compile_group([(texts, sizes)], pre, wd)
@@ -4118,7 +4121,7 @@ def judge_batch(jobs: list, route: str = "render", bwd: str | None = None, sette
                 rules_inside: bool = False) -> dict:
     """Many pages in one process (`inkcmp-judge --batch`): the reading's lines of all pages that share a preamble are
     set in ONE pdflatex run (compile_group); its start-up was most of the 0.40 s it cost per page. jobs:
-    [(original pdf, page, lines.json, work dir)]; each job's judge output goes to <work dir>/judge.out, as one
+    [(original pdf, page, lines.json, work dir[, peers[, extra preamble]])]; each job's judge output goes to <work dir>/judge.out, as one
     `inkcmp-judge ... --work <work dir>` would print it. A group whose PDF does not come out page for page is set again
     page by page. Returns counts."""
     global _MEMO
@@ -4130,11 +4133,12 @@ def judge_batch(jobs: list, route: str = "render", bwd: str | None = None, sette
     def finish(j, compiler):
         a, p, lj, wd = jobs[j][:4]
         pe = jobs[j][4] if len(jobs[j]) > 4 else None
+        xp = jobs[j][5] if len(jobs[j]) > 5 else ""
         buf = io.StringIO()
         err = ""
         try:
             judge(a, p, lj, wd, out=buf, route=route, compiler=compiler, setter=setter, peers=pe,
-                  rules_inside=rules_inside)
+                  rules_inside=rules_inside, extra_pre=xp)
         except _Need:
             raise
         except Exception:
@@ -4220,7 +4224,7 @@ def main(argv=None) -> int:
     if opt["--rects"] is not None:              # one residual per rectangle (T-0158, inkdrill/rects.py)
         if argv or not wd:
             print("inkcmp-judge --rects RECTS.tsv --work DIR: one row per rectangle, source doc page obj_id x0 y0 x1 y1"
-                  " latex pdf (box in pt, CropBox frame, y down)", file=sys.stderr)
+                  " latex pdf [packages] (box in pt, CropBox frame, y down)", file=sys.stderr)
             return 2
         from . import rects
         out = rects.judge_rects(opt["--rects"], wd)
