@@ -400,6 +400,62 @@ def is_sans(group_name: str) -> bool:
     return bool(SANS.search(group_name))
 
 
+_MAP = None
+
+
+def tex_map(ps: str) -> list:
+    """pdfTeX's own map entries for a PostScript font name: [(tfm, the entry without its font file)]"""
+    global _MAP
+    if _MAP is None:
+        _MAP = collections.defaultdict(list)
+        path = kpse.which("pdftex.map").strip()
+        if path:
+            with open(path, encoding="latin-1") as fh:
+                for ln in fh:
+                    f = ln.split()
+                    if len(f) >= 3 and not ln.startswith(("%", "#")) and re.search(r"<\S+\.(?:pfb|pfa|otf)\s*$", ln):
+                        _MAP[f[1]].append((f[0], re.sub(r"\s*<\S+\.(?:pfb|pfa|otf)\s*$", "", ln.strip())))
+    return _MAP.get(ps, [])
+
+
+#: the page's own program for a font TeX also has by name, regenerated (the PDF's extracted Type 1 ends early for
+#: pdfTeX) under TeX's PostScript name
+SAME_NAME = ("import fontforge, sys\nf = fontforge.open(sys.argv[1])\n"
+             "t = fontforge.open(sys.argv[4]) if len(sys.argv) > 4 and sys.argv[4] else None\n"
+             "if t is not None and (f.version or '').strip() == (t.version or '').strip():\n"
+             "    print('SAME VERSION'); sys.exit(0)\n"
+             "f.fontname = sys.argv[3]\nf.generate(sys.argv[2])\n")
+
+
+def same_name_maps(names, program, cache: str) -> str:
+    """\\pdfmapline entries that set each page font TeX also has by name (`tex_map`) from the page's own program: TeX's
+    metrics, the page's outlines. Baker12PhD p74 prints CMSY10 /version 1.0, TeX has 003.002, and the calligraphic T
+    was redrawn between them: a right \\mathcal{T} flagged 25 times (xor 130-146), 0 with its own program. A wrong
+    character still differs: drawn from its own slot, or, where the page's subset lacks it, not drawn (unpaired)"""
+    cache = os.path.abspath(cache)
+    out = []
+    for ps in sorted(set(names)):
+        entries = tex_map(ps)
+        src = program(ps) if entries else None
+        if not src:
+            continue
+        with open(src, "rb") as fh:
+            h = hashlib.sha256(fh.read() + ps.encode()).hexdigest()[:8]
+        pfb = os.path.join(cache, "S%s-%s.pfb" % (h, re.sub(r"[^A-Za-z0-9-]", "_", ps)))
+        if not os.path.exists(pfb):
+            os.makedirs(cache, exist_ok=True)
+            # only a program of ANOTHER version than TeX's: the same version is TeX's own font (a pdflatex page's),
+            # and repointing it at a regenerated subset changed nothing but the batch: one preamble per page split
+            # board_run's groups, and glyphs the subset lacks went undrawn (JudgeBatch, JudgeAccents at 500acc8)
+            mine = same_tex_font(ps) or ""
+            subprocess.run(["fontforge", "-quiet", "-lang=py", "-c", SAME_NAME, os.path.abspath(src), pfb, ps, mine],
+                           capture_output=True, text=True, timeout=120)
+        if not os.path.exists(pfb):
+            continue
+        out += ["\\pdfmapline{=%s <%s}" % (entry, pfb) for _, entry in entries]
+    return "\n".join(out)
+
+
 def place(pre: str, wd: str) -> None:
     """the TFMs a preamble's \\pdfmapline names, copied beside lines.tex (pdflatex finds a TFM in its folder)"""
     for tag in re.findall(r"\\pdfmapline\{\+(O[0-9a-f]{6}-\S+) ", pre):
