@@ -17,6 +17,8 @@ Kinds (each line takes one, drawn by the seeded RNG among those that apply to it
   merge         two words of text joined (a space removed)      maths-space  \\, \\; \\quad removed
   face          a maths letter x -> \\mathrm{x}                    line-drop  a whole line emptied (own run)
   text-face     a word of text -> \\textbf{word} (\\textit{word} on a line that has \\textbf already)
+  variant       in maths, \\phi <-> \\varphi or \\epsilon <-> \\varepsilon: one letter's two forms, which the text test
+                takes as one (judge.TEXT_VARIANTS) and the ink must still tell apart
   spelling      a hyphen in text -> en dash (U+2013), or an en dash -> hyphen: two members of one judge.SPELLINGS
                 class, which the alignment treats as one key; only the ink can tell them apart
 Detected: the planted line has a finding (G with kind g or s, U, R, or N: not compiled) where the clean run had
@@ -97,6 +99,12 @@ def plants(text: str, formula: bool) -> dict:
         out["merge"] = lambda r, g=gaps: (lambda m: text[:m.start()] + text[m.end():])(r.choice(g))
     # a reading that names the wrong face of a word: the judge sets a line in the page's own family, so the face
     # the reading writes is what must still be charged (coordinator, 2026-12-02, the own-family gate)
+    # one letter's other form in maths: the text test folds them, the ink must not (coordinator, 2026-12-06)
+    var = [m for m in re.finditer(r"\\(var)?(phi|epsilon)(?![A-Za-z])", text)
+           if formula and any(x.start() <= m.start() < x.end() for x in MATHS.finditer(text))]
+    if var:
+        out["variant"] = lambda r, v=var: (lambda m: text[:m.start()] + ("\\" + m[2] if m[1] else "\\var" + m[2])
+                                           + text[m.end():])(r.choice(v))
     # two spellings of one alignment key (judge.ALIGNED): the pairing joins them, so the ink must see the swap
     # (coordinator, 2026-12-02, the spelling-class alignment gate)
     dashes = [k for k in tpos if text[k] in "-\u2013" and not text[k - 1:k + 1] == "--" and text[k:k + 2] != "--"]

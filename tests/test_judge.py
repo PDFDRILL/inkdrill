@@ -4612,6 +4612,17 @@ class NegativePage(unittest.TestCase):
 
 
 class RightByText(unittest.TestCase):
+
+    def test_line_verdicts(self):
+        out = ("G L0 a a 1 0 0 0 0 - - F 1 2 3 4 0.000 -\n"
+               "G L1 ( ( 1 90 20 40 1 xi - RMTMI 1 2 3 4 0.000 s\nE L1 ( delimiter\n"
+               "G L2 g g 1 37 10 32 1 i xi LinLibertineI 1 2 3 4 0.000 s\nE L2 g maths_text\n"
+               "G L2 x y 0 90 20 40 1 - - F 1 2 3 4 0.000 g\n"
+               "G L3 ( ( 1 90 20 40 1 xi - RMTMI 1 2 3 4 0.000 s\nE L3 ( delimiter\nU L3 A x 1 2 3 4\n"
+               "JUDGE1 glyph 1\n")
+        self.assertEqual(judge.line_verdicts(out), {1: "text", 2: "ink", 3: "ink"},
+                         "L0 exact; L1 right by text; L2 another character; L3 an unpaired glyph")
+
     """findings on a reading right by text, not by ink (coordinator, 2026-12-06): a delimiter's face, maths italic
     against text italic. The G line and the glyph/style counts stay; an E line marks them (eqlists final-clean: 357
     of 402 style findings)"""
@@ -4632,6 +4643,41 @@ class RightByText(unittest.TestCase):
     def test_never_another_character_nor_no_finding(self):
         self.assertIsNone(judge.excused("(", "[", "xi", "-", "RMTMI", "s"))
         self.assertIsNone(judge.excused("(", "(", "xi", "-", "RMTMI", "-"))
+
+
+class OneCharacter(unittest.TestCase):
+    """judge.one_character: what "the text agrees" means wherever it is counted (glyphdrill3-66's census, the
+    coordinator's ruling of 2026-12-06)"""
+
+    def test_spellings_are_one_character(self):
+        for a, b in (("&#xb5;", "&#x3bc;"), ("&#x2126;", "&#x3a9;"), ("&#x394;", "&#x2206;"), ("&#x22c5;", "&#xb7;"),
+                     ("*", "&#x2217;"), ("&#x2019;", "&#x2032;")):
+            self.assertTrue(judge.one_character(a, b), (a, b))
+            self.assertEqual(judge.aligned(a), judge.aligned(b), "and one key to the alignment")
+
+    def test_variants_only_for_the_text(self):
+        for a, b in (("&#x3c6;", "&#x3d5;"), ("&#x3b5;", "&#x3f5;")):
+            self.assertTrue(judge.one_character(a, b), (a, b))
+            self.assertNotEqual(judge.aligned(a), judge.aligned(b), "\\phi against \\varphi: the ink decides")
+
+    def test_maths_alphanumerics_are_their_letter(self):
+        self.assertTrue(judge.one_character("&#x1d45a;", "m"))
+        self.assertTrue(judge.one_character("&#x1d43b;", "H"))
+        self.assertFalse(judge.one_character("&#x1d45a;", "n"))
+
+    def test_the_glyph_name_of_a_tex_font_names_the_letter(self):
+        # lib:8fb4c29480b2 p4: CMMI12 code 18 "theta", ToUnicode omega; code 14 "delta", ToUnicode partial
+        self.assertEqual(judge.page_character("&#x3c9;", "theta", "ATJHMN+CMMI12"), "&#x3b8;")
+        self.assertEqual(judge.page_character("&#x3c9;", "theta", "BgfcvfQdrswkNxkjlxQrmvwlBgyydnCMMI12"), "&#x3b8;")
+        self.assertEqual(judge.page_character("&#x3c9;", "theta", "Times-Italic"), "&#x3c9;", "not a TeX font")
+        self.assertEqual(judge.page_character("&#x2202;", "delta", "CMMI12"), "&#x3b4;", "lib:8fb4 code 14")
+        self.assertEqual(judge.page_character("(", "delta", "CMMI12"), "(", "other symbols stay the ToUnicode's")
+        self.assertEqual(judge.page_character("a", "", "CMMI12"), "a", "no name: the ToUnicode's")
+        self.assertEqual(judge.page_character("&#x3b8;", "theta", "CMMI12"), "&#x3b8;")
+
+    def test_other_letters_differ(self):
+        for a, b in (("a", "b"), ("&#x3c9;", "&#x3b8;"), ("&#x2202;", "&#x3b4;"), ("l", "1")):
+            self.assertFalse(judge.one_character(a, b), (a, b))
 
 
 class CMGreekUnderMathptmx(unittest.TestCase):

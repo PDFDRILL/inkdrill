@@ -58,7 +58,7 @@ def agree_rate(text: str):
                 U[i] += 1
     pairs = found = 0
     for i, gs in G.items():
-        if U[i] or any(p[2] != p[3] and p[2] != "&#xfffd;" for p in gs):
+        if U[i] or any(not J.one_character(p[2], p[3]) and p[2] != "&#xfffd;" for p in gs):
             continue
         pairs += len(gs)
         found += sum(1 for p in gs if p[-1] == "g")

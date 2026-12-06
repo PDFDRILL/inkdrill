@@ -58,7 +58,7 @@ def family(font: str) -> str:
 
 def agrees(pairs: list, unpaired: int) -> bool:
     """one character on both sides of every pair (U+FFFD on the page: unknown), nothing unpaired"""
-    return bool(pairs) and not unpaired and all(p[2] == p[3] or p[2] == "&#xfffd;" for p in pairs)
+    return bool(pairs) and not unpaired and all(J.one_character(p[2], p[3]) or p[2] == "&#xfffd;" for p in pairs)
 
 
 def classify(p: list, found_on_line: int, pairs_on_line: int) -> str:

@@ -29,6 +29,12 @@ class PlantKinds(unittest.TestCase):
     def test_text_lines_take_no_maths_plants(self):
         self.assertEqual(sorted(P.plants(TEXT, False)), ["merge", "swap-other", "swap-similar", "text-face"])
 
+    def test_variant_swaps_phi_and_varphi_in_maths(self):
+        self.assertEqual(P.plants("\\(\\phi + x\\)", True)["variant"](random.Random(1)), "\\(\\varphi + x\\)")
+        self.assertEqual(P.plants("\\(\\varepsilon\\)", True)["variant"](random.Random(1)), "\\(\\epsilon\\)")
+        self.assertNotIn("variant", P.plants("\\(\\phiX\\)", True), "not another command")
+        self.assertNotIn("variant", P.plants("\\phi in text", False), "maths only")
+
     def test_spelling_swaps_a_hyphen_and_an_en_dash(self):
         got = P.plants("well-known results", False)["spelling"](random.Random(1))
         self.assertEqual(got, "well\u2013known results")

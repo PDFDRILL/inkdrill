@@ -1401,8 +1401,27 @@ TWIN_THRESHOLD = 2
 #: characters that are one character in two spellings: no stricter test between them
 SPELLINGS = [set("-\u2010\u2011\u2012\u2013\u2014\u2212"), set("'\u2019\u2018`\u00b4\u2032"),
          set('"\u201c\u201d\u2033'), set("|\u2223"), set("~\u223c\u02dc"), set("*\u2217"),
-         set("\u00b7\u22c5\u2219"), set("\u2225\u2016")]
+         set("\u00b7\u22c5\u2219"), set("\u2225\u2016"),
+             set("\u00b5\u03bc"), set("\u2126\u03a9"), set("\u0394\u2206")]
 _NAME_CHAR = None
+
+
+#: TeX's own fonts, whose glyph names are their characters (the page's ToUnicode can be wrong about them)
+TEX_NAMED = re.compile(r"(?:CM[A-Z]{1,6}\d|LM[A-Z]|EU[FSRB]\w*\d|MSAM\d|MSBM\d|rsfs\d)")
+
+
+def page_character(t: str, ga: str, fa: str) -> str:
+    """the page glyph's character as a G line writes it: the ToUnicode's (`t`), or, in a TeX font whose glyph name
+    gives another LETTER (Greek or Latin), the name's, where the ToUnicode says a letter or \\partial (lib:8fb4's
+    "delta" read as U+2202). Other characters stay the ToUnicode's: a punctuation name is no evidence against a
+    page's own spelling"""
+    if not ga or not TEX_NAMED.match(PREFIX.sub("", fa.split("+")[-1])):
+        return t
+    c = name_char(ga)
+    u = html.unescape(t)
+    if c and len(c) == 1 and c.isalpha() and len(u) == 1 and (u.isalpha() or u == "\u2202") and c != u:
+        return "&#x%x;" % ord(c)
+    return t
 
 
 def name_char(name: str) -> str | None:
@@ -3466,11 +3485,55 @@ def wild_align(ca: list, cb: list) -> tuple:
 #: Symbol's U+03BC, the rendering's U+00B5): as different keys, a run with one of them fell out of the pairing
 #: unpaired on both sides (held-out lib:4333fb33b38b p51: 3 page and 3 rendered dots in ours, 1 and 1 in MathPix).
 #: The pair keeps both characters; finding() judges them as before
-ALIGNED = {c: min(s) for s in SPELLINGS + [set("\u00b5\u03bc")] for c in s}
+ALIGNED = {c: min(s) for s in SPELLINGS for c in s}
+
+
+#: one letter's two forms that the TEXT test takes as one (AGL's phi1 is U+03D5, unicode-math's \varphi U+03C6; the
+#: same for epsilon1), and the alignment and the ink never do: \phi against \varphi is a reader's choice the ink
+#: must still flag (coordinator, 2026-12-06; lib:477e5c4130b0 p407)
+TEXT_VARIANTS = [set("φϕ"), set("εϵ")]
+TEXT_KEY = {c: min(s) for s in TEXT_VARIANTS for c in s}
+
+
+def one_character(t: str, tb: str) -> bool:
+    """two characters (as G lines write them) that are one character: equal, or two spellings of it (SPELLINGS: the
+    micro sign and mu, OHM SIGN and Omega, INCREMENT and Delta, the dot operators, the asterisks, the quotes and the
+    prime). What "the text agrees" means wherever it is counted (tools/rank_regions.py, tools/admit_unmapped.py, and
+    board_run's text-agreeing set): a line with U+2126 against U+03A9 is not another formula (glyphdrill3-66's C-column
+    census, 2026-12-06: Omega, Delta, mu, cdot, ast, prime pairs took whole lines out)"""
+    a, b = aligned(t), aligned(tb)
+    return TEXT_KEY.get(a, a) == TEXT_KEY.get(b, b)
+
+
+def line_verdicts(text: str) -> dict:
+    """a judge output's lines that carry a finding, by line number: "text" where every finding on it is a G line
+    (kind g or s) with an E line right after it and it has no U, R or N line (right by text, not by ink), "ink" for
+    any other finding. A line not in the dict has no finding: ink-exact. The one reading of the E lines that
+    board_run's formulas_text and eqlists' T1 match classes share (2026-12-06)"""
+    out = {}
+    rows = text.splitlines()
+    for k, ln in enumerate(rows):
+        p = ln.split()
+        if len(p) < 2 or not p[1].startswith("L") or p[0] not in ("G", "U", "R", "N"):
+            continue
+        i = int(p[1][1:])
+        if p[0] in ("U", "R", "N"):
+            out[i] = "ink"
+        elif p[-1] in ("g", "s"):
+            nxt = rows[k + 1].split() if k + 1 < len(rows) else []
+            if nxt[:2] == ["E", p[1]]:
+                out.setdefault(i, "text")
+            else:
+                out[i] = "ink"
+    return out
 
 
 def aligned(t: str) -> str:
     u = html.unescape(t)
+    # a Mathematical Alphanumeric Symbol (U+1D400-1D7FF: 𝑚 for m, 𝐻 for H) is its letter; its style is the font's
+    # question, judged apart (glyphdrill3-66: lib:a9647f8e368f p267's page layer, m 34, d 24, H 8 against ASCII)
+    if len(u) == 1 and 0x1D400 <= ord(u) <= 0x1D7FF:
+        u = unicodedata.normalize("NFKC", u)
     return ALIGNED.get(u, u) if len(u) == 1 else u
 
 
@@ -3952,6 +4015,10 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 holes = r[3:5] if len(r) >= 5 and min(r[3:5]) >= 0 else None
                 shape = wild_shape(r, near.get((i, k), ()), html.unescape(tb)) if wild(fa) else None
                 ga, gb = gnames.get((i, k), ("", ""))
+                # a TeX font's glyph names its character; where the page's ToUnicode says another letter, the name
+                # is the page's character (coordinator, 2026-12-06; wkolbe-81: lib:8fb4c29480b2 p4's CMMI12 code 18
+                # is "theta" in the program and cmmi12.afm, its ToUnicode says omega; code 14 "delta", ToUnicode d)
+                t = page_character(t, ga, fa)
                 # under \\textsc a lowercase letter IS the small capital: a case-only difference on such a line is the
                 # page's faked small caps (held-out lib:2e7715ad935a p202, FIGURE: a full F, smaller IGURE), not a
                 # reading error; MathPix's plain lowercase Figure stays strict
