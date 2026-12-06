@@ -4577,6 +4577,28 @@ class OwnFontFamilies(unittest.TestCase):
         self.assertNotIn("CharisSIL", g2)
 
 
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+class NegativePage(unittest.TestCase):
+    """a page printed light on dark (board Uebung12 p2, a slide: white text and fraction bar on black): its render
+    is inverted before ink is read, so its fraction bar is a page rule and the reading's right bar is not invented"""
+    LINE = "$a=\\frac{1}{\\det A}$"
+    READ = "\\(a=\\frac{1}{\\det A}\\)"
+
+    def test_the_bar_of_a_negative_page_is_found(self):
+        with tempfile.TemporaryDirectory(prefix="test-negative-") as d:
+            pos, _ = _accent_case(d, "pos", self.LINE, self.READ, preamble="\\usepackage{xcolor}\n")
+            neg, out = _accent_case(d, "neg", self.LINE, self.READ,
+                                    preamble="\\usepackage{xcolor}\\pagecolor{black}\\color{white}\n")
+            self.assertEqual((pos["rules_a"], pos["rules_invented"]), (1, 0), "the fixture: one bar, found")
+            self.assertEqual((neg["rules_a"], neg["rules_invented"], neg["rules_missing"]), (1, 0, 0),
+                             [l for l in out if l.startswith("R ")])
+            self.assertEqual(neg["glyph"], pos["glyph"], "and its glyphs read as on the light page")
+
+    def test_dark_half_both_sides(self):
+        self.assertFalse(judge.dark_half(bytes([255, 255, 255, 0])))
+        self.assertTrue(judge.dark_half(bytes([0, 0, 0, 255])))
+
+
 class AlignedSpellings(unittest.TestCase):
     """two spellings of one character are one key to the line alignment: the page's U+22C5 and pdflatex's U+00B7 for
     \\cdot fell out of the pairing on both sides (held-out lib:4333fb33b38b p51, ours 3+3 unpaired)"""

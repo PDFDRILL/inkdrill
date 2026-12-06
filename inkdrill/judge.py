@@ -842,6 +842,27 @@ def font_preamble(pdf: str, page: int) -> tuple[str, str]:
     return fam, "\n".join(x for x in pre if x)
 
 
+#: 255 - x: a render's grey inverted
+NEGATIVE = bytes(range(255, -1, -1))
+
+
+def dark_half(grey: bytes) -> bool:
+    """more than half of a render's pixels darker than INK: most of a page is background, so its ink is light"""
+    return 2 * len(grey.translate(None, bytes(range(INK, 256)))) > len(grey)
+
+
+@functools.lru_cache(maxsize=None)
+def negative(pdf: str, page: int) -> bool:
+    """a page printed light on dark (a slide: white text and a white fraction bar on black, board Uebung12 p2): every
+    render of it is inverted (`pgm`), else its background read as ink, its bar was no page rule and the reading's
+    right 1/(det A) bar counted invented. Decided once per page on the WHOLE page at 30 dpi: a crop can be mostly
+    dark on an ordinary page (a black figure). A pdflatex snippet page is white and never one"""
+    out = subprocess.run(["pdftoppm", "-cropbox", "-r", "30", "-gray", "-hide-annotations", "-f", str(page), "-l",
+                          str(page), "-singlefile", pdf], capture_output=True, check=True).stdout
+    m = re.match(rb"P5\s+(\d+)\s+(\d+)\s+255\s", out)
+    return dark_half(out[m.end():])
+
+
 def pgm(pdf: str, page: int, dpi: int, crop: tuple | None = None) -> tuple[int, int, bytes]:
     """poppler (FreeType, unhinted), anti-aliasing off, grey, the CropBox: the frame mutool's stext and trace
     coordinates are in (without -cropbox poppler renders the MediaBox, and a page cropped inside it -- board
@@ -852,7 +873,8 @@ def pgm(pdf: str, page: int, dpi: int, crop: tuple | None = None) -> tuple[int, 
         cmd += ["-x", str(crop[0]), "-y", str(crop[1]), "-W", str(crop[2]), "-H", str(crop[3])]
     out = subprocess.run(cmd + ["-singlefile", pdf], capture_output=True, check=True).stdout
     m = re.match(rb"P5\s+(\d+)\s+(\d+)\s+255\s", out)
-    return int(m[1]), int(m[2]), out[m.end():]
+    grey = out[m.end():]
+    return int(m[1]), int(m[2]), grey.translate(NEGATIVE) if negative(pdf, page) else grey
 
 
 def page_size(pdf: str, page: int) -> tuple[float, float]:
