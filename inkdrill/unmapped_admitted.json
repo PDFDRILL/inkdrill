@@ -1,0 +1,536 @@
+{
+ "conditions": {
+  "plant_floor": 10,
+  "plant_kinds": [
+   "face",
+   "text-face",
+   "swap"
+  ],
+  "plant_min": 0.9,
+  "shared_max": 0.01
+ },
+ "pages": [
+  {
+   "admitted": true,
+   "columns": {
+    "mathpix": {
+     "agree": [
+      111,
+      2920
+     ],
+     "planted": {
+      "merge": [
+       0,
+       7
+      ],
+      "spelling": [
+       3,
+       3
+      ],
+      "swap": [
+       27,
+       27
+      ],
+      "text-face": [
+       17,
+       17
+      ]
+     },
+     "rate": 0.038
+    },
+    "ours": {
+     "agree": [
+      105,
+      2926
+     ],
+     "planted": {
+      "merge": [
+       0,
+       10
+      ],
+      "spelling": [
+       3,
+       4
+      ],
+      "swap": [
+       28,
+       28
+      ],
+      "text-face": [
+       10,
+       10
+      ]
+     },
+     "rate": 0.0359
+    }
+   },
+   "key": "fncom-16-1078150-p0003",
+   "page": 2,
+   "set": "heldout155",
+   "sha256": "4da6edc4315e7d1071503578ed6b7d0f53e33a9756be1feb8624641ef52b3bbe",
+   "shared_unpaired": [
+    18,
+    3142
+   ],
+   "why_not": []
+  },
+  {
+   "admitted": false,
+   "columns": {
+    "mathpix": {
+     "agree": [
+      30,
+      2115
+     ],
+     "planted": {
+      "merge": [
+       0,
+       11
+      ],
+      "spelling": [
+       2,
+       2
+      ],
+      "swap": [
+       12,
+       12
+      ],
+      "text-face": [
+       9,
+       9
+      ]
+     },
+     "rate": 0.0142
+    },
+    "ours": {
+     "agree": [
+      48,
+      2298
+     ],
+     "planted": {
+      "merge": [
+       0,
+       8
+      ],
+      "swap": [
+       16,
+       16
+      ],
+      "text-face": [
+       12,
+       12
+      ]
+     },
+     "rate": 0.0209
+    }
+   },
+   "key": "lib_23273a9ca353-p0001",
+   "page": 1,
+   "set": "heldout155",
+   "sha256": "fa757cdec222cc7109bf8da2686fba0b46e8bf80532659fabc83099633545750",
+   "shared_unpaired": [
+    198,
+    2616
+   ],
+   "why_not": [
+    "shared unpaired 198/2616"
+   ]
+  },
+  {
+   "admitted": false,
+   "columns": {
+    "mathpix": {
+     "agree": [
+      30,
+      95
+     ],
+     "planted": {
+      "spelling": [
+       0,
+       1
+      ]
+     },
+     "rate": 0.3158
+    },
+    "ours": {
+     "agree": [
+      41,
+      274
+     ],
+     "planted": {
+      "script-drop": [
+       1,
+       1
+      ],
+      "script-move": [
+       2,
+       2
+      ],
+      "swap": [
+       2,
+       2
+      ]
+     },
+     "rate": 0.1496
+    }
+   },
+   "key": "lib_912a9f170ecc-p0001",
+   "page": 1,
+   "set": "heldout155",
+   "sha256": "ed72651d202efab5f4499fa8874d6933b1a4ae6c220da3a4b2850dcc0103b0ba",
+   "shared_unpaired": [
+    4,
+    616
+   ],
+   "why_not": [
+    "mathpix: rate 0.3158 > 0.0669",
+    "mathpix: 0 plants of face/text-face/swap",
+    "ours: rate 0.1496 > 0.0669",
+    "ours: 2 plants of face/text-face/swap"
+   ]
+  },
+  {
+   "admitted": true,
+   "columns": {
+    "mathpix": {
+     "agree": [
+      67,
+      2948
+     ],
+     "planted": {
+      "merge": [
+       0,
+       8
+      ],
+      "swap": [
+       21,
+       21
+      ],
+      "text-face": [
+       15,
+       15
+      ]
+     },
+     "rate": 0.0227
+    },
+    "ours": {
+     "agree": [
+      44,
+      2949
+     ],
+     "planted": {
+      "merge": [
+       1,
+       14
+      ],
+      "swap": [
+       26,
+       26
+      ],
+      "text-face": [
+       12,
+       12
+      ]
+     },
+     "rate": 0.0149
+    }
+   },
+   "key": "lib_a5bfafbb1e44-p0008",
+   "page": 2,
+   "set": "heldout155",
+   "sha256": "30ec12e7f20d3ec2abe0b941373e83777825681f924363515700b4791d7fa250",
+   "shared_unpaired": [
+    2,
+    3240
+   ],
+   "why_not": []
+  },
+  {
+   "admitted": true,
+   "columns": {
+    "mathpix": {
+     "agree": [
+      13,
+      4108
+     ],
+     "planted": {
+      "merge": [
+       0,
+       14
+      ],
+      "spelling": [
+       4,
+       6
+      ],
+      "swap": [
+       45,
+       45
+      ],
+      "text-face": [
+       12,
+       12
+      ]
+     },
+     "rate": 0.0032
+    },
+    "ours": {
+     "agree": [
+      22,
+      4471
+     ],
+     "planted": {
+      "merge": [
+       1,
+       17
+      ],
+      "spelling": [
+       7,
+       8
+      ],
+      "swap": [
+       41,
+       41
+      ],
+      "text-face": [
+       18,
+       18
+      ]
+     },
+     "rate": 0.0049
+    }
+   },
+   "key": "lib_fe509521303c-p0005",
+   "page": 2,
+   "set": "heldout155",
+   "sha256": "05e702f576cc78ece727e6e6ccbbc144afcb085d35521b4c01ff8beeebf48df3",
+   "shared_unpaired": [
+    0,
+    4471
+   ],
+   "why_not": []
+  },
+  {
+   "admitted": false,
+   "columns": {
+    "mathpix": {
+     "agree": [
+      106,
+      5875
+     ],
+     "planted": {
+      "merge": [
+       1,
+       14
+      ],
+      "spelling": [
+       0,
+       1
+      ],
+      "swap": [
+       25,
+       25
+      ],
+      "text-face": [
+       17,
+       17
+      ]
+     },
+     "rate": 0.018
+    },
+    "ours": {
+     "agree": [
+      15,
+      1095
+     ],
+     "planted": {
+      "merge": [
+       0,
+       2
+      ],
+      "spelling": [
+       1,
+       1
+      ],
+      "swap": [
+       14,
+       14
+      ],
+      "text-face": [
+       4,
+       7
+      ]
+     },
+     "rate": 0.0137
+    }
+   },
+   "key": "s42256-022-00556-7-p0002",
+   "page": 2,
+   "set": "heldout155",
+   "sha256": "bc58750dd30c9106b5066aac108dcf59467a4d8040a109a2e64de77c58d4bd1b",
+   "shared_unpaired": [
+    16,
+    6347
+   ],
+   "why_not": [
+    "ours: text-face 4/7"
+   ]
+  },
+  {
+   "admitted": false,
+   "columns": {
+    "mathpix": {
+     "agree": [
+      169,
+      2085
+     ],
+     "planted": {
+      "merge": [
+       0,
+       7
+      ],
+      "swap": [
+       9,
+       9
+      ],
+      "text-face": [
+       7,
+       7
+      ]
+     },
+     "rate": 0.0811
+    },
+    "ours": {
+     "agree": [
+      375,
+      3022
+     ],
+     "planted": {
+      "merge": [
+       1,
+       7
+      ],
+      "swap": [
+       8,
+       8
+      ],
+      "text-face": [
+       7,
+       7
+      ]
+     },
+     "rate": 0.1241
+    }
+   },
+   "key": "lib_3fdd4ba777dc-p0006",
+   "page": 2,
+   "set": "heldout2-155",
+   "sha256": "4dd5e75bc0306c252c7f007fb2fa21b271c3adaac1fc156f77d4b10262dd60c0",
+   "shared_unpaired": [
+    19,
+    3905
+   ],
+   "why_not": [
+    "mathpix: rate 0.0811 > 0.0669",
+    "ours: rate 0.1241 > 0.0669"
+   ]
+  },
+  {
+   "admitted": false,
+   "columns": {
+    "mathpix": {
+     "agree": null,
+     "planted": {},
+     "rate": null
+    },
+    "ours": {
+     "agree": null,
+     "planted": {},
+     "rate": null
+    }
+   },
+   "key": "lib_482886358b85-p0001",
+   "page": 1,
+   "set": "heldout2-155",
+   "sha256": "6696bfcf4f37086d5772887e0a7ff6d5d263c68cdbec55f426257725b95fd97a",
+   "shared_unpaired": [
+    0,
+    1665
+   ],
+   "why_not": [
+    "mathpix: no text-agreeing line",
+    "mathpix: 0 plants of face/text-face/swap",
+    "ours: no text-agreeing line",
+    "ours: 0 plants of face/text-face/swap"
+   ]
+  },
+  {
+   "admitted": true,
+   "columns": {
+    "mathpix": {
+     "agree": [
+      11,
+      1197
+     ],
+     "planted": {
+      "merge": [
+       1,
+       5
+      ],
+      "spelling": [
+       2,
+       2
+      ],
+      "swap": [
+       68,
+       68
+      ],
+      "text-face": [
+       15,
+       15
+      ]
+     },
+     "rate": 0.0092
+    },
+    "ours": {
+     "agree": [
+      1,
+      1298
+     ],
+     "planted": {
+      "merge": [
+       0,
+       4
+      ],
+      "spelling": [
+       1,
+       1
+      ],
+      "swap": [
+       8,
+       8
+      ],
+      "text-face": [
+       3,
+       3
+      ]
+     },
+     "rate": 0.0008
+    }
+   },
+   "key": "pomp_2024-p0013",
+   "page": 2,
+   "set": "heldout2-155",
+   "sha256": "0bd867d4772956dd12adf540d2b9549a6fad7f0e0822b0bf675d2df3f4b86ad2",
+   "shared_unpaired": [
+    0,
+    1449
+   ],
+   "why_not": []
+  }
+ ],
+ "reference": {
+  "mapped_page_columns": 272,
+  "rate": 0.0669,
+  "rate_percentile": 0.95
+ }
+}

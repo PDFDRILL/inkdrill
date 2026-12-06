@@ -65,6 +65,7 @@ import collections
 import functools
 import concurrent.futures
 import difflib
+import hashlib
 import html
 import io
 import json
@@ -316,6 +317,52 @@ def trace_gids(trace: str, pno: int) -> dict:
         if bare[f.split("+")[-1]] == 1:
             res.setdefault(f.split("+")[-1], res[f])
     return res
+
+
+def subsets_of(fontdir: str):
+    """name -> [(file, full name)]: every subset of that font the page embeds, as textpos writes them
+    (font-<obj>-<TAG>+<name>.<ext>), for ownfont to merge. The glyph table names a font without its subset tag, so
+    held-out lib:a5bfafbb1e44 p8's eight CharisSIL subsets were one name, and the largest stood for all of them"""
+    def subsets(name: str) -> list:
+        bare = name.split("+")[-1]
+        if not fontdir or not os.path.isdir(fontdir):
+            return []
+        want = re.escape(re.sub(r"[^A-Za-z0-9+_.-]", "_", bare))
+        out = []
+        for f in sorted(os.listdir(fontdir)):
+            m = re.fullmatch(r"font-\d+-([A-Z]{6}\+" + want + r")\.(?:ttf|otf|cff|pfa|pfb)", f)
+            if m:
+                out.append((os.path.join(fontdir, f), m[1]))
+        return out
+    return subsets
+
+
+#: the FONT_UNMAPPED pages set in their own programs, by PDF SHA-256 and page: written by tools/admit_unmapped.py,
+#: which measures each page (all its columns) against three conditions; a page not in it stays FONT_UNMAPPED
+ADMITTED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "unmapped_admitted.json")
+#: the measuring tool sets this to judge every unmapped page by the route (the conditions are measured on that run)
+ADMIT_ALL = False
+
+
+@functools.lru_cache(maxsize=None)
+def _admitted_list(path: str) -> frozenset:
+    try:
+        with open(path, encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except (OSError, ValueError):
+        return frozenset()
+    return frozenset((p["sha256"], int(p["page"])) for p in doc.get("pages", []) if p.get("admitted"))
+
+
+@functools.lru_cache(maxsize=None)
+def _sha256(path: str) -> str:
+    with open(path, "rb") as fh:
+        return hashlib.sha256(fh.read()).hexdigest()
+
+
+def admitted(a_pdf: str, pno: int) -> bool:
+    """a FONT_UNMAPPED page set in its own programs: on ADMITTED's list, or while the tool measures (ADMIT_ALL)"""
+    return ADMIT_ALL or (_sha256(a_pdf), int(pno)) in _admitted_list(ADMITTED)
 
 
 def line_family(fonts, fam: str) -> str | None:
@@ -3395,7 +3442,10 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     # the page's own text programs as its text faces (inkdrill/ownfont.py): the stand-in family's designs were
     # findings of the same character in every column (held-out lib:840d3e7b6fef p242, eiii_2011 p38)
     own_fams = {}
-    if fam != "unmapped" and route != "scan":
+    # a page no TeX family sets is set in its own programs only where it is admitted (`admitted`): measured to see
+    # planted errors and to make no more false findings than a mapped page; elsewhere FONT_UNMAPPED, as before
+    own_route = fam != "unmapped" or admitted(a_pdf, pno)
+    if own_route and route != "scan":
         FO = Fonts(a_pdf, spec_a.fontdir, 0, extract=False)
 
         def program(name):
@@ -3404,7 +3454,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         counts = collections.Counter(c[7] for c in ac if c[7] and not re.search(MATHFONT + r"|Symbol|Dingbat", c[7].split("+")[-1]))
         own_pre, own_fams = memo(("own", a_pdf, pno), ownfont.preamble, counts, program, style, MATHFONT,
                                  NFSS.get(fam) in SANS_NFSS, NFSS.get(fam, "cmr"), os.path.join(wd, "own"),
-                                 "cmtt", trace_gids(spec_a.trace_text, pno).get)
+                                 "cmtt", trace_gids(spec_a.trace_text, pno).get, subsets_of(FO.wd))
         if own_pre:
             pre = pre + "\n" + own_pre if pre else own_pre
         mit = mathtime_italic(ac, program, os.path.join(wd, "own"))
@@ -3536,7 +3586,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 comp, set_by = (lambda texts, sz, pre, w: (sp, {}, set(), 0)), "setter"
     # a family TeX cannot set: only the setter, from the page's own font programs, can (board lib:69bc5c71b881 p16,
     # CircularStd); where it cannot either, the page is not judged
-    if fam == "unmapped" and set_by != "setter":
+    if fam == "unmapped" and set_by != "setter" and ownfont.FAMILY not in own_fams.values():
         print(f"# page {pno}: family unmapped, {len(lv)} lines, A chars {len(ac)}", file=out)
         print(f"JUDGE1 a_glyphs {len(ac)} a_unpaired {len(ac)} accents_folded 0 accents_on_ink 0 b_unpaired 0 bars_on_ink 0 lines_flat 0 misplaced 0 maths_style 0 own_faces 0 wildcard 0 wildcard_flagged 0 flagged 0 glyph 0 rules_a 0 rules_invented 0 rules_missing 0 "
               f"glyphs 0 lines 0 not_compiled 0 style 0 unmappable 0 unmeasurable 0 unpaired_A 0 unpaired_B 0", file=out)

@@ -4702,6 +4702,46 @@ class OwnFontCidSubset(unittest.TestCase):
                 self.assertRegex(afm, r"\bN %s ;" % n)
 
 
+@unittest.skipUnless(all(shutil.which(t) for t in ("fontforge", "afm2tfm", "tftopl", "kpsewhich")),
+                     "needs fontforge, afm2tfm, tftopl")
+class OwnFontSubsets(unittest.TestCase):
+    """a face embedded as several subsets is made from all of them (held-out lib:a5bfafbb1e44 p8: eight CharisSIL
+    subsets, one name in the glyph table; the largest stood for all and lacked the others' letters)"""
+
+    def test_the_subsets_are_merged(self):
+        pfb = subprocess.run(["kpsewhich", "qhvr.pfb"], capture_output=True, text=True).stdout.strip()
+        if not pfb:
+            self.skipTest("TeX Gyre Heros not installed")
+        with tempfile.TemporaryDirectory(prefix="test-own-subsets-") as d:
+            cut = ("import fontforge, sys\nf = fontforge.open(sys.argv[1])\nkeep = set(sys.argv[3])\n"
+                   "f.selection.none()\n"
+                   "for g in f.glyphs():\n"
+                   "    if g.unicode > 0 and chr(g.unicode) in keep: f.selection.select(('more',), g.glyphname)\n"
+                   "f.selection.invert(); f.clear()\nf.generate(sys.argv[2])\n")
+            one, two = os.path.join(d, "one.ttf"), os.path.join(d, "two.ttf")
+            for path, letters in ((one, "Anale"), (two, "hmgit")):
+                subprocess.run(["fontforge", "-quiet", "-lang=py", "-c", cut, pfb, path, letters],
+                               capture_output=True, timeout=120, check=True)
+            names = lambda tag, cache: set(re.findall(r"\bN (\S+) ;", open(os.path.join(cache, tag + ".afm"),
+                                                                                encoding="latin-1").read()))
+            alone = ownfont.make(one, "", False, os.path.join(d, "alone"))
+            self.assertTrue({"A", "n", "a", "l", "e"} <= names(alone, os.path.join(d, "alone")))
+            self.assertFalse({"h", "m"} & names(alone, os.path.join(d, "alone")), "the fixture: one subset alone")
+            merged = ownfont.make(one, "", False, os.path.join(d, "merged"), None, None, [(two, None)])
+            self.assertTrue({"A", "n", "h", "m", "g", "i", "t"} <= names(merged, os.path.join(d, "merged")))
+            self.assertNotEqual(alone, merged, "another program, another tag")
+
+    def test_the_subsets_are_found_by_file(self):
+        with tempfile.TemporaryDirectory(prefix="test-own-subsets-") as d:
+            for f in ("font-0099-GEAJXH+CharisSIL.ttf", "font-0109-QFHAQS+CharisSIL.ttf",
+                      "font-0100-BDGUST+CharisSIL-Italic.ttf", "font-0037.pfa"):
+                open(os.path.join(d, f), "w").close()
+            got = judge.subsets_of(d)("CharisSIL")
+            self.assertEqual([fn for _, fn in got], ["GEAJXH+CharisSIL", "QFHAQS+CharisSIL"])
+            self.assertEqual(judge.subsets_of(d)("Nothing"), [])
+            self.assertEqual(judge.subsets_of(None)("CharisSIL"), [])
+
+
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS + ("fontforge", "afm2tfm")), "needs fontforge, afm2tfm")
 class JudgeOwnSecondFamily(JudgeOwnFonts):
     """a page in two families of its own (newpx Pagella body; lines in a sans TeX has no copy of, TeX Gyre Heros

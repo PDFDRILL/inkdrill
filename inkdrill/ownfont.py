@@ -114,14 +114,18 @@ def available() -> bool:
 
 
 def make(src: str, face: str, mono: bool, cache: str, kern: str | None = None,
-         gids: dict | None = None) -> str | None:
+         gids: dict | None = None, extra: list | None = None) -> str | None:
     """one program as a T1 text font: its TeX name (also its FontName, which names the face for `style`), or None
     when fontforge or afm2tfm cannot make it"""
     # absolute: board_run's batch names its work folders relative to its own, and afm2tfm runs in the cache folder,
     # where a relative AFM path finds nothing (state 151: no face made, the stand-ins set the page again)
     src, cache = os.path.abspath(src), os.path.abspath(cache)
     with open(src, "rb") as fh:
-        h = hashlib.sha256(fh.read() + repr(sorted((gids or {}).items())).encode()).hexdigest()[:6]
+        body = fh.read() + repr(sorted((gids or {}).items())).encode()
+    for xs, xg in extra or []:                       # the face's other subsets: part of what is made
+        with open(xs, "rb") as fh:
+            body += fh.read() + repr(sorted((xg or {}).items())).encode()
+    h = hashlib.sha256(body).hexdigest()[:6]
     # short: a font name in a PDF trace is cut at 31 characters with its subset tag (XXXXXX+), and a cut name finds
     # no program ("Ownb3fa0bf0e0-MonoRegula", held-out lib:840d3e7b6fef p242's typewriter lines)
     tag = "O%s-%s%s" % (h, "Mono" if mono else "", WORD.get(face, "Regular"))
@@ -137,7 +141,17 @@ def make(src: str, face: str, mono: bool, cache: str, kern: str | None = None,
         # (held-out DE102006022948B4 p1, all of its text). The page's own trace gives each glyph id its Unicode; a
         # glyph that has one (a control character is none: an identity cmap) keeps it
         names = ",".join("%d:%d" % kv for kv in sorted((gids or {}).items()))
-        subprocess.run(["fontforge", "-quiet", "-lang=py", "-c", FONTFORGE, src, pfb, tag, names],
+        # a face embedded as several subsets (held-out lib:a5bfafbb1e44 p8: eight CharisSIL subsets; s42256 p2's
+        # Graphik Medium): each named by its own glyph ids, then merged into the main program, glyphs it lacks only
+        more = []
+        for k, (xs, xg) in enumerate(extra or []):
+            sfd = os.path.join(cache, "%s-x%d.sfd" % (tag, k))
+            subprocess.run(["fontforge", "-quiet", "-lang=py", "-c", NAME_ONLY, os.path.abspath(xs), sfd,
+                            ",".join("%d:%d" % kv for kv in sorted((xg or {}).items()))],
+                           capture_output=True, text=True, timeout=120)
+            if os.path.exists(sfd):
+                more.append(sfd)
+        subprocess.run(["fontforge", "-quiet", "-lang=py", "-c", FONTFORGE, src, pfb, tag, names, ";".join(more)],
                        capture_output=True, text=True, timeout=120)
         if not (os.path.exists(pfb) and os.path.exists(afm)):
             return None
@@ -169,8 +183,23 @@ FONTFORGE = ("import fontforge, sys\n"
              "        n = LIG.get(g.unicode) or fontforge.nameFromUnicode(g.unicode)\n"
              "        if n and n != g.glyphname and n not in f:\n"
              "            g.glyphname = n\n"
+             "for x in (sys.argv[5].split(';') if len(sys.argv) > 5 and sys.argv[5] else []):\n"
+             "    f.mergeFonts(x)\n"
              "f.fontname = f.familyname = f.fullname = sys.argv[3]\n"
              "f.generate(sys.argv[2], flags=('afm',))\n")
+#: a subset's glyphs named as FONTFORGE names them, saved as SFD (for mergeFonts)
+NAME_ONLY = ("import fontforge, sys\n"
+             "f = fontforge.open(sys.argv[1])\n"
+             "gid = dict(map(int, kv.split(':')) for kv in sys.argv[3].split(',') if kv) if len(sys.argv) > 3 else {}\n"
+             "for g in list(f.glyphs()):\n"
+             "    if g.unicode < 32 and g.originalgid in gid:\n"
+             "        g.unicode = gid[g.originalgid]\n"
+             "for g in list(f.glyphs()):\n"
+             "    if g.unicode > 0:\n"
+             "        n = fontforge.nameFromUnicode(g.unicode)\n"
+             "        if n and n != g.glyphname and n not in f:\n"
+             "            g.glyphname = n\n"
+             "f.save(sys.argv[2])\n")
 #: the f-ligatures T1 encodes, as (first, second, ligature)
 LIGS = (("f", "i", "fi"), ("f", "l", "fl"), ("f", "f", "ff"), ("ff", "i", "ffi"), ("ff", "l", "ffl"))
 
@@ -269,7 +298,7 @@ def same_tex_font(name: str) -> str | None:
 
 
 def preamble(counts: collections.Counter, program, style, mathfont: str, sans: bool, standin: str, cache: str,
-             standin_mono: str = "cmtt", gids=None) -> tuple[str, dict]:
+             standin_mono: str = "cmtt", gids=None, subsets=None) -> tuple[str, dict]:
     """the preamble lines that set the page's text in its own programs, and page font name -> the NFSS family
     a line in it is set in. counts: page font name -> its text glyphs; program(name) -> its file or None;
     sans: the page's text family is a sans (its own family then replaces \\sfdefault, else \\rmdefault); standin:
@@ -299,7 +328,12 @@ def preamble(counts: collections.Counter, program, style, mathfont: str, sans: b
         # the page's own program first: TeX Live's TeXGyrePagellaX is another version of the page's (lib:840d3e7b6fef
         # p242: 116 findings against 17); the TeX tree's copy where the page's cannot be made
         src = program(name) or same_tex_font(name)
-        tag = make(src, face, mono, cache, tex_afm(name), gids(name) if gids else None) if src else None
+        # the face's subsets (held-out lib:a5bfafbb1e44 p8: eight CharisSIL subsets, one name in the glyph table):
+        # each file with its own full name's glyph ids; the main program is the one program() gave
+        subs = subsets(name) if subsets else []
+        full = next((fn for path, fn in subs if path == src), name)
+        extra = [(path, gids(fn) if gids else None) for path, fn in subs if path != src]
+        tag = make(src, face, mono, cache, tex_afm(name), gids(full) if gids else None, extra) if src else None
         if tag:
             chosen[(g, mono, face)] = (tag, name)
     # the page's family: its largest group with a regular face on the page (DE102006022948B4 p1's bold Arial
