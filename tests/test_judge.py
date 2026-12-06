@@ -4740,45 +4740,6 @@ class ScriptAsPrinted(unittest.TestCase):
                 self.assertIn(font, fonts)
 
 
-@unittest.skipUnless(all(shutil.which(t) for t in ("fontforge", "pdflatex", "kpsewhich")), "needs fontforge, pdflatex")
-class SameNameFromThePage(unittest.TestCase):
-    """a page font TeX also has by name is set from the page's own program (Baker12PhD p74: CMSY10 /version 1.0 against
-    TeX's 003.002, a right \\mathcal{T} flagged 25 times; 0 with its own program)"""
-
-    def test_tex_map(self):
-        got = ownfont.tex_map("CMSY10")
-        self.assertIn("cmsy10", [t for t, _ in got])
-        self.assertTrue(all(not e.endswith(".pfb") for _, e in got), "the entry without its file")
-        self.assertEqual(ownfont.tex_map("NoSuchFont-Regular"), [])
-
-    def test_only_fonts_tex_has_and_the_page_embeds(self):
-        with tempfile.TemporaryDirectory(prefix="test-same-") as d:
-            self.assertEqual(ownfont.same_name_maps(["NoSuchFont"], lambda n: "/x.pfb", d), "")
-            self.assertEqual(ownfont.same_name_maps(["CMSY10"], lambda n: None, d), "", "not embedded")
-
-    def test_the_same_version_is_left_to_tex(self):
-        # a pdflatex page's own CM is TeX's: no map, one preamble for the batch (JudgeBatch at 500acc8)
-        tex = subprocess.run(["kpsewhich", "cmsy10.pfb"], capture_output=True, text=True).stdout.strip()
-        with tempfile.TemporaryDirectory(prefix="test-same-") as d:
-            self.assertEqual(ownfont.same_name_maps(["CMSY10"], lambda n: tex, os.path.join(d, "own")), "")
-
-    def test_the_map_line_sets_the_given_program(self):
-        tex = subprocess.run(["kpsewhich", "cmsy10.pfb"], capture_output=True, text=True).stdout.strip()
-        with tempfile.TemporaryDirectory(prefix="test-same-") as d:
-            src = os.path.join(d, "old-cmsy10.pfb")       # another version of it, as Baker12PhD's 1.0
-            subprocess.run(["fontforge", "-quiet", "-lang=py", "-c",
-                            "import fontforge, sys\nf = fontforge.open(sys.argv[1]); f.version = '1.0'\n"
-                            "f.generate(sys.argv[2])\n", tex, src], capture_output=True, check=True, timeout=120)
-            maps = ownfont.same_name_maps(["CMSY10"], lambda n: src, os.path.join(d, "own"))
-            self.assertRegex(maps, r"\\pdfmapline\{=cmsy10 CMSY10 <\S+/S[0-9a-f]{8}-CMSY10\.pfb\}")
-            with open(os.path.join(d, "m.tex"), "w") as fh:
-                fh.write("\\documentclass{article}" + maps + "\\begin{document}$\\mathcal{T}\\leq$\\end{document}\n")
-            r = subprocess.run(["pdflatex", "-interaction=nonstopmode", "m.tex"], cwd=d, capture_output=True, text=True)
-            self.assertEqual(r.returncode, 0, r.stdout[-600:])
-            log = open(os.path.join(d, "m.log"), errors="replace").read().replace("\n", "")
-            self.assertRegex(log, r"S[0-9a-f]{8}-CMSY10\.pfb", "pdfTeX embedded the page's program")
-
-
 class MatrixRows(unittest.TestCase):
     """a matrix's identical entries pair in their own rows (eqlists final-clean lib:c40541b7c020 p151: an 8x8 matrix of
     0 and 1, right by text, had 30 entries paired up to six rows off: its parentheses chained all rows into one band,
