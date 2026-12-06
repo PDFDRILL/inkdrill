@@ -801,6 +801,24 @@ GREEK_OML = (
         ("varrho", 0x25), ("varsigma", 0x26), ("varphi", 0x27), ("partial", 0x40))
 
 
+#: \\mathscr as the page prints it (the base preamble's is mathrsfs's upright RSFS): rsfso's slanted RSFS, which pdfTeX
+#: names rsfs10-Slant_-400 (held-out2 lib:f0f0b38843de p2: its \\mathscr{A} against upright rsfs10, xor 530), or Euler
+#: Script where the page has it and no RSFS (held-out2 1001850 p219: EUSM10 X against rsfs10, xor 575)
+SCR_RSFSO = r"\DeclareMathAlphabet{\mathscr}{U}{rsfso}{m}{n}"
+SCR_EUS = r"\DeclareMathAlphabet{\mathscr}{U}{eus}{m}{n}"
+
+
+def script_preamble(names) -> list:
+    """[SCR_RSFSO] where the page has rsfso's slanted RSFS, [SCR_EUS] where it has Euler Script and no RSFS, else []
+    (`names`: the page's font names, subset tags cut)"""
+    bare = [PREFIX.sub("", n) for n in names]
+    if any(re.match(r"rsfs\d+-Slant", n) for n in bare):
+        return [SCR_RSFSO]
+    if any(re.match(r"EUS[MB]\d", n) for n in bare) and not any(re.match(r"(?i)rsfs\d", n) for n in bare):
+        return [SCR_EUS]
+    return []
+
+
 def greek_preamble(kinds: dict, pre: list) -> list:
     """[cm_greek(..)] where the preamble takes mathptmx and CMMI draws the page's Greek (`kinds`: glyph count per
     (font, kind), G a Greek letter or \\partial); [] otherwise"""
@@ -876,6 +894,7 @@ def font_preamble(pdf: str, page: int) -> tuple[str, str]:
     if mathptmx_page(kinds) and MATHPTMX not in pre:
         pre.append(MATHPTMX)
     pre += greek_preamble(kinds, pre)
+    pre += script_preamble(glyphs)
     if any(re.match(r"(?:LinLibertineI|LibertineMathMI)\d*$", n) for n in glyphs):
         pre = [x for x in pre if x != r"\usepackage{newtxmath}"] + [NEWTX_LIBERTINE]
     if any(re.search(TIMES_ITALIC, n) for n in glyphs) and not any(re.match(r"CMTI\d", n) for n in glyphs):

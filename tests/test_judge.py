@@ -4671,6 +4671,29 @@ class CMGreekUnderMathptmx(unittest.TestCase):
             self.assertNotIn("CMMI7", fonts, "CMMI10 at script size too")
 
 
+class ScriptAsPrinted(unittest.TestCase):
+    """\\mathscr set as the page prints it (pdfdrill-98's \\mathscr{A} on held-out2 lib:f0f0b38843de p2, rsfso's slanted
+    RSFS; \\mathscr{X} on 1001850 p219, Euler Script): the judge's mathrsfs drew them upright RSFS"""
+
+    def test_which(self):
+        self.assertEqual(judge.script_preamble(["rsfs10-Slant_-400", "CMR10"]), [judge.SCR_RSFSO])
+        self.assertEqual(judge.script_preamble(["NxnqtxQqtxgkCshmvyEUSM10", "Times-Roman"]), [judge.SCR_EUS])
+        self.assertEqual(judge.script_preamble(["EUSM10", "rsfs10"]), [], "RSFS beside it: the page's \\mathscr is RSFS")
+        self.assertEqual(judge.script_preamble(["rsfs10", "CMR10"]), [], "upright RSFS: mathrsfs, as before")
+
+    def test_they_compile_after_mathrsfs_and_draw_the_page_fonts(self):
+        for decl, font in ((judge.SCR_RSFSO, "rsfs10-Slant_-400"), (judge.SCR_EUS, "EUSM10")):
+            with tempfile.TemporaryDirectory(prefix="test-scr-") as d:
+                with open(os.path.join(d, "s.tex"), "w") as fh:
+                    fh.write("\\documentclass{article}\\usepackage{amsmath,amssymb}\\usepackage{mathrsfs}" + decl
+                             + "\\begin{document}$\\mathscr{A}$\\end{document}\n")
+                r = subprocess.run(["pdflatex", "-interaction=nonstopmode", "s.tex"], cwd=d, capture_output=True,
+                                   text=True)
+                self.assertEqual(r.returncode, 0, r.stdout[-600:])
+                fonts = subprocess.run(["pdffonts", os.path.join(d, "s.pdf")], capture_output=True, text=True).stdout
+                self.assertIn(font, fonts)
+
+
 class MatrixRows(unittest.TestCase):
     """a matrix's identical entries pair in their own rows (eqlists final-clean lib:c40541b7c020 p151: an 8x8 matrix of
     0 and 1, right by text, had 30 entries paired up to six rows off: its parentheses chained all rows into one band,
