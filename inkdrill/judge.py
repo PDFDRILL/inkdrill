@@ -2097,7 +2097,12 @@ def math_sizes(ac: list) -> str:
     s1 = max(s1)[1]
     s2 = [(n, z) for z, n in ms.items() if 0.35 * T <= z < 0.9 * s1]
     s2 = max(s2)[1] if s2 and max(s2)[0] >= 3 else 0.5 * T
-    return "\\DeclareMathSizes{%.4f}{%.4f}{%g}{%g}" % (t, t, pt(s1), pt(s2))
+    # named as a line's size is: vote_size takes a line's size rounded to 4 places, and a declaration named from the
+    # unrounded size was never found (held-out lib:8fb4c29480b2 p4: 11.95593 bp declared as 12.0008, its lines set at
+    # 12.0007 from 11.9559, their CMMI8/CMR8 scripts at 8.37 bp against the page's 7.97, 25 glyph findings on the
+    # right characters). Every exact size of the body bucket, so each line's own finds it
+    return "".join("\\DeclareMathSizes{%s}{%s}{%g}{%g}" % (z, z, pt(s1), pt(s2))
+                   for z in sorted({"%.4f" % set_size(round(e, 4)) for e in exact}))
 
 
 def size_voters(ac: list) -> tuple:

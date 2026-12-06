@@ -2006,6 +2006,18 @@ class MathSizesUnit(unittest.TestCase):
         ms = judge.math_sizes(self.glyphs(("CMR10", 9.963, 300), ("CMMI7", 6.974, 12)))
         self.assertTrue(ms.startswith("\\DeclareMathSizes{%.4f}{%.4f}" % ((judge.set_size(9.963),) * 2)), ms)
 
+    def test_every_exact_body_size_is_declared(self):
+        # held-out lib:8fb4c29480b2 p4: its 12 pt body came as 11.95593 and 11.95587 bp (Type 1C rounding); the
+        # declaration named only the commonest (12.0008), lines set at 12.0007 took LaTeX's 0.7 for their scripts
+        # (8.37 bp against the page's CMMI8/CMR8 at 7.97: 25 glyph findings on the right characters)
+        ms = judge.math_sizes(self.glyphs(("CMR12", 11.95593, 300), ("CMR12", 11.95587, 120),
+                                          ("CMMI8", 7.9706, 30)))
+        # the names a line is set at: vote_size rounds a line's glyph sizes to 4 places before set_size
+        for e in (11.95593, 11.95587):
+            z = "%.4f" % judge.set_size(judge.vote_size([e] * 5, False))
+            self.assertIn("\\DeclareMathSizes{%s}{%s}{8}{6}" % (z, z), ms)
+        self.assertNotIn("12.0008", ms, "11.95593 unrounded: a name no line is set at")
+
     def test_mathtime_scripts_are_the_glyphs_beside_its_maths(self):
         # board 113 lib:3fe71b4ef018 p328 (bp, as mutool gives them): MTMI rho at 9.963 and its superscript 2 in
         # Times-Roman at 6.974 one pt to its right; the running head's Times at 8.468, 250 pt above any maths
