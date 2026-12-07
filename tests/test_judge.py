@@ -2532,6 +2532,41 @@ class JudgeRects(unittest.TestCase):
             self.assertEqual(none["status"], "NOT_COMPILED", none)
             self.assertEqual((bm["status"], bm["residual"]), ("OK", "0.0000"), bm)
 
+    def test_packages_that_break_a_row_are_dropped(self):
+        """the author's packages add and never take away: mathtools v1.31 stops `&\\operatorname*` at the start of an
+        aligned cell, so that row is judged again without it and reads 0; a row that fails either way stays
+        NOT_COMPILED with one judge.out (eqlists 1901.06950 p6: 8 ink-exact rows lost to the packages column)"""
+        eq = "\\begin{aligned}&\\operatorname*{N}(0, 1)\\end{aligned}"
+        with tempfile.TemporaryDirectory(prefix="test-judge-rects-drop-") as d:
+            with open(os.path.join(d, "probe.tex"), "w") as fh:
+                fh.write("\\documentclass{article}\\usepackage{mathtools}\\begin{document}$" + eq + "$\\end{document}\n")
+            if subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "-halt-on-error", "probe.tex"],
+                              cwd=d, capture_output=True).returncode == 0:
+                self.skipTest("this mathtools sets &\\operatorname* in aligned")
+            with open(os.path.join(d, "page.tex"), "w") as fh:
+                fh.write("\\documentclass[10pt]{article}\n\\usepackage{amsmath}\\pagestyle{empty}\n"
+                         "\\begin{document}\nText above.\n\\[" + eq + "\\]\nMore text.\n\\end{document}\n")
+            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                           capture_output=True, check=True)
+            pdf = os.path.join(d, "page.pdf")
+            x = subprocess.run(["pdftotext", "-bbox-layout", pdf, "-"], capture_output=True, text=True,
+                               check=True).stdout
+            bs = sorted((tuple(float(v) for v in m) for m in WORD.findall(x)), key=lambda v: v[1])
+            mid = bs[1:-1]
+            b = (min(v[0] for v in mid) - 2, min(v[1] for v in mid) - 2, max(v[2] for v in mid) + 2,
+                 max(v[3] for v in mid) + 2)
+            tsv = os.path.join(d, "r.tsv")
+            with open(tsv, "w") as fh:
+                for src, latex in (("drop", eq), ("broken", "\\frac{x")):
+                    fh.write("\t".join([src, "fx", "1", src] + ["%.2f" % v for v in b] + [latex, pdf, "mathtools"]) + "\n")
+            drop, broken = rects.judge_rects(tsv, os.path.join(d, "w"))
+            self.assertEqual((drop["status"], drop["residual"]), ("OK", "0.0000"), drop)
+            with open(drop["judge_out"]) as fh:
+                self.assertTrue(fh.readline().startswith("# judged without the author's packages"))
+            self.assertTrue(os.path.exists(os.path.join(d, "w", "r0", "judge.packages.out")))
+            self.assertEqual(broken["status"], "NOT_COMPILED", broken)
+            self.assertFalse(os.path.exists(os.path.join(d, "w", "r1", "judge.packages.out")))
+
     def test_maths_families_full_in_a_group(self):
         """rows that each compile alone but together use more than TeX's 16 maths families: each is set alone,
         none is NOT_COMPILED (eqlists 2002.06055 with MnSymbol and mathpazo: 10 of 181 rows lost before)"""

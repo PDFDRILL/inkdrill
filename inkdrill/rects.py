@@ -14,6 +14,7 @@ preamble (amsmath, amssymb, amsfonts, mathrsfs, the page font's family). Only th
 that chooses a face: the page's fonts decide the face. A row naming another is status ERROR. A package that changes
 the glyphs (bm) is still compared by ink, so a wrong set fails rather than passes (eqlists-37, 2026-12-06: 690 of
 1,771 NOT_COMPILED author candidates failed only on an author package).
+A row the packages make NOT_COMPILED is judged again without them (retry).
 
 `alphabets`, optional: the author's `\\DeclareMathAlphabet{\\name}{enc}{family}{series}{shape}` lines (letters and
 digits in each argument, nothing else), separated by blanks, after the packages (2103.01507's
@@ -159,6 +160,34 @@ def crop(r: dict, path: str) -> None:
                     "-H", str(max(1, int(y1 * k + 1) - Y)), r["pdf"], path[:-4]], check=True, capture_output=True)
 
 
+def retry(jobs: list, wd: str) -> None:
+    """The author's packages add to the judge's setup and never take from it: a row they make NOT_COMPILED is judged
+    again without them, and that judgement stands where it compiles. Its judge.out names the packages' error, and the
+    first judgement stays beside it as judge.packages.out. (eqlists 1901.06950 p6: mathtools v1.31 stops
+    `&\\operatorname*{..}` at the start of an aligned cell with "Missing control sequence inserted"; 8 rows ink-exact
+    without the column were NOT_COMPILED with it.)"""
+    again = []
+    for j in jobs:
+        jo = os.path.join(j[3], "judge.out")
+        if j[5] and os.path.exists(jo) and counts(open(jo, encoding="utf-8", errors="replace").read())[0].get("not_compiled"):
+            os.replace(jo, os.path.join(j[3], "judge.packages.out"))
+            again.append(j[:5] + ("",))
+    if not again:
+        return
+    judge.judge_batch(again, route="glyph", bwd=os.path.join(wd, "batch-bare"), rules_inside=True)
+    for j in again:
+        jo, jp = os.path.join(j[3], "judge.out"), os.path.join(j[3], "judge.packages.out")
+        first = open(jp, encoding="utf-8", errors="replace").read()
+        bare = open(jo, encoding="utf-8", errors="replace").read() if os.path.exists(jo) else ""
+        if not counts(bare)[0] or counts(bare)[0].get("not_compiled"):
+            os.replace(jp, jo)                     # no better without them: the first judgement stands
+            continue
+        err = next((l.split(None, 3)[3] for l in first.splitlines() if l.startswith("N ") and " NOT_COMPILED " in l
+                    and len(l.split(None, 3)) > 3), "")
+        with open(jo, "w", encoding="utf-8") as fh:
+            fh.write("# judged without the author's packages, which made it NOT_COMPILED: %s\n" % err + bare)
+
+
 def judge_rects(rects: str, wd: str) -> list[dict]:
     rows = read_rows(rects)
     os.makedirs(os.path.join(wd, "crops"), exist_ok=True)
@@ -177,6 +206,7 @@ def judge_rects(rects: str, wd: str) -> list[dict]:
         jobs.append((r["pdf"], int(r["page"]), lj, rw, None, extra))
     if jobs:
         judge.judge_batch(jobs, route="glyph", bwd=os.path.join(wd, "batch"), rules_inside=True)
+        retry(jobs, wd)
     out = []
     for n, r in enumerate(rows):
         jo = os.path.join(wd, "r%d" % n, "judge.out")
