@@ -2376,7 +2376,12 @@ class GlyphNamed(unittest.TestCase):
                                                           "summationtext", "radicalBig", "bracketleftbigg", "slashbig",
                                                           "intersectiontext", "hatwide", "tildewider")],
                          ["(", ")", "&#x2211;", "&#x2211;", "&#x221a;", "[", "/", "&#x22c2;", "&#x2c6;", "&#x2dc;"])
-        for n in ("barex", "parenlefttp", "bracketleftbt", "SI", "", None, "a"):
+        # the vertical bar's pieces are | (stacked_pieces takes the rest of a stack); MathTime's italic capital Greek
+        # and its vector arrow (eqlists' verified lines)
+        self.assertEqual([judge.glyph_named(n) for n in ("vextendsingle", "vextenddouble", "Lambda1", "Gamma1",
+                                                          "arrowrightnosp")],
+                         ["|", "&#x2016;", "&#x39b;", "&#x393;", "&#x20d7;"])
+        for n in ("barex", "parenlefttp", "bracketleftbt", "SI", "", None, "a", "Lambda", "Lambda2"):
             self.assertEqual(judge.glyph_named(n), "", n)
 
     def test_identified(self):
@@ -2387,6 +2392,33 @@ class GlyphNamed(unittest.TestCase):
         got = judge.identified(cs, traced)
         self.assertEqual([c[0] for c in got], ["(", "x", "&#xfffd;"])
         self.assertEqual(got[0][1:], cs[0][1:])
+
+
+class StackedPieces(unittest.TestCase):
+    """an extensible bar's pieces beyond the paired one are that bar's, not unpaired glyphs (eqlists 22-0483 p44:
+    \\left|..\\right| against the page's single |, each bar one page and two rendered glyphs unpaired)"""
+
+    @staticmethod
+    def g(ch, x0, y0, x1, y1, font):
+        return (ch, x0, y1, x0, y0, x1, y1, font, 10.0)
+
+    def test_a_stack_is_one_bar(self):
+        page = self.g("|", 100, 50, 103, 61, "CMSY10")
+        top, mid, bot = (self.g("|", 100, y, 103.5, y + 7, "CMEX10") for y in (48, 55, 62))
+        far = self.g("|", 100, 80, 103.5, 87, "CMEX10")           # 11 pt below the stack: another bar
+        text = self.g("|", 100, 69.5, 103.5, 76, "CMSY10")         # a CMSY | under it: a glyph of its own
+        ua, ub, taken = judge.stacked_pieces([(page, top)], [], [bot, mid, far, text])
+        self.assertEqual(taken, (0, 2))
+        self.assertEqual(ub, [far, text])
+        self.assertEqual(ua, [])
+
+    def test_the_page_side_too_and_only_beside_a_pair(self):
+        a1, a2 = self.g("|", 100, 48, 103, 55, "CMEX10"), self.g("|", 100, 55, 103, 62, "CMEX10")
+        b1 = self.g("|", 100, 48, 103, 55, "CMEX10")
+        ua, ub, taken = judge.stacked_pieces([(a1, b1)], [a2], [])
+        self.assertEqual((ua, taken), ([], (1, 0)))
+        ua, ub, taken = judge.stacked_pieces([], [a2], [b1])        # nothing paired: nothing taken
+        self.assertEqual((ua, ub, taken), ([a2], [b1], (0, 0)))
 
 
 class RectsUnit(unittest.TestCase):
@@ -2612,6 +2644,35 @@ class JudgeRects(unittest.TestCase):
                 page[(18 - k // 2 + t) * aw + 10 + k] = 0
                 page[(18 - k // 2 + t) * aw + 39 - k] = 0
         self.assertTrue(judge.accent_on_ink((aw, ah, bytes(page), None), g, 29))
+
+    def test_a_stacked_bar_is_one_glyph(self):
+        """the page's \\left|..\\right| is four vextendsingle pieces a side; a reading with CMSY's | pairs one piece
+        and the other three are that bar's (bar_pieces_a 6), not unpaired page glyphs; both bars are glyph findings.
+        The same reading as the page reads 0"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-rects-bar-") as d:
+            eq = "\\left| \\frac{\\frac{a}{b}}{\\frac{c}{d}} \\right| = y"
+            with open(os.path.join(d, "page.tex"), "w") as fh:
+                fh.write("\\documentclass[10pt]{article}\n\\usepackage{amsmath}\\pagestyle{empty}\n"
+                         "\\begin{document}\nText above.\n\\[" + eq + "\\]\nMore text.\n\\end{document}\n")
+            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                           capture_output=True, check=True)
+            pdf = os.path.join(d, "page.pdf")
+            x = subprocess.run(["pdftotext", "-bbox-layout", pdf, "-"], capture_output=True, text=True,
+                               check=True).stdout
+            bs = sorted((tuple(float(v) for v in m) for m in WORD.findall(x)), key=lambda v: v[1])
+            mid = [v for v in bs if v[1] > bs[1][3] + 1 and v[3] < bs[-2][1] - 1]
+            b = (min(v[0] for v in mid) - 14, min(v[1] for v in mid) - 4, max(v[2] for v in mid) + 4,
+                 max(v[3] for v in mid) + 4)
+            tsv = os.path.join(d, "r.tsv")
+            with open(tsv, "w") as fh:
+                for src, latex in (("same", eq), ("plain", "| \\frac{\\frac{a}{b}}{\\frac{c}{d}} | = y")):
+                    fh.write("\t".join([src, "fx", "1", src] + ["%.2f" % v for v in b] + [latex, pdf]) + "\n")
+            same, plain = rects.judge_rects(tsv, os.path.join(d, "w"))
+            self.assertEqual((same["status"], same["residual"]), ("OK", "0.0000"), same)
+            self.assertEqual((plain["unpaired_A"], plain["unpaired_B"]), (0, 0), plain)
+            self.assertGreaterEqual(plain["glyph"], 2, plain)
+            with open(plain["judge_out"]) as fh:
+                self.assertIn("bar_pieces_a 6", fh.read())
 
     def test_maths_families_full_in_a_group(self):
         """rows that each compile alone but together use more than TeX's 16 maths families: each is set alone,

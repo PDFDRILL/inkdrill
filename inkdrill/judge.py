@@ -445,8 +445,16 @@ def name_letters(glyph: str) -> str:
 
 #: what a glyph named so draws, for a character the PDF has no map for (U+FFFD): the base of a TeX extension font's
 #: name, after its size suffix (CMEX, txexs, MTEX, BLEX: parenleftbig, summationdisplay.1, radicalBig, hatwide).
-#: Pieces of an extensible delimiter (barex, parenlefttp, bracketleftbt, ...) draw no one character and stay U+FFFD.
+#: Pieces of an extensible delimiter (barex, parenlefttp, bracketleftbt, ...) draw no one character and stay U+FFFD,
+#: except the vertical bar's: a stack of vextendsingle is one |, its pieces beyond the paired one are that bar's
+#: (`stacked_pieces`; eqlists' verified lines: 116 rendered pieces and 39 page | unpaired on 4 rows, \left|...\right|).
+#: MathTime's italic capital Greek (Gamma1, Lambda1) and its vector arrow (arrowrightnosp) are their characters
+#: (the same lines: 124 and 88 page glyphs without a map)
 GLYPH_NAMED = {
+    "vextendsingle": "|", "vextenddouble": "&#x2016;", "arrowrightnosp": "&#x20d7;",
+    "Gamma1": "&#x393;", "Delta1": "&#x394;", "Theta1": "&#x398;", "Lambda1": "&#x39b;", "Xi1": "&#x39e;",
+    "Pi1": "&#x3a0;", "Sigma1": "&#x3a3;", "Upsilon1": "&#x3a5;", "Phi1": "&#x3a6;", "Psi1": "&#x3a8;",
+    "Omega1": "&#x3a9;",
     "parenleft": "(", "parenright": ")", "bracketleft": "[", "bracketright": "]", "braceleft": "{",
     "braceright": "}", "slash": "/", "backslash": "\\", "angbracketleft": "&#x27e8;", "angbracketright": "&#x27e9;",
     "floorleft": "&#x230a;", "floorright": "&#x230b;", "ceilingleft": "&#x2308;", "ceilingright": "&#x2309;",
@@ -461,6 +469,40 @@ GLYPH_SIZE = re.compile(r"(?:big|Big|bigg|Bigg|text|display|wide|wider|widest)?(
 def glyph_named(name: str) -> str:
     """the character a TeX extension glyph's name draws, or "" (parenleftBig -> "(", summationdisplay.1 -> U+2211)"""
     return GLYPH_NAMED.get(GLYPH_SIZE.sub("", name or "", count=1), "")
+
+
+#: the extension fonts whose | and ‖ are pieces of an extensible bar (`stacked_pieces`)
+EXT_FONT = re.compile(r"CMEX|MTEX|MT2EX|txex|BLEX|esint|LMMathExtension|cmex")
+STACKED = ("|", "&#x2016;")
+
+
+def stacked_pieces(pairs: list, ua: list, ub: list) -> tuple:
+    """(unpaired A, unpaired B, (absorbed A, absorbed B)) without the pieces of a paired extensible bar: an unpaired | (or ‖) of an
+    extension font stacked on a paired one of its side -- its x span overlapping by half, at most 1 pt above or below
+    it, or below or above a piece already taken -- is part of that bar, not a glyph of its own. Its ink stays in the
+    rendered window (it is still one of the line's glyphs), so the pair's XOR measures the whole bar against the page's
+    (eqlists 22-0483 p44, \\left| against the page's single |: each bar read as one page and two rendered glyphs
+    unpaired)"""
+    out, taken = [], [0, 0]
+    for side, un in ((0, ua), (1, ub)):
+        col = [pq[side] for pq in pairs if pq[side][0] in STACKED]
+        rest, moved = list(un), True
+        while col and moved:
+            moved = False
+            for g in list(rest):
+                if g[0] not in STACKED or not EXT_FONT.search(g[7] or ""):
+                    continue
+                for m in col:
+                    ov = min(g[5], m[5]) - max(g[3], m[3])
+                    gap = max(g[4] - m[6], m[4] - g[6])
+                    if ov >= 0.5 * min(g[5] - g[3], m[5] - m[3]) and gap <= 1.0:
+                        rest.remove(g)
+                        col.append(g)
+                        taken[side] += 1
+                        moved = True
+                        break
+        out.append(rest)
+    return out[0], out[1], tuple(taken)
 
 
 def identified(cs: list, traced: list) -> list:
@@ -3950,6 +3992,9 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
             pairs, ua, ub = twins(pairs, ua, ub)
         pairs, ua, ub = coincident(pairs, ua, ub, ca, cb)
         pairs, ua, ub = wildcards(pairs, ua, ub, ca, cb)   # MathTime Pro 2's leftovers, by place (WILD)
+        ua, ub, taken = stacked_pieces(pairs, ua, ub)
+        res["bar_pieces_a"] += taken[0]
+        res["bar_pieces_b"] += taken[1]
         res["unpaired_A"] += len(ua)
         res["unpaired_B"] += len(ub)
         # positions in the R lines' frame (the page at 400 dpi, px): the page glyph's quad box; a rendered glyph's
@@ -3984,8 +4029,10 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         # wrote |: held-out lib:2ffb2566c9f4 p78, the C reading's two |, a 3 px page stroke beside each, unpaired):
         # placed by the offset of the nearest pair in x and XORed against the page's ink there, as an accent on ink
         # is. Where the page has no such ink, the XOR flags it: a glyph finding instead of an unpaired one
-        for bar in cb:
-            if id(bar) in used_b or bar[0] not in BARS or not pairs or any(q is bar for _, q in pairs):
+        free_b = {id(q) for q in ub}                 # a bar's own pieces (stacked_pieces) are not free: paired twice
+        for bar in cb:                              # they read b_unpaired -6 (heldout Chats-5 p6)
+            if (id(bar) in used_b or id(bar) not in free_b or bar[0] not in BARS or not pairs
+                    or any(q is bar for _, q in pairs)):
                 continue
             cx = (bar[3] + bar[5]) / 2
             pa, pbb = min(pairs, key=lambda pq: abs((pq[1][3] + pq[1][5]) / 2 - cx))
@@ -4132,9 +4179,12 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     # with nothing (outside any line, in an empty or uncompiled line, or skipped by the alignment) and every
     # rendered glyph with no partner
     res["a_glyphs"] = len(ac)
-    # accents on ink pair no A glyph; an accent folded into its base letter (`composed`) is paired with it
-    res["a_unpaired"] = len(ac) - (res["glyphs"] - res["accents_on_ink"] + res["accents_folded"])
-    res["b_unpaired"] = b_total - res["glyphs"]
+    # accents and bars on ink pair no A glyph (their A side is the page's ink: held-out lib:2ffb2566c9f4 p78 read
+    # a_unpaired 14 where its lines left 16 page glyphs unpaired); an accent folded into its base letter (`composed`)
+    # is paired with it; a bar's own pieces (`stacked_pieces`) are that bar
+    res["a_unpaired"] = (len(ac) - (res["glyphs"] - res["accents_on_ink"] - res["bars_on_ink"] + res["accents_folded"])
+                         - res["bar_pieces_a"])
+    res["b_unpaired"] = b_total - res["glyphs"] - res["bar_pieces_b"]   # a bar's pieces are the bar (stacked_pieces)
     if route == "glyph" and _MEMO is None:         # the page renders were intermediate (about 15 MB a page); a
         for f in os.listdir(wd):                    # batch shares one page's render between jobs: removed at its end
             if re.fullmatch(r"a400\.pgm|b\d+-\d+\.pgm", f):
