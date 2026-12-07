@@ -246,6 +246,12 @@ OT1_TT = (r"\DeclareTextFontCommand{\texttt}{\fontencoding{OT1}\ttfamily}"
           # underscore of \texttt{Barack\_Obama} and the like unpaired, CMTT9's glyph against a rule
           r"\AtBeginDocument{\DeclareTextCommand{\textunderscore}{OT1}{\ifdim\fontdimen3\font=0pt \char95 "
           r"\else\leavevmode\kern.06em\vbox{\hrule width.3em}\fi}}")
+#: bold typewriter, which Computer Modern lacks: cmtt's .fd files substitute cmtt/m for bx, so a reading's \textbf inside
+#: \texttt set the medium page's ink exactly and no planted text-face error there could show (board
+#: lib:d68e0271bd4d p334 ours: 16 of 42 text-face plants, \texttt{(\textbf{solution}*|mc*)}). txfonts' bold typewriter
+#: draws it, in both encodings the judge sets \texttt in (OT1_TT). Latin Modern's (lmtk10) was tried first: it is its
+#: light mono's bold, about cmtt's own weight, and left the 8 bold letters of that plant at solid 0
+BOLD_TT = r"\DeclareFontShape{T1}{cmtt}{bx}{n}{<-> t1xbtt}{}\DeclareFontShape{OT1}{cmtt}{bx}{n}{<-> txbtt}{}"
 #: \textsl on a page whose slanted faces are OT1 Computer Modern (CMSL8 at 6.97 pt -> cmsl8; cmbxsl, cmsltt, and the
 #: sans's slant cmssi likewise): the judge's T1 sets cm-super's SFSL0700, the 7 pt design, where the page has the 8 pt
 #: one (board lib:d68e0271bd4d p334 L18: a reading's correct \textsl{CMel}, C solid 13, M solid 22)
@@ -2448,6 +2454,7 @@ def compile_group(jobs: list, pre: str, wd: str, passes: int = 12) -> tuple[str,
             fh.write("\\RequirePackage{fix-cm}\n"     # designs by size range, as the page's own (p174)
                      "\\documentclass[multi=pline,border=2pt,varwidth=60cm]{standalone}\n"
                      "\\usepackage[loading]{tracefnt}\\usepackage[T1]{fontenc}\\usepackage{amsmath,amssymb,amsfonts}"
+                     + BOLD_TT +
                      # \mathscr: RSFS, as a page that prints it sets it (board lib:b21e554b9232's rsfs10); it only
                      # declares the alphabet, a line without it is set as before (glyphdrill3-e4, 2026-11-26)
                      "\\usepackage{mathrsfs}" + FIRSTCHAR + MATHMARK + "\n" + pre_run + "\n\\begin{document}\n" + "\n".join(body)

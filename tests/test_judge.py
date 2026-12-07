@@ -4671,6 +4671,37 @@ class JudgeCMFaceNames(unittest.TestCase):
         self.assertEqual(tr.count('unicode="_"'), 1, "the typewriter keeps its glyph, the italic draws none")
         self.assertRegex(tr, r"<(?:fill|stroke)_path", "the italic's \\_ is a rule (pdfTeX strokes it)")
 
+    @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+    def test_bold_inside_typewriter_is_bold(self):
+        # board lib:d68e0271bd4d p334: cmtt has no bold, LaTeX set cmtt/m for \textbf in \texttt, and a reading's
+        # wrong bold drew the page's medium ink exactly
+        for tt in ("", judge.OT1_TT):
+            with tempfile.TemporaryDirectory(prefix="test-judge-bftt-") as d:
+                with open(os.path.join(d, "p.tex"), "w") as fh:
+                    fh.write("\\documentclass{article}\\usepackage[T1]{fontenc}" + judge.BOLD_TT + tt +
+                             "\\pagestyle{empty}\\begin{document}\\texttt{sol \\textbf{solution}}\\end{document}\n")
+                subprocess.run(["pdflatex", "-interaction=nonstopmode", "p.tex"], cwd=d, capture_output=True, check=True)
+                tr = subprocess.run(["mutool", "trace", os.path.join(d, "p.pdf"), "1"], capture_output=True,
+                                    text=True).stdout
+                log = open(os.path.join(d, "p.log"), errors="replace").read()
+            fonts = set(re.findall(r'font="[A-Z]{6}\+([^"]+)"', tr))
+            self.assertTrue(any(re.fullmatch(r"(?:t1)?xbtt|TXBTT", f, re.I) for f in fonts), (tt or "T1", fonts))
+            self.assertEqual(len(fonts), 2, "the medium typewriter beside it")
+            self.assertNotIn("not available", log)
+
+    @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+    def test_a_wrong_bold_in_typewriter_is_seen(self):
+        # the judge's own setting (BOLD_TT in lines.tex; the setter draws its bold apart): the planted reading of board
+        # lib:d68e0271bd4d p334 ours L7, a page set by pdflatex
+        page = "Die Annahme liefert eine Wurzel. \\texttt{(solution*|mc*)}"
+        with tempfile.TemporaryDirectory(prefix="test-judge-bftt2-") as tmp:
+            _, right = _accent_case(tmp, "right", page, "Die Annahme liefert eine Wurzel. \\texttt{(solution*|mc*)}", setter=False)
+            _, bold = _accent_case(tmp, "bold", page,
+                                   "Die Annahme liefert eine Wurzel. \\texttt{(\\textbf{solution}*|mc*)}", setter=False)
+        found = lambda out: [ln for ln in out if ln.startswith("G ") and ln.split()[-1] in ("g", "s")]
+        self.assertEqual(found(right), [], "the right reading: ink-exact")
+        self.assertGreaterEqual(len(found(bold)), 4, "the bold solution against the page's medium")
+
     def test_maths_and_plain_cm_unchanged(self):
         self.assertEqual([judge.style(n) for n in ("CMMI10", "CMSY10", "CMTI10", "CMBX10", "CMTT10", "CMCSC10")],
                          ["xi", "x", "i", "b", "m", "c"])
