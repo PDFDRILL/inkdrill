@@ -3507,7 +3507,7 @@ def bands(cs: list) -> list:
         else:
             out.append([c[4], c[6], [c]])
     if len(out) > 1:                                 # rows of their own: as before
-        return [sorted(b[2], key=lambda c: c[1]) for b in out]
+        return [sorted(b[2], key=lambda c: c[1]) for b in flat_bands_joined(out, cs)]
     med = statistics.median(c[6] - c[4] for c in cs)
     tall = [c for c in cs if c[6] - c[4] > 2 * med]
     out = []
@@ -3525,6 +3525,29 @@ def bands(cs: list) -> list:
         else:
             b[2].append(c)
     return [sorted(b[2], key=lambda c: c[1]) for b in out]
+
+
+def flat_bands_joined(out: list, cs: list) -> list:
+    """bands ([top, bottom, glyphs], top to bottom) with every band of flat glyphs only (an overbar, a macron, a lone
+    minus: under FLAT of the line's median glyph height) joined to its nearest band, the one below on a tie. A bar
+    over a letter does not overlap the letter in y, so it was a row of its own: held-out eqlists lib:ca0ee04488eb
+    p86 L9, a 5-row aligned display, read 7 bands on the page (two lone overbars) against the reading's 5, so the
+    row order was not offered and the rows interleaved in x order, mu against times, 40 glyphs unpaired"""
+    med = statistics.median(c[6] - c[4] for c in cs)
+    flat = [all(c[6] - c[4] < FLAT * med for c in b[2]) for b in out]
+    if not any(flat):                                # the median glyph is not flat, so its band stays: keep is never empty
+        return out
+    keep = [b for b, f in zip(out, flat) if not f]
+    for b, f in zip(out, flat):
+        if f:
+            k = min(keep, key=lambda r: (max(r[0] - b[1], b[0] - r[1], 0), r[0] < b[0]))
+            k[0], k[1] = min(k[0], b[0]), max(k[1], b[1])
+            k[2].extend(b[2])
+    return keep
+
+
+#: a glyph under this fraction of its line's median glyph height is flat: a bar, an accent, a rule-like minus
+FLAT = 0.3
 
 
 def wild_align(ca: list, cb: list) -> tuple:

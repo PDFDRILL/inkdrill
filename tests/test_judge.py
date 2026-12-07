@@ -3014,6 +3014,27 @@ class JudgePrintedRows(unittest.TestCase):
         big = [g("x", k, 0, 10) for k in range(10)] + [g("y", 0, 20, 30)]
         self.assertIsNone(judge.printed_rows(big, big[:3] + [g("y", 0, 20, 30)]), "10 against 3 glyphs: not the same row")
 
+    def test_a_lone_bar_is_no_row(self):
+        """held-out eqlists lib:ca0ee04488eb p86 L9, a 5-row aligned display: an overbar over a mu (34 px) is 4 px
+        tall and does not overlap it in y, so the page read 7 bands against the reading's 5, the row order was not
+        offered and 40 glyphs went unpaired; the bar joins its nearest band"""
+        g = self.g
+        row1 = [g("m", 0, 0, 34), g("u", 8, 0, 34), g("x", 16, 0, 34)]
+        row2 = [g("m", 0, 44, 78), g("u", 8, 44, 78), g("x", 16, 44, 78)]
+        bar = g("&#xaf;", 0, 38, 42)                 # 2 px over row 2, 4 px under row 1
+        self.assertEqual([[c[0] for c in r] for r in judge.bands(row1 + [bar] + row2)],
+                         [["m", "u", "x"], ["m", "&#xaf;", "u", "x"]])
+        up = g("&#xaf;", 0, 36, 40)                  # 2 px under row 1, 4 px over row 2
+        self.assertEqual([len(r) for r in judge.bands(row1 + [up] + row2)], [4, 3], "the nearest band")
+        tie = g("&#xaf;", 0, 37, 41)                 # 3 px each way: the band below, which an accent sits on
+        self.assertEqual([len(r) for r in judge.bands(row1 + [tie] + row2)], [3, 4], "a tie: the band below")
+        self.assertIsNotNone(judge.printed_rows(row1 + [bar] + row2, row1 + row2), "5 rows against 5")
+        low = [g(c, x, 64, 98) for c, x in (("m", 0), ("u", 8), ("x", 16))]
+        short = g("e", 0, 44, 56)                    # 12 px of 34, over FLAT's 10.2: a row of its own
+        self.assertEqual(len(judge.bands(row1 + [short] + low)), 3)
+        bars = [g("&#xaf;", 0, 0, 4), g("&#xaf;", 0, 10, 14)]
+        self.assertEqual(len(judge.bands(bars)), 2, "bars alone are not flat against themselves")
+
     def test_row_order_only_where_it_pairs_more(self):
         """board lib:1a36bfe66b9c p154 Gemma4 L3: the page's prime touches the main band, the reading's sits above
         it; in row order the page's phi (U+03D5) and the reading's (U+03C6), equal ink, met a 2-against-1 replace and
