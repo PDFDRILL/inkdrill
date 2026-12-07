@@ -4920,6 +4920,85 @@ class CMGreekUnderMathptmx(unittest.TestCase):
             self.assertNotIn("CMMI7", fonts, "CMMI10 at script size too")
 
 
+@unittest.skipUnless(all(shutil.which(t) for t in ("fontforge", "kpsewhich")), "needs fontforge")
+class SameNameFromThePage(unittest.TestCase):
+    """a page font TeX also has by name is set from TeX's program with the page's outlines pasted in where they differ
+    (Baker12PhD p74: CMSY10 /version 1.0 against TeX's 003.002, a right \\mathcal{T} flagged 25 times; 0 with the
+    page's T). TeX's encoding and every glyph the page's subset lacks stay TeX's (c6cdfab, which set the subset
+    itself, read RE4B-DE p559 at glyph 1971)"""
+
+    BOX = ("import fontforge, sys\nf = fontforge.open(sys.argv[1])\n"
+           "print('N', len([g for g in f if f[g].foreground]))\n"
+           "for n in sys.argv[2:]:\n    print('B', n, *[round(v) for v in f[n].boundingBox()])\n")
+
+    def boxes(self, path, *names):
+        r = subprocess.run(["fontforge", "-quiet", "-lang=py", "-c", self.BOX, path] + list(names),
+                           capture_output=True, text=True, timeout=120)
+        got = {}
+        for ln in r.stdout.splitlines():
+            f = ln.split()
+            if f and f[0] == "N":
+                got["N"] = int(f[1])
+            elif f and f[0] == "B":
+                got[f[1]] = tuple(int(v) for v in f[2:])
+        return got
+
+    def test_tex_map(self):
+        got = ownfont.tex_map("CMSY10")
+        self.assertIn("cmsy10", [t for t, _ in got])
+        self.assertTrue(all(not e.endswith(".pfb") for _, e in got), "the entry without its file")
+        self.assertEqual(ownfont.tex_map("NoSuchFont-Regular"), [])
+
+    def test_only_fonts_tex_has_and_the_page_embeds(self):
+        with tempfile.TemporaryDirectory(prefix="test-same-") as d:
+            self.assertEqual(ownfont.same_name_maps(["NoSuchFont"], lambda n: "/x.pfb", d), "")
+            self.assertEqual(ownfont.same_name_maps(["CMSY10"], lambda n: None, d), "", "not embedded")
+
+    def test_the_same_outlines_are_left_to_tex(self):
+        # a pdflatex page's own CM is TeX's: no map, one preamble for the batch (JudgeBatch at 500acc8)
+        tex = subprocess.run(["kpsewhich", "cmsy10.pfb"], capture_output=True, text=True).stdout.strip()
+        with tempfile.TemporaryDirectory(prefix="test-same-") as d:
+            self.assertEqual(ownfont.same_name_maps(["CMSY10"], lambda n: tex, os.path.join(d, "own")), "")
+
+    def test_refused_truetype_and_other_units(self):
+        """no map from a TrueType program (its quadratic outlines through a cubic pen lost parts: Chats-5 p6's DejaVu
+        read 700 glyph findings) or from one in other units than TeX's (every glyph twice as tall: a CFF whose em
+        fontforge reads as 0 keeps its own units)"""
+        tex = subprocess.run(["kpsewhich", "cmsy10.pfb"], capture_output=True, text=True).stdout.strip()
+        for ext, code in (("ttf", "f['T'].transform(psMat.scale(1.0, 0.8))"),
+                          ("pfb", "[f[g].transform(psMat.scale(2.0)) for g in f]")):
+            with tempfile.TemporaryDirectory(prefix="test-same-") as d:
+                src = os.path.join(d, "page." + ext)
+                subprocess.run(["fontforge", "-quiet", "-lang=py", "-c",
+                                "import fontforge, psMat, sys\nf = fontforge.open(sys.argv[1])\n" + code
+                                + "\nf.generate(sys.argv[2])\n", tex, src], capture_output=True, check=True, timeout=120)
+                self.assertEqual(ownfont.same_name_maps(["CMSY10"], lambda n: src, os.path.join(d, "own")), "", ext)
+
+    def test_a_redrawn_glyph_of_a_subset(self):
+        """the page's subset (T and lessequal only, T redrawn) as Type 1 and as CFF, whose em fontforge reads as 0:
+        T is the page's, lessequal and every glyph the subset lacks are TeX's"""
+        tex = subprocess.run(["kpsewhich", "cmsy10.pfb"], capture_output=True, text=True).stdout.strip()
+        ref = self.boxes(tex, "T", "lessequal", "A")
+        for ext in ("pfb", "cff"):
+            with tempfile.TemporaryDirectory(prefix="test-same-") as d:
+                src = os.path.join(d, "page." + ext)
+                subprocess.run(["fontforge", "-quiet", "-lang=py", "-c",
+                                "import fontforge, psMat, sys\nf = fontforge.open(sys.argv[1])\n"
+                                "for g in list(f):\n    if g not in ('T', 'lessequal', '.notdef'):\n"
+                                "        f.removeGlyph(g)\n"
+                                "f['T'].transform(psMat.scale(1.0, 0.8))\nf.generate(sys.argv[2])\n", tex, src],
+                               capture_output=True, check=True, timeout=120)
+                maps = ownfont.same_name_maps(["CMSY10"], lambda n: src, os.path.join(d, "own"))
+                m = re.search(r"\\pdfmapline\{=cmsy10 CMSY10 <(\S+/S[0-9a-f]{10}-CMSY10\.pfb)\}", maps)
+                self.assertIsNotNone(m, (ext, maps))
+                got = self.boxes(m[1], "T", "lessequal", "A")
+                self.assertEqual(got["N"], ref["N"], ext)
+                self.assertEqual(got["lessequal"], ref["lessequal"], ext)
+                self.assertEqual(got["A"], ref["A"], ext)
+                self.assertNotEqual(got["T"], ref["T"], ext)
+                self.assertAlmostEqual(got["T"][3], round(ref["T"][3] * 0.8), delta=2, msg=ext)
+
+
 class ScriptAsPrinted(unittest.TestCase):
     """\\mathscr set as the page prints it (pdfdrill-98's \\mathscr{A} on held-out2 lib:f0f0b38843de p2, rsfso's slanted
     RSFS; \\mathscr{X} on 1001850 p219, Euler Script): the judge's mathrsfs drew them upright RSFS"""

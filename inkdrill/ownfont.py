@@ -400,6 +400,112 @@ def is_sans(group_name: str) -> bool:
     return bool(SANS.search(group_name))
 
 
+_MAP = None
+
+
+def tex_map(ps: str) -> list:
+    """pdfTeX's own map entries for a PostScript font name: [(tfm, the entry without its font file)]"""
+    global _MAP
+    if _MAP is None:
+        _MAP = collections.defaultdict(list)
+        path = kpse.which("pdftex.map").strip()
+        if path:
+            with open(path, encoding="latin-1") as fh:
+                for ln in fh:
+                    f = ln.split()
+                    if len(f) >= 3 and not ln.startswith(("%", "#")) and re.search(r"<\S+\.(?:pfb|pfa)\s*$", ln):
+                        _MAP[f[1]].append((f[0], re.sub(r"\s*<\S+\.(?:pfb|pfa)\s*$", "", ln.strip())))
+    return _MAP.get(ps, [])
+
+
+#: TeX's program with the page's outline pasted in for each glyph both have by name whose outline differs (on-curve
+#: and control points, in TeX's em, more than SAME_TOL apart, or another number of points or contours). TeX's
+#: encoding and every glyph the page's subset lacks stay TeX's. Prints DIFF <names> or NONE; MISSING <n> for the
+#: page's glyphs TeX has no glyph of that name for. Only a PostScript program (Type 1, CFF) in TeX's units (the
+#: median height ratio of the shared glyphs within 5 %): else QUADRATIC or UNITS, and no map
+SAME_TOL = 4
+SAME_NAME = """import fontforge, sys
+f, t = fontforge.open(sys.argv[1]), fontforge.open(sys.argv[2])
+if f.layers[1].is_quadratic:   # TrueType: its outlines through a cubic pen lose parts (Chats-5 p6's DejaVu)
+    print('QUADRATIC'); sys.exit(0)
+if f.em > 0 and t.em > 0 and f.em != t.em:   # a CFF program may read em 0 (FontMatrix 10.0E-4, 0864 p4): kept as is,
+    f.em = t.em                               # and the units are checked below
+r = sorted((b[3] - b[1]) / (c[3] - c[1]) for b, c in ((f[n].boundingBox(), t[n].boundingBox()) for n in f
+           if n != '.notdef' and n in t and len(f[n].foreground) and len(t[n].foreground)) if c[3] > c[1])
+if not r or abs(r[len(r) // 2] - 1) > 0.05:
+    print('UNITS', r[len(r) // 2] if r else None); sys.exit(0)
+def lay(g):
+    return g.foreground
+def same(a, b):
+    ca, cb = list(lay(a)), list(lay(b))
+    if len(ca) != len(cb):
+        return False
+    for x, y in zip(ca, cb):
+        if len(x) != len(y):
+            return False
+        for p, q in zip(x, y):
+            if abs(p.x - q.x) > %d or abs(p.y - q.y) > %d:
+                return False
+    return True
+diff, missing = [], 0
+for name in f:
+    g = f[name]
+    if name == '.notdef' or not len(lay(g)):
+        continue
+    if name not in t:
+        missing += 1
+        continue
+    if not same(g, t[name]):
+        diff.append(name)
+print('MISSING', missing)
+if not diff:
+    print('NONE'); sys.exit(0)
+for name in diff:
+    w = t[name].width
+    t[name].clear()
+    pen = t[name].glyphPen()
+    f[name].draw(pen)
+    pen = None
+    t[name].width = w
+    if not len(t[name].foreground):
+        print('EMPTY', name); sys.exit(0)
+t.generate(sys.argv[3])
+print('DIFF', ' '.join(diff))
+""" % (SAME_TOL, SAME_TOL)
+
+
+def same_name_maps(names, program, cache: str) -> str:
+    """\\pdfmapline entries that set each page font TeX also has by name (`tex_map`, `same_tex_font`) with the page's
+    own outlines where they differ from TeX's: TeX's program, its metrics and encoding, with the page's outline pasted
+    in for each glyph of the page's subset that TeX has under the same name and draws otherwise. Baker12PhD p74 prints
+    CMSY10 /version 1.0, TeX has 003.002, and the calligraphic T was redrawn between them: a right \\mathcal{T}
+    flagged 25 times. A wrong character is still drawn from TeX's glyph, which the page never printed. Third attempt
+    (c6cdfab regenerated the page's subset under TeX's name: its built-in encoding and its missing glyphs set RE4B-DE
+    p559 at glyph 1971; reverted in efcbc7c)"""
+    cache = os.path.abspath(cache)
+    out = []
+    for ps in sorted(set(names)):
+        entries = tex_map(ps)
+        mine = same_tex_font(ps) if entries else None
+        src = program(ps) if mine else None
+        if not src:
+            continue
+        with open(src, "rb") as fh, open(mine, "rb") as fm:
+            h = hashlib.sha256(fh.read() + fm.read() + ps.encode() + SAME_NAME.encode()).hexdigest()[:10]
+        pfb = os.path.join(cache, "S%s-%s.pfb" % (h, re.sub(r"[^A-Za-z0-9-]", "_", ps)))
+        none = pfb + ".none"
+        if not os.path.exists(pfb) and not os.path.exists(none):
+            os.makedirs(cache, exist_ok=True)
+            r = subprocess.run(["fontforge", "-quiet", "-lang=py", "-c", SAME_NAME, os.path.abspath(src), mine, pfb],
+                               capture_output=True, text=True, timeout=120)
+            if not os.path.exists(pfb):
+                with open(none, "w") as fh:
+                    fh.write(r.stdout + r.stderr)
+        if os.path.exists(pfb):
+            out += ["\\pdfmapline{=%s <%s}" % (entry, pfb) for _, entry in entries]
+    return "\n".join(out)
+
+
 def place(pre: str, wd: str) -> None:
     """the TFMs a preamble's \\pdfmapline names, copied beside lines.tex (pdflatex finds a TFM in its folder)"""
     for tag in re.findall(r"\\pdfmapline\{\+(O[0-9a-f]{6}-\S+) ", pre):
