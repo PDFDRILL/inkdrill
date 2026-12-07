@@ -5378,7 +5378,17 @@ class JudgeTwins(unittest.TestCase):
         self.assertTrue(judge.twin_strict("e", "c", "e"))
         self.assertFalse(judge.twin_strict("!", "&#x2192;", "arrowright"), "the page's text layer misnames its arrow")
         self.assertFalse(judge.twin_strict("&#xfffd;", ")", "g12"), "an unknown character")
-        self.assertFalse(judge.twin_strict("&#x2013;", "&#x2212;", "endash"), "one character's spellings")
+        self.assertFalse(judge.twin_strict("-", "&#x2010;", "hyphen"), "one character's spellings")
+        self.assertFalse(judge.twin_strict("&#x2011;", "-", "uni2011"), "one character's spellings")
+        # dashes of another length are other characters (held-out lib:382635c9325b p3: a planted en dash for the
+        # page's hyphen, xor 22 solid 6, passed at THRESHOLD)
+        self.assertTrue(judge.twin_strict("-", "&#x2013;", "hyphen"))
+        self.assertTrue(judge.twin_strict("&#x2013;", "-", "endash"))
+        self.assertTrue(judge.twin_strict("&#x2013;", "&#x2212;", "endash"))
+        self.assertTrue(judge.twin_strict("&#x2014;", "&#x2013;", "emdash"))
+        self.assertFalse(judge.twin_strict("-", "&#x2013;", "uni2212"), "the page's name says another character")
+        self.assertFalse(judge.twin_strict("&#x201c;", '"', "quotedblleft"), "the other classes stay spellings")
+        self.assertFalse(judge.twin_strict("&#x3bc;", "&#xb5;", "mu"), "the other classes stay spellings")
         self.assertFalse(judge.twin_strict("e", "e", "e"))
 
     def test_the_stricter_threshold(self):

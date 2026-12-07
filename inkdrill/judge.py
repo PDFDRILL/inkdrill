@@ -1495,9 +1495,20 @@ def twin_strict(t: str, tb: str, ga: str) -> bool:
     Where the name says otherwise or nothing (a page whose text layer reads ! for its arrow, D for =, numbered glyphs),
     the page's character is not trusted and THRESHOLD stays"""
     a, b = html.unescape(t), html.unescape(tb)
-    if a == b or len(a) != 1 or len(b) != 1 or any(a in s and b in s for s in SPELLINGS):
+    if a == b or len(a) != 1 or len(b) != 1:
+        return False
+    if any(a in s and b in s for s in SPELLINGS) and not (a in DASHES_SPELLED and b in DASHES_SPELLED
+                                                         and DASH_LENGTH.get(a, a) != DASH_LENGTH.get(b, b)):
         return False
     return name_char(ga) == a
+
+
+#: the dashes of SPELLINGS by length: a hyphen's three spellings are one, an en dash, an em dash, a figure dash and a
+#: minus are other characters. The alignment keeps them one key, the ink tells them apart, and a thin dash's extra
+#: length is under THRESHOLD's solid count: a planted en dash for the page's hyphen passed (held-out
+#: lib:382635c9325b p3, ours L66 equality-constrained, xor 22 solid 6; HEAD alike)
+DASH_LENGTH = {"-": "-", "\u2010": "-", "\u2011": "-"}
+DASHES_SPELLED = SPELLINGS[0]
 
 
 def glyph_scores(side_a: tuple, side_b, spec_b, bpdf: str, ac: list, work: list, wd: str, res, bo: int = 0) -> tuple:
