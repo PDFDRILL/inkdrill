@@ -2,7 +2,7 @@
 
 Input, one row per rectangle, tab-separated, `#` lines skipped:
 
-    source  doc  page  obj_id  x0  y0  x1  y1  latex  pdf  [packages]
+    source  doc  page  obj_id  x0  y0  x1  y1  latex  pdf  [packages  [alphabets]]
 
 The box is in PDF points in the page's CropBox frame, y down from the top (MathPix's and the board's frame). `latex`
 is the reader's LaTeX for the rectangle. Without math delimiters it is set as display maths (`\\[ ... \\]`), with
@@ -14,6 +14,11 @@ preamble (amsmath, amssymb, amsfonts, mathrsfs, the page font's family). Only th
 that chooses a face: the page's fonts decide the face. A row naming another is status ERROR. A package that changes
 the glyphs (bm) is still compared by ink, so a wrong set fails rather than passes (eqlists-37, 2026-12-06: 690 of
 1,771 NOT_COMPILED author candidates failed only on an author package).
+
+`alphabets`, optional: the author's `\\DeclareMathAlphabet{\\name}{enc}{family}{series}{shape}` lines (letters and
+digits in each argument, nothing else), separated by blanks, after the packages (2103.01507's
+`\\DeclareMathAlphabet{\\mathstscr}{LS1}{stixscr}{m}{n}`; drillgroup eq_calibrate.author_alphabets writes them so).
+Anything else in the column makes the row ERROR. Its glyphs are compared by ink like any other.
 
 Each rectangle is a one-line reading of its page: a lines.json holding one `math` line whose region is the rectangle.
 `judge_batch` judges it on the glyph route, the board's judge: the page glyphs whose centre lies in the rectangle
@@ -46,10 +51,13 @@ import subprocess
 from . import judge
 
 COLS = ("source", "doc", "page", "obj_id", "x0", "y0", "x1", "y1", "latex", "pdf")
-OPTIONAL = ("packages",)
+OPTIONAL = ("packages", "alphabets")
 #: the author packages a row may load: maths macros and environments, never a font package
 PACKAGES = ("bm", "xspace", "tensor", "graphicx", "xy", "bbm", "physics", "cancel", "mathtools", "slashed", "siunitx",
-            "tikz-cd", "breqn", "blkarray", "mathrsfs", "dsfont", "stmaryrd", "xcolor")
+            "tikz-cd", "breqn", "blkarray", "mathrsfs", "dsfont", "stmaryrd", "xcolor",
+            "commath")                                   # \dif \norm \abs \od \pd (1611.03955: 40 rectangles)
+#: one author alphabet declaration, normalised (drillgroup eq_calibrate.ALPHABET's form)
+ALPHABET = re.compile(r"\\DeclareMathAlphabet\{\\[A-Za-z]+\}(?:\{[A-Za-z0-9]+\}){4}")
 OUT_COLS = ("source", "doc", "page", "obj_id", "x0", "y0", "x1", "y1", "status", "residual", "glyph", "unpaired_A",
             "unpaired_B", "rules_missing", "rules_invented", "a_glyphs", "rules_a", "unmeasurable", "style", "crop",
             "judge_out")
@@ -88,12 +96,25 @@ def reading(r: dict) -> dict:
 
 
 def packages(r: dict) -> str:
-    """the row's author packages as preamble lines, in its order, each once; ValueError for one not in PACKAGES"""
+    """the row's author packages and alphabets as preamble lines, in its order, each once; ValueError for a package
+    not in PACKAGES or an alphabet column that is not ALPHABET lines"""
     names = list(dict.fromkeys(p.strip() for p in r.get("packages", "").split(",") if p.strip()))
     bad = [p for p in names if p not in PACKAGES]
     if bad:
         raise ValueError("package %s not in rects.PACKAGES" % ",".join(bad))
-    return "".join("\\usepackage{%s}" % p for p in names)
+    alpha = r.get("alphabets", "").split()
+    bad = [a for a in alpha if not ALPHABET.fullmatch(a)]
+    if bad:
+        raise ValueError("alphabets: not a \\DeclareMathAlphabet line: %s" % " ".join(bad))
+    return "".join("\\usepackage{%s}" % p for p in names) + "".join(alphabet(a) for a in dict.fromkeys(alpha))
+
+
+def alphabet(line: str) -> str:
+    """an ALPHABET line, its encoding declared first where LaTeX does not know it (2103.01507 declares LS1 itself:
+    \\DeclareFontEncoding{LS1}{}{} \\DeclareFontSubstitution{LS1}{stix}{m}{n})"""
+    enc, fam, ser, shp = re.findall(r"\{([A-Za-z0-9]+)\}", line)
+    return ("\\ifcsname T@%s\\endcsname\\else\\DeclareFontEncoding{%s}{}{}\\DeclareFontSubstitution{%s}{%s}{%s}{%s}\\fi"
+            % (enc, enc, enc, fam, ser, shp)) + line
 
 
 def counts(out: str) -> dict:

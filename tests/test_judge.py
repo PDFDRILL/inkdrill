@@ -2432,10 +2432,24 @@ class RectsUnit(unittest.TestCase):
             self.assertEqual(rects.packages(rows[1]), "\\usepackage{bm}\\usepackage{mathtools}")
             with self.assertRaises(ValueError):
                 rects.packages(rows[2])                                    # times chooses the face
+            alpha = "\\DeclareMathAlphabet{\\mathstscr}{LS1}{stixscr}{m}{n}"
+            self.assertEqual(rects.packages({"packages": "commath", "alphabets": alpha + " " + alpha}),
+                             "\\usepackage{commath}\\ifcsname T@LS1\\endcsname\\else\\DeclareFontEncoding{LS1}{}{}"
+                             "\\DeclareFontSubstitution{LS1}{stixscr}{m}{n}\\fi" + alpha)
+            for bad in ("\\DeclareMathAlphabet{\\x}{LS1}{stixscr}{m}{n}\\input{y}", "\\def\\x{y}",
+                        "\\DeclareMathAlphabet{\\x}{LS1}{stix scr}{m}{n}", "\\DeclareMathAlphabet{\\x}{LS1}{a}{m}"):
+                with self.assertRaises(ValueError, msg=bad):
+                    rects.packages({"packages": "", "alphabets": bad})
             with open(p, "a") as fh:
-                fh.write("s\td\t1\to1\t1\t2\t3\t4\tx\tx.pdf\tbm\textra\n")
+                fh.write("s\td\t1\to1\t1\t2\t3\t4\tx\tx.pdf\tbm\t\textra\n")
             with self.assertRaises(ValueError):
                 rects.read_rows(p)
+
+    def test_maths_fonts_by_name(self):
+        """mathpazo and MnSymbol by their own fonts' names; a Palatino page in CM maths keeps CM"""
+        self.assertEqual(judge.maths_packages(["URWPalladioL-Roma", "PazoMath-Italic", "MnSymbol10"]),
+                         ["\\usepackage{mathpazo}", "\\usepackage{MnSymbol}"])
+        self.assertEqual(judge.maths_packages(["URWPalladioL-Roma", "CMMI10", "CMSY10"]), [])
 
     def test_delimiters(self):
         for t in ("$x$", "\\[x\\]", "\\(x\\)", "\\begin{equation}x\\end{equation}", "\\begin{align*}x\\end{align*}"):
@@ -2517,6 +2531,65 @@ class JudgeRects(unittest.TestCase):
             none, bm = rects.judge_rects(tsv, os.path.join(d, "w"))
             self.assertEqual(none["status"], "NOT_COMPILED", none)
             self.assertEqual((bm["status"], bm["residual"]), ("OK", "0.0000"), bm)
+
+    def test_maths_families_full_in_a_group(self):
+        """rows that each compile alone but together use more than TeX's 16 maths families: each is set alone,
+        none is NOT_COMPILED (eqlists 2002.06055 with MnSymbol and mathpazo: 10 of 181 rows lost before)"""
+        shapes = [("cmr", "bx", "n"), ("cmr", "m", "it"), ("cmr", "bx", "it"), ("cmss", "m", "n"), ("cmss", "bx", "n"),
+                  ("cmss", "m", "sl"), ("cmtt", "m", "n"), ("cmtt", "m", "it"), ("cmtt", "m", "sl"), ("cmr", "m", "sc"),
+                  ("cmr", "m", "sl"), ("cmr", "bx", "sl"), ("cmss", "sbc", "n"), ("cmr", "b", "n")]
+        names = ["\\m" + "abcdefghijklmn"[k] for k in range(len(shapes))]
+        alpha = " ".join("\\DeclareMathAlphabet{%s}{OT1}{%s}{%s}{%s}" % ((n,) + sh) for n, sh in zip(names, shapes))
+        with tempfile.TemporaryDirectory(prefix="test-judge-rects-fam-") as d:
+            with open(os.path.join(d, "page.tex"), "w") as fh:
+                fh.write("\\documentclass[10pt]{article}\n\\usepackage{amsmath}\\pagestyle{empty}\n"
+                         "\\begin{document}\nText above.\n\\[ x + y = z \\]\nMore text.\n\\end{document}\n")
+            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                           capture_output=True, check=True)
+            pdf = os.path.join(d, "page.pdf")
+            x = subprocess.run(["pdftotext", "-bbox-layout", pdf, "-"], capture_output=True, text=True,
+                               check=True).stdout
+            bs = sorted((tuple(float(v) for v in m) for m in WORD.findall(x)), key=lambda v: v[1])
+            mid = bs[1:-1]
+            b = (min(v[0] for v in mid) - 2, min(v[1] for v in mid) - 2, max(v[2] for v in mid) + 2,
+                 max(v[3] for v in mid) + 2)
+            tsv = os.path.join(d, "r.tsv")
+            with open(tsv, "w") as fh:
+                for k in range(0, len(names), 2):
+                    t = "%s{x} + %s{y} = z" % (names[k], names[k + 1])
+                    fh.write("\t".join(["s", "fx", "1", "r%d" % k] + ["%.2f" % v for v in b] + [t, pdf, "", alpha])
+                             + "\n")
+            out = rects.judge_rects(tsv, os.path.join(d, "w"))
+            self.assertEqual([o["status"] for o in out], ["OK"] * len(out), out)
+
+    @unittest.skipUnless(shutil.which("kpsewhich") and subprocess.run(["kpsewhich", "ls1stixscr.fd"],
+                         capture_output=True).returncode == 0, "needs the STIX script fonts (ls1stixscr.fd)")
+    def test_author_alphabet(self):
+        """the author's \\DeclareMathAlphabet line (2103.01507's \\mathstscr): without it the row does not
+        compile, with it in the alphabets column it reads 0"""
+        alpha = "\\DeclareMathAlphabet{\\mathstscr}{LS1}{stixscr}{m}{n}"
+        with tempfile.TemporaryDirectory(prefix="test-judge-rects-alpha-") as d:
+            eq = "\\mathstscr{F} + \\mathstscr{L} = x"
+            with open(os.path.join(d, "page.tex"), "w") as fh:
+                fh.write("\\documentclass[10pt]{article}\n\\usepackage{amsmath}\\DeclareFontEncoding{LS1}{}{}"
+                         "\\DeclareFontSubstitution{LS1}{stix}{m}{n}" + alpha + "\\pagestyle{empty}\n"
+                         "\\begin{document}\nText above.\n\\[" + eq + "\\]\nMore text.\n\\end{document}\n")
+            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                           capture_output=True, check=True)
+            pdf = os.path.join(d, "page.pdf")
+            x = subprocess.run(["pdftotext", "-bbox-layout", pdf, "-"], capture_output=True, text=True,
+                               check=True).stdout
+            bs = sorted((tuple(float(v) for v in m) for m in WORD.findall(x)), key=lambda v: v[1])
+            mid = bs[1:-1]
+            b = (min(v[0] for v in mid) - 2, min(v[1] for v in mid) - 2, max(v[2] for v in mid) + 2,
+                 max(v[3] for v in mid) + 2)
+            tsv = os.path.join(d, "r.tsv")
+            with open(tsv, "w") as fh:
+                for src, al in (("none", ""), ("alpha", alpha)):
+                    fh.write("\t".join([src, "fx", "1", src] + ["%.2f" % v for v in b] + [eq, pdf, "", al]) + "\n")
+            none, got = rects.judge_rects(tsv, os.path.join(d, "w"))
+            self.assertEqual(none["status"], "NOT_COMPILED", none)
+            self.assertEqual((got["status"], got["residual"]), ("OK", "0.0000"), got)
 
 
 class JudgeScriptPlace(unittest.TestCase):

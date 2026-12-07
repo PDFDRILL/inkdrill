@@ -199,6 +199,10 @@ MATHFAM = [(r"EURM", r"\usepackage{eulervm}"), (r"^tx(?:sy|ex)\d*$", r"\usepacka
            (r"MTMI|MTSY|MTEX", r"\usepackage{mathptmx}"),  # MathTime: no free version; mathptmx is its Times relative
            (r"esint\d*$", r"\usepackage{esint}"),          # its integrals (board lib:6d90e8d27b8b p174), not CMEX's
            (r"BBOLD\d*$", r"\usepackage{bbold}"),
+           # mathpazo's own maths fonts and MnSymbol's symbols (eqlists 2002.06055: its Palatino page's maths in
+           # PazoMath-Italic and MnSymbol10; set in CM, 13 of 43 sampled rectangles read nonzero that read 0 in them)
+           (r"PazoMath", r"\usepackage{mathpazo}"),
+           (r"^MnSymbol", r"\usepackage{MnSymbol}"),
            (r"^LM(?:Roman|Sans)\d", r"\usepackage{lmodern}")]     # Latin Modern's own designs, not T1 cm-super's (J6)          # \mathbb from bbold, lowercase included (2103.01507 p118's k)
 #: maths letters in Libertine (LinLibertineI 5 7 from an older newtx, LibertineMathMI from today's): newtxmath with
 #: its libertine option. Plain newtxmath sets them in Times-like NewTXMI (board 1805.01788 p3: 20 maths italics
@@ -2343,6 +2347,10 @@ def in_step(texts: list, pages: list, first: int, failed=(), reach: int = 3) -> 
     return all(score(d) <= own + 0.5 for d in range(-reach, reach + 1) if d)
 
 
+#: pdflatex's error where a run has used all 16 maths families
+ALPHABETS_FULL = "Too many math alphabets used"
+
+
 def compile_group(jobs: list, pre: str, wd: str, passes: int = 12) -> tuple[str, list]:
     """Several pages' lines, all set in one preamble, in one pdflatex run per pass (`inkcmp-judge --batch`: pdflatex's
     start-up is most of its time). Each job keeps its own rules: its own dropped characters (a character is dropped
@@ -4182,6 +4190,11 @@ def judge_batch(jobs: list, route: str = "render", bwd: str | None = None, sette
                 continue
             stats["groups"] += 1
             for j, (failed, dropped, first) in zip(js, got):
+                # TeX's 16 maths families are the group's, not the line's: alphabets other jobs used filled them, and
+                # the line, set alone, compiles (eqlists 2002.06055, MnSymbol and mathpazo: 10 of 181 rows)
+                if any(ALPHABETS_FULL in e for e in failed.values()):
+                    stats["alphabets_alone"] += 1
+                    continue
                 given[j] = (pdf, failed, dropped, first)
         for j in reqs:
             finish(j, (lambda *a, v=given[j]: v) if j in given else None)
