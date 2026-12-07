@@ -718,10 +718,21 @@ def math_alpha(c: str) -> str:
     m = MATH_ALPHA.fullmatch(c)
     if not m:
         return c
-    f = unicodedata.normalize("NFKC", chr(int(m.group(1), 16)))
-    if len(f) != 1:
+    f = math_letter(chr(int(m.group(1), 16)))
+    if f is None:
         return c                                   # unassigned (U+1D455, a reserved hole: h is U+210E) stays
     return f if " " < f < "\x7f" else f"&#x{ord(f):x};"
+
+
+def math_letter(u: str) -> str | None:
+    """a Mathematical Alphanumeric Symbol's letter: its one <font> decomposition step, not NFKC. NFKC goes on from
+    the PHI SYMBOL U+03D5 (TeX's \\phi, U+1D719) to U+03C6 (\\varphi's), and so for the epsilon, theta, kappa, rho
+    and pi symbols, and a reading's \\phi against the page's loopy phi was one character, judged by ink alone (held-out
+    3197517.3201354 p7 ours L36, xor 75 solid 6). None where the code point has none (a reserved hole)"""
+    d = unicodedata.decomposition(u).split()
+    if len(d) != 2 or d[0] != "<font>":
+        return None
+    return chr(int(d[1], 16))
 
 
 #: Adobe's private-use pieces of built-up delimiters (cmex's glyph names: parenlefttp ...) -> Unicode's own (U+239B ...):
@@ -3636,7 +3647,7 @@ def aligned(t: str) -> str:
     # a Mathematical Alphanumeric Symbol (U+1D400-1D7FF: 𝑚 for m, 𝐻 for H) is its letter; its style is the font's
     # question, judged apart (glyphdrill3-66: lib:a9647f8e368f p267's page layer, m 34, d 24, H 8 against ASCII)
     if len(u) == 1 and 0x1D400 <= ord(u) <= 0x1D7FF:
-        u = unicodedata.normalize("NFKC", u)
+        u = math_letter(u) or u
     return ALIGNED.get(u, u) if len(u) == 1 else u
 
 

@@ -3522,6 +3522,20 @@ class JudgeMathAlphanumerics(unittest.TestCase):
                                                          "&#x2212;", "i")],
                          ["i", "j", "&#x3b1;", "1", "&#x1d455;", "&#x2212;", "i"])
 
+    def test_a_symbol_form_stays_itself(self):
+        """TeX's \\phi is the PHI SYMBOL (U+1D719), \\varphi the SMALL PHI (U+1D711). NFKC takes the symbol on to
+        U+03C6, so both read as one character and only the ink was left to tell them: held-out 3197517.3201354 p7
+        ours L36, \\phi against the page's loopy LinLibertineI phi, xor 75 solid 6, passed at THRESHOLD"""
+        self.assertEqual([judge.math_alpha(c) for c in ("&#x1d719;", "&#x1d711;", "&#x1d716;", "&#x1d700;",
+                                                         "&#x1d717;", "&#x1d703;", "&#x1d71a;", "&#x1d71b;",
+                                                         "&#x1d718;", "&#x1d753;")],
+                         ["&#x3d5;", "&#x3c6;", "&#x3f5;", "&#x3b5;", "&#x3d1;", "&#x3b8;", "&#x3f1;", "&#x3d6;",
+                          "&#x3f0;", "&#x3d5;"])
+        self.assertEqual(judge.aligned("&#x1d719;"), "\u03d5", "the alignment keys the symbol apart (TEXT_VARIANTS)")
+        self.assertTrue(judge.twin_strict("&#x3c6;", judge.math_alpha("&#x1d719;"), "phi"),
+                        "the page's phi (its name says U+03C6) against \\phi: another character")
+        self.assertTrue(judge.one_character("&#x3c6;", judge.math_alpha("&#x1d719;")), "one letter to the TEXT test")
+
     def test_variation_selectors_are_not_glyphs(self):
         for c in ("&#xfe01;", "&#xFE0F;", "&#xe0100;", "&#xe01ef;"):
             self.assertTrue(judge.VARIATION.fullmatch(c), c)
