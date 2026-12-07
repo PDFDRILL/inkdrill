@@ -2567,6 +2567,52 @@ class JudgeRects(unittest.TestCase):
             self.assertEqual(broken["status"], "NOT_COMPILED", broken)
             self.assertFalse(os.path.exists(os.path.join(d, "w", "r1", "judge.packages.out")))
 
+    def test_accent_the_page_lacks(self):
+        """an accent the reading adds over a bare letter pairs with the page's ink there and must find ink: the page's
+        Map_Z read Map_{\\hat Z} is not 0, its plain reading is (eqlists 2103.01507 p118: both read 0, xor 29 solid 2
+        per hat). The 7 pt hat's XOR against blank paper is 22 px, solid 2: under THRESHOLD, flagged only by
+        accent_on_ink (a 10 pt hat here is solid 11 and flagged without it)"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-rects-acc-") as d:
+            eq = "\\operatorname{Map}_Z(Z; X)"
+            with open(os.path.join(d, "page.tex"), "w") as fh:
+                fh.write("\\documentclass[10pt]{article}\n\\usepackage{amsmath}\\pagestyle{empty}\n"
+                         "\\begin{document}\nText above.\n\\[" + eq + "\\]\nMore text.\n\\end{document}\n")
+            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                           capture_output=True, check=True)
+            pdf = os.path.join(d, "page.pdf")
+            x = subprocess.run(["pdftotext", "-bbox-layout", pdf, "-"], capture_output=True, text=True,
+                               check=True).stdout
+            bs = sorted((tuple(float(v) for v in m) for m in WORD.findall(x)), key=lambda v: v[1])
+            mid = bs[1:-1]
+            b = (min(v[0] for v in mid) - 2, min(v[1] for v in mid) - 6, max(v[2] for v in mid) + 2,
+                 max(v[3] for v in mid) + 2)
+            tsv = os.path.join(d, "r.tsv")
+            rows = (("plain", eq), ("hats", "\\operatorname{Map}_{\\hat{Z}}(Z; X)"))
+            with open(tsv, "w") as fh:
+                for src, latex in rows:
+                    fh.write("\t".join([src, "fx", "1", src] + ["%.2f" % v for v in b] + [latex, pdf]) + "\n")
+            plain, hats = rects.judge_rects(tsv, os.path.join(d, "w"))
+            self.assertEqual((plain["status"], plain["residual"]), ("OK", "0.0000"), plain)
+            self.assertEqual(hats["status"], "OK", hats)
+            self.assertEqual(int(hats["glyph"]), 1, hats)
+            self.assertGreater(float(hats["residual"]), 0.0, hats)
+            with open(hats["judge_out"]) as fh:
+                self.assertIn("accents_on_ink 1", fh.read())
+
+    def test_accent_on_ink_both_sides(self):
+        """accent_on_ink: a drawn hat's stroke (29 x 9 px quad, a 2 px chevron) is ink against its XOR of 29, blank
+        paper is not; a pair with no XOR is on ink whatever its quad holds"""
+        aw, ah = 60, 30
+        page = bytearray(b"\xff" * aw * ah)
+        g = ("&#x2c6;", 0, 0, 10 / judge.S, 10 / judge.S, 39 / judge.S, 19 / judge.S, "CMR10", 10)
+        self.assertFalse(judge.accent_on_ink((aw, ah, bytes(page), None), g, 29))
+        self.assertTrue(judge.accent_on_ink((aw, ah, bytes(page), None), g, 0))
+        for k in range(15):                       # a chevron, two strokes 2 px thick
+            for t in range(2):
+                page[(18 - k // 2 + t) * aw + 10 + k] = 0
+                page[(18 - k // 2 + t) * aw + 39 - k] = 0
+        self.assertTrue(judge.accent_on_ink((aw, ah, bytes(page), None), g, 29))
+
     def test_maths_families_full_in_a_group(self):
         """rows that each compile alone but together use more than TeX's 16 maths families: each is set alone,
         none is NOT_COMPILED (eqlists 2002.06055 with MnSymbol and mathpazo: 10 of 181 rows lost before)"""

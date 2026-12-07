@@ -2895,6 +2895,21 @@ def bar_on_ink(page, g) -> bool:
         best = max(best, n)
     return len(rows) > 0 and best >= 0.8 * len(rows)
 
+def accent_on_ink(page, g, xor: int) -> bool:
+    """an accent's place on the page holds ink: its quad (+1 px, 400 grid) has at least half as many inked pixels as
+    the pair's XOR. The XOR of a thin accent against blank paper is a stroke 2 px thick, under THRESHOLD's solid
+    count, so an accent the reading added over a bare letter paired with nothing and passed (eqlists 2103.01507 p118:
+    the page's `X|Z`, read `\\hat X|\\hat Z` with five hats, residual 0, xor 29 solid 2 each, 0 px of page ink). Against
+    the XOR, not the quad's area: a 9 pt hat that matches the page (board 0864 p4 L41: xor 4 and 10) inks under a
+    tenth of its quad, and a vector arrow's quad is 1 px wide (heldout2 0210081 p11)"""
+    aw, ah, ab, _ = page
+    x0, y0 = max(0, int(g[3] * S) - 1), max(0, int(g[4] * S) - 1)
+    x1, y1 = min(aw - 1, int(g[5] * S) + 1), min(ah - 1, int(g[6] * S) + 1)
+    if x1 < x0 or y1 < y0:
+        return xor <= 0
+    n = sum(1 for y in range(y0, y1 + 1) for v in ab[y * aw + x0: y * aw + x1 + 1] if v < INK)
+    return n >= 0.5 * xor
+
 #: characters whose whole glyph is a vertical bar: paired on the page's ink where it has no glyph (`bars_on_ink`)
 BARS = frozenset("|\u2223\u2225\u2016") | {"&#x2223;", "&#x2225;", "&#x2016;"}
 #: characters whose whole glyph is a horizontal bar: on the rendered side, ink inside one's own quad is the glyph (J10)
@@ -3901,7 +3916,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     for ci, c in enumerate(ac):
         if ci in owner:
             of_line[owner[ci]].append(c)
-    work, places, bar_pairs = [], {}, set()                    # per judged line: (i, ln, b, ca, cb, pairs, U lines)
+    work, places, bar_pairs, accent_pairs = [], {}, set(), set()                    # per judged line: (i, ln, b, ca, cb, pairs, U lines)
     for i, ln in enumerate(lv[:len(bc)]):
         if i in failed:
             continue
@@ -3956,6 +3971,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
             dx, dy = pa[1] - pbb[1], pa[2] - pbb[2]          # B frame -> A frame (pt)
             pseudo = (acc[0], acc[1] + dx, acc[2] + dy, acc[3] + dx, acc[4] + dy, acc[5] + dx, acc[6] + dy, acc[7], acc[8])
             pairs.append((pseudo, acc))
+            accent_pairs.add(id(pseudo))
             res["unpaired_B"] -= 1
             res["accents_on_ink"] += 1
         # a rendered vertical bar the page has as ink but not as a glyph (a drawn evaluation bar where the reading
@@ -4042,6 +4058,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                     flag = True
                 if id(pairs[k][0]) in bar_pairs:    # a bar against a drawn stroke pairs as rules do (bar_on_ink)
                     flag = not bar_on_ink(page400.get(), pairs[k][0])
+                if id(pairs[k][0]) in accent_pairs:  # an accent on ink where the page has none is the reading's own
+                    flag = flag or not accent_on_ink(page400.get(), pairs[k][0], xo)
                 sa, sb = face(fa, ga), face(fb, gb)
                 if maths_digit(t, tb, fa, fb, fam) and "x" not in sa:
                     sa = "x" if sa == "-" else sa + "x"  # a digit the page set as maths, the reading as text
