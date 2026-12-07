@@ -1087,6 +1087,21 @@ class SubstitutedFaces(unittest.TestCase):
         self.assertEqual(judge.line_family(["URWGothicL-Book3"] * 3 + ["NimbusRomNo9L-Regu"], "times"), "pag")
         self.assertIsNone(judge.line_family(["NimbusRomNo9L-Regu"] * 3 + ["URWGothicL-Book3"], "times"))
 
+    def test_a_formulas_letters_set_its_text(self):
+        # eqlists unplaced lib:d25e637307cb p8: a display's CMR digits outvoted its \text{pred} in Times, the line
+        # went to cmr and its 4 letters were flagged
+        fs = ["ABCDEF+CMR10"] * 5 + ["CMMI10"] * 4 + ["NimbusRomNo9L-Regu"] * 4
+        self.assertIsNone(judge.line_family(fs, "times", ["CMMI10"] * 4 + ["NimbusRomNo9L-Regu"] * 4))
+        self.assertEqual(judge.line_family(fs, "times"), "cmr", "a text line's every glyph votes")
+        # an operator name in CMR is letters and keeps its vote (held-out DKT05 p4: tanh in CMR9)
+        self.assertEqual(judge.line_family(["CMR9"] * 4 + ["NimbusRomNo9L-Regu"] * 3, "times", ["CMR9"] * 4), "cmr")
+        gs = [("2", 0, 0, 0, 0, 0, 0, "CMR10", 10)] * 5 + [("p", 0, 0, 0, 0, 0, 0, "NimbusRomNo9L-Regu", 7)] * 4
+        fs, fl = judge.line_voters(gs, True)
+        self.assertIsNone(judge.line_family(fs, "times", fl))
+        self.assertEqual(judge.line_voters(gs, False), (["CMR10"] * 5 + ["NimbusRomNo9L-Regu"] * 4, None))
+        # no text-face letter: every glyph votes, as before
+        self.assertEqual(judge.line_family(["CMR10"] * 5 + ["CMMI10"] * 3, "times", ["CMMI10"] * 3), "cmr")
+
 
 class InklessPageGlyphs(unittest.TestCase):
     """a page character drawn by a space glyph is no page glyph: lib:88d76967110e p170 L7 draws code 32 of a CFF

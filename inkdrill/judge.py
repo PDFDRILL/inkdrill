@@ -379,25 +379,30 @@ def admitted(a_pdf: str, pno: int) -> bool:
     return ADMIT_ALL or (_sha256(a_pdf), int(pno)) in _admitted_list(ADMITTED)
 
 
-def line_family(fonts, fam: str, maths: bool = False) -> str | None:
+def line_family(fonts, fam: str, letters=None) -> str | None:
     """the NFSS family a line is set in when most of its text glyphs (fonts: their PDF font names) are in a known
-    family other than the page's `fam`; None otherwise (the line is set in the page's family, as before). In a
-    formula line (`maths`) Computer Modern's roman is the maths operators' font (digits, parentheses, =) and does not
-    vote: on a Times page a display's CMR digits outvoted its Times \\text, the line was set in cmr and its \\text
-    with it (eqlists unplaced lib:d25e637307cb p8: W^{pred}, 4 letters in SFRM0700 against the page's Nimbus, solid
-    38 to 92; lib:7726e53200b6 p3 likewise)"""
-    n = collections.Counter()
-    for f in fonts:
-        skip, nf = _font_family(f.split("+")[-1])
-        if skip:
-            continue
-        n[nf] += 1
+    family other than the page's `fam`; None otherwise (the line is set in the page's family, as before). A formula
+    line passes its letters' fonts too (`letters`): where any of them is a text face, only they vote. A display's
+    CMR digits and brackets outvoted its Times \\text, the line was set in cmr and its \\text with it (eqlists unplaced
+    lib:d25e637307cb p8: W^{pred}, 4 letters in SFRM0700 against the page's Nimbus, solid 38 to 92), where a CMR
+    operator name is letters and keeps its vote (held-out DKT05 p4: tanh in CMR9)"""
+    def count(fs):
+        n = collections.Counter()
+        for f in fs:
+            skip, nf = _font_family(f.split("+")[-1])
+            if not skip:
+                n[nf] += 1
+        return n
+    n = count(letters or ())
+    if not n:
+        n = count(fonts)
     top = n.most_common(1)[0][0] if n else None
     return top if top is not None and top != NFSS.get(fam) else None
 
 
-#: Computer Modern's (and Latin Modern's) roman as a page's maths operators font, in a formula line
-CM_OPERATORS = r"(?:CMR|LMRoman)\d"
+def line_voters(glyphs, formula: bool) -> tuple:
+    """`line_family`'s two arguments for a line's glyphs: every glyph's font, and in a formula line its letters'"""
+    return [g[7] for g in glyphs], ([g[7] for g in glyphs if g[0].isalpha()] if formula else None)
 
 
 #: a producer's obfuscation prefix: capitalised six-letter words without a vowel ("Yvftdh", "Lxcbxs"), before the name
@@ -3825,7 +3830,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     def inside(c, b):
         return b[0] <= (c[3] + c[5]) / 2 * S < b[2] and b[1] <= (c[4] + c[6]) / 2 * S < b[3]
 
-    sizes, lfams, lpairs = [], [], []              # per line: its size, its glyphs' font names, its f pairs
+    sizes, lfams, lpairs, lletters = [], [], [], []              # per line: its size, its glyphs' font names, its f pairs
     cgrid = collections.defaultdict(list)          # glyphs by the cell of their centre, in page order
     for ci, c in enumerate(ac):
         cgrid[(int((c[3] + c[5]) / 2 * S // 256), int((c[4] + c[6]) / 2 * S // 256))].append(ci)
@@ -3837,13 +3842,15 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         cs = [ac[ci][8] for ci in near if nomath[ci] and inside(ac[ci], b)]
         mb = tuple(ac[ci][8] for ci in near if nomath[ci] and inside(ac[ci], b) and re.search(MATHBASE, ac[ci][7]))
         sizes.append(vote_size(cs, is_formula(ln), page_size_pt, mb))
-        lfams.append([ac[ci][7] for ci in near if inside(ac[ci], b)])
+        fs, fl = line_voters([ac[ci] for ci in near if inside(ac[ci], b)], is_formula(ln))
+        lfams.append(fs)
+        lletters.append(fl)
         lpairs.append(f_pairs([ac[ci] for ci in near if inside(ac[ci], b) and not re.search(MATHFONT, ac[ci][7])]))
     set_by = "pdflatex"
     own_group = {v: ownfont.group(k) for k, v in own_fams.items()}    # inkown2 -> FormataOTF
     texts = []
-    for ln, fs, fp in zip(lv, lfams, lpairs):
-        t, lf = line_tex(ln), line_family(fs, fam)
+    for ln, fs, fp, fl in zip(lv, lfams, lpairs, lletters):
+        t, lf = line_tex(ln), line_family(fs, fam, fl)
         if own_fams:                                 # a line in one of the page's own faces: that face's family
             of = collections.Counter(own_fams.get(f.split("+")[-1]) for f in fs
                                      if not re.search(MATHFONT + r"|Symbol|Dingbat", f.split("+")[-1])).most_common(1)
