@@ -4746,6 +4746,40 @@ class JudgeMathSizes(unittest.TestCase):
             ac.append(("n", 0, 0, x + 6, 505, x + 10, 512, "Times-Italic", 6.974))
         self.assertIn("{7}", judge.math_sizes(ac))
 
+    def test_a_scaled_body_font_is_no_script(self):
+        # eqlists unplaced lib:3942dcfcbbc5 p288: 33 CMMI10 at 7.47 bp (a small block's maths) outvoted 25 CMMI7 at
+        # 6.97, and 7.5 pt scripts were declared
+        ac = [self.glyph("a", "CMR10", 9.963)] * 400 + [self.glyph("x", "CMMI10", 9.963)] * 60
+        ac += [self.glyph("x", "CMMI10", 7.472)] * 33 + [self.glyph("n", "CMMI7", 6.974)] * 25
+        got = judge.math_sizes(ac)
+        self.assertIn("{7}", got)
+        self.assertNotIn("{7.5}", got)
+        self.assertTrue(judge.scaled_design("ABCDEF+CMMI10", 7.472))
+        self.assertFalse(judge.scaled_design("CMMI7", 6.974), "its own design")
+        self.assertFalse(judge.scaled_design("CMMI10", 9.963))
+        self.assertFalse(judge.scaled_design("CMSY10", 8.6), "0.86 of 10: still the 10 pt design's range")
+        self.assertFalse(judge.scaled_design("Times-Italic", 6.974), "no design size in its name")
+        # a page reduced as a whole: its scripts are scaled CMMI12 and nothing else (held-out lib:5eaca668d00e p12)
+        ac = [self.glyph("a", "CMR12", 8.966)] * 400 + [self.glyph("x", "CMMI12", 8.966)] * 60
+        ac += [self.glyph("x", "CMMI12", 6.941)] * 17
+        self.assertIn("{6.97}", judge.math_sizes(ac))
+        # a page that scales one CMMI10 for every size: its body letters at their design are no script design
+        ac = [self.glyph("a", "CMR10", 9.963)] * 400 + [self.glyph("x", "CMMI10", 9.963)] * 60
+        ac += [self.glyph("x", "CMMI10", 6.974)] * 17
+        self.assertIn("{7}", judge.math_sizes(ac))
+
+    def test_too_few_second_scripts_take_latexs_table(self):
+        # eqlists unplaced lib:327ffcd71123 p31: an 11 pt page's one CMSY6 infinity at 5.98, set at half of 10.95
+        ac = [self.glyph("a", "CMR10", 10.909)] * 400 + [self.glyph("x", "CMMI10", 10.909)] * 60
+        ac += [self.glyph("k", "CMMI8", 7.97)] * 40 + [self.glyph("n", "CMMI6", 5.978)] * 2
+        self.assertIn("{8}{6}", judge.math_sizes(ac))
+        stray = ac[:-2] + [self.glyph("n", "CMMI5", 4.981)] * 2        # two cannot vote for another size
+        self.assertIn("{8}{6}", judge.math_sizes(stray))
+        # where the page's scripts are not its size's in LaTeX's table, half the body size, as before
+        ac = [self.glyph("a", "CMR10", 10.909)] * 400 + [self.glyph("x", "CMMI10", 10.909)] * 60
+        ac += [self.glyph("k", "CMMI7", 6.974)] * 40
+        self.assertIn("{7}{5.47}", judge.math_sizes(ac))
+
     def test_an_11pt_pages_7pt_scripts_vote(self):
         # held-out lib:cf848287cc59 p282: 43 CMMI7 at 6.97 under 10.91 bp text, 0.637 of it
         ac = [self.glyph("a", "CMR10", 10.913)] * 400 + [self.glyph("x", "CMMI10", 10.913)] * 60

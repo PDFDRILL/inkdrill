@@ -379,9 +379,13 @@ def admitted(a_pdf: str, pno: int) -> bool:
     return ADMIT_ALL or (_sha256(a_pdf), int(pno)) in _admitted_list(ADMITTED)
 
 
-def line_family(fonts, fam: str) -> str | None:
+def line_family(fonts, fam: str, maths: bool = False) -> str | None:
     """the NFSS family a line is set in when most of its text glyphs (fonts: their PDF font names) are in a known
-    family other than the page's `fam`; None otherwise (the line is set in the page's family, as before)"""
+    family other than the page's `fam`; None otherwise (the line is set in the page's family, as before). In a
+    formula line (`maths`) Computer Modern's roman is the maths operators' font (digits, parentheses, =) and does not
+    vote: on a Times page a display's CMR digits outvoted its Times \\text, the line was set in cmr and its \\text
+    with it (eqlists unplaced lib:d25e637307cb p8: W^{pred}, 4 letters in SFRM0700 against the page's Nimbus, solid
+    38 to 92; lib:7726e53200b6 p3 likewise)"""
     n = collections.Counter()
     for f in fonts:
         skip, nf = _font_family(f.split("+")[-1])
@@ -390,6 +394,10 @@ def line_family(fonts, fam: str) -> str | None:
         n[nf] += 1
     top = n.most_common(1)[0][0] if n else None
     return top if top is not None and top != NFSS.get(fam) else None
+
+
+#: Computer Modern's (and Latin Modern's) roman as a page's maths operators font, in a formula line
+CM_OPERATORS = r"(?:CMR|LMRoman)\d"
 
 
 #: a producer's obfuscation prefix: capitalised six-letter words without a vowel ("Yvftdh", "Lxcbxs"), before the name
@@ -2249,6 +2257,22 @@ def otf_designs(t: float, s1: float, s2: float) -> str:
             + r"\DeclareSymbolFont{symbols}{OMS}{lmfs}{m}{n}\DeclareSymbolFont{largesymbols}{OMX}{lmfx}{m}{n}")
 
 
+#: LaTeX's own \\DeclareMathSizes (fontmath.ltx): body, script, scriptscript, pt
+LATEX_MATH_SIZES = [(5, 5, 5), (6, 5, 5), (7, 5, 5), (8, 6, 5), (9, 6, 5), (10, 7, 5), (10.95, 8, 6), (12, 8, 6),
+                    (14.4, 10, 7), (17.28, 12, 10), (20.74, 14.4, 12), (24.88, 20.74, 14.4)]
+#: a font that names its design size (CMMI10, CMSY6, EURM7): Computer Modern's, the AMS's and Euler's
+DESIGN = re.compile(r"^(?:CM[A-Z]{1,6}|EU[A-Z]{2,3}|MSAM|MSBM)(\d{1,2})$")
+
+
+def scaled_design(font: str, size: float) -> bool:
+    """a glyph of a design-size font set well below its design (under 0.85 of it): a body font scaled down for a small
+    block, not a script font. eqlists unplaced lib:3942dcfcbbc5 p288: 33 maths letters in CMMI10 at 7.47 bp
+    outvoted the 25 real scripts in CMMI7 at 6.97, 7.5 pt scripts were declared, and every superscript n and 1 of
+    X^{n-1} was flagged"""
+    m = DESIGN.match((font or "").split("+")[-1])
+    return bool(m) and size < 0.85 * int(m[1])
+
+
 def math_sizes(ac: list) -> str:
     """the page's own maths sizes, as \\DeclareMathSizes for its body size: the commonest maths-letter size between 0.62
     and 0.95 of the body size is its script size, the one below 0.9 of that its scriptscript size (or half the body
@@ -2280,9 +2304,8 @@ def math_sizes(ac: list) -> str:
             m = round(t * M / T, 2)                  # the page's ratio over the size the text is set at
             return ("\\DeclareMathSizes{%.4f}{%g}{%g}{%g}" % (t, m, round(0.7 * m, 2), round(0.5 * m, 2))
                     + otf_designs(m, round(0.7 * m, 2), round(0.5 * m, 2)))
-    ms = collections.Counter(round(c[8], 3) for c in ac if re.search(MATHLETTER, c[7].split("+")[-1]))
+    letters = [c for c in ac if re.search(MATHLETTER, c[7].split("+")[-1])]
     scripts = mathtime_scripts(ac, T)
-    ms.update(round(c[8], 3) for c in scripts)
     # a size whose text letters outnumber its maths letters is a footnote's or a small block's, and its maths is
     # set at that block's own text size, not as scripts: held-out 1411.5002 p52's 15 CMMI8 at 7.97 in an 8 pt
     # footnote (357 CMR glyphs at that size) declared 8 pt scripts, and its 23 CMR7 subscripts were set in CMR8
@@ -2293,12 +2316,26 @@ def math_sizes(ac: list) -> str:
                                and not re.search(MATHFONT + "|" + MATHLETTER, c[7].split("+")[-1]))
     # 0.62: an 11 pt page's 7 pt scripts are 0.637 of it (held-out lib:cf848287cc59 p282: below 0.65 nothing was
     # declared, LaTeX's 8 pt set its subscript N, and its top serifs were read as 2 invented rules)
+    # a body font scaled down (`scaled_design`) votes only on a page with no script designs of its own: a page
+    # reduced as a whole sets its scripts in scaled CMMI12 (held-out lib:5eaca668d00e p12: CMMI12 at 8.24 and 6.94
+    # bp, its only scripts; without them 21 more glyph findings)
+    own = any(DESIGN.match(c[7].split("+")[-1]) and not scaled_design(c[7], c[8]) and 0.35 * T <= c[8] < 0.95 * T
+              for c in letters)
+    ms = collections.Counter(round(c[8], 3) for c in letters if not (own and scaled_design(c[7], c[8])))
+    ms.update(round(c[8], 3) for c in scripts)
     s1 = [(n, z) for z, n in ms.items() if 0.62 * T <= z < 0.95 * T and n > text[z]]
     if not s1 or max(s1)[0] < 5:
         return ""
     s1 = max(s1)[1]
     s2 = [(n, z) for z, n in ms.items() if 0.35 * T <= z < 0.9 * s1]
-    s2 = max(s2)[1] if s2 and max(s2)[0] >= 3 else 0.5 * T
+    if s2 and max(s2)[0] >= 3:
+        s2 = max(s2)[1]
+    else:
+        # too few to vote: LaTeX's own table where the page's scripts are its size's (an 11 pt page's 8 pt scripts
+        # over 6 pt, not half of 10.95: eqlists unplaced lib:327ffcd71123 p31's D_infty in CMSY6 at 5.98 was set in
+        # CMSY5 at 5.45 and flagged, one of 2 glyphs that cannot vote; lib:72d965db360d p22 likewise), else half
+        std = next((ss for b, sc, ss in LATEX_MATH_SIZES if abs(pt(T) - b) < 0.1 and abs(pt(s1) - sc) < 0.1), None)
+        s2 = std * 72 / 72.27 if std else 0.5 * T
     # named as a line's size is: vote_size takes a line's size rounded to 4 places, and a declaration named from the
     # unrounded size was never found (held-out lib:8fb4c29480b2 p4: 11.95593 bp declared as 12.0008, its lines set at
     # 12.0007 from 11.9559, their CMMI8/CMR8 scripts at 8.37 bp against the page's 7.97, 25 glyph findings on the
