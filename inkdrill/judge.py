@@ -934,6 +934,22 @@ def mathptmx_page(kinds: dict) -> bool:
     return maths and not has(r"CMMI\d", "L") and not has(r"CMR\d", "D") and has(TIMES_ITALIC, "L")
 
 
+MATHPAZO = r"\usepackage{mathpazo}"
+#: maths packages that set a Palatino page's maths letters themselves
+PAZO_OTHERS = r"PazoMath|zplm|NewPXMI|pxmi|EURM|CMMI\d|MTMI|LMMathItalic"
+
+
+def mathpazo_page(kinds: dict) -> bool:
+    """a Palatino page's maths is mathpazo's where no PazoMath glyph says so: mathpazo takes Latin maths letters from
+    Palladio's own italic, so a formula of Latin letters prints URWPalladioL-Ital beside maths symbols (eqlists
+    2002.06055 p104: MnSymbol and Palladio italic only; set in CMMI, its maths letters were flagged against the
+    page's Palladio). `kinds` as mathptmx_page: maths fonts on the page, Palladio italic drawing letters, and no
+    other maths-letter font drawing one"""
+    has = lambda r, k: any(n for (f, kk), n in kinds.items() if kk == k and re.search(r, f))
+    maths = any(re.match(r"CM(?:SY|EX)\d|MnSymbol|MSBM|MSAM", f) for f, _ in kinds)
+    return maths and has(r"^URWPalladioL-Ital$|^Palatino-Italic$", "L") and not has(PAZO_OTHERS, "L")
+
+
 def maths_packages(names) -> list:
     """the maths packages the page's font names call for (MATHFAM), in MATHFAM's order; txfonts alone where its
     symbol fonts are, since its rtxmi matches newtxmath's rule too"""
@@ -975,6 +991,9 @@ def font_preamble(pdf: str, page: int) -> tuple[str, str]:
         pre.insert(pre.index(EULERVM), EULER_DIGITS)
     if mathptmx_page(kinds) and MATHPTMX not in pre:
         pre.append(MATHPTMX)
+    if fam == "palatino" and mathpazo_page(kinds) and MATHPAZO not in pre:   # in MATHFAM's place: before MnSymbol,
+        mn = [j for j, x in enumerate(pre) if x == r"\usepackage{MnSymbol}"]   # whose symbols it would replace
+        pre.insert(mn[0] if mn else len(pre), MATHPAZO)
     pre += greek_preamble(kinds, pre)
     pre += script_preamble(glyphs)
     if any(re.match(r"(?:LinLibertineI|LibertineMathMI)\d*$", n) for n in glyphs):
@@ -3407,6 +3426,24 @@ def excused(t: str, tb: str, sa: str, sb: str, fa: str, kind: str) -> str | None
     return None
 
 
+#: the maths italic of an older newtxmath[libertine]: the page's maths letters in LinLibertineI (5, 7), a design TeX
+#: no longer ships; today's LibertineMathMI is another (eqlists 2006.07859, 1909.00741, 1911.08378: v, i, n, j, x, l,
+#: y, u flagged on right readings; Libertine's T1 italic is further still, 2006.07859 p18: 8 to 13 letters flagged
+#: per rectangle against 0 to 3)
+LEGACY_ITALIC = re.compile(r"^LinLibertineI\d*$")
+LEGACY_SIZE = 0.1
+
+
+def legacy_italic(t: str, tb: str, sa: str, sb: str, fa: str, za: float, zb: float) -> bool:
+    """a pair whose ink cannot say whether the reading is right: one letter on both sides, faces that differ only by
+    the maths mark, the page's in LEGACY_ITALIC, both at one size (within LEGACY_SIZE: a script read as a base letter
+    is still a finding). A wrong letter in that face is not one (coordinator, 2026-12-08)"""
+    c = html.unescape(t)
+    return (t == tb and len(c) == 1 and c.isalpha() and "x" in sa + sb and sa.replace("x", "") == sb.replace("x", "")
+            and bool(LEGACY_ITALIC.match(PREFIX.sub("", fa.split("+")[-1])))
+            and za > 0 and zb > 0 and abs(za / zb - 1) <= LEGACY_SIZE)
+
+
 def maths_face(t: str, sa: str, sb: str, fa: str, fb: str) -> bool:
     """a pair's other face is a maths letter's face error: one letter (Latin or Greek), set by the page in a
     maths-letter font (MATHLETTER, lmodern's LMMathItalic) or by the reading in maths (its glyph marked, MathsFont).
@@ -4317,6 +4354,9 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 sa, sb = face(fa, ga), face(fb, gb)
                 if maths_digit(t, tb, fa, fb, fam) and "x" not in sa:
                     sa = "x" if sa == "-" else sa + "x"  # a digit the page set as maths, the reading as text
+                if flag and legacy_italic(t, tb, sa, sb, fa, pairs[k][0][8], pairs[k][1][8]):
+                    flag = False                    # the page's maths letter in a design TeX no longer ships
+                    res["legacy_italic"] += 1
                 pl = places[i][k]
                 stand = set_by == "setter" and setter_mod.stand_in(fa, fb)
                 kind = count(res, t, tb, sa, sb, fa, flag, pl, stand, maths_face(t, sa, sb, fa, fb), shape, trusted,

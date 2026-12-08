@@ -877,6 +877,17 @@ class JudgeSetter(unittest.TestCase):
         self.assertGreaterEqual(run(sizes=False)[0], 3)
         self.assertGreaterEqual(run(digits=False)[1], 2)
 
+    def test_a_palatino_page_of_latin_maths_letters_is_mathpazos(self):
+        """mathpazo takes Latin maths letters from Palladio's italic: a page of those beside maths symbols and no
+        PazoMath glyph is still mathpazo's (eqlists 2002.06055 p104); a CMMI letter, or no maths font, says not"""
+        k = lambda *fs: collections.Counter({f: 5 for f in fs})
+        self.assertTrue(judge.mathpazo_page(k(("URWPalladioL-Ital", "L"), ("MnSymbol10", "O"))))
+        self.assertTrue(judge.mathpazo_page(k(("URWPalladioL-Ital", "L"), ("CMSY10", "O"))))
+        self.assertFalse(judge.mathpazo_page(k(("URWPalladioL-Ital", "L"), ("CMSY10", "O"), ("CMMI10", "L"))))
+        self.assertFalse(judge.mathpazo_page(k(("URWPalladioL-Ital", "L"), ("URWPalladioL-Roma", "L"))),
+                         "Palatino text, no maths font")
+        self.assertFalse(judge.mathpazo_page(k(("URWPalladioL-Roma", "L"), ("CMSY10", "O"))), "no italic letter")
+
     def test_a_mathptmx_page_is_set_with_mathptmx(self):
         """maths letters in Times italic, digits in Times, CM only for symbols: mathptmx (held-out2 lib:7d0e122ab412
         p391); Times text with CM maths keeps CM (board 0864 p4), and so does a CM page"""
@@ -4163,6 +4174,30 @@ class JudgeStandInTells(unittest.TestCase):
 
     def test_a_right_reading_stays_clean(self):
         self.assertEqual(self.kinds(False), [])
+
+
+class LegacyItalicUnit(unittest.TestCase):
+    """an older newtxmath[libertine]'s maths letters (LinLibertineI, 5, 7) against today's LibertineMathMI: one letter
+    in faces that differ only by the maths mark, at one size, is no finding; a wrong letter in that face is
+    (coordinator, 2026-12-08; eqlists 2006.07859 p18: v flagged at solid 124 to 138 on right readings)"""
+
+    def test_same_letter_same_face(self):
+        self.assertTrue(judge.legacy_italic("v", "v", "i", "xi", "AB+LinLibertineI", 8.97, 8.97))
+        self.assertTrue(judge.legacy_italic("i", "i", "i", "xi", "LinLibertineI7", 7.27, 7.27))
+        self.assertTrue(judge.legacy_italic("&#x3b3;", "&#x3b3;", "i", "xi", "LinLibertineI", 8.97, 9.2))
+
+    def test_a_wrong_letter_still_fails(self):
+        self.assertFalse(judge.legacy_italic("v", "w", "i", "xi", "LinLibertineI", 8.97, 8.97))
+
+    def test_only_that_face(self):
+        self.assertFalse(judge.legacy_italic("v", "v", "i", "xi", "LinLibertineTI", 8.97, 8.97))
+        self.assertFalse(judge.legacy_italic("v", "v", "i", "xi", "URWPalladioL-Ital", 8.97, 8.97))
+
+    def test_another_face_or_size_still_fails(self):
+        self.assertFalse(judge.legacy_italic("v", "v", "i", "x", "LinLibertineI", 8.97, 8.97), "upright")
+        self.assertFalse(judge.legacy_italic("v", "v", "i", "xbi", "LinLibertineI", 8.97, 8.97), "bold")
+        self.assertFalse(judge.legacy_italic("v", "v", "i", "xi", "LinLibertineI", 6.97, 8.97), "a script as base")
+        self.assertFalse(judge.legacy_italic("1", "1", "i", "xi", "LinLibertineI", 8.97, 8.97), "not a letter")
 
 
 class StandInTellsUnit(unittest.TestCase):
