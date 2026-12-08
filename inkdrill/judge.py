@@ -269,6 +269,18 @@ OT1_SC = r"\DeclareTextFontCommand{\textsc}{\fontencoding{OT1}\scshape}"
 #: p11: a \left( at xor 171 -> 4)
 CMEX_SCALED = r"\DeclareFontShape{OMX}{cmex}{m}{n}{<-> cmex10}{}"
 EULERVM = r"\usepackage{eulervm}"
+#: a newtxmath page whose maths digits and operator names are Computer Modern's (an older newtxmath[libertine], as
+#: acmart loaded it: eqlists 2107.03771, CMR9/7/5 digits and CMR9 \\sin beside LibertineMathMI letters; set in
+#: Libertine's, 473 digits flagged on 55 rows): its operators font is OT1 cmr, and its digits the operators font's
+#: again (today's [libertine] takes them from `letters`). In ot1cmr.fd's own sizes, which fix-cm makes scalable: the
+#: page's scripts are 7.3 and 5.5 pt and its cmr7/cmr5 there 7 and 5 (LaTeX takes the nearest size it lists)
+CM_OPERATORS = (r"\DeclareFontFamily{OT1}{cmrfixed}{\hyphenchar\font45 }"
+                r"\DeclareFontShape{OT1}{cmrfixed}{m}{n}{<5><6><7><8><9><10><12>gen*cmr<10.95>cmr10<14.4>cmr12"
+                r"<17.28><20.74><24.88>cmr17}{}"
+                r"\DeclareFontShape{OT1}{cmrfixed}{bx}{n}{<5><6><7><8><9><10><12>gen*cmbx<10.95>cmbx10"
+                r"<14.4><17.28><20.74><24.88>cmbx12}{}"
+                r"\DeclareSymbolFont{operators}{OT1}{cmrfixed}{m}{n}\SetSymbolFont{operators}{bold}{OT1}{cmrfixed}{bx}{n}"
+                + "".join(r"\DeclareMathSymbol{%d}{\mathalpha}{operators}{`%d}" % (d, d) for d in range(10)))
 #: the page's maths digits in Euler (EURM draws a digit): eulervm takes them from the text roman unless told
 #: (arxiv.1407.4737 p12: its 0 and 1 in EURM10, the reading's in Palladio, 7 style findings)
 EULER_DIGITS = r"\PassOptionsToPackage{euler-digits}{eulervm}"
@@ -998,6 +1010,9 @@ def font_preamble(pdf: str, page: int) -> tuple[str, str]:
     pre += script_preamble(glyphs)
     if any(re.match(r"(?:LinLibertineI|LibertineMathMI)\d*$", n) for n in glyphs):
         pre = [x for x in pre if x != r"\usepackage{newtxmath}"] + [NEWTX_LIBERTINE]
+    if (any(re.search(r"newtxmath", x) for x in pre)
+            and any(n for (f, k), n in kinds.items() if k == "D" and re.match(r"CMR\d", f))):
+        pre.append(CM_OPERATORS)
     if any(re.search(TIMES_ITALIC, n) for n in glyphs) and not any(re.match(r"CMTI\d", n) for n in glyphs):
         pre.append(MATHIT_PTM)                        # the page's \mathit is its Times italic, not CMTI
     if any(re.match(r"CMTT\d", n) for n in glyphs):   # the page's typewriter is OT1 Computer Modern: T1's is cm-super,
@@ -1127,6 +1142,35 @@ TR = re.compile(r'<page number="(\d+)"|<fill_text [^>]*transform="([^"]+)"|<span
 #: MathPix's column, 4 in ours; none with the table)
 LATEX_SKIP = ((5, 6), (6, 7), (7, 8), (8, 9.5), (9, 11), (10, 12), (10.95, 13.6), (12, 14.5), (14.4, 18), (17.28, 22),
               (20.74, 25), (24.88, 30))
+
+
+#: how far a page's line pitch may differ from LaTeX's for its size before it is the page's own (\\linespread)
+SPREAD_MIN = 0.03
+#: the body-size text letters a baseline holds to count as a text line in `line_spread`
+SPREAD_LINE = 15
+
+
+def line_spread(ac: list) -> str:
+    """\\linespread{f} where the page's body lines are f times LaTeX's \\baselineskip for their size apart, else "".
+    An array's or a matrix's rows are spaced by a strut of the \\baselineskip, and \\left[ picks its size step
+    from their height: eqlists 2004.05631v1 (tufte-book: 10 pt on 14 pt) set its 2x2 bmatrix rows 14.0 pt apart, the
+    judge's at 12 pt 12.8, and its \\left[ came out one step smaller (23.9 pt against 29.9), flagged on 34 brackets.
+    The pitch is the commonest distance, 1 to 2 body sizes, between neighbouring text lines (SPREAD_LINE letters of
+    a text face at the body size): a maths page's displays and scripts (1407.4737 p12) do not vote"""
+    body = collections.Counter(round(c[8], 3) for c in ac if c[8] > 0 and c[0].isalpha())
+    if not body:
+        return ""
+    T = body.most_common(1)[0][0]
+    per = collections.Counter(round(c[2], 1) for c in ac if c[0].isalpha() and abs(c[8] / T - 1) < 0.01
+                              and not re.search(MATHFONT + "|" + MATHLETTER, c[7].split("+")[-1]))
+    ys = sorted(y for y, n in per.items() if n >= SPREAD_LINE)     # text lines, not a display's baselines
+    gaps = collections.Counter(round(b - a, 1) for a, b in zip(ys, ys[1:]) if T <= b - a <= 2 * T)
+    if not gaps or gaps.most_common(1)[0][1] < 5:
+        return ""
+    pitch = gaps.most_common(1)[0][0] * 72.27 / 72
+    pt = set_size(T)
+    f = pitch / latex_skip(pt)
+    return "\\linespread{%.4f}" % f if abs(f - 1) > SPREAD_MIN else ""
 
 
 def latex_skip(pt: float) -> float:
@@ -3935,6 +3979,9 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     ms = math_sizes(ac)                              # the page's maths sizes, after its packages' own
     if ms and fam != "unmapped":
         pre = pre + "\n" + ms if pre else ms
+    ls = line_spread(ac)                             # the page's own line spacing, which arrays and matrices take
+    if ls and fam != "unmapped":
+        pre = pre + "\n" + ls if pre else ls
     if fam != "unmapped" and any(g[1] in ("planckover2pi", "planckover2pi1") and "MSBM" in g[4] for g in
                                  trace(a_pdf, pno, pno, spec_a.trace_text).get(pno, [])):
         pre = pre + "\n" + MSBM_HBAR if pre else MSBM_HBAR

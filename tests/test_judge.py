@@ -877,6 +877,34 @@ class JudgeSetter(unittest.TestCase):
         self.assertGreaterEqual(run(sizes=False)[0], 3)
         self.assertGreaterEqual(run(digits=False)[1], 2)
 
+    @unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and os.path.exists(judge.INKCMP),
+                         "needs " + ", ".join(TOOLS) + " and build/inkcmp")
+    def test_a_newtx_libertine_page_of_cm_digits_reads_clean(self):
+        """an older newtxmath[libertine] (acmart, eqlists 2107.03771): Libertine maths letters, digits and \\sin in
+        OT1 cmr at ot1cmr.fd's own sizes (scripts 7.3 pt, cmr7 at 7). A right reading flags nothing; with today's
+        Libertine digits they flag (style on the page, glyph here), with cmr scaled to 7.3 pt as fix-cm does (glyph)"""
+        page = ("\\usepackage{libertine}\\usepackage[libertine]{newtxmath}\n"
+                "\\DeclareSymbolFont{operators}{OT1}{cmr}{m}{n}\n"
+                + "".join("\\DeclareMathSymbol{%d}{\\mathalpha}{operators}{`%d}" % (k, k) for k in range(10))
+                + "\n\\DeclareMathSizes{9}{9}{7.3}{5.5}\n")
+        line = "$x_{12}^{n} + y_{k2} = 20 + \\sin a_{0b} - 3_{4_{5}} + 2^{2^{2}} + e^{x_{20}} + 7_{3_{0}}$"   # script letters: the page's 7.3 and 5.5 pt
+        cm, fx = judge.CM_OPERATORS, judge.CM_OPERATORS
+
+        def run(ops):
+            judge.CM_OPERATORS = ops
+            try:
+                with tempfile.TemporaryDirectory(prefix="test-judge-cmop-", dir=os.environ.get("TMPDIR")) as d:
+                    res, _ = _accent_case(d, "c", "{\\fontsize{9}{11}\\selectfont " + line + " and " + line + "}",
+                                          line + " and " + line, page, route="glyph")
+                return res["glyph"], res["style"]
+            finally:
+                judge.CM_OPERATORS = cm
+        self.assertEqual(run(cm), (0, 0))
+        self.assertGreaterEqual(sum(run("")), 3, "Libertine's digits")
+        scaled = re.sub(r"\\DeclareFont.*?\{\}(?=\\DeclareSymbolFont)", "", fx).replace("cmrfixed", "cmr")
+        self.assertNotIn("DeclareFont", scaled)
+        self.assertGreaterEqual(sum(run(scaled)), 3, "cmr at 7.3 pt")
+
     def test_a_palatino_page_of_latin_maths_letters_is_mathpazos(self):
         """mathpazo takes Latin maths letters from Palladio's italic: a page of those beside maths symbols and no
         PazoMath glyph is still mathpazo's (eqlists 2002.06055 p104); a CMMI letter, or no maths font, says not"""
@@ -5034,6 +5062,38 @@ class JudgeBaselineSkip(unittest.TestCase):
     def test_other_sizes_keep_one_point_two(self):
         self.assertAlmostEqual(judge.latex_skip(11.5), 13.8)
         self.assertAlmostEqual(judge.latex_skip(7.5), 9.0)
+
+
+class LineSpreadUnit(unittest.TestCase):
+    """the page's own line pitch as \\linespread, which an array's rows and so a \\left[ take (eqlists 2004.05631v1,
+    tufte-book 10 on 14 pt: \\left[ one size step small on 34 brackets)"""
+
+    @staticmethod
+    def page(pitch, lines=8, size=9.9626, font="LinLibertineT", n=20):
+        return [(ch, 72 + 5 * i, 100 + pitch * k, 0, 0, 0, 0, font, size)
+                for k in range(lines) for i, ch in enumerate(("abcdefghij" * 3)[:n])]
+
+    def test_a_14pt_pitch_at_10pt_is_its_linespread(self):
+        got = judge.line_spread(self.page(14))
+        self.assertEqual(got, "\\linespread{%.4f}" % (14 * 72.27 / 72 / 12))
+
+    def test_latexs_own_pitch_is_none(self):
+        self.assertEqual(judge.line_spread(self.page(12 * 72 / 72.27)), "")
+        self.assertEqual(judge.line_spread(self.page(12.2 * 72 / 72.27)), "", "within SPREAD_MIN")
+
+    def test_too_few_lines_say_nothing(self):
+        self.assertEqual(judge.line_spread(self.page(14, lines=5)), "")
+        self.assertNotEqual(judge.line_spread(self.page(14, lines=6)), "")
+
+    def test_displays_and_maths_letters_do_not_vote(self):
+        """short baselines (a display's, scripts) and maths italic are not text lines: 1407.4737 p12 read 1.45"""
+        body = self.page(12 * 72 / 72.27)
+        disp = [("x", 80 + 5 * i, 300 + 17 * k, 0, 0, 0, 0, "LinLibertineT", 9.9626) for k in range(12) for i in range(4)]
+        self.assertEqual(judge.line_spread(body + disp), "")
+        text = self.page(17, lines=12, n=judge.SPREAD_LINE)      # as many letters as a text line needs: it votes
+        self.assertNotEqual(judge.line_spread(body + [(c, x, y + 400, *r) for c, x, y, *r in text]), "", "a text line")
+        maths = self.page(17, lines=12, font="CMMI10")
+        self.assertEqual(judge.line_spread(body + [(c, x, y + 400, *r) for c, x, y, *r in maths]), "")
 
 
 class JudgeMathSizes(unittest.TestCase):
