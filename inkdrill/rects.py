@@ -29,6 +29,13 @@ exporter writes a newline as a space, so it holds no % comment (an escaped \\% i
 writes a file or loads a package (MACRO_REFUSED). Either makes the row ERROR. A row the macros make NOT_COMPILED (a
 name the judge's preamble already defines) is judged again without packages, alphabets and macros, as for packages.
 
+`class`, optional: the author's \\documentclass, "amsart" or "[12pt]{revtex4-2}". The reading is set in it (standalone's
+class=), since a class sets maths layout no preamble line shows: amsart's \\lineskiplimit=1pt put 2409.02789v2 p6's
+\\tiny align* rows 12.79 bp apart against article's 12.29, 44 subscripts out of place (coordinator, 2026-12-08). A class
+not in CLASSES (one that loads fonts fights the judge's own: acmart), one TeX Live does not have, or one the
+row does not compile in, leaves it in article (with its packages, then without):
+`class_used` in rects.out.tsv says which.
+
 Each rectangle is a one-line reading of its page: a lines.json holding one `math` line whose region is the rectangle.
 `judge_batch` judges it on the glyph route, the board's judge: the page glyphs whose centre lies in the rectangle
 are paired with the rendered LaTeX's glyphs, and `inkcmp glyphs`/`inkcmp rules` (the C core) score each pair and each
@@ -60,7 +67,13 @@ import subprocess
 from . import judge
 
 COLS = ("source", "doc", "page", "obj_id", "x0", "y0", "x1", "y1", "latex", "pdf")
-OPTIONAL = ("packages", "alphabets", "macros")
+OPTIONAL = ("packages", "alphabets", "macros", "class")
+#: the class cell: the author's \\documentclass name with its options, "amsart" or "[12pt]{revtex4-2}"
+CLASS = re.compile(r"(?:\[([A-Za-z0-9=.,-]*)\])?\{?([A-Za-z0-9-]+)\}?")
+#: the classes a reading is set in: those that set maths layout and load no fonts. acmart loads newtxmath beside the
+#: judge's own font preamble ("\\Bbbk already defined", yet a PDF: 2107.03771's row 0.0000 in article, 0.0465 in
+#: acmart) and beamer sets its own fonts (2409.02789v2 p6: 0.6861); both compile, so no retry catches them
+CLASSES = ("amsart", "amsbook", "amsproc")
 #: the author packages a row may load: maths macros and environments, never a font package
 PACKAGES = ("bm", "xspace", "tensor", "graphicx", "xy", "bbm", "physics", "cancel", "mathtools", "slashed", "siunitx",
             "tikz-cd", "breqn", "blkarray", "mathrsfs", "dsfont", "stmaryrd", "xcolor",
@@ -75,7 +88,7 @@ MACRO_REFUSED = re.compile(r"\\(?:write|immediate|openout|openin|read|input|incl
 ALPHABET = re.compile(r"\\DeclareMathAlphabet\{\\[A-Za-z]+\}(?:\{[A-Za-z0-9]+\}){4}")
 OUT_COLS = ("source", "doc", "page", "obj_id", "x0", "y0", "x1", "y1", "status", "residual", "glyph", "unpaired_A",
             "unpaired_B", "rules_missing", "rules_invented", "a_glyphs", "rules_a", "unmeasurable", "style", "crop",
-            "judge_out")
+            "judge_out", "class_used")
 DELIMITED = re.compile(r"^\s*(?:\$|\\\[|\\\(|\\begin\{(?:equation|align|gather|multline|eqnarray|displaymath)\*?\})")
 CROP_DPI = 200
 
@@ -128,7 +141,7 @@ def packages(r: dict) -> str:
     if MACRO_REFUSED.search(mac):
         raise ValueError("macros: %s is not allowed" % MACRO_REFUSED.search(mac)[0])
     mac = MUSKIP_SET.sub(r"\\\1=\2\\relax ", mac)
-    return ("".join("\\usepackage{%s}" % p for p in names) + "".join(alphabet(a) for a in dict.fromkeys(alpha))
+    return (doc_class(r) + "".join("\\usepackage{%s}" % p for p in names) + "".join(alphabet(a) for a in dict.fromkeys(alpha))
             + ("\\makeatletter " + mac + "\\makeatother " if mac else ""))
 
 
@@ -136,6 +149,28 @@ def packages(r: dict) -> str:
 #: 3/4/5mu, 2410.10147 with plus and minus): set by assignment, since calc's \setlength (physics, mathtools pages)
 #: refuses mu ("`m' invalid at this point") and the rest of the preamble fails with it
 MUSKIP_SET = re.compile(r"\\setlength\s*\{?\\((?:thin|med|thick)muskip)\}?\s*\{([^{}]*)\}")
+
+
+def doc_class(r: dict) -> str:
+    """the row's class cell as judge.CLASS_MARK's line, first in the extra preamble; "" for none, for one not in
+    CLASSES, or for one TeX Live does not have (the reading is then set in article, and class_used says so);
+    ValueError for a malformed cell"""
+    cell = r.get("class", "").strip()
+    if not cell:
+        return ""
+    m = CLASS.fullmatch(cell)
+    if not m:
+        raise ValueError("class: not [options]{name}: %s" % cell)
+    if m[2] not in CLASSES or not subprocess.run(["kpsewhich", m[2] + ".cls"], capture_output=True,
+                                                   text=True).stdout.strip():
+        return ""
+    return "%%class [%s]{%s}\n" % (m[1] or "", m[2])
+
+
+def class_used(extra: str) -> str:
+    """the class a judgement was set in: the one its extra preamble names, else article"""
+    m = judge.CLASS_MARK.search(extra or "")
+    return m[2] if m else "article"
 
 
 def alphabet(line: str) -> str:
@@ -188,32 +223,40 @@ def crop(r: dict, path: str) -> None:
                     "-H", str(max(1, int(y1 * k + 1) - Y)), r["pdf"], path[:-4]], check=True, capture_output=True)
 
 
-def retry(jobs: list, wd: str) -> None:
+def retry(jobs: list, wd: str) -> dict:
     """The author's packages add to the judge's setup and never take from it: a row they make NOT_COMPILED is judged
     again without them, and that judgement stands where it compiles. Its judge.out names the packages' error, and the
     first judgement stays beside it as judge.packages.out. (eqlists 1901.06950 p6: mathtools v1.31 stops
     `&\\operatorname*{..}` at the start of an aligned cell with "Missing control sequence inserted"; 8 rows ink-exact
-    without the column were NOT_COMPILED with it.)"""
-    again = []
-    for j in jobs:
-        jo = os.path.join(j[3], "judge.out")
-        if j[5] and os.path.exists(jo) and counts(open(jo, encoding="utf-8", errors="replace").read())[0].get("not_compiled"):
-            os.replace(jo, os.path.join(j[3], "judge.packages.out"))
-            again.append(j[:5] + ("",))
-    if not again:
-        return
-    judge.judge_batch(again, route="glyph", bwd=os.path.join(wd, "batch-bare"), rules_inside=True)
-    for j in again:
-        jo, jp = os.path.join(j[3], "judge.out"), os.path.join(j[3], "judge.packages.out")
-        first = open(jp, encoding="utf-8", errors="replace").read()
-        bare = open(jo, encoding="utf-8", errors="replace").read() if os.path.exists(jo) else ""
-        if not counts(bare)[0] or counts(bare)[0].get("not_compiled"):
-            os.replace(jp, jo)                     # no better without them: the first judgement stands
+    without the column were NOT_COMPILED with it.) The author's class goes first, alone: a row it makes NOT_COMPILED
+    is judged in article with its packages, then without them. Returns each work dir's extra preamble as judged."""
+    used = {j[3]: j[5] for j in jobs}
+    strip = lambda x: judge.CLASS_MARK.sub("", x).lstrip("\n")
+    for tag, cut in (("class", lambda x: strip(x) if judge.CLASS_MARK.search(x) else None),
+                     ("packages", lambda x: "" if x else None)):
+        again = []
+        for j in jobs:
+            jo, x = os.path.join(j[3], "judge.out"), used[j[3]]
+            if cut(x) is not None and os.path.exists(jo) and \
+                    counts(open(jo, encoding="utf-8", errors="replace").read())[0].get("not_compiled"):
+                os.replace(jo, os.path.join(j[3], "judge.%s.out" % tag))
+                again.append(j[:5] + (cut(x),))
+        if not again:
             continue
-        err = next((l.split(None, 3)[3] for l in first.splitlines() if l.startswith("N ") and " NOT_COMPILED " in l
-                    and len(l.split(None, 3)) > 3), "")
-        with open(jo, "w", encoding="utf-8") as fh:
-            fh.write("# judged without the author's packages, which made it NOT_COMPILED: %s\n" % err + bare)
+        judge.judge_batch(again, route="glyph", bwd=os.path.join(wd, "batch-no-" + tag), rules_inside=True)
+        for j in again:
+            jo, jp = os.path.join(j[3], "judge.out"), os.path.join(j[3], "judge.%s.out" % tag)
+            first = open(jp, encoding="utf-8", errors="replace").read()
+            bare = open(jo, encoding="utf-8", errors="replace").read() if os.path.exists(jo) else ""
+            if not counts(bare)[0] or counts(bare)[0].get("not_compiled"):
+                os.replace(jp, jo)                 # no better without them: the first judgement stands
+                continue
+            used[j[3]] = j[5]
+            err = next((l.split(None, 3)[3] for l in first.splitlines() if l.startswith("N ") and " NOT_COMPILED " in l
+                        and len(l.split(None, 3)) > 3), "")
+            with open(jo, "w", encoding="utf-8") as fh:
+                fh.write("# judged without the author's %s, which made it NOT_COMPILED: %s\n" % (tag, err) + bare)
+    return used
 
 
 def judge_rects(rects: str, wd: str) -> list[dict]:
@@ -234,7 +277,9 @@ def judge_rects(rects: str, wd: str) -> list[dict]:
         jobs.append((r["pdf"], int(r["page"]), lj, rw, None, extra))
     if jobs:
         judge.judge_batch(jobs, route="glyph", bwd=os.path.join(wd, "batch"), rules_inside=True)
-        retry(jobs, wd)
+        used = retry(jobs, wd)
+    else:
+        used = {}
     out = []
     for n, r in enumerate(rows):
         jo = os.path.join(wd, "r%d" % n, "judge.out")
@@ -252,7 +297,8 @@ def judge_rects(rects: str, wd: str) -> list[dict]:
                         unpaired_A=c.get("unpaired_A", ""), unpaired_B=c.get("unpaired_B", ""),
                         rules_missing=c.get("rules_missing", ""), rules_invented=c.get("rules_invented", ""),
                         a_glyphs=rect_glyphs(c) if c else "", rules_a=c.get("rules_a", ""),
-                        unmeasurable=c.get("unmeasurable", ""), style=c.get("style", ""), crop=cp, judge_out=jo))
+                        unmeasurable=c.get("unmeasurable", ""), style=c.get("style", ""), crop=cp, judge_out=jo,
+                        class_used=class_used(used.get(os.path.join(wd, "r%d" % n), ""))))
     with open(os.path.join(wd, "rects.out.tsv"), "w", encoding="utf-8") as fh:
         fh.write("\t".join(OUT_COLS) + "\n")
         for o in out:

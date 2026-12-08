@@ -8,6 +8,7 @@ any of them is missing.
 """
 import collections
 import copy
+import glob
 import io
 import itertools
 import json
@@ -2599,7 +2600,7 @@ class RectsUnit(unittest.TestCase):
                 with self.assertRaises(ValueError, msg=bad):
                     rects.packages({"packages": "", "alphabets": bad})
             with open(p, "a") as fh:
-                fh.write("s\td\t1\to1\t1\t2\t3\t4\tx\tx.pdf\tbm\t\t\\def\\a{b}\textra\n")   # 14 columns
+                fh.write("s\td\t1\to1\t1\t2\t3\t4\tx\tx.pdf\tbm\t\t\\def\\a{b}\tamsart\textra\n")   # 15 columns
             with self.assertRaises(ValueError):
                 rects.read_rows(p)
 
@@ -2943,6 +2944,76 @@ class RectsMacros(unittest.TestCase):
             none, got = rects.judge_rects(tsv, os.path.join(d, "w"))
             self.assertEqual(none["status"], "NOT_COMPILED", none)
             self.assertEqual((got["status"], got["residual"]), ("OK", "0.0000"), got)
+
+
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and os.path.exists(judge.INKCMP),
+                     "needs " + ", ".join(TOOLS) + " and build/inkcmp")
+class RectsClass(unittest.TestCase):
+    """the author's class: amsart's \\lineskiplimit=1pt spaces a \\tiny align* of \\left( rows 12.79 bp apart where
+    article's 0pt gives 12.29 (2409.02789v2 p6, 44 subscripts flagged). A class TeX Live lacks, or one that loads
+    fonts (acmart), is set in article; class_used says which"""
+
+    #: the author's first six rows (2409.02789v2 p6, its b_6 and b_5): \\left( rows and scripted rows, whose gaps
+    #: fall within 1 pt, where \\lineskiplimit acts
+    ROWS = 'b_6 = {} & \\left(a_{11} a_{22} - a_{12} a_{21}\\right) \\left(a_{11} a_{23} - a_{13} a_{21}\\right) \\left(a_{11} a_{32} - a_{12} a_{31}\\right) \\left(a_{11} a_{33} - a_{13} a_{31}\\right) \\\\ & \\cdot \\left(a_{11} a_{22} a_{33} - a_{11} a_{23} a_{32} - a_{12} a_{21} a_{33} + a_{12} a_{23} a_{31} + a_{13} a_{21} a_{32} - a_{13} a_{22} a_{31}\\right) \\\\ b_5 = {} & {-}6 a_{11}^5 a_{22}^2 a_{23}^{\\vphantom{1}} a_{32}^{\\vphantom{1}} a_{33}^2 + 6 a_{11}^5 a_{22}^{\\vphantom{1}} a_{23}^2 a_{32}^2 a_{33}^{\\vphantom{1}} + 8 a_{11}^4 a_{12}^{\\vphantom{1}} a_{21}^{\\vphantom{1}} a_{22}^{\\vphantom{1}} a_{23}^{\\vphantom{1}} a_{32}^{\\vphantom{1}} a_{33}^2 \\\\ & - 5 a_{11}^4 a_{12}^{\\vphantom{1}} a_{21}^{\\vphantom{1}} a_{23}^2 a_{32}^2 a_{33}^{\\vphantom{1}} + 5 a_{11}^4 a_{12}^{\\vphantom{1}} a_{22}^2 a_{23}^{\\vphantom{1}} a_{31}^{\\vphantom{1}} a_{33}^2 - 8 a_{11}^4 a_{12}^{\\vphantom{1}} a_{22}^{\\vphantom{1}} a_{23}^2 a_{31}^{\\vphantom{1}} a_{32}^{\\vphantom{1}} a_{33}^{\\vphantom{1}} \\\\ & + 5 a_{11}^4 a_{13}^{\\vphantom{1}} a_{21}^{\\vphantom{1}} a_{22}^2 a_{32}^{\\vphantom{1}} a_{33}^2 - 8 a_{11}^4 a_{13}^{\\vphantom{1}} a_{21}^{\\vphantom{1}} a_{22}^{\\vphantom{1}} a_{23}^{\\vphantom{1}} a_{32}^2 a_{33}^{\\vphantom{1}} + 8 a_{11}^4 a_{13}^{\\vphantom{1}} a_{22}^2 a_{23}^{\\vphantom{1}} a_{31}^{\\vphantom{1}} a_{32}^{\\vphantom{1}} a_{33}^{\\vphantom{1}} \\\\ & - 5 a_{11}^4 a_{13}^{\\vphantom{1}} a_{22}^{\\vphantom{1}} a_{23}^2 a_{31}^{\\vphantom{1}} a_{32}^2 - 2 a_{11}^3 a_{12}^2 a_{21}^2 a_{23}^{\\vphantom{1}} a_{32}^{\\vphantom{1}} a_{33}^2 - 6 a_{11}^3 a_{12}^2 a_{21}^{\\vphantom{1}} a_{22}^{\\vphantom{1}} a_{23}^{\\vphantom{1}} a_{31}^{\\vphantom{1}} a_{33}^2'
+
+    def test_the_class_sets_the_rows(self):
+        eq = "\\begin{aligned}" + self.ROWS + "\\end{aligned}"
+        with tempfile.TemporaryDirectory(prefix="test-judge-rects-cls-", dir=os.environ.get("TMPDIR")) as d:
+            with open(os.path.join(d, "page.tex"), "w") as fh:
+                fh.write("\\documentclass{amsart}\n\\usepackage{amsmath}\\pagestyle{empty}\n\\begin{document}\n"
+                         "{\\tiny\\begin{align*}" + eq.replace("\\begin{aligned}", "").replace(
+                             "\\end{aligned}", "") + "\\end{align*}}\n\\end{document}\n")
+            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                           capture_output=True, check=True)
+            pdf = os.path.join(d, "page.pdf")
+            x = subprocess.run(["pdftotext", "-bbox-layout", pdf, "-"], capture_output=True, text=True,
+                               check=True).stdout
+            bs = [tuple(float(v) for v in m) for m in WORD.findall(x)]          # the display alone on its page,
+            bs = [v for v in bs if v[3] < 650]                                  # not amsart's first-page folio
+            b = (min(v[0] for v in bs) - 2, min(v[1] for v in bs) - 2, max(v[2] for v in bs) + 2,
+                 max(v[3] for v in bs) + 2)
+            tsv = os.path.join(d, "r.tsv")
+            with open(tsv, "w") as fh:
+                for src, c in (("amsart", "amsart"), ("none", ""), ("missing", "[11pt]{nosuchclass}"),
+                               ("acmart", "[sigconf]{acmart}")):
+                    fh.write("\t".join([src, "fx", "1", src] + ["%.2f" % v for v in b] + [eq, pdf, "", "", "", c])
+                             + "\n")
+            got = {o["obj_id"]: o for o in rects.judge_rects(tsv, os.path.join(d, "w"))}
+            with open(os.path.join(d, "w", "rects.out.tsv")) as fh:
+                self.assertEqual(fh.readline().rstrip("\n").split("\t")[-1], "class_used")
+            pitch = {}                                   # the reading's row pitch, in each group's own PDF
+            for g in glob.glob(os.path.join(d, "w", "batch", "group-*", "lines.tex")):
+                with open(g) as fh:
+                    cls = "amsart" if "class=amsart" in fh.read() else "article"
+                ys = collections.Counter()
+                st = subprocess.run(["mutool", "draw", "-F", "stext", "-o", "-", g[:-3] + "pdf"], capture_output=True,
+                                    text=True).stdout
+                font = ""
+                for m in re.finditer(r'<font name="([^"]*)"|<char c="[^"]*" quad="[^"]+" x="[^"]+" y="([^"]+)"', st):
+                    if m[1]:
+                        font = m[1]
+                    elif font.endswith("CMMI6"):
+                        ys[round(float(m[2]), 2)] += 1
+                rows = sorted(y for y, n in ys.items() if n >= 3)
+                pitch[cls] = collections.Counter(round(b - a, 2) for a, b in zip(rows, rows[1:])).most_common(1)[0][0]
+        self.assertAlmostEqual(pitch["amsart"], 12.79, delta=0.02)
+        self.assertAlmostEqual(pitch["article"], 12.29, delta=0.02)
+        self.assertEqual((got["amsart"]["residual"], got["amsart"]["class_used"]), ("0.0000", "amsart"), got["amsart"])
+        self.assertEqual(got["none"]["class_used"], "article")
+        for k in ("missing", "acmart"):
+            self.assertEqual(got[k]["class_used"], "article", k)
+
+    def test_the_cell(self):
+        self.assertEqual(rects.doc_class({"class": "amsart"}), "%class []{amsart}\n")
+        self.assertEqual(rects.doc_class({"class": "[11pt,reqno]{amsart}"}), "%class [11pt,reqno]{amsart}\n")
+        self.assertEqual(judge.doc_class(rects.doc_class({"class": "[11pt,reqno]{amsart}"})), "class=amsart,11pt,reqno,")
+        self.assertEqual(judge.doc_class(rects.doc_class({"class": "amsart"})), "class=amsart,")
+        self.assertEqual(rects.doc_class({"class": "[sigconf]{acmart}"}), "", "loads fonts")
+        self.assertEqual(rects.doc_class({"class": ""}), "")
+        with self.assertRaises(ValueError):
+            rects.doc_class({"class": "{amsart}\\input{x}"})
+        self.assertTrue(rects.packages({"class": "amsart", "macros": "\\def\\x{1}"}).startswith("%class []{amsart}\n"))
 
 
 class JudgeScriptPlace(unittest.TestCase):
@@ -5160,26 +5231,51 @@ class JudgeMathSizes(unittest.TestCase):
             ac.append(("n", 0, 0, x + 6, 505, x + 10, 512, "Times-Italic", 6.974))
         self.assertIn("{7}", judge.math_sizes(ac))
 
+    @staticmethod
+    def scripted(ch, face, size, n, base=("s", "LinLibertineT", 8.966), x0=100, chain=None):
+        """n base glyphs each with a digit as its subscript, just right of it and below its baseline; chain: a glyph
+        of the digit's size between them (the minus of x^{-1})"""
+        out = []
+        for i in range(n):
+            x, y = x0 + 30 * i, 100 + 20 * (i % 5)
+            out.append((base[0], x, y, 0, 0, 0, 0, base[1], base[2]))
+            if chain:
+                out.append((chain, x + 4, y + 2, 0, 0, 0, 0, face, size))
+                x += 3
+            out.append((ch, x + 4, y + 2, 0, 0, 0, 0, face, size))
+        return out
+
     def test_text_face_digits_vote_where_maths_letters_cannot(self):
         """eqlists 2001.04170 p4 (newtx-Libertine, 9 pt): s_1, s_2 in LinLibertineT at 7.27 bp and too few maths
         letters in scripts to vote; nothing was declared and 21 digits were flagged"""
-        G = self.glyph
+        G, S = self.glyph, self.scripted
         base = [G("a", "LinLibertineT", 8.966)] * 400 + [G("x", "LibertineMathMI", 8.966)] * 60
-        got = judge.math_sizes(base + [G("1", "LinLibertineT", 7.273)] * 30)
-        self.assertIn("{9.0000}{9.0000}{7.3}", got)
-        self.assertEqual(judge.math_sizes(base + [G("1", "LinLibertineT", 7.273)] * 3), "", "too few digits")
-        # where the maths letters vote, they decide: a table's small digits (1705.09391 p9, 6.48 bp) do not
+        self.assertIn("{9.0000}{9.0000}{7.3}", judge.math_sizes(base + S("1", "LinLibertineT", 7.273, 30)))
+        self.assertEqual(judge.math_sizes(base + S("1", "LinLibertineT", 7.273, 3)), "", "too few digits")
+        # a table's digits share their neighbour's size and baseline: they are no scripts (held-out
+        # lib:4035298a0439 p6, 70 Times digits at 9.33 bp declared 9.37 pt scripts), nor is a line's first glyph
+        # below a larger line (lib:4333fb33b38b p51), or in another column a little off its baseline
+        table = [("4", 100 + 5 * i, 300 + 12 * (i // 10), 0, 0, 0, 0, "LinLibertineT", 7.273) for i in range(200)]
+        self.assertEqual(judge.math_sizes(base + table), "", "a table")
+        below = [g for i in range(30) for g in (("a", 300, 100 + 20 * i, 0, 0, 0, 0, "LinLibertineT", 8.966),
+                                                 ("4", 100, 112 + 20 * i, 0, 0, 0, 0, "LinLibertineT", 7.273))]
+        self.assertEqual(judge.math_sizes(base + below), "", "the next line")
+        apart = [g for i in range(30) for g in (("a", 100, 100 + 20 * i, 0, 0, 0, 0, "LinLibertineT", 8.966),
+                                                 ("4", 300, 102 + 20 * i, 0, 0, 0, 0, "LinLibertineT", 7.273))]
+        self.assertEqual(judge.math_sizes(base + apart), "", "another column")
+        # where the maths letters vote, they decide: script digits at another size (1705.09391 p9) do not
         letters = base + [G("n", "LibertineMathMI7", 7.273)] * 8
-        self.assertIn("{7.3}", judge.math_sizes(letters + [G("4", "LinLibertineT", 6.48)] * 24))
+        self.assertIn("{7.3}", judge.math_sizes(letters + S("4", "LinLibertineT", 6.48, 24)))
         # a size design sits at its own size (CMR7 at 7 under 7.3) and mathpazo's Palatino is scaled: neither votes
         for face, z in (("CMR7", 6.974), ("URWPalladioL-Roma", 7.57)):
-            self.assertEqual(judge.math_sizes(base + [G("1", face, z)] * 30), "", face)
-        # the scriptscript size, which few maths letters reach, the digits vote on too (1705.09391 p8: 3 letters at
-        # 4.5 against 5.48 bp digits)
-        ss = letters + [G("k", "LibertineMathMI5", 4.48)] * 3 + [G("2", "LinLibertineT", 5.479)] * 10
+            self.assertEqual(judge.math_sizes(base + S("1", face, z, 30)), "", face)
+        # the scriptscript size, which few maths letters reach, the digits vote on too, through a script's run (the
+        # 1 of x^{-1} after its minus: 1705.09391 p8, 3 letters at 4.5 against 5.48 bp digits)
+        ss = letters + [G("k", "LibertineMathMI5", 4.48)] * 3 + S("1", "LinLibertineT", 5.479, 10,
+                                                                   base=("n", "LibertineMathMI7", 7.273), chain="-")
         self.assertIn("{7.3}{5.5}", judge.math_sizes(ss))
         # a footnote's digits stay out by its letters
-        self.assertEqual(judge.math_sizes(base + [G("1", "LinLibertineT", 7.273)] * 30
+        self.assertEqual(judge.math_sizes(base + S("1", "LinLibertineT", 7.273, 30)
                                           + [G("e", "LinLibertineT", 7.273)] * 200), "", "footnote")
 
     def test_eulers_8pt_eurm10_is_a_script_design(self):

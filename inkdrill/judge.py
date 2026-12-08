@@ -2507,8 +2507,20 @@ def math_sizes(ac: list) -> str:
               for c in letters)
     ms = collections.Counter(round(c[8], 3) for c in letters if not (own and scaled_design(c[7], c[8])))
     ms.update(round(c[8], 3) for c in scripts)
+    # a digit is a script's where it sits off the baseline of a larger glyph just before it (s_1, x^2, and a
+    # scriptscript digit after its script): a table's digits share their neighbour's size and baseline, and outvoted
+    # everything (held-out lib:4035298a0439 p6: 70 Times digits at 9.33 bp declared 9.37 pt scripts; lib:4333fb33b38b
+    # p51: 207 Optima at 8.0). A script's run carries it on: the 1 of x^{-1} follows its minus (1705.09391 p8)
+    raised, seq = set(), [c for c in ac if c[0].strip()]
+    for p, c in zip(seq, seq[1:]):
+        if not 0 < c[1] - p[1] < 1.5 * p[8]:      # just right of it: the next line's first glyph is not its script
+            continue
+        if (p[8] > 1.05 * c[8] and 0.1 * p[8] < abs(c[2] - p[2]) < 0.6 * p[8]) or \
+                (id(p) in raised and abs(c[8] / p[8] - 1) < 0.05 and abs(c[2] - p[2]) < 0.1 * c[8]):
+            raised.add(id(c))
     digits = collections.Counter(round(c[8], 3) for c in ac if c[0].isdigit() and c[8] < 0.95 * T
-                                 and id(c) not in sid and not re.search(r"\d$|" + DIGIT_SCALED, c[7].split("+")[-1])
+                                 and id(c) in raised and id(c) not in sid
+                                 and not re.search(r"\d$|" + DIGIT_SCALED, c[7].split("+")[-1])
                                  and not re.search(MATHLETTER, c[7].split("+")[-1]))
     s1 = [(n, z) for z, n in ms.items() if 0.62 * T <= z < 0.95 * T and n > text[z]]
     if not s1 or max(s1)[0] < 5:
@@ -2663,6 +2675,21 @@ def in_step(texts: list, pages: list, first: int, failed=(), reach: int = 3) -> 
 ALPHABETS_FULL = "Too many math alphabets used"
 
 
+#: the author's document class, as rects.py writes it first in a row's extra preamble: a comment, so the preamble's
+#: line count (and every line's page) stays as it was. standalone sets the lines in it (`class=`), passing the
+#: class options on: amsart's \\lineskiplimit=1pt set 2409.02789v2 p6's \\tiny align* rows 12.79 bp apart, article's
+#: 0pt 12.29, and 44 subscripts drifted out of place (eqlists fix-nearglyph, the CMR5 class)
+CLASS_MARK = re.compile(r"^%class (\[[A-Za-z0-9=.,-]*\])?\{([A-Za-z0-9-]+)\}$", re.M)
+
+
+def doc_class(pre: str) -> str:
+    """standalone's options for the class a preamble's CLASS_MARK names ("class=amsart,12pt,"), else \"\" (article)"""
+    m = CLASS_MARK.search(pre or "")
+    if not m:
+        return ""
+    return "class=%s,%s" % (m[2], m[1][1:-1] + "," if m[1] and m[1] != "[]" else "")
+
+
 def compile_group(jobs: list, pre: str, wd: str, passes: int = 12) -> tuple[str, list]:
     """Several pages' lines, all set in one preamble, in one pdflatex run per pass (`inkcmp-judge --batch`: pdflatex's
     start-up is most of its time). Each job keeps its own rules: its own dropped characters (a character is dropped
@@ -2694,7 +2721,7 @@ def compile_group(jobs: list, pre: str, wd: str, passes: int = 12) -> tuple[str,
         ownfont.place(pre_run, wd)                   # the page's own faces' TFMs beside lines.tex
         with open(os.path.join(wd, "lines.tex"), "w", encoding="utf-8") as fh:
             fh.write("\\RequirePackage{fix-cm}\n"     # designs by size range, as the page's own (p174)
-                     "\\documentclass[multi=pline,border=2pt,varwidth=60cm]{standalone}\n"
+                     + "\\documentclass[" + doc_class(pre_run) + "multi=pline,border=2pt,varwidth=60cm]{standalone}\n"
                      "\\usepackage[loading]{tracefnt}\\usepackage[T1]{fontenc}\\usepackage{amsmath,amssymb,amsfonts}"
                      + BOLD_TT +
                      # \mathscr: RSFS, as a page that prints it sets it (board lib:b21e554b9232's rsfs10); it only
