@@ -1460,14 +1460,24 @@ def resized(za: float, zb: float, body: float) -> bool:
     return SIZE_MIN < abs(za / zb - 1) <= SIZE_STEP
 
 
-def glyph_flag(solid: int, holes: tuple | None, t: str, tb: str, strict: bool = False) -> bool:
+def glyph_flag(solid: int, holes: tuple | None, t: str, tb: str, strict: bool = False, piece: int = 0) -> bool:
     """a pair is flagged at solid >= THRESHOLD, or when its two glyphs have another number of holes: then it is another
     glyph, however thin the stroke that makes the difference (e -> c: the crossbar, solid 4 at 10 pt). Holes tell two
     LETTERS apart only: two of one letter are told apart by their ink alone, since a stroke under a pixel wide can
     close an eye on one side and leave it open on the other (board 113 lib:3fe71b4ef018 p328 L20: the subscript e of
     alpha_e at 7 pt, xor 1 px on its own, its eye open on the page and closed in Nimbus)"""
     return (solid >= (TWIN_THRESHOLD if strict else THRESHOLD)
-            or (holes is not None and holes[0] != holes[1] and t != tb))
+            or (holes is not None and holes[0] != holes[1] and t != tb)
+            or (strict and frozenset((html.unescape(t), html.unescape(tb))) in THIN_TWINS and piece >= THIN_PIECE))
+
+
+#: two characters told apart by one stroke about a pixel wide, where solid (2x2 blocks) reads 0: a comma's tail, a
+#: semicolon's. Where the page's character is trusted (`strict`), a piece of the residual that long is the stroke
+#: (arxiv.1808.09800v2 p2: a display's final comma read as a period, xor 15 in one piece, solid 0, both candidates
+#: residual 0). Same-character punctuation pairs reach piece 19 at p99 on the 157 sets, which is why this holds only
+#: for a pair of two characters the page's glyph name tells apart
+THIN_TWINS = {frozenset(",."), frozenset(";:")}
+THIN_PIECE = 4
 
 
 #: the solid count a pair of two DIFFERENT characters is flagged at, where the page's character is trusted
@@ -4216,7 +4226,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 # reading error; MathPix's plain lowercase Figure stays strict
                 trusted = twin_strict(t, tb, ga) and not (
                     "\\textsc" in ln.get("text", "") and html.unescape(t) == html.unescape(tb).upper())
-                flag = glyph_flag(so, holes, t, tb, trusted) if shape is None else shape >= MARGIN
+                flag = glyph_flag(so, holes, t, tb, trusted, pc) if shape is None else shape >= MARGIN
                 # measured where the page's own program drew BOTH sides: a face in own_fams that the reading set in
                 # maths (\\mathrm{K}: TeX's maths roman, not the page's Times Ten) is two designs again (held-out
                 # lib:7e9f02b4f39f p287 at 7055e8b, MathPix 3/4 -> 2/4 formulas exact on \\mathrm{K}_5, \\mathrm{A}_1)

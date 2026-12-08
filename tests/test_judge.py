@@ -1992,6 +1992,31 @@ class GlyphFlagUnit(unittest.TestCase):
         self.assertFalse(judge.glyph_flag(2, (0, 1), "e", "e"))
         self.assertFalse(judge.glyph_flag(4, None, "e", "c"))               # no hole count: solid only
 
+    def test_a_comma_read_as_a_period(self):
+        # arxiv.1808.09800v2 p2, as inkcmp glyphs gave it: the page's comma (glyph name comma) read as a period,
+        # xor 15 in one piece, solid 0
+        P = judge.THIN_PIECE
+        self.assertTrue(judge.glyph_flag(0, (0, 0), ",", ".", True, 15))
+        self.assertTrue(judge.glyph_flag(0, (0, 0), ";", ":", True, P))
+        self.assertTrue(judge.glyph_flag(0, (0, 0), "&#x2c;", ".", True, P), "as the G line spells it")
+        self.assertFalse(judge.glyph_flag(0, (0, 0), ",", ".", True, P - 1))
+        self.assertFalse(judge.glyph_flag(0, (0, 0), ",", ".", False, 15), "the page's character not trusted")
+        self.assertFalse(judge.glyph_flag(0, (0, 0), ",", ",", True, 44), "one character: the p99 noise")
+        self.assertFalse(judge.glyph_flag(0, (0, 0), ",", ";", True, 15), "not a thin pair: solid decides")
+
+    @unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and os.path.exists(judge.INKCMP),
+                         "needs " + ", ".join(TOOLS) + " and build/inkcmp")
+    def test_a_displays_final_comma_read_as_a_period_is_seen(self):
+        # arxiv.1808.09800v2 p2: both candidates of a display, ending in , and in ., residual 0; the page set by
+        # pdflatex, its maths comma named comma in CMMI10
+        page = "The scale is $\\Omega(x^{\\mu}) = \\sqrt{1+l^2/x^2},$ for every point."
+        with tempfile.TemporaryDirectory(prefix="test-judge-comma-") as tmp:
+            _, right = _accent_case(tmp, "right", page, page, route="glyph", setter=False)
+            _, dot = _accent_case(tmp, "dot", page, page.replace(",$", ".$"), route="glyph", setter=False)
+        found = lambda out: [ln for ln in out if ln.startswith("G ") and ln.split()[-1] in ("g", "s")]
+        self.assertEqual(found(right), [], "the right reading: ink-exact")
+        self.assertEqual([ln.split()[2:4] for ln in found(dot)], [[",", "."]], "the period for the page's comma")
+
 
 class MathSizesUnit(unittest.TestCase):
     """the page's maths sizes and a formula line's size vote (board 1805.01788 p3)"""
