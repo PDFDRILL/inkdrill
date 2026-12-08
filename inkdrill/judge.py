@@ -2449,6 +2449,10 @@ def scaled_design(font: str, size: float) -> bool:
     return bool(m) and size < (0.78 if name.startswith("EU") else 0.85) * int(m[1])
 
 
+#: faces whose maths digits a package draws scaled, not at the script size: mathpazo's Palatino (`math_sizes`)
+DIGIT_SCALED = r"Palladio|Palatino|pplr"
+
+
 def math_sizes(ac: list) -> str:
     """the page's own maths sizes, as \\DeclareMathSizes for its body size: the commonest maths-letter size between 0.62
     and 0.95 of the body size is its script size, the one below 0.9 of that its scriptscript size (or half the body
@@ -2503,11 +2507,25 @@ def math_sizes(ac: list) -> str:
               for c in letters)
     ms = collections.Counter(round(c[8], 3) for c in letters if not (own and scaled_design(c[7], c[8])))
     ms.update(round(c[8], 3) for c in scripts)
+    digits = collections.Counter(round(c[8], 3) for c in ac if c[0].isdigit() and c[8] < 0.95 * T
+                                 and id(c) not in sid and not re.search(r"\d$|" + DIGIT_SCALED, c[7].split("+")[-1])
+                                 and not re.search(MATHLETTER, c[7].split("+")[-1]))
     s1 = [(n, z) for z, n in ms.items() if 0.62 * T <= z < 0.95 * T and n > text[z]]
+    if not s1 or max(s1)[0] < 5:
+        # too few maths letters: digits below the body size vote, in whatever face sets them. A newtx-Libertine page's
+        # are its text face's (eqlists 2001.04170 p4: s_1, s_2 in LinLibertineT at 7.27 bp; nothing was declared,
+        # today's 6.6 pt set them, 21 flagged). Only where the letters cannot tell: a table's small digits outvoted
+        # 1705.09391 p9's 7.3 pt script letters. Only a scalable face's: a size design (CMR7, a name ending in its
+        # size) sits at its own size under the script size (2107.03771: CMR7 at 7 under 7.3), and mathpazo draws
+        # Palatino's maths digits scaled (2002.06055: Palladio at 7.57 under 7 pt scripts). A footnote's stay out by
+        # its letters (text)
+        s1 = [(n, z) for z, n in (ms + digits).items() if 0.62 * T <= z < 0.95 * T and n > text[z]]
     if not s1 or max(s1)[0] < 5:
         return ""
     s1 = max(s1)[1]
-    s2 = [(n, z) for z, n in ms.items() if 0.35 * T <= z < 0.9 * s1]
+    # the scriptscript size, which a page's maths letters rarely reach, is voted by its digits as well (1705.09391 p8:
+    # 4.5 pt from 3 letters against 5.48 from its digits; at 5.5, 3 rows to residual 0)
+    s2 = [(n, z) for z, n in (ms + digits).items() if 0.35 * T <= z < 0.9 * s1]
     if s2 and max(s2)[0] >= 3:
         s2 = max(s2)[1]
     else:

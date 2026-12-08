@@ -5160,6 +5160,28 @@ class JudgeMathSizes(unittest.TestCase):
             ac.append(("n", 0, 0, x + 6, 505, x + 10, 512, "Times-Italic", 6.974))
         self.assertIn("{7}", judge.math_sizes(ac))
 
+    def test_text_face_digits_vote_where_maths_letters_cannot(self):
+        """eqlists 2001.04170 p4 (newtx-Libertine, 9 pt): s_1, s_2 in LinLibertineT at 7.27 bp and too few maths
+        letters in scripts to vote; nothing was declared and 21 digits were flagged"""
+        G = self.glyph
+        base = [G("a", "LinLibertineT", 8.966)] * 400 + [G("x", "LibertineMathMI", 8.966)] * 60
+        got = judge.math_sizes(base + [G("1", "LinLibertineT", 7.273)] * 30)
+        self.assertIn("{9.0000}{9.0000}{7.3}", got)
+        self.assertEqual(judge.math_sizes(base + [G("1", "LinLibertineT", 7.273)] * 3), "", "too few digits")
+        # where the maths letters vote, they decide: a table's small digits (1705.09391 p9, 6.48 bp) do not
+        letters = base + [G("n", "LibertineMathMI7", 7.273)] * 8
+        self.assertIn("{7.3}", judge.math_sizes(letters + [G("4", "LinLibertineT", 6.48)] * 24))
+        # a size design sits at its own size (CMR7 at 7 under 7.3) and mathpazo's Palatino is scaled: neither votes
+        for face, z in (("CMR7", 6.974), ("URWPalladioL-Roma", 7.57)):
+            self.assertEqual(judge.math_sizes(base + [G("1", face, z)] * 30), "", face)
+        # the scriptscript size, which few maths letters reach, the digits vote on too (1705.09391 p8: 3 letters at
+        # 4.5 against 5.48 bp digits)
+        ss = letters + [G("k", "LibertineMathMI5", 4.48)] * 3 + [G("2", "LinLibertineT", 5.479)] * 10
+        self.assertIn("{7.3}{5.5}", judge.math_sizes(ss))
+        # a footnote's digits stay out by its letters
+        self.assertEqual(judge.math_sizes(base + [G("1", "LinLibertineT", 7.273)] * 30
+                                          + [G("e", "LinLibertineT", 7.273)] * 200), "", "footnote")
+
     def test_eulers_8pt_eurm10_is_a_script_design(self):
         # amsfonts' ueur.fd takes eurm10 from 8 pt (arxiv.1407.4737 p18, 11 pt: 40 EURM10 scripts at 7.97 bp beside
         # 34 EURM7 at 6.97 of a 10 pt part); left out as "scaled", 7 pt scripts were declared and its digits flagged
