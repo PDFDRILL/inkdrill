@@ -2424,8 +2424,12 @@ def math_sizes(ac: list) -> str:
     # LatinModernMath at 13.19 pt beside DejaVuSerif at 11.02): set at the text size, 433 of its 445 maths glyphs
     # flagged; at the page's own maths size 119 (MathPix 0.2646 -> 0.0795). Its commonest size is the maths size, its
     # scripts at CM's 0.7 and 0.5 of it
+    # A page whose formulas are classic TeX maths (CMMI, ...) and whose OpenType maths glyphs are a figure's is not
+    # such a page (eqlists 2112.06360 p7: a TikZ figure's TeXGyreBonumMath at 12.3 bp, scaled 3.08; the page's
+    # CMMI10 formulas were set in Latin Modern at 12.38 pt, all 62 glyphs flagged, residual 1.0484)
     otf = collections.Counter(round(c[8], 3) for c in ac if c[8] > 0 and re.search(OTFMATH, c[7]))
-    if otf and sum(otf.values()) >= 5:
+    classic = sum(1 for c in ac if re.search(MATHLETTER, c[7].split("+")[-1]))
+    if otf and sum(otf.values()) >= 5 and sum(otf.values()) > classic:
         M = otf.most_common(1)[0][0]
         if abs(M / T - 1) > OTFMATH_SCALED:
             m = round(t * M / T, 2)                  # the page's ratio over the size the text is set at

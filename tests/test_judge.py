@@ -5871,6 +5871,18 @@ class JudgeFreeFaces(unittest.TestCase):
         self.assertAlmostEqual(float(m[2]) / float(m[1]), 13.188 / 11.017641, delta=0.01)
         self.assertAlmostEqual(float(m[3]) / float(m[2]), 0.7, delta=0.01)
 
+    def test_a_figures_opentype_maths_does_not_size_a_cm_page(self):
+        """eqlists 2112.06360 p7: a TikZ figure's TeXGyreBonumMath at 12.33 bp (scaled 3.08) on a page of CMMI10
+        formulas set them in Latin Modern at 12.38 pt, all 62 glyphs flagged; the page's maths is its CMMI's"""
+        text = [("a", 0, 0, 0, 0, 0, 0, "CMR10", 9.9626)] * 400
+        cmmi = [("t", 0, 0, 0, 0, 0, 0, "CMMI10", 9.9626)] * 89 + [("1", 0, 0, 0, 0, 0, 0, "CMR7", 6.9738)] * 37
+        fig = [("A", 0, 0, 0, 0, 0, 0, "DTOXWP+TeXGyreBonumMath-Regular", 12.33)] * 15
+        got = judge.math_sizes(text + cmmi + fig)
+        self.assertNotIn("lmfm", got)
+        self.assertNotIn("{12.", got)
+        # the other side: the same figure on a page with no classic maths letters is an OpenType maths page
+        self.assertIn("lmfm", judge.math_sizes(text + fig))
+
     def test_opentype_maths_at_text_size_changes_nothing(self):
         self.assertEqual(judge.math_sizes(self.chars(11.017641)), "")
 
