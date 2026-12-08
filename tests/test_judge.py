@@ -5886,6 +5886,17 @@ class JudgeFreeFaces(unittest.TestCase):
     def test_opentype_maths_at_text_size_changes_nothing(self):
         self.assertEqual(judge.math_sizes(self.chars(11.017641)), "")
 
+    def test_mathpazos_scaled_cm_casts_no_size_vote(self):
+        # mathpazo draws cmr10, cmmi10, cmsy10 at 1.042 (eqlists 2004.05631v1: CMSY10 and CMR10 at 10.38 bp beside
+        # Palladio at 9.96; the lines were set at 10.38). Elsewhere CM votes as before
+        ac = ([("x", 0, 0, 0, 0, 0, 0, "URWPalladioL-Ital", 9.9626)] * 4
+              + [("=", 0, 0, 0, 0, 0, 0, "AB+CMR10", 10.3811)] * 5 + [("-", 0, 0, 0, 0, 0, 0, "CMSY10", 10.3811)] * 3)
+        voters, _ = judge.size_voters(ac, pazo=True)
+        self.assertEqual(voters, [True] * 4 + [False] * 8)
+        self.assertEqual(judge.vote_size([c[8] for c, v in zip(ac, voters) if v], True), 9.9626)
+        voters, _ = judge.size_voters(ac)
+        self.assertEqual(voters, [True] * 12)
+
     def test_opentype_maths_casts_no_size_vote(self):
         voters, _ = judge.size_voters(self.chars(13.188))
         self.assertEqual(sum(voters), 40)

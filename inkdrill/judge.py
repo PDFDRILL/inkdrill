@@ -2475,13 +2475,20 @@ def math_sizes(ac: list) -> str:
                    for z in sorted({"%.4f" % set_size(round(e, 4)) for e in exact}))
 
 
-def size_voters(ac: list) -> tuple:
+#: fonts mathpazo's virtual fonts draw at 1.042 (zplmr7t/m/y: cmr10, cmmi10, cmsy10 FONTAT 1.042): on its page they
+#: stand 4% above the line's size (eqlists 2004.05631v1: CMSY10 and CMR10 at 10.38 bp beside Palladio at 9.96; the
+#: lines were set at 10.38, every letter and symbol 4% large and flagged)
+PAZO_SCALED = r"(?:^|\+)CM(?:R|MI|SY)\d"
+
+
+def size_voters(ac: list, pazo: bool = False) -> tuple:
     """which page glyphs vote on their line's size (`vote_size`), and the page's size for a line none of whose glyphs
     votes: its commonest size among named fonts (10.0 with none). A nameless Type 3 font's size is the Tf size times
     its FontMatrix (dvips's bitmaps through Ghostscript 9.22: 0.12 for 10.95 pt CM, the glyph procedures 100 units to
     the em); the PDF defines no em for it, so it does not vote (T-0158 J2, arxiv.0910.1368 p12: its lines were set
     at 0.12 pt, and 545 of 590 bitmap glyphs flagged)"""
-    voters = [not re.search(SIZEVOTE_SKIP, c[7]) and not TYPE3_NAMELESS.fullmatch(c[7]) for c in ac]
+    voters = [not re.search(SIZEVOTE_SKIP, c[7]) and not TYPE3_NAMELESS.fullmatch(c[7])
+              and not (pazo and re.search(PAZO_SCALED, c[7])) for c in ac]
     named = collections.Counter(round(c[8], 4) for c in ac if c[8] > 0 and not TYPE3_NAMELESS.fullmatch(c[7]))
     return voters, (named.most_common(1)[0][0] if named else 10.0)
 
@@ -3978,7 +3985,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     cgrid = collections.defaultdict(list)          # glyphs by the cell of their centre, in page order
     for ci, c in enumerate(ac):
         cgrid[(int((c[3] + c[5]) / 2 * S // 256), int((c[4] + c[6]) / 2 * S // 256))].append(ci)
-    nomath, page_size_pt = size_voters(ac)
+    nomath, page_size_pt = size_voters(ac, MATHPAZO in (pre or ""))
     for ln in lv:
         b = box(ln)
         near = sorted(ci for gx in range(int(b[0] // 256), int(b[2] // 256) + 1)
