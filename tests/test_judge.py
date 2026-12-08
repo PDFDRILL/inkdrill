@@ -4068,6 +4068,86 @@ class JudgeNonEmbeddedSnap(unittest.TestCase):
 FIXTURE_T3 = os.path.join(os.path.dirname(__file__), "fixtures", "type3-mpl.pdf")
 
 
+FIXTURE_TNR = os.path.join(os.path.dirname(__file__), "fixtures", "nonembedded-tnr.pdf")
+
+
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS + ()) and os.path.exists(judge.INKCMP),
+                     "needs " + ", ".join(TOOLS) + " and build/inkcmp")
+class JudgeStandInTells(unittest.TestCase):
+    """in a face TeX cannot set (TimesNewRomanPSMT), a pair of two characters whose page character its glyph name
+    does not confirm counted as nothing: the stand-in's ink says nothing by itself (lib_1d64dbbf9e45 p4: a planted
+    1422 -> l422, solid 166, kind -). The stand-in's own glyph of the page's character, from its full TeX-tree
+    program, meets the page's ink nearer than the reading's glyph does, and that tells (`stand_in_tells`). Fixture:
+    tools/make_nonembedded_fixture.py's second page, "Page 1422 of the report" 4 times; the reading sets no 1 at all,
+    so its subset holds none"""
+
+    def kinds(self, misread: bool):
+        d = tempfile.mkdtemp(prefix="test-judge-tnr-", dir=os.environ.get("TMPDIR"))
+        real = judge.twin_strict
+        judge.twin_strict = lambda t, tb, ga: False      # no glyph name confirms the page's 1 (as on the real page)
+        try:
+            st = judge.stext(FIXTURE_TNR, "1")
+            wpt, hpt = judge.page_size(FIXTURE_TNR, 1)
+            k = 200 / 72
+            lines = []
+            for blk in re.findall(r"<line [^>]*>.*?</line>", st, re.S):
+                cs = [(c, [float(v) for v in q.split()]) for c, q in re.findall(r'<char c="(.*?)" quad="([^"]+)"', blk)]
+                xs = [v for _, q in cs for v in q[0::2]]
+                ys = [v for _, q in cs for v in q[1::2]]
+                t = "".join(c for c, _ in cs).strip()
+                lines.append({"type": "text", "text": t.replace("1422", "l422") if misread else t, "region": {
+                    "top_left_x": int(min(xs) * k) - 2, "top_left_y": int(min(ys) * k) - 2,
+                    "width": int((max(xs) - min(xs)) * k) + 4, "height": int((max(ys) - min(ys)) * k) + 4}})
+            lj = os.path.join(d, "r.lines.json")
+            with open(lj, "w") as fh:
+                json.dump({"pages": [{"page": 1, "page_width": round(wpt * k), "page_height": round(hpt * k),
+                                      "lines": lines}]}, fh)
+            out = io.StringIO()
+            judge.judge(FIXTURE_TNR, 1, lj, os.path.join(d, "w"), out=out, route="glyph", setter=False)
+            rows = [ln.split() for ln in out.getvalue().splitlines() if ln.startswith("G ")]
+            return [(r[2], r[3], r[-1]) for r in rows if r[2] != r[3] or r[-1] in ("g", "s")]
+        finally:
+            judge.twin_strict = real
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_a_misread_1_counts(self):
+        self.assertEqual(self.kinds(True), [("1", "l", "g")] * 4)
+
+    def test_without_the_rule_it_counted_as_nothing(self):
+        real = judge.stand_in_tells
+        judge.stand_in_tells = lambda *a: False
+        try:
+            self.assertEqual(self.kinds(True), [("1", "l", "-")] * 4)
+        finally:
+            judge.stand_in_tells = real
+
+    def test_a_right_reading_stays_clean(self):
+        self.assertEqual(self.kinds(False), [])
+
+
+class StandInTellsUnit(unittest.TestCase):
+    """the rule's arithmetic: the stand-in's page character at most half the reading glyph's solid and THRESHOLD
+    below it; never for one character, a face TeX can set, or a case pair (`same_letter`)"""
+
+    def test_nearer_tells(self):
+        self.assertTrue(judge.stand_in_tells((287, 166, 287), [("stand", 0)], "1", "l", "TimesNewRomanPSMT"))
+
+    def test_not_nearer_by_half(self):
+        self.assertFalse(judge.stand_in_tells((287, 166, 287), [("stand", 84)], "1", "l", "TimesNewRomanPSMT"))
+
+    def test_not_by_threshold(self):
+        self.assertFalse(judge.stand_in_tells((10, 6, 10), [("stand", 0)], "1", "l", "TimesNewRomanPSMT"))
+
+    def test_no_stand_in(self):
+        self.assertFalse(judge.stand_in_tells((287, 166, 287), [], "1", "l", "TimesNewRomanPSMT"))
+
+    def test_settable_face(self):
+        self.assertFalse(judge.stand_in_tells((287, 166, 287), [("stand", 0)], "1", "l", "CMR10"))
+
+    def test_same_character(self):
+        self.assertFalse(judge.stand_in_tells((287, 166, 287), [("stand", 0)], "l", "l", "TimesNewRomanPSMT"))
+
+
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS + ("pdffonts",)) and os.path.exists(judge.INKCMP),
                      "needs " + ", ".join(TOOLS) + ", pdffonts and build/inkcmp")
 class JudgeType3Snap(unittest.TestCase):

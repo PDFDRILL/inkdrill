@@ -1580,6 +1580,7 @@ def glyph_scores(side_a: tuple, side_b, spec_b, bpdf: str, ac: list, work: list,
     jobs, keys, origin = [], [], []                 # origin: per job A's (X, Y) and font name
     cands, FC = collections.defaultdict(list), None     # per wildcard pair: (character, job) of each candidate
     cand_jobs = set()                               # their jobs: read for their shape only
+    stand = {}                                      # (line, pair) -> the job of the stand-in's page character
     names = {}                                      # (line, pair) -> the glyph names (A, B), for glyph_face
     fname = lambda f: f.split("+")[-1]
     t3c = []
@@ -1676,6 +1677,18 @@ def glyph_scores(side_a: tuple, side_b, spec_b, bpdf: str, ac: list, work: list,
                         origin.append((X, Y, fname(pa[7])))
                         cands[(i, k)].append((ch, len(jobs) - 1))
                         cand_jobs.add(len(jobs) - 1)
+            # a face TeX cannot set, two characters, the page's not confirmed by its glyph name: the stand-in's own
+            # glyph of the PAGE's character at the same place, read for its shape (`stand_in_tells`)
+            ca, cbb = html.unescape(pa[0]), html.unescape(pbb[0])
+            if (isinstance(sb, tuple) and not ink_b and ca != cbb and len(ca) == 1 and unsettable(pa[7])
+                    and not wild(pa[7]) and setter_mod.agl().get(ca)):
+                if FC is None:
+                    FC = CandidateFonts(1 + max(list(FA.ids()) + list(FB.ids()) + [-1]))
+                full = setter_mod.tex_type1(fname(pbb[7]))   # the reading's subset may lack the page's character
+                ids = ([FC.add(full)] if full else []) + list(sb[0])
+                jobs.append((sa, (ids, setter_mod.agl()[ca], sb[2], X, Y), win, adds))
+                origin.append((X, Y, fname(pa[7])))
+                stand[(i, k)] = len(jobs) - 1
     need = any(j[0] is None for j in jobs)        # an A side that is the page's ink from the start
     pagebs = []
     if inkb:                                         # the reading's pages its ink sides read, at 400 dpi
@@ -1717,6 +1730,9 @@ def glyph_scores(side_a: tuple, side_b, spec_b, bpdf: str, ac: list, work: list,
         scores[key] = r[j]
     near = {key: [(ch, r[j][5]) for ch, j in v if not isinstance(r[j], str) and len(r[j]) >= 6 and r[j][5] >= 0]
             for key, v in cands.items()}
+    for key, j in stand.items():                    # read as a pair is, by its solid: (character, solid)
+        if not isinstance(r[j], str):
+            near.setdefault(key, []).append(("stand", r[j][1]))
     bp = bjob.result() if bjob else {}
     pool.shutdown()
     return scores, ink, {p - 1 - bo: v for p, v in bp.items()}, names, near
@@ -2237,16 +2253,39 @@ def wild_shape(r: tuple, near, tb: str) -> int:
     return max(0, min(right) - min(wrong)) if right and wrong else 0
 
 
+def stand_in_tells(r: tuple, near, t: str, tb: str, fa: str) -> bool:
+    """in a face TeX cannot set, a pair of two characters whose page character its glyph name does not confirm: the
+    stand-in's glyph of the PAGE's character, drawn where the reading's was (("stand", its solid) in `near`), meets
+    the page's ink with at most half the reading glyph's solid, and THRESHOLD fewer. Then the page's character is
+    the page's and the reading's another (lib_1d64dbbf9e45 p4: a planted 1422 -> l422 in TimesNewRomanPSMT, solid
+    166, counted as nothing: the stand-in's ink says nothing by itself, its same-character pairs reach solid 291 at
+    p99 on the 157 sets, but its 1 against its l does)"""
+    a, b = html.unescape(t), html.unescape(tb)
+    if a == b or not unsettable(fa) or same_letter(t, tb, "", ""):
+        return False
+    alt = [d for ch, d in near if ch == "stand"]
+    return bool(alt) and alt[0] * 2 <= r[1] and r[1] - alt[0] >= THRESHOLD
+
+
 class CandidateFonts:
     """the TeX tree's Type 1 programs of CANDIDATES, as font ids after `base` for `inkcmp glyphs`"""
     def __init__(self, base: int):
         names = sorted({f for f, _, _ in CANDIDATES})
         paths = kpse.which(*[n + ".pfb" for n in names]).split()
         self.by = {os.path.basename(pth)[:-4]: base + i for i, pth in enumerate(paths)}
+        self.base = base
         self.files = {base + i: pth for i, pth in enumerate(paths)}
 
     def ids(self):
         return dict(self.files)
+
+    def add(self, path: str) -> int:
+        """the id of a further Type 1 program (`stand_in_tells`: the full TeX-tree program of the reading's font,
+        whose subset may lack the page's character), added once"""
+        if path not in self.by:
+            self.by[path] = max(list(self.files) + [self.base - 1]) + 1
+            self.files[self.by[path]] = path
+        return self.by[path]
 
 
 def mathtime_scripts(ac: list, T: float) -> list:
@@ -4226,6 +4265,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 # reading error; MathPix's plain lowercase Figure stays strict
                 trusted = twin_strict(t, tb, ga) and not (
                     "\\textsc" in ln.get("text", "") and html.unescape(t) == html.unescape(tb).upper())
+                if not trusted and shape is None and stand_in_tells(r, near.get((i, k), ()), t, tb, fa):
+                    trusted = True
                 flag = glyph_flag(so, holes, t, tb, trusted, pc) if shape is None else shape >= MARGIN
                 # measured where the page's own program drew BOTH sides: a face in own_fams that the reading set in
                 # maths (\\mathrm{K}: TeX's maths roman, not the page's Times Ten) is two designs again (held-out
