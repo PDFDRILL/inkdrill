@@ -882,13 +882,16 @@ class JudgeSetter(unittest.TestCase):
     def test_a_newtx_libertine_page_of_cm_digits_reads_clean(self):
         """an older newtxmath[libertine] (acmart, eqlists 2107.03771): Libertine maths letters, digits and \\sin in
         OT1 cmr at ot1cmr.fd's own sizes (scripts 7.3 pt, cmr7 at 7). A right reading flags nothing; with today's
-        Libertine digits they flag (style on the page, glyph here), with cmr scaled to 7.3 pt as fix-cm does (glyph)"""
-        page = ("\\usepackage{libertine}\\usepackage[libertine]{newtxmath}\n"
+        Libertine digits they flag (style on the page, glyph here), with cmr scaled to 7.3 pt as fix-cm does (glyph).
+        That newtx had no optical-size symbol metrics (nonewtxmathopt): the reading asks for it before newtxmath loads"""
+        page = ("\\usepackage{libertine}\\usepackage[libertine,nonewtxmathopt]{newtxmath}\n"
                 "\\DeclareSymbolFont{operators}{OT1}{cmr}{m}{n}\n"
                 + "".join("\\DeclareMathSymbol{%d}{\\mathalpha}{operators}{`%d}" % (k, k) for k in range(10))
                 + "\n\\DeclareMathSizes{9}{9}{7.3}{5.5}\n")
         line = "$x_{12}^{n} + y_{k2} = 20 + \\sin a_{0b} - 3_{4_{5}} + 2^{2^{2}} + e^{x_{20}} + 7_{3_{0}}$"   # script letters: the page's 7.3 and 5.5 pt
         cm, fx = judge.CM_OPERATORS, judge.CM_OPERATORS
+
+        pres = []
 
         def run(ops):
             judge.CM_OPERATORS = ops
@@ -896,10 +899,14 @@ class JudgeSetter(unittest.TestCase):
                 with tempfile.TemporaryDirectory(prefix="test-judge-cmop-", dir=os.environ.get("TMPDIR")) as d:
                     res, _ = _accent_case(d, "c", "{\\fontsize{9}{11}\\selectfont " + line + " and " + line + "}",
                                           line + " and " + line, page, route="glyph")
+                    with open(os.path.join(d, "c", "w", "lines.tex")) as fh:
+                        pres.append(fh.read().split("\\begin{document}")[0])
                 return res["glyph"], res["style"]
             finally:
                 judge.CM_OPERATORS = cm
         self.assertEqual(run(cm), (0, 0))
+        self.assertIn(judge.NEWTX_NOOPT, pres[0])
+        self.assertLess(pres[0].index(judge.NEWTX_NOOPT), pres[0].index("{newtxmath}"), "before newtxmath loads")
         self.assertGreaterEqual(sum(run("")), 3, "Libertine's digits")
         scaled = re.sub(r"\\DeclareFont.*?\{\}(?=\\DeclareSymbolFont)", "", fx).replace("cmrfixed", "cmr")
         self.assertNotIn("DeclareFont", scaled)
@@ -2870,6 +2877,37 @@ class RectsMacros(unittest.TestCase):
                 rects.packages({"macros": bad})
         for good in ("\\def\\inputs{x}", "\\newcommand\\reader{r}", "\\def\\a{\\%}"):
             rects.packages({"macros": good})                       # a longer name is not the refused command
+
+    def test_a_maths_skip_in_mu_is_assigned_not_setlength(self):
+        """eqlists e2e29c5 writes the author's layout settings as \\setlength; calc's \\setlength (loaded by physics,
+        mathtools) refuses mu, so a muskip is set by assignment, in either spelling, with its plus and minus.
+        Lengths in pt and \\arraystretch are left as written"""
+        mac = ("\\renewcommand{\\arraystretch}{1.33}\\setlength{\\thinmuskip}{3mu}"
+               "\\setlength\\medmuskip{4mu plus 2mu minus 4mu}\\setlength{\\thickmuskip}{5mu}"
+               "\\setlength{\\arraycolsep}{3pt}")
+        got = rects.packages({"macros": mac})
+        self.assertNotIn("muskip}", got)
+        for want in ("\\thinmuskip=3mu\\relax ", "\\medmuskip=4mu plus 2mu minus 4mu\\relax ",
+                     "\\thickmuskip=5mu\\relax ", "\\renewcommand{\\arraystretch}{1.33}",
+                     "\\setlength{\\arraycolsep}{3pt}"):
+            self.assertIn(want, got)
+
+    @unittest.skipUnless(shutil.which("pdflatex"), "needs pdflatex")
+    def test_the_assigned_skips_compile_where_calc_is_loaded(self):
+        """the rewritten cell compiles beside calc, and sets the skip; the \\setlength cell does not compile"""
+        mac = "\\setlength{\\thinmuskip}{3mu}\\setlength{\\medmuskip}{4mu plus 2mu minus 4mu}"
+        with tempfile.TemporaryDirectory(prefix="test-judge-rects-mu-", dir=os.environ.get("TMPDIR")) as d:
+            for name, pre in (("raw", "\\makeatletter " + mac + "\\makeatother "), ("ours", rects.packages({"macros": mac}))):
+                with open(os.path.join(d, name + ".tex"), "w") as fh:
+                    fh.write("\\documentclass{article}\\usepackage{calc}" + pre +
+                             "\\begin{document}\\typeout{MU=\\the\\medmuskip}$a+b$\\end{document}\n")
+                r = subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", name + ".tex"],
+                                   cwd=d, capture_output=True, text=True)
+                if name == "raw":
+                    self.assertNotEqual(r.returncode, 0, "calc refuses mu")
+                else:
+                    self.assertEqual(r.returncode, 0, r.stdout[-800:])
+                    self.assertIn("MU=4.0mu plus 2.0mu minus 4.0mu", r.stdout)
 
     def test_euscript_and_scalerel(self):
         self.assertEqual(rects.packages({"packages": "euscript,scalerel"}),

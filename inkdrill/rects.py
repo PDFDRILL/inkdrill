@@ -127,8 +127,15 @@ def packages(r: dict) -> str:
         raise ValueError("macros: a % comment, which would swallow the rest of the one-line cell")
     if MACRO_REFUSED.search(mac):
         raise ValueError("macros: %s is not allowed" % MACRO_REFUSED.search(mac)[0])
+    mac = MUSKIP_SET.sub(r"\\\1=\2\\relax ", mac)
     return ("".join("\\usepackage{%s}" % p for p in names) + "".join(alphabet(a) for a in dict.fromkeys(alpha))
             + ("\\makeatletter " + mac + "\\makeatother " if mac else ""))
+
+
+#: \setlength of a maths skip in mu, as eqlists writes the author's layout settings into `macros` (e2e29c5: 2303.13542v1
+#: 3/4/5mu, 2410.10147 with plus and minus): set by assignment, since calc's \setlength (physics, mathtools pages)
+#: refuses mu ("`m' invalid at this point") and the rest of the preamble fails with it
+MUSKIP_SET = re.compile(r"\\setlength\s*\{?\\((?:thin|med|thick)muskip)\}?\s*\{([^{}]*)\}")
 
 
 def alphabet(line: str) -> str:

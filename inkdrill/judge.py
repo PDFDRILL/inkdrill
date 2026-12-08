@@ -274,6 +274,10 @@ EULERVM = r"\usepackage{eulervm}"
 #: Libertine's, 473 digits flagged on 55 rows): its operators font is OT1 cmr, and its digits the operators font's
 #: again (today's [libertine] takes them from `letters`). In ot1cmr.fd's own sizes, which fix-cm makes scalable: the
 #: page's scripts are 7.3 and 5.5 pt and its cmr7/cmr5 there 7 and 5 (LaTeX takes the nearest size it lists)
+#: and that older newtx had no optical-size symbol metrics: today's ntxsy7 and ntxsy5 give the minus an italic
+#: correction of 0.04 em, a kern after every script minus the page does not have (2107.03771 p13, C^i_{i-1} 0.29 pt
+#: wide, its \\overbrace one piece longer)
+NEWTX_NOOPT = r"\PassOptionsToPackage{nonewtxmathopt}{newtxmath}"
 CM_OPERATORS = (r"\DeclareFontFamily{OT1}{cmrfixed}{\hyphenchar\font45 }"
                 r"\DeclareFontShape{OT1}{cmrfixed}{m}{n}{<5><6><7><8><9><10><12>gen*cmr<10.95>cmr10<14.4>cmr12"
                 r"<17.28><20.74><24.88>cmr17}{}"
@@ -1013,6 +1017,7 @@ def font_preamble(pdf: str, page: int) -> tuple[str, str]:
     if (any(re.search(r"newtxmath", x) for x in pre)
             and any(n for (f, k), n in kinds.items() if k == "D" and re.match(r"CMR\d", f))):
         pre.append(CM_OPERATORS)
+        pre.insert(next(j for j, x in enumerate(pre) if re.search(r"newtxmath", x)), NEWTX_NOOPT)
     if any(re.search(TIMES_ITALIC, n) for n in glyphs) and not any(re.match(r"CMTI\d", n) for n in glyphs):
         pre.append(MATHIT_PTM)                        # the page's \mathit is its Times italic, not CMTI
     if any(re.match(r"CMTT\d", n) for n in glyphs):   # the page's typewriter is OT1 Computer Modern: T1's is cm-super,
