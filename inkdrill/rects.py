@@ -2,7 +2,7 @@
 
 Input, one row per rectangle, tab-separated, `#` lines skipped:
 
-    source  doc  page  obj_id  x0  y0  x1  y1  latex  pdf  [packages  [alphabets]]
+    source  doc  page  obj_id  x0  y0  x1  y1  latex  pdf  [packages  [alphabets  [macros]]]
 
 The box is in PDF points in the page's CropBox frame, y down from the top (MathPix's and the board's frame). `latex`
 is the reader's LaTeX for the rectangle. Without math delimiters it is set as display maths (`\\[ ... \\]`), with
@@ -20,6 +20,14 @@ A row the packages make NOT_COMPILED is judged again without them (retry).
 digits in each argument, nothing else), separated by blanks, after the packages (2103.01507's
 `\\DeclareMathAlphabet{\\mathstscr}{LS1}{stixscr}{m}{n}`; drillgroup eq_calibrate.author_alphabets writes them so).
 Anything else in the column makes the row ERROR. Its glyphs are compared by ink like any other.
+
+`macros`, optional: the author's definitions the LaTeX uses (\\newcommand, \\def, \\DeclareMathOperator, ...), closed
+over the macros they call, in source order (eqlists-37 and the coordinator, drillgroup 0356fd0e: 167 rectangles were
+NOT_COMPILED on "Undefined control sequence", 5 of a sample of 10 on author macros such as 1503.00301's \\abs with
+\\@ifstar). Set after the alphabets inside \\makeatletter ... \\makeatother. The cell is one line, as `latex` is: an
+exporter writes a newline as a space, so it holds no % comment (an escaped \\% is kept); and nothing that reads or
+writes a file or loads a package (MACRO_REFUSED). Either makes the row ERROR. A row the macros make NOT_COMPILED (a
+name the judge's preamble already defines) is judged again without packages, alphabets and macros, as for packages.
 
 Each rectangle is a one-line reading of its page: a lines.json holding one `math` line whose region is the rectangle.
 `judge_batch` judges it on the glyph route, the board's judge: the page glyphs whose centre lies in the rectangle
@@ -52,11 +60,17 @@ import subprocess
 from . import judge
 
 COLS = ("source", "doc", "page", "obj_id", "x0", "y0", "x1", "y1", "latex", "pdf")
-OPTIONAL = ("packages", "alphabets")
+OPTIONAL = ("packages", "alphabets", "macros")
 #: the author packages a row may load: maths macros and environments, never a font package
 PACKAGES = ("bm", "xspace", "tensor", "graphicx", "xy", "bbm", "physics", "cancel", "mathtools", "slashed", "siunitx",
             "tikz-cd", "breqn", "blkarray", "mathrsfs", "dsfont", "stmaryrd", "xcolor",
-            "commath")                                   # \dif \norm \abs \od \pd (1611.03955: 40 rectangles)
+            "commath",                                   # \dif \norm \abs \od \pd (1611.03955: 40 rectangles)
+            "euscript",                                  # \EuScript (arxiv.2103.01507, eqlists-37)
+            "scalerel")                                  # \scalerel* in an operator (arxiv.2012.15581, eqlists-37)
+#: what a macros cell may not hold: file access, a shell, a package or a document boundary
+MACRO_REFUSED = re.compile(r"\\(?:write|immediate|openout|openin|read|input|include|InputIfFileExists|"
+                           r"usepackage|RequirePackage|documentclass|special|pdfobj|pdffile|directlua)(?![A-Za-z])"
+                           r"|\\(?:begin|end)\s*\{document\}")
 #: one author alphabet declaration, normalised (drillgroup eq_calibrate.ALPHABET's form)
 ALPHABET = re.compile(r"\\DeclareMathAlphabet\{\\[A-Za-z]+\}(?:\{[A-Za-z0-9]+\}){4}")
 OUT_COLS = ("source", "doc", "page", "obj_id", "x0", "y0", "x1", "y1", "status", "residual", "glyph", "unpaired_A",
@@ -97,8 +111,9 @@ def reading(r: dict) -> dict:
 
 
 def packages(r: dict) -> str:
-    """the row's author packages and alphabets as preamble lines, in its order, each once; ValueError for a package
-    not in PACKAGES or an alphabet column that is not ALPHABET lines"""
+    """the row's author packages, alphabets and macros as preamble lines, in its order, each once; ValueError for a
+    package not in PACKAGES, an alphabet column that is not ALPHABET lines, or a macros cell with a comment or a
+    refused command"""
     names = list(dict.fromkeys(p.strip() for p in r.get("packages", "").split(",") if p.strip()))
     bad = [p for p in names if p not in PACKAGES]
     if bad:
@@ -107,7 +122,13 @@ def packages(r: dict) -> str:
     bad = [a for a in alpha if not ALPHABET.fullmatch(a)]
     if bad:
         raise ValueError("alphabets: not a \\DeclareMathAlphabet line: %s" % " ".join(bad))
-    return "".join("\\usepackage{%s}" % p for p in names) + "".join(alphabet(a) for a in dict.fromkeys(alpha))
+    mac = r.get("macros", "").strip()
+    if re.search(r"(?<!\\)(?:\\\\)*%", mac):
+        raise ValueError("macros: a % comment, which would swallow the rest of the one-line cell")
+    if MACRO_REFUSED.search(mac):
+        raise ValueError("macros: %s is not allowed" % MACRO_REFUSED.search(mac)[0])
+    return ("".join("\\usepackage{%s}" % p for p in names) + "".join(alphabet(a) for a in dict.fromkeys(alpha))
+            + ("\\makeatletter " + mac + "\\makeatother " if mac else ""))
 
 
 def alphabet(line: str) -> str:

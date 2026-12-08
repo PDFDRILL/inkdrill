@@ -2488,7 +2488,7 @@ class RectsUnit(unittest.TestCase):
                 with self.assertRaises(ValueError, msg=bad):
                     rects.packages({"packages": "", "alphabets": bad})
             with open(p, "a") as fh:
-                fh.write("s\td\t1\to1\t1\t2\t3\t4\tx\tx.pdf\tbm\t\textra\n")
+                fh.write("s\td\t1\to1\t1\t2\t3\t4\tx\tx.pdf\tbm\t\t\\def\\a{b}\textra\n")   # 14 columns
             with self.assertRaises(ValueError):
                 rects.read_rows(p)
 
@@ -2744,6 +2744,60 @@ class JudgeRects(unittest.TestCase):
             with open(tsv, "w") as fh:
                 for src, al in (("none", ""), ("alpha", alpha)):
                     fh.write("\t".join([src, "fx", "1", src] + ["%.2f" % v for v in b] + [eq, pdf, "", al]) + "\n")
+            none, got = rects.judge_rects(tsv, os.path.join(d, "w"))
+            self.assertEqual(none["status"], "NOT_COMPILED", none)
+            self.assertEqual((got["status"], got["residual"]), ("OK", "0.0000"), got)
+
+
+class RectsMacros(unittest.TestCase):
+    """the optional thirteenth column: the author's macro definitions, after packages and alphabets, in
+    \\makeatletter; a comment or a command that reads, writes or loads is refused for its row only"""
+
+    def test_the_cell(self):
+        mac = "\\DeclareMathOperator\\Ln{Ln} \\newcommand{\\<}{\\langle}"
+        self.assertEqual(rects.packages({"packages": "bm", "macros": mac}),
+                         "\\usepackage{bm}\\makeatletter " + mac + "\\makeatother ")
+        self.assertEqual(rects.packages({"macros": "  "}), "")
+        self.assertEqual(rects.packages({"macros": "\\def\\pct{50\\%}"}),
+                         "\\makeatletter \\def\\pct{50\\%}\\makeatother ", "an escaped % is kept")
+        for bad in ("\\def\\a{1} % note", "\\def\\a{1}\\\\% note", "\\immediate\\write18{ls}", "\\input{x}",
+                    "\\openout3=x", "\\usepackage{times}", "\\RequirePackage{x}", "\\begin{document}"):
+            with self.assertRaises(ValueError, msg=bad):
+                rects.packages({"macros": bad})
+        for good in ("\\def\\inputs{x}", "\\newcommand\\reader{r}", "\\def\\a{\\%}"):
+            rects.packages({"macros": good})                       # a longer name is not the refused command
+
+    def test_euscript_and_scalerel(self):
+        self.assertEqual(rects.packages({"packages": "euscript,scalerel"}),
+                         "\\usepackage{euscript}\\usepackage{scalerel}")
+
+    @unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and os.path.exists(judge.INKCMP),
+                         "needs " + ", ".join(TOOLS) + " and build/inkcmp")
+    def test_author_macros(self):
+        """an operator and a macro of the author's: without the cell the row does not compile, with it it reads 0"""
+        # eqlists' form (d2f7aa0): each definition after \\let\\X\\relax, so a name the preamble has (\\< is LaTeX's)
+        # cannot fail
+        mac = "\\let\\Ln\\relax \\DeclareMathOperator\\Ln{Ln} \\let\\<\\relax \\newcommand{\\<}{\\langle}" \
+              " \\def\\@pair#1{(#1)} \\let\\pair\\relax \\newcommand\\pair{\\@pair}"
+        with tempfile.TemporaryDirectory(prefix="test-judge-rects-mac-") as d:
+            eq = "\\Ln \\< x \\rangle + \\pair{y} = z"
+            with open(os.path.join(d, "page.tex"), "w") as fh:
+                fh.write("\\documentclass[10pt]{article}\n\\usepackage{amsmath}\\makeatletter " + mac +
+                         "\\makeatother\\pagestyle{empty}\n\\begin{document}\nText above.\n\\[" + eq +
+                         "\\]\nMore text.\n\\end{document}\n")
+            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                           capture_output=True, check=True)
+            pdf = os.path.join(d, "page.pdf")
+            x = subprocess.run(["pdftotext", "-bbox-layout", pdf, "-"], capture_output=True, text=True,
+                               check=True).stdout
+            bs = sorted((tuple(float(v) for v in m) for m in WORD.findall(x)), key=lambda v: v[1])
+            mid = bs[1:-1]
+            b = (min(v[0] for v in mid) - 2, min(v[1] for v in mid) - 2, max(v[2] for v in mid) + 2,
+                 max(v[3] for v in mid) + 2)
+            tsv = os.path.join(d, "r.tsv")
+            with open(tsv, "w") as fh:
+                for src, m in (("none", ""), ("macros", mac)):
+                    fh.write("\t".join([src, "fx", "1", src] + ["%.2f" % v for v in b] + [eq, pdf, "", "", m]) + "\n")
             none, got = rects.judge_rects(tsv, os.path.join(d, "w"))
             self.assertEqual(none["status"], "NOT_COMPILED", none)
             self.assertEqual((got["status"], got["residual"]), ("OK", "0.0000"), got)
