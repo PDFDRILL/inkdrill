@@ -837,6 +837,46 @@ class JudgeSetter(unittest.TestCase):
             _accent_case(d, "eu", "Some $x + y$ text.", "x", "\\usepackage{eulervm}\n")
             self.assertIn("\\usepackage{eulervm}", judge.font_preamble(os.path.join(d, "eu", "page.pdf"), 1)[1])
 
+    def test_eulers_size_boundaries_are_the_pages(self):
+        """eulervm takes zeurm10 from 9 pt; a page that prints EURM10 at 8 pt (amsfonts' ueur.fd, arxiv.1407.4737
+        p12) gets its own boundaries; a page in eulervm's own map gets none"""
+        old = judge.stext
+        f = lambda n, z: '<font name="AB+%s" size="%s"><char c="x" x="1"/>' % (n, z)
+        try:
+            judge.stext = lambda pdf, pages: f("EURM10", "10.9091") + f("EURM10", "7.9701") + f("EURM7", "5.9776")
+            got = judge.euler_sizes("p.pdf", 1)
+            self.assertIn("{U}{zeur}{m}{n}{<-6> zeurm5 <6-8> zeurm7 <8-> zeurm10}", got)
+            self.assertIn("{U}{zeur}{b}{n}{<-6> zeurb5 <6-8> zeurb7 <8-> zeurb10}", got)
+            judge.stext = lambda pdf, pages: f("EURM10", "9.9626") + f("EURM7", "6.9738") + f("EURM5", "4.9813")
+            self.assertEqual(judge.euler_sizes("p.pdf", 1), "")
+            judge.stext = lambda pdf, pages: f("EURM10", "9.9626") + f("EURM10", "4.9813")   # EURM10 at every size
+            self.assertIn("{<-5> zeurm5 <5-> zeurm10}", judge.euler_sizes("p.pdf", 1))
+            judge.stext = lambda pdf, pages: f("CMMI10", "7.9701")
+            self.assertEqual(judge.euler_sizes("p.pdf", 1), "")
+        finally:
+            judge.stext = old
+
+    @unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and os.path.exists(judge.INKCMP),
+                         "needs " + ", ".join(TOOLS) + " and build/inkcmp")
+    def test_an_amsfonts_euler_page_reads_clean(self):
+        """euler.sty (amsfonts' ueur.fd, Euler's digits) at 12 pt: scripts at 8 pt in EURM10, digits in EURM10, as on
+        arxiv.1407.4737 p12. A right reading flags nothing; without the page's boundaries its scripts flag (eulervm's
+        zeurm7), without euler-digits its digits do (roman)"""
+        def run(sizes=True, digits=True):
+            rs, rd = judge.euler_sizes, judge.EULER_DIGITS
+            judge.euler_sizes = rs if sizes else (lambda pdf, page: "")
+            judge.EULER_DIGITS = rd if digits else ""
+            try:
+                with tempfile.TemporaryDirectory(prefix="test-judge-eur-", dir=os.environ.get("TMPDIR")) as d:
+                    res, _ = _accent_case(d, "e", "{\\large $a_{k}^{n} + b_{k-2} = 0 + 1$ and $x_{n}$}",
+                                          "$a_{k}^{n}+b_{k-2}=0+1$ and $x_{n}$", "\\usepackage{euler}\n", route="glyph")
+                return res["glyph"], res["style"]
+            finally:
+                judge.euler_sizes, judge.EULER_DIGITS = rs, rd
+        self.assertEqual(run(), (0, 0))
+        self.assertGreaterEqual(run(sizes=False)[0], 3)
+        self.assertGreaterEqual(run(digits=False)[1], 2)
+
     def test_a_mathptmx_page_is_set_with_mathptmx(self):
         """maths letters in Times italic, digits in Times, CM only for symbols: mathptmx (held-out2 lib:7d0e122ab412
         p391); Times text with CM maths keeps CM (board 0864 p4), and so does a CM page"""

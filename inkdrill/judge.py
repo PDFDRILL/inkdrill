@@ -268,6 +268,10 @@ OT1_SC = r"\DeclareTextFontCommand{\textsc}{\fontencoding{OT1}\scshape}"
 #: there, other designs (held-out DKT05 p4, a 9 pt page: MathPix's correct \sum flagged at xor 127; lib:75d36b26d9b3
 #: p11: a \left( at xor 171 -> 4)
 CMEX_SCALED = r"\DeclareFontShape{OMX}{cmex}{m}{n}{<-> cmex10}{}"
+EULERVM = r"\usepackage{eulervm}"
+#: the page's maths digits in Euler (EURM draws a digit): eulervm takes them from the text roman unless told
+#: (arxiv.1407.4737 p12: its 0 and 1 in EURM10, the reading's in Palladio, 7 style findings)
+EULER_DIGITS = r"\PassOptionsToPackage{euler-digits}{eulervm}"
 #: the double quotes on a page that prints OT1 Computer Modern (CMR, no cm-super): its TeX set `` and '' from cmr's
 #: own glyphs (OT1 92 and 34); the judge's T1 sets them from cm-super's SFRM, another design (cmr10 against sfrm1000:
 #: xor 88, solid 21 at 10 pt; board 2103.01507 p118: a reading's correct quotes flagged at solid 58 and 9). The single
@@ -967,6 +971,8 @@ def font_preamble(pdf: str, page: int) -> tuple[str, str]:
     fam = fams.most_common(1)[0][0] if fams else "cm"
     pre = [next(p for _, p, f in FAMILIES if f == fam)]
     pre += maths_packages(glyphs)
+    if EULERVM in pre and any(n for (f, k), n in kinds.items() if k == "D" and re.match(r"EUR[MB]\d", f)):
+        pre.insert(pre.index(EULERVM), EULER_DIGITS)
     if mathptmx_page(kinds) and MATHPTMX not in pre:
         pre.append(MATHPTMX)
     pre += greek_preamble(kinds, pre)
@@ -1020,6 +1026,8 @@ def font_preamble(pdf: str, page: int) -> tuple[str, str]:
         pre.append(MT_PARENS)
     if scaled_cmex(pdf, page):
         pre.append(CMEX_SCALED)
+    if EULERVM in pre:
+        pre.append(euler_sizes(pdf, page))
     return fam, "\n".join(x for x in pre if x)
 
 
@@ -1208,6 +1216,31 @@ def scaled_cmex(pdf: str, page: int) -> bool:
     """the page prints CMEX10 at a size other than 10 pt (stext's sizes are bp)"""
     return any(n.split("+")[-1] == "CMEX10" and abs(float(z) * 72.27 / 72 - 10) > .3
                for n, z in re.findall(r'<font name="([^"]*)" size="([^"]*)"', stext(pdf, str(page))))
+
+
+def euler_sizes(pdf: str, page: int) -> str:
+    """eulervm's zeur redeclared with the page's own size boundaries, where the page prints EURM10 below eulervm's
+    9 pt (amsfonts' ueur.fd takes eurm10 from 8 pt, eurm7 from 6: arxiv.1407.4737 p12, an 11 pt page, its scripts in
+    EURM10 at 7.97 bp, its second scripts in EURM7 at 5.98 bp; eulervm set those scripts in EURM7 and its k, n flagged
+    at solid 116 to 142); "" where eulervm's map is the page's. A boundary is the smallest size, in pt to the half
+    point, at which the page prints that design"""
+    least = {}
+    for n, z in re.findall(r'<font name="([^"]*)" size="([^"]*)"', stext(pdf, str(page))):
+        m = re.fullmatch(r"EUR([MB])(5|7|10)", n.split("+")[-1])
+        if m:
+            pt = round(float(z) * 72.27 / 72 * 2) / 2
+            least[m[2]] = min(least.get(m[2], pt), pt)
+    if "10" not in least or least["10"] >= 9:
+        return ""
+    b10 = least["10"]
+    b7 = min(least.get("7", 6.0), b10)
+
+    def shape(w: str) -> str:
+        middle = "<%g-%g> zeur%s7 " % (b7, b10, w) if b7 < b10 else ""
+        return "\\DeclareFontShape{U}{zeur}{%s}{n}{<-%g> zeur%s5 %s<%g-> zeur%s10}{}" % (
+            {"m": "m", "b": "b"}[w], b7, w, middle, b10, w)
+    return ("\\DeclareFontFamily{U}{zeur}{\\skewchar\\font=127 }" + shape("m") + shape("b")
+            + "\\DeclareFontShape{U}{zeur}{bx}{n}{<->ssub * zeur/b/n}{}")
 
 
 def trace_text(pdf: str, first: int, last) -> str:
