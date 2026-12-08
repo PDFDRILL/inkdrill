@@ -1415,7 +1415,8 @@ def type3_names(pdf: str, page: int | None) -> set:
 
 
 def snap(side, adds, X: float, Y: float):
-    """B (and its neighbours) moved to where poppler draws a Type 3 glyph whose origin is (X, Y): the cached glyph
+    """B (and its neighbours) moved to where poppler draws a glyph with no outline the judge reads (a Type 3's, a
+    non-embedded font's substitute) whose origin is (X, Y): the cached glyph
     at floor of the device origin, X - OX (board 2312.11532 p7, matplotlib's rotated DejaVuSerif labels: B 0.4-1.25
     px off the page's ink, by the origin's fraction, upright and rotated alike)"""
     dx, dy = math.floor(X - OX) + OX - X, math.floor(Y - OY) + OY - Y
@@ -1673,16 +1674,33 @@ def glyph_scores(side_a: tuple, side_b, spec_b, bpdf: str, ac: list, work: list,
     r, _ = glyph_job([FA, FB] + ([FC] if FC else []), jobs, ink.get()[3] if need else None, pagebs, cand_jobs)
     redo = [j for j, v in enumerate(r) if isinstance(v, str) and v.startswith("A")]
     if redo:                                         # the page's ink where A's own program has no outline
-        again = []
+        # poppler draws a Type 3 glyph from its glyph cache at the floor of the device origin (`snap`). A font's
+        # glyph it draws with no outline the judge reads (a font the page does not embed, drawn in its substitute; a
+        # CID CFF) lands at the floor on some pages and at the exact origin on others (the 157 sets: snapped alone,
+        # lib:81173ff3c8a2 p219's non-embedded Times rose 49 -> 62 while arxiv.1306.1660v1 p3's fell to 0), so B is
+        # scored at both and the nearer counts. Under a pixel apart: another glyph differs at either (eqlists unplaced
+        # arxiv.1306.1660v1 p3: Times-Italic x and a flagged at solid 7 to 12 by phase, one letter at xor 21 and 140)
+        again, back = [], []
         for j in redo:
             sb, adds = jobs[j][1], [a for a in jobs[j][3] if a[0] == "B"]
-            if origin[j][2] in t3() and not (isinstance(sb, tuple) and isinstance(sb[0], str)):
+            drawn = not (isinstance(sb, tuple) and isinstance(sb[0], str))
+            if drawn and origin[j][2] in t3():
                 sb, adds = snap(sb, adds, origin[j][0], origin[j][1])
+            elif drawn:
+                ss, sadds = snap(sb, adds, origin[j][0], origin[j][1])
+                back.append((j, len(again)))
+                again.append((None, ss, jobs[j][2], sadds))
+            back.append((j, len(again)))
             again.append((None, sb, jobs[j][2], adds))
-        r2, _ = glyph_job([FA, FB] + ([FC] if FC else []), again, ink.get()[3], pagebs,
-                          {n for n, j in enumerate(redo) if j in cand_jobs})
-        for j, v in zip(redo, r2):
-            r[j] = v
+        cj = {n for n, (j, _) in enumerate(back) if j in cand_jobs}
+        r2, _ = glyph_job([FA, FB] + ([FC] if FC else []), again, ink.get()[3], pagebs, cj)
+        best = {}
+        for j, n in back:
+            v = r2[n]
+            if j not in best or (not isinstance(v, str) and (isinstance(best[j], str) or v[1:2] + v[:1] < best[j][1:2] + best[j][:1])):
+                best[j] = v
+        for j in redo:
+            r[j] = best[j]
         res["a_page_ink"] += len(redo)
     scores = {}
     for key, j in keys:

@@ -3919,6 +3919,73 @@ class JudgeLineFamily(unittest.TestCase):
         self.assertEqual([(r[2], r[3]) for r in rows if r[8] == "1"], [("e", "o")])
 
 
+FIXTURE_NE = os.path.join(os.path.dirname(__file__), "fixtures", "nonembedded-times.pdf")
+
+
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and os.path.exists(judge.INKCMP),
+                     "needs " + ", ".join(TOOLS) + " and build/inkcmp")
+class JudgeNonEmbeddedSnap(unittest.TestCase):
+    """a font the page does not embed has no outline: its ink is poppler's substitute, drawn from the glyph cache at the
+    floor of the device origin as a Type 3 glyph is, and the reading's glyph is placed there too (eqlists unplaced
+    arxiv.1306.1660v1 p3: Times-Italic x and a flagged at solid 7 to 12 by phase, one letter at xor 21 and 140 on a
+    line). Fixture: tools/make_nonembedded_fixture.py, Times-Italic "xaxa" at every quarter-pixel fraction, read
+    correctly. Snapped, 0 of its 64 Times-Italic glyphs flag; placed at the exact origin, 14."""
+
+    def flags(self):
+        d = tempfile.mkdtemp(prefix="test-judge-ne-", dir=os.environ.get("TMPDIR"))
+        try:
+            st = judge.stext(FIXTURE_NE, "1")
+            wpt, hpt = judge.page_size(FIXTURE_NE, 1)
+            k = 200 / 72
+            lines = []
+            for blk in re.findall(r"<line [^>]*>.*?</line>", st, re.S):
+                cs = [(c, [float(v) for v in q.split()]) for c, q in re.findall(r'<char c="(.*?)" quad="([^"]+)"', blk)]
+                xs = [v for _, q in cs for v in q[0::2]]
+                ys = [v for _, q in cs for v in q[1::2]]
+                t = "".join(c for c, _ in cs).strip()
+                lines.append({"type": "text", "text": "\\textit{%s}" % t if t == "xaxa" else t, "region": {
+                    "top_left_x": int(min(xs) * k) - 2, "top_left_y": int(min(ys) * k) - 2,
+                    "width": int((max(xs) - min(xs)) * k) + 4, "height": int((max(ys) - min(ys)) * k) + 4}})
+            lj = os.path.join(d, "r.lines.json")
+            with open(lj, "w") as fh:
+                json.dump({"pages": [{"page": 1, "page_width": round(wpt * k), "page_height": round(hpt * k),
+                                      "lines": lines}]}, fh)
+            out = io.StringIO()
+            res = judge.judge(FIXTURE_NE, 1, lj, os.path.join(d, "w"), out=out, route="glyph", setter=False)
+            rows = [ln.split() for ln in out.getvalue().splitlines() if ln.startswith("G ")]
+            it = [r for r in rows if r[11] == "Times-Italic"]
+            return res, len(it), sum(1 for r in it if r[8] == "1")
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_snapped(self):
+        res, n, flagged = self.flags()
+        self.assertEqual((res["a_page_ink"], n), (res["glyphs"], 64))
+        self.assertLessEqual(flagged, 2)
+
+    def test_exact_origin_flags(self):
+        """the other side: B at the exact origin (snap made the identity) flags"""
+        real = judge.snap
+        judge.snap = lambda side, adds, X, Y: (side, adds)
+        try:
+            _, _, flagged = self.flags()
+        finally:
+            judge.snap = real
+        self.assertGreaterEqual(flagged, 8)
+
+    def test_a_wrong_snap_costs_nothing(self):
+        """where poppler drew at the exact origin, B there is scored too (lib:81173ff3c8a2 p219 rose when snapped
+        alone): a snap 2 px off the ink leaves the exact placement to count, as many flags as there alone"""
+        real = judge.snap
+        judge.snap = lambda side, adds, X, Y: (side[:3] + (side[3] + 2, side[4] + 2), adds)
+        try:
+            _, n, flagged = self.flags()
+        finally:
+            judge.snap = real
+        self.assertEqual(n, 64)
+        self.assertTrue(8 <= flagged <= 20, flagged)
+
+
 FIXTURE_T3 = os.path.join(os.path.dirname(__file__), "fixtures", "type3-mpl.pdf")
 
 
