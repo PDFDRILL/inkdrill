@@ -5027,6 +5027,17 @@ class JudgeMathSizes(unittest.TestCase):
             ac.append(("n", 0, 0, x + 6, 505, x + 10, 512, "Times-Italic", 6.974))
         self.assertIn("{7}", judge.math_sizes(ac))
 
+    def test_eulers_8pt_eurm10_is_a_script_design(self):
+        # amsfonts' ueur.fd takes eurm10 from 8 pt (arxiv.1407.4737 p18, 11 pt: 40 EURM10 scripts at 7.97 bp beside
+        # 34 EURM7 at 6.97 of a 10 pt part); left out as "scaled", 7 pt scripts were declared and its digits flagged
+        ac = [self.glyph("a", "URWPalladioL-Roma", 10.909)] * 400 + [self.glyph("x", "EURM10", 10.909)] * 95
+        ac += [self.glyph("n", "EURM10", 7.97)] * 40 + [self.glyph("k", "EURM7", 6.974)] * 34
+        got = judge.math_sizes(ac)
+        self.assertIn("{8}", got)
+        self.assertFalse(judge.scaled_design("EURM10", 7.97))
+        self.assertTrue(judge.scaled_design("CMMI10", 7.97), "CM's cmmi10 starts at 10 pt")
+        self.assertTrue(judge.scaled_design("EURM10", 7.472), "below Euler's 8 pt it is scaled")
+
     def test_a_scaled_body_font_is_no_script(self):
         # eqlists unplaced arxiv.2103.01507 p288: 33 CMMI10 at 7.47 bp (a small block's maths) outvoted 25 CMMI7 at
         # 6.97, and 7.5 pt scripts were declared

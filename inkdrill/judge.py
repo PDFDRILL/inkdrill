@@ -2373,9 +2373,12 @@ def scaled_design(font: str, size: float) -> bool:
     """a glyph of a design-size font set well below its design (under 0.85 of it): a body font scaled down for a small
     block, not a script font. eqlists unplaced arxiv.2103.01507 p288: 33 maths letters in CMMI10 at 7.47 bp
     outvoted the 25 real scripts in CMMI7 at 6.97, 7.5 pt scripts were declared, and every superscript n and 1 of
-    X^{n-1} was flagged"""
-    m = DESIGN.match((font or "").split("+")[-1])
-    return bool(m) and size < 0.85 * int(m[1])
+    X^{n-1} was flagged. Euler's own size map (amsfonts' ueur.fd) takes eurm10 from 8 pt: there EURM10 at 8 pt is a
+    script design, not a scaled body (arxiv.1407.4737 p18: 40 EURM10 scripts at 7.97 bp were left out beside 34 EURM7
+    at 6.97, 7 pt scripts were declared, and its b^0 .. b^4 digits flagged), so Euler's limit is 0.78"""
+    name = (font or "").split("+")[-1]
+    m = DESIGN.match(name)
+    return bool(m) and size < (0.78 if name.startswith("EU") else 0.85) * int(m[1])
 
 
 def math_sizes(ac: list) -> str:
