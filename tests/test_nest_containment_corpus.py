@@ -13,6 +13,7 @@ REAL GLYPH INK in a modest window: the glyphs, their counters and their
 positions are the page's, the enclosing rectangle is drawn. That reaches
 depth 3 (frame / its hole / glyphs / their counters) at 288 px.
 """
+from inkdrill import private
 import os
 import pathlib
 import subprocess
@@ -64,7 +65,7 @@ class TNC_1_RealInk(unittest.TestCase):
     @staticmethod
     def _window(prefix, page, origin, size):
         root = pathlib.Path(CORPUS)
-        doc = next((d for d in sorted(root.iterdir())
+        doc = next((d for d in private.library_dirs(root)
                     if d.is_dir() and d.name.startswith(prefix)), None)
         if doc is None:
             return None

@@ -1,4 +1,7 @@
 """Find equation rows whose LAST maths token is a ring command."""
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.abspath(_os.path.join(_os.path.dirname(__file__), "..")))
+from inkdrill import private  # the owner's private documents, dropped by folder name
 import re, pathlib, json, sys, collections
 LIB = pathlib.Path.home()/"pdfdrill-library"
 UNSLASHED = [r"\\mathbb\{O\}", r"\\bigcirc", r"\\circ", r"\\mathrm\{O\}", r"(?<![A-Za-z\\])O"]
@@ -26,7 +29,7 @@ def last_token_class(latex):
     return None, None
 out = []
 docs = 0
-for tex in sorted(LIB.glob("*/report.tex")):
+for tex in private.library_glob(LIB, "report.tex"):
     d = tex.parent
     if not (d/"report-crops").is_dir(): continue
     docs += 1

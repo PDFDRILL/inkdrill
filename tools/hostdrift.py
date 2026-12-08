@@ -18,6 +18,9 @@ Reads the library and pdfdrill's source; writes nothing.
 """
 from __future__ import annotations
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.abspath(_os.path.join(_os.path.dirname(__file__), "..")))
+from inkdrill import private  # the owner's private documents, dropped by folder name
 import argparse
 import collections
 import json
@@ -74,7 +77,7 @@ def main() -> int:
     sys.path.insert(0, str(args.pdfdrill_src))
     from pdfdrill.inlinectx import first_occurrences, load_spans
     tot, all_refused = collections.Counter(), {}
-    for m in sorted(MARKS.iterdir()):
+    for m in private.library_dirs(MARKS):
         if not (m.is_dir() and (m / "marks.json").exists()
                 and (LIB / m.name / f"{m.name}.lines.json").exists()):
             continue

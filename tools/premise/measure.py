@@ -44,6 +44,9 @@ paragraphs   U14 premise: is a paragraph boundary in the ink? Gold is
 
 from __future__ import annotations
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.abspath(_os.path.join(_os.path.dirname(__file__), "..", "..")))
+from inkdrill import private  # the owner's private documents, dropped by folder name
 import argparse
 import json
 import math
@@ -333,7 +336,7 @@ def m_premise(root, n_pages, rng):
     pdfminer bbox gives a useless result, because that is the ADVANCE box,
     not the ink box. Components are rebuilt from their own runs instead.
     """
-    docs = [(cj.parent, cj) for cj in sorted(root.glob("*/*.chars.json"))
+    docs = [(cj.parent, cj) for cj in private.library_glob(root, "*.chars.json")
             if (cj.parent / "inspect" / "pages").is_dir()]
     by_char = defaultdict(list)
     done = 0
@@ -608,7 +611,7 @@ def m_fonts(root, n, rng):
     metric matters -- per-document this reads ~17%, per-glyph ~95%."""
     from collections import Counter
     cands = [(cj.parent, cj, list(cj.parent.glob("*.pdf"))[0])
-             for cj in sorted(root.glob("*/*.chars.json"))
+             for cj in private.library_glob(root, "*.chars.json")
              if list(cj.parent.glob("*.pdf"))]
     if not cands:
         print("  no documents with both chars.json and a pdf")
@@ -699,7 +702,7 @@ def m_outlines(root, n, rng):
     records, not ink); the count kept and dropped is printed.
     """
     cands = [(cj.parent, cj, list(cj.parent.glob("*.pdf"))[0])
-             for cj in sorted(root.glob("*/*.chars.json"))
+             for cj in private.library_glob(root, "*.chars.json")
              if list(cj.parent.glob("*.pdf"))]
     if not cands:
         print("  no documents with both chars.json and a pdf")
@@ -1154,7 +1157,7 @@ def m_fontmix(root, n, rng):
     """
     import subprocess
     import tempfile
-    docs = [c[0] for d in sorted(root.iterdir()) if d.is_dir()
+    docs = [c[0] for d in private.library_dirs(root) if d.is_dir()
             for c in [sorted(d.glob("*.pdf"))] if c]
     if not docs:
         print(f"  no PDFs under {root}")
@@ -1242,7 +1245,7 @@ def m_separability(root, n, rng, doc=None):
     if shutil.which("mutool") is None:
         print("  mutool not on PATH; this measurement needs it")
         return
-    docs = [c[0] for d in sorted(root.iterdir()) if d.is_dir()
+    docs = [c[0] for d in private.library_dirs(root) if d.is_dir()
             for c in [sorted(d.glob("*.pdf"))] if c]
     if doc:
         docs = [p for p in docs if p.parent.name == doc]
@@ -1588,7 +1591,7 @@ def m_blocks(root, n, rng, doc=None, min_len=60, min_block=200,
     through a plane and can miss the best cell entirely. Sweep the
     grid.
     """
-    docs = [d for d in sorted(root.iterdir())
+    docs = [d for d in private.library_dirs(root)
             if d.is_dir() and (d / "inspect" / "pages").is_dir()
             and list(d.glob("*.lines.json"))]
     if doc:
@@ -1715,7 +1718,7 @@ def m_boxes(root, n, rng, fill_max=0.10, hole="bbox", doc=None):
         --hole-measure  bbox or area. "bbox" finds every declared
                         image; "area" loses a third of them
     """
-    docs = [d for d in sorted(root.iterdir())
+    docs = [d for d in private.library_dirs(root)
             if d.is_dir() and (d / "inspect" / "pages").is_dir()]
     if doc:
         docs = [d for d in docs if d.name == doc]
@@ -1948,7 +1951,7 @@ def m_border(root, n, rng, quantise=0, doc=None):
     to 0 (off) because it is measured to destroy the classes rather than
     sharpen them; it stays an argument so that result is re-runnable.
     """
-    docs = [d for d in sorted(root.iterdir())
+    docs = [d for d in private.library_dirs(root)
             if d.is_dir() and (d / "inspect" / "pages").is_dir()]
     if doc:
         docs = [d for d in docs if d.name == doc]
@@ -2080,7 +2083,7 @@ def m_white(root, n, rng, min_len=60, doc=None):
     THRESHOLDS: 128, 200 and 240 are all run, because the proposal's
     central claim is that white and ink want opposite ones.
     """
-    docs = [d for d in sorted(root.iterdir())
+    docs = [d for d in private.library_dirs(root)
             if d.is_dir() and (d / "inspect" / "pages").is_dir()]
     if doc:
         docs = [d for d in docs if d.name == doc]
@@ -2922,7 +2925,7 @@ def m_spacing(root, n, rng, doc=None):
     are kerning, which is the one class this formula cannot separate
     from a typesetting space without the font's kern table.
     """
-    docs = [(cj.parent, cj) for cj in sorted(root.glob("*/*.chars.json"))]
+    docs = [(cj.parent, cj) for cj in private.library_glob(root, "*.chars.json")]
     if doc:
         docs = [t for t in docs if t[0].name == doc]
     else:
@@ -3088,7 +3091,7 @@ def m_edges(root, n, rng, doc=None):
     POPULATION: pdfminer lines of >= 3 characters containing at least
     one maths-font glyph, so the graph is measured where it would run.
     """
-    docs = [(cj.parent, cj) for cj in sorted(root.glob("*/*.chars.json"))]
+    docs = [(cj.parent, cj) for cj in private.library_glob(root, "*.chars.json")]
     if doc:
         docs = [t for t in docs if t[0].name == doc]
     else:
@@ -3190,7 +3193,7 @@ def m_tables(root, n, rng, doc=None):
     A region can satisfy neither; those are counted, not dropped.
     """
     from inkdrill.emit import is_rule
-    docs = [d for d in sorted(root.iterdir())
+    docs = [d for d in private.library_dirs(root)
             if d.is_dir() and (d / "inspect" / "pages").is_dir()]
     if doc:
         docs = [d for d in docs if d.name == doc]
@@ -3365,7 +3368,7 @@ def m_residuals(root, n, rng):
     Reports a PER-PAGE distribution, not just an aggregate. The
     aggregate is dominated by whichever pages happen to be figure-heavy,
     so the mechanism plus the spread is the claim -- not the mean."""
-    docs = [(cj.parent, cj) for cj in sorted(root.glob("*/*.chars.json"))
+    docs = [(cj.parent, cj) for cj in private.library_glob(root, "*.chars.json")
             if (cj.parent / "inspect" / "pages").is_dir()]
     per_page = []
     agg = Counter()
@@ -3431,7 +3434,7 @@ def m_missed(root, n, rng):
     Scanned pages with line-level OCR. Reports the PER-PAGE spread --
     the aggregate is dominated by whichever page the tool did worst on,
     and that page is the deliverable, not an outlier."""
-    docs = [d for d in root.glob("*Z-Library*")
+    docs = [d for d in [d for d in private.library_dirs(root) if "Z-Library" in d.name]
             if (d / "inspect" / "pages").is_dir()
             and list(d.glob("*.lines.json"))]
     if not docs:
@@ -3507,7 +3510,7 @@ def m_convexity(root, n, rng):
     from inkdrill.nest import nest as nest_of
     from inkdrill.reeb import graph_of, signature
 
-    docs = [(cj.parent, cj) for cj in sorted(root.glob("*/*.chars.json"))
+    docs = [(cj.parent, cj) for cj in private.library_glob(root, "*.chars.json")
             if (cj.parent / "inspect" / "pages").is_dir()]
     rows = []          # (char, feature dict)
     pages = 0
@@ -3621,7 +3624,7 @@ def m_classify(root, n, rng, split="document"):
     from inkdrill.aggregate import moments_of_mask
     from inkdrill.reeb import graph_of, signature
 
-    docs = [(cj.parent, cj) for cj in sorted(root.glob("*/*.chars.json"))
+    docs = [(cj.parent, cj) for cj in private.library_glob(root, "*.chars.json")
             if (cj.parent / "inspect" / "pages").is_dir()]
     rows = []          # (doc, page, Template)
     pages = 0
@@ -4105,7 +4108,7 @@ def m_paragraphs(root, n, rng, indent=(1.0, 3.0), gap=0.3, lists=False,
     """
     from tools.formulafind import frame_rect, page_frames    # noqa: E402
 
-    docs = [d for d in sorted(root.iterdir())
+    docs = [d for d in private.library_dirs(root)
             if d.is_dir() and (d / f"{d.name}.tex.zip").exists()
             and (d / f"{d.name}.lines.json").exists()
             and (d / "inspect" / "pages").is_dir()]

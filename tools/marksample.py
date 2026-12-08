@@ -18,6 +18,9 @@ Writes only into OUT; reads the library and ~/inkdrill-marks.
 """
 from __future__ import annotations
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.abspath(_os.path.join(_os.path.dirname(__file__), "..")))
+from inkdrill import private  # the owner's private documents, dropped by folder name
 import argparse
 import collections
 import json
@@ -38,7 +41,7 @@ BANDS = [(0.0, 0.50), (0.50, 0.60), (0.60, 0.70), (0.70, 0.80),
 
 
 def marked_rows():
-    for m in sorted(MARKS.iterdir()):
+    for m in private.library_dirs(MARKS):
         f = m / "marks.json"
         if not (m.is_dir() and f.exists()):
             continue

@@ -7,6 +7,9 @@ Prints the two author red tests (2304.03442 p1, 1805.01788 p1) and, on the board
 every record the hint changes with MathPix's type at that place; a display that becomes text is DISPLAY LOST. The hint
 runs on a document's page 1 only; --page1=N adds page 1 of N library documents with a MathPix display (seed 9006).
 On other pages the detector does not run: their output is compared with build/inkcmp's, byte for byte."""
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.abspath(_os.path.join(_os.path.dirname(__file__), "..", "..")))
+from inkdrill import private  # the owner's private documents, dropped by folder name
 import io, json, os, re, subprocess, sys, collections
 MODEL, S, SW, NEW = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), os.path.abspath(sys.argv[4])
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -28,7 +31,7 @@ PAGE1 = int(next((a.split("=")[1] for a in sys.argv if a.startswith("--page1="))
 if PAGE1:                                          # whose page 1 has a MathPix display (seed 9006, the red and board
     import random                                  # documents excluded): the pages the hint actually runs on
     excl = {"2304.03442", "1805.01788"} | {re.sub(r"-p\d+$", "", k) for k in os.listdir(B)}
-    docs = sorted(d for d in os.listdir(L) if d not in excl and os.path.exists(f"{L}/{d}/{d}.pdf") and os.path.exists(f"{L}/{d}/{d}.lines.json"))
+    docs = sorted(d for d in private.library_names(L) if d not in excl and os.path.exists(f"{L}/{d}/{d}.pdf") and os.path.exists(f"{L}/{d}/{d}.lines.json"))
     random.Random(9006).shuffle(docs)
     got = 0
     for d in docs:

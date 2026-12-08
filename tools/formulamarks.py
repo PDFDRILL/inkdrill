@@ -67,6 +67,9 @@ WHAT IT REFUSES
 """
 from __future__ import annotations
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.abspath(_os.path.join(_os.path.dirname(__file__), "..")))
+from inkdrill import private  # the owner's private documents, dropped by folder name
 import argparse
 import collections
 import hashlib
@@ -661,7 +664,7 @@ def verify_document(name, marks_dir: pathlib.Path, library: pathlib.Path,
 
 def verify(marks_dir: pathlib.Path, library: pathlib.Path):
     """Every document under `marks_dir` that carries a marks.json."""
-    names = sorted(p.parent.name for p in marks_dir.glob("*/marks.json"))
+    names = sorted(p.parent.name for p in private.library_glob(marks_dir, "marks.json"))
     idx_p = marks_dir / "index.json"
     index = None
     if idx_p.exists():

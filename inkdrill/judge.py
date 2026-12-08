@@ -384,7 +384,7 @@ def line_family(fonts, fam: str, letters=None) -> str | None:
     family other than the page's `fam`; None otherwise (the line is set in the page's family, as before). A formula
     line passes its letters' fonts too (`letters`): where any of them is a text face, only they vote. A display's
     CMR digits and brackets outvoted its Times \\text, the line was set in cmr and its \\text with it (eqlists unplaced
-    lib:d25e637307cb p8: W^{pred}, 4 letters in SFRM0700 against the page's Nimbus, solid 38 to 92), where a CMR
+    arxiv.2605.30882v1 p8: W^{pred}, 4 letters in SFRM0700 against the page's Nimbus, solid 38 to 92), where a CMR
     operator name is letters and keeps its vote (held-out DKT05 p4: tanh in CMR9)"""
     def count(fs):
         n = collections.Counter()
@@ -2271,7 +2271,7 @@ DESIGN = re.compile(r"^(?:CM[A-Z]{1,6}|EU[A-Z]{2,3}|MSAM|MSBM)(\d{1,2})$")
 
 def scaled_design(font: str, size: float) -> bool:
     """a glyph of a design-size font set well below its design (under 0.85 of it): a body font scaled down for a small
-    block, not a script font. eqlists unplaced lib:3942dcfcbbc5 p288: 33 maths letters in CMMI10 at 7.47 bp
+    block, not a script font. eqlists unplaced arxiv.2103.01507 p288: 33 maths letters in CMMI10 at 7.47 bp
     outvoted the 25 real scripts in CMMI7 at 6.97, 7.5 pt scripts were declared, and every superscript n and 1 of
     X^{n-1} was flagged"""
     m = DESIGN.match((font or "").split("+")[-1])
@@ -2337,8 +2337,8 @@ def math_sizes(ac: list) -> str:
         s2 = max(s2)[1]
     else:
         # too few to vote: LaTeX's own table where the page's scripts are its size's (an 11 pt page's 8 pt scripts
-        # over 6 pt, not half of 10.95: eqlists unplaced lib:327ffcd71123 p31's D_infty in CMSY6 at 5.98 was set in
-        # CMSY5 at 5.45 and flagged, one of 2 glyphs that cannot vote; lib:72d965db360d p22 likewise), else half
+        # over 6 pt, not half of 10.95: eqlists unplaced arxiv.1511.00652 p31's D_infty in CMSY6 at 5.98 was set in
+        # CMSY5 at 5.45 and flagged, one of 2 glyphs that cannot vote; arxiv.0806.1585 p22 likewise), else half
         std = next((ss for b, sc, ss in LATEX_MATH_SIZES if abs(pt(T) - b) < 0.1 and abs(pt(s1) - sc) < 0.1), None)
         s2 = std * 72 / 72.27 if std else 0.5 * T
     # named as a line's size is: vote_size takes a line's size rounded to 4 places, and a declaration named from the

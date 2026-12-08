@@ -26,6 +26,9 @@ needs the evidence table, and only 7 of 389 pairs have one.
 """
 from __future__ import annotations
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.abspath(_os.path.join(_os.path.dirname(__file__), "..")))
+from inkdrill import private  # the owner's private documents, dropped by folder name
 import argparse
 import collections
 import gzip
@@ -106,7 +109,7 @@ def mathpix_tex(p):
 
 
 def pairs_in(library):
-    return sorted(d for d in library.iterdir() if d.is_dir()
+    return sorted(d for d in private.library_dirs(library) if d.is_dir()
                   and list(d.glob("*.tgz")) and list(d.glob("*.tex.zip")))
 
 

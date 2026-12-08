@@ -6,6 +6,9 @@ document of the board set, held-out 1-4, the audit dev and confirm sets, earlier
 page-size image (a scan) is drawn past. Written before anything is measured on it. Since seed 9008 a whole document
 series is excluded with any of its documents (series(): e12s40 and e12s42 are one yearbook, and its layout came back in
 seed 9007 as the one swallowed line). Sets drawn before stay as drawn."""
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.abspath(_os.path.join(_os.path.dirname(__file__), "..", "..")))
+from inkdrill import private  # the owner's private documents, dropped by folder name
 import csv, glob, hashlib, json, os, random, re, subprocess, sys
 LIB = os.environ.get("LINES_AUDIT_LIB", os.path.expanduser("~/pdfdrill-library"))
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -33,7 +36,7 @@ def series(d):
 
 
 exs = {series(d) for d in excl}                     # a held-out set excludes every document of an excluded series
-docs = sorted(d for d in os.listdir(LIB) if d not in excl and series(d) not in exs
+docs = sorted(d for d in private.library_names(LIB) if d not in excl and series(d) not in exs
               and os.path.exists(os.path.join(LIB, d, d + ".pdf")) and os.path.exists(os.path.join(LIB, d, d + ".lines.json")))
 rng = random.Random(seed)
 rng.shuffle(docs)

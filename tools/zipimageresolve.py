@@ -1,10 +1,13 @@
 """Does the coordinate filename resolve to a lines.json region on its
 own? If it does, 285's matching problem does not exist."""
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.abspath(_os.path.join(_os.path.dirname(__file__), "..")))
+from inkdrill import private  # the owner's private documents, dropped by folder name
 import pathlib, re, zipfile, json, collections, random, sys
 LIB = pathlib.Path.home()/"pdfdrill-library"
 COORD = re.compile(r"-(\d+)_(\d+)_(\d+)_(\d+)_(\d+)\.\w+$")
 IMG = (".png",".jpg",".jpeg",".gif")
-zips = sorted(LIB.glob("*/*.tex.zip"))
+zips = private.library_glob(LIB, "*.tex.zip")
 random.seed(5); zips = random.sample(zips, min(60, len(zips)))
 c = collections.Counter(); miss = []
 for z in zips:

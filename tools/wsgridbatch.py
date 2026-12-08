@@ -36,6 +36,9 @@ right ones.
 """
 from __future__ import annotations
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.abspath(_os.path.join(_os.path.dirname(__file__), "..")))
+from inkdrill import private  # the owner's private documents, dropped by folder name
 import argparse
 import collections
 import concurrent.futures as cf
@@ -152,7 +155,7 @@ def main() -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     cand = json.loads(args.candidates.read_text())["rows"]
     prefix = {}
-    for m in MARKS.iterdir():
+    for m in private.library_dirs(MARKS):
         f = LIB / m.name / "evidence-equation.tex"
         if m.is_dir() and f.exists():
             first = next(iter(rows(f)), None)

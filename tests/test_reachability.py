@@ -69,6 +69,10 @@ OFF_THE_CLI_PATH = {
                 "five pages agreed with `_table_cells` to within 1 px "
                 "on every edge, and the check found a constant "
                 "off-by-one in it first",
+    "private": "the owner's private documents, dropped by folder name "
+               "before a library walk opens anything (coordinator, "
+               "2026-12-08). Its consumers are the tools and corpus "
+               "tests that walk the library; the CLI reads one page",
     "rowjoin": "the report-row identifier join (597). Deliberately off "
                "the page-measuring CLI: it joins a table MANIFEST to a "
                "report's TEXT LAYER and touches no ink, so it has no "

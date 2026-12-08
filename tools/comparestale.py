@@ -21,6 +21,9 @@ the same mistake in miniature.
 
 Usage: python3 tools/comparestale.py [--library DIR] [--list]
 """
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.abspath(_os.path.join(_os.path.dirname(__file__), "..")))
+from inkdrill import private  # the owner's private documents, dropped by folder name
 import argparse, pathlib, sys
 
 ap = argparse.ArgumentParser(prog="tools/comparestale.py",
@@ -32,7 +35,7 @@ A = ap.parse_args()
 LIB = pathlib.Path(A.library).expanduser()
 
 fresh, stale, unknown, orphan = [], [], [], []
-for tsv in sorted(LIB.glob("*/report.compare.tsv")):
+for tsv in private.library_glob(LIB, "report.compare.tsv"):
     d = tsv.parent
     pdf = d / "report.pdf"
     if not pdf.is_file():

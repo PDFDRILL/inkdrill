@@ -14,6 +14,9 @@ answer a different question.
 
 from __future__ import annotations
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.abspath(_os.path.join(_os.path.dirname(__file__), "..")))
+from inkdrill import private  # the owner's private documents, dropped by folder name
 import argparse
 import pathlib
 import random
@@ -55,7 +58,7 @@ def main() -> int:
     tmp.mkdir(parents=True, exist_ok=True)
 
     crops = []
-    for d in sorted(args.library.iterdir()):
+    for d in private.library_dirs(args.library):
         rc = d / "report-crops"
         if rc.is_dir():
             crops += [f for f in rc.glob("*_EQ*.jpg")]

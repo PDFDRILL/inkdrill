@@ -1,11 +1,14 @@
 """Independent census of tex.zip image filenames (285's premise)."""
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.abspath(_os.path.join(_os.path.dirname(__file__), "..")))
+from inkdrill import private  # the owner's private documents, dropped by folder name
 import pathlib, re, zipfile, collections, sys
 LIB = pathlib.Path.home()/"pdfdrill-library"
 COORD = re.compile(r"-(\d+)_(\d+)_(\d+)_(\d+)_(\d+)\.\w+$")
 IMG = (".png", ".jpg", ".jpeg", ".gif", ".pdf", ".eps")
 c = collections.Counter()
 odd, coll = [], []
-zips = sorted(LIB.glob("*/*.tex.zip"))
+zips = private.library_glob(LIB, "*.tex.zip")
 for z in zips:
     c["zips"] += 1
     try:

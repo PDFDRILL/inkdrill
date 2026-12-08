@@ -14,6 +14,7 @@ docs/units.md, had zero real-data coverage). The rest of the quota, if
 any, is filled with a seeded random sample.
 """
 
+from inkdrill import private
 import os
 import pathlib
 import random
@@ -38,7 +39,7 @@ def _pages():
     root = pathlib.Path(_ROOT).expanduser()
     if not root.is_dir():
         return []
-    all_pages = sorted(root.glob("*/inspect/pages/*.png"))
+    all_pages = private.library_glob(root, "inspect/pages/*.png")
     if not all_pages:
         return []
 

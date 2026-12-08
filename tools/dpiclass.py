@@ -37,6 +37,9 @@ different population from the one the caveat is about.
 
 from __future__ import annotations
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.abspath(_os.path.join(_os.path.dirname(__file__), "..")))
+from inkdrill import private  # the owner's private documents, dropped by folder name
 import argparse
 import concurrent.futures as cf
 import pathlib
@@ -156,7 +159,7 @@ def main() -> int:
     args = ap.parse_args()
     args.work.mkdir(parents=True, exist_ok=True)
 
-    pool = sorted(d.name for d in args.library.iterdir()
+    pool = sorted(d.name for d in private.library_dirs(args.library)
                   if d.is_dir() and (d / "report.pdf").is_file()
                   and (d / "report.compare.tsv").is_file())
     print(f"population {len(pool)} documents (report.pdf AND "

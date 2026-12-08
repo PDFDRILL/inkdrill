@@ -24,6 +24,9 @@ business proposing new ones.
 """
 from __future__ import annotations
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.abspath(_os.path.join(_os.path.dirname(__file__), "..")))
+from inkdrill import private  # the owner's private documents, dropped by folder name
 import argparse
 import collections
 import difflib
@@ -88,7 +91,7 @@ def main() -> int:
     ap.add_argument("--ratio", type=float, default=0.90)
     ap.add_argument("--selfcheck", action="store_true")
     a = ap.parse_args()
-    docs = sorted(d for d in a.library.iterdir() if d.is_dir()
+    docs = sorted(d for d in private.library_dirs(a.library) if d.is_dir()
                   and list(d.glob("*.tgz"))
                   and (d / "evidence-formula.tex").exists())
 

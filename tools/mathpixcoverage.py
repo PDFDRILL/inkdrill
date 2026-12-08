@@ -12,6 +12,9 @@ document's MathPix regions scaled from MathPix raster coordinates
 document: page, components, regions, and the five coverage classes --
 the residual (MISSED ink) is the product.
 """
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.abspath(_os.path.join(_os.path.dirname(__file__), "..")))
+from inkdrill import private  # the owner's private documents, dropped by folder name
 import ast, json, pathlib, subprocess, sys
 # library filenames can carry lone surrogates (undecodable bytes); an
 # encode error inside the FAILURE print killed all six workers of the
@@ -85,7 +88,7 @@ def _pages_of(lj):
 
 # --limit applies to the WHOLE selection; the shard is taken after,
 # so `--limit 12` means twelve documents across all workers.
-_all = sorted(LIB.glob("*/*.lines.json"), key=lambda f: f.stat().st_mtime)
+_all = sorted(private.library_glob(LIB, "*.lines.json"), key=lambda f: f.stat().st_mtime)
 if ONLY is not None:
     _all = [f for f in _all
             if f.name[:-len(".lines.json")] in ONLY or f.parent.name in ONLY]

@@ -23,6 +23,9 @@ in place.
 """
 from __future__ import annotations
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.abspath(_os.path.join(_os.path.dirname(__file__), "..")))
+from inkdrill import private  # the owner's private documents, dropped by folder name
 import argparse
 import datetime
 import html
@@ -61,7 +64,7 @@ def _parts(doc: pathlib.Path, stem: str, ext: str):
 
 def collect(marks_dir: pathlib.Path, library: pathlib.Path):
     out = []
-    for mf in sorted(marks_dir.glob("*/marks.json")):
+    for mf in private.library_glob(marks_dir, "marks.json"):
         name = mf.parent.name
         doc = library / name
         row = verify_document(name, marks_dir, library)

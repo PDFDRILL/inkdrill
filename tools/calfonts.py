@@ -17,6 +17,9 @@ misses.
 
 from __future__ import annotations
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.abspath(_os.path.join(_os.path.dirname(__file__), "..")))
+from inkdrill import private  # the owner's private documents, dropped by folder name
 import argparse
 import collections
 import pathlib
@@ -84,7 +87,7 @@ def main() -> int:
     args = ap.parse_args()
     tally = collections.Counter()
     rows = ["doc\tverdict\tevidence\tn_mathcal\tn_mathscr"]
-    for d in sorted(args.library.iterdir()):
+    for d in private.library_dirs(args.library):
         if not d.is_dir():
             continue
         lj = next(d.glob("*.lines.json"), None)

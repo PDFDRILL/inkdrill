@@ -7,6 +7,9 @@ is printed, so a wrong guess is visible rather than silent.
 
 from __future__ import annotations
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.abspath(_os.path.join(_os.path.dirname(__file__), "..")))
+from inkdrill import private  # the owner's private documents, dropped by folder name
 import argparse
 import json
 import pathlib
@@ -24,7 +27,7 @@ def main() -> int:
     if not L.is_dir():
         print("  DOES NOT EXIST -- pass --library <dir>")
         return 1
-    docs = [d for d in sorted(L.iterdir()) if d.is_dir()]
+    docs = private.library_dirs(L)
     print(f"  {len(docs)} directories\n")
 
     def having(*files):

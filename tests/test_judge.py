@@ -1088,7 +1088,7 @@ class SubstitutedFaces(unittest.TestCase):
         self.assertIsNone(judge.line_family(["NimbusRomNo9L-Regu"] * 3 + ["URWGothicL-Book3"], "times"))
 
     def test_a_formulas_letters_set_its_text(self):
-        # eqlists unplaced lib:d25e637307cb p8: a display's CMR digits outvoted its \text{pred} in Times, the line
+        # eqlists unplaced arxiv.2605.30882v1 p8: a display's CMR digits outvoted its \text{pred} in Times, the line
         # went to cmr and its 4 letters were flagged
         fs = ["ABCDEF+CMR10"] * 5 + ["CMMI10"] * 4 + ["NimbusRomNo9L-Regu"] * 4
         self.assertIsNone(judge.line_family(fs, "times", ["CMMI10"] * 4 + ["NimbusRomNo9L-Regu"] * 4))
@@ -4762,7 +4762,7 @@ class JudgeMathSizes(unittest.TestCase):
         self.assertIn("{7}", judge.math_sizes(ac))
 
     def test_a_scaled_body_font_is_no_script(self):
-        # eqlists unplaced lib:3942dcfcbbc5 p288: 33 CMMI10 at 7.47 bp (a small block's maths) outvoted 25 CMMI7 at
+        # eqlists unplaced arxiv.2103.01507 p288: 33 CMMI10 at 7.47 bp (a small block's maths) outvoted 25 CMMI7 at
         # 6.97, and 7.5 pt scripts were declared
         ac = [self.glyph("a", "CMR10", 9.963)] * 400 + [self.glyph("x", "CMMI10", 9.963)] * 60
         ac += [self.glyph("x", "CMMI10", 7.472)] * 33 + [self.glyph("n", "CMMI7", 6.974)] * 25
@@ -4784,7 +4784,7 @@ class JudgeMathSizes(unittest.TestCase):
         self.assertIn("{7}", judge.math_sizes(ac))
 
     def test_too_few_second_scripts_take_latexs_table(self):
-        # eqlists unplaced lib:327ffcd71123 p31: an 11 pt page's one CMSY6 infinity at 5.98, set at half of 10.95
+        # eqlists unplaced arxiv.1511.00652 p31: an 11 pt page's one CMSY6 infinity at 5.98, set at half of 10.95
         ac = [self.glyph("a", "CMR10", 10.909)] * 400 + [self.glyph("x", "CMMI10", 10.909)] * 60
         ac += [self.glyph("k", "CMMI8", 7.97)] * 40 + [self.glyph("n", "CMMI6", 5.978)] * 2
         self.assertIn("{8}{6}", judge.math_sizes(ac))
