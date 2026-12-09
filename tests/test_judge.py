@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 from inkdrill import judge, ownfont, rects, scanjudge, setter
 
@@ -2881,6 +2882,41 @@ class JudgeRects(unittest.TestCase):
         self.assertEqual(art["class_used"], "article")
         self.assertGreater(float(art["residual"]), 0.0, art)
         self.assertTrue(hs and all(abs(float(h.split()[3]) - 0.4) < 0.02 for h in hs), hs)
+
+    def test_a_neighbours_offset_is_not_the_glyphs_shape(self):
+        """OWN_INK: a pair drawn from outlines on both sides is scored on its own ink. The page sets V 3 mu into A; the
+        reading sets A and V apart, V 0.17 em off (under HPLACE): exact. With the neighbours in the window, V's ink at
+        another offset flagged A or V (eqlists near misses, arxiv.2004.05631v1: Palladio v beside a bar)"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-rects-own-", dir=os.environ.get("TMPDIR")) as d:
+            with open(os.path.join(d, "page.tex"), "w") as fh:
+                fh.write("\\documentclass[10pt]{article}\n\\usepackage{amsmath}\\pagestyle{empty}\n"
+                         "\\begin{document}\nText above.\n\\[ \\mathrm{A}\\mkern-3mu\\mathrm{V}\\mathrm{A}\\mkern-3mu\\mathrm{V} \\]\nMore text.\n\\end{document}\n")
+            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                           capture_output=True, check=True)
+            pdf = os.path.join(d, "page.pdf")
+            x = subprocess.run(["pdftotext", "-bbox-layout", pdf, "-"], capture_output=True, text=True,
+                               check=True).stdout
+            bs = sorted((tuple(float(v) for v in m) for m in WORD.findall(x)), key=lambda v: v[1])
+            mid = bs[1:-1]
+            b = (min(v[0] for v in mid) - 6, min(v[1] for v in mid) - 8, max(v[2] for v in mid) + 6,
+                 max(v[3] for v in mid) + 8)
+            eq = "\\mathrm{A}\\mathrm{V}\\mathrm{A}\\mathrm{V}"
+            tsv = os.path.join(d, "r.tsv")
+            with open(tsv, "w") as fh:
+                fh.write("\t".join(["apart", "fx", "1", "apart"] + ["%.2f" % v for v in b] + [eq, pdf]) + "\n")
+            rows = {}
+            for own in (True, False):
+                with mock.patch.object(judge, "OWN_INK", own):
+                    r, = rects.judge_rects(tsv, os.path.join(d, "w%d" % own))
+                with open(r["judge_out"]) as fh:
+                    hs = [ln for ln in fh if ln.startswith("H ")]
+                rows[own] = (r, hs)
+        own, hs = rows[True]
+        self.assertEqual((own["status"], own["residual"], own["glyph"]), ("OK", "0.0000", 0), own)
+        self.assertEqual(hs, [])
+        old = rows[False][0]
+        self.assertEqual(old["status"], "OK", old)
+        self.assertGreater(int(old["glyph"]), 0, old)
 
     def test_the_authors_display_alignment_is_set(self):
         """a reading that is the author's own eqnarray* (align*, ...) compiles and reads exact, its & an alignment's and

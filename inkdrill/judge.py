@@ -1548,6 +1548,16 @@ def snap(side, adds, X: float, Y: float):
     return side, [a if a[0] != "B" else a[:4] + (a[4] + dx, a[5] + dy) for a in adds]
 
 
+#: OWN_INK (2026-12-10): a pair whose glyphs are both drawn from outlines is scored on its own ink. Its neighbours sat in
+#: its window at their own places, so a neighbour set 1-2 px off (far under PLACE and HPLACE) or in another design
+#: flagged the glyph beside it: eqlists' near misses arxiv.2004.05631v1, Palladio v against a bar 1-2 px nearer in
+#: the reading (TeX's program is the page's, outlines equal), and lib:091ad0a64004 p129's digits flagged for the
+#: en dash beside them. On 367 eqlists glyph near misses 5 -> 56 exact; the 157 sets: 95 of 290 page-columns
+#: moved, 80 down and 1 up. Where the page side is ink (a font with no outline the judge reads, a Type 3), the
+#: window holds the page's neighbours, and the reading's are drawn there too
+OWN_INK = True
+
+
 #: the largest horizontal font expansion (microtype, pdfTeX's \\pdfadjustspacing) a page glyph's matrix may carry
 EXPANSION = 0.03
 
@@ -1686,8 +1696,9 @@ def glyph_scores(side_a: tuple, side_b, spec_b, bpdf: str, ac: list, work: list,
     need = [bo + i + 1 for i, ln, b, ca, cb, pairs, _ in work if is_formula(ln) and pairs]
     pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
     bjob = pool.submit(pgms, bpdf, need, DPI, wd) if need else None    # poppler renders while inkcmp rasterises
-    # every glyph of the original as a placement, bucketed by its quad (+4 px): a pair's window sees its neighbours'
-    # ink on both sides, as the rendered crops of the reference route do
+    # every glyph of the original as a placement, bucketed by its quad (+4 px): a pair whose page side is ink (no
+    # outline the judge reads) needs its neighbours' ink on the reading's side, as the rendered crops of the
+    # reference route do (`OWN_INK`)
     G = 64
     aplace, abox, abuck = {}, {}, collections.defaultdict(list)
     for c in ac:
@@ -1715,6 +1726,7 @@ def glyph_scores(side_a: tuple, side_b, spec_b, bpdf: str, ac: list, work: list,
         return t3c[0]
     # the reading's own Type 3 fonts: the PK bitmaps it is set in on a bitmap page (PK_PRE); such a rendered glyph is
     # its page's ink, drawn as poppler draws the page's: from its glyph cache at the floor of the device origin
+    full_adds = {}                                  # job -> its neighbours, for a pair redone on the page's ink
     t3b = type3_names(bpdf, None) if PK_MAP in os.listdir(os.path.dirname(bpdf) or ".") else set()
     inkb = {}                                       # reading page -> its index in the C job's `pageb` lines
     for i, ln, b, ca, cb, pairs, _ in work:
@@ -1784,6 +1796,9 @@ def glyph_scores(side_a: tuple, side_b, spec_b, bpdf: str, ac: list, work: list,
                     m = tuple(v * S for v in g[5])
                     adds.append(("B", FB.find(g[4]), g[1], expanded(sa[2], m) if sa is not None else m,
                                  q[1] * S + dx, q[2] * S + dy))
+            full_adds[len(jobs)] = adds
+            if OWN_INK and sa is not None and gb and not ink_b:     # both sides outlines: the glyph alone
+                adds = []
             if sa is None and fname(pa[7]) in t3() and not ink_b:     # the page's ink from the start, drawn snapped
                 sb, adds = snap(sb, adds, X, Y)
             jobs.append((sa, sb, win, adds))
@@ -1829,7 +1844,7 @@ def glyph_scores(side_a: tuple, side_b, spec_b, bpdf: str, ac: list, work: list,
         # arxiv.1306.1660v1 p3: Times-Italic x and a flagged at solid 7 to 12 by phase, one letter at xor 21 and 140)
         again, back = [], []
         for j in redo:
-            sb, adds = jobs[j][1], [a for a in jobs[j][3] if a[0] == "B"]
+            sb, adds = jobs[j][1], [a for a in full_adds.get(j, jobs[j][3]) if a[0] == "B"]
             drawn = not (isinstance(sb, tuple) and isinstance(sb[0], str))
             if drawn and origin[j][2] in t3():
                 sb, adds = snap(sb, adds, origin[j][0], origin[j][1])
