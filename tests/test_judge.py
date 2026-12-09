@@ -3018,10 +3018,11 @@ class RectsClass(unittest.TestCase):
                          "%class [11pt,reqno,a4paper]{amsart}\n")
         self.assertEqual(rects.doc_class({"class": "[sigconf]{acmart}"}), "", "loads fonts")
         self.assertEqual(rects.doc_class({"class": ""}), "")
-        with self.assertRaises(ValueError):
-            rects.doc_class({"class": "{amsart}\\input{x}"})
-        with self.assertRaises(ValueError):
-            rects.doc_class({"class": "[11pt, re qno]{amsart}"})
+        # a cell it cannot read is article, never a failed row (1411.5002: "[1p,sort&compress]{elsarticle}")
+        for bad in ("{amsart}\\input{x}", "[11pt, re qno]{amsart}", "[1p,sort&compress]{elsarticle}",
+                    "[x&y]{amsart}"):
+            self.assertEqual(rects.doc_class({"class": bad}), "", bad)
+        self.assertEqual(rects.class_used(rects.packages({"class": "[1p,sort&compress]{elsarticle}"})), "article")
         self.assertTrue(rects.packages({"class": "amsart", "macros": "\\def\\x{1}"}).startswith("%class []{amsart}\n"))
 
 

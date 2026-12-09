@@ -153,16 +153,16 @@ MUSKIP_SET = re.compile(r"\\setlength\s*\{?\\((?:thin|med|thick)muskip)\}?\s*\{(
 
 def doc_class(r: dict) -> str:
     """the row's class cell as judge.CLASS_MARK's line, first in the extra preamble; "" for none, for one not in
-    CLASSES, or for one TeX Live does not have (the reading is then set in article, and class_used says so);
-    ValueError for a malformed cell"""
+    CLASSES, for one TeX Live does not have, or for a cell it cannot read (the reading is then set in article, and
+    class_used says so)"""
     cell = r.get("class", "").strip()
     if not cell:
         return ""
-    # LaTeX ignores spaces around an option's comma ("[11pt, reqno, a4paper]{amsart}": eqlists 2602.14075v1)
+    # LaTeX ignores spaces around an option's comma ("[11pt, reqno, a4paper]{amsart}": eqlists 2602.14075v1). A cell
+    # this does not read is set in article like any class not applied, and never fails its row: only an AMS class's
+    # options reach TeX, and the author's may hold anything ("[1p,sort&compress]{elsarticle}": 1411.5002, 21 rows)
     m = CLASS.fullmatch(re.sub(r"\s*([,\[\]{}])\s*", r"\1", cell))
-    if not m:
-        raise ValueError("class: not [options]{name}: %s" % cell)
-    if m[2] not in CLASSES or not subprocess.run(["kpsewhich", m[2] + ".cls"], capture_output=True,
+    if not m or m[2] not in CLASSES or not subprocess.run(["kpsewhich", m[2] + ".cls"], capture_output=True,
                                                    text=True).stdout.strip():
         return ""
     return "%%class [%s]{%s}\n" % (m[1] or "", m[2])
