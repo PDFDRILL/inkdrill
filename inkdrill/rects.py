@@ -73,8 +73,9 @@ OPTIONAL = ("packages", "alphabets", "macros", "class")
 CLASS = re.compile(r"(?:\[([A-Za-z0-9=.,-]*)\])?\{?([A-Za-z0-9-]+)\}?")
 #: the classes a reading is set in: those that set maths layout and load no fonts. acmart loads newtxmath beside the
 #: judge's own font preamble ("\\Bbbk already defined", yet a PDF: 2107.03771's row 0.0000 in article, 0.0465 in
-#: acmart) and beamer sets its own fonts (2409.02789v2 p6: 0.6861); both compile, so no retry catches them
-CLASSES = ("amsart", "amsbook", "amsproc")
+#: acmart) and beamer sets its own fonts (2409.02789v2 p6: 0.6861); both compile, so no retry catches them. revtex is
+#: set as article with its lengths (judge.CLASS_LAYOUT): the class itself never ends a line box
+CLASSES = ("amsart", "amsbook", "amsproc", "revtex4", "revtex4-1", "revtex4-2")
 #: the author packages a row may load: maths macros and environments, never a font package
 PACKAGES = ("bm", "xspace", "tensor", "graphicx", "xy", "bbm", "physics", "cancel", "mathtools", "slashed", "siunitx",
             "tikz-cd", "breqn", "blkarray", "mathrsfs", "dsfont", "stmaryrd", "xcolor",

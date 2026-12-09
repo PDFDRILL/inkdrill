@@ -2851,6 +2851,37 @@ class JudgeRects(unittest.TestCase):
         self.assertEqual(h[0][2], "s")                  # the first glyph after the gap, once
         self.assertLess(float(h[0][3]), -judge.HPLACE)  # set further left than the page has it
 
+    def test_a_revtex_array_is_set_with_its_column_gap(self):
+        """a revtex row is set in article with revtex's \\arraycolsep (3pt, article's 5pt): its array reads exact, where
+        set in article it read a 0.4 em step in each column (eqlists hs-stage-a2, 0802.3344: 27 rows). revtex itself
+        never ends a standalone line box"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-rects-revtex-", dir=os.environ.get("TMPDIR")) as d:
+            eq = "\\left(\\begin{array}{ccc} a & b & c \\\\ d & e & f \\end{array}\\right)"
+            with open(os.path.join(d, "page.tex"), "w") as fh:
+                fh.write("\\documentclass[prd,amsmath,amssymb]{revtex4-1}\n\\pagestyle{empty}\n"
+                         "\\begin{document}\nText above.\n\\[" + eq + "\\]\nMore text.\n\\end{document}\n")
+            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                           capture_output=True, check=True)
+            pdf = os.path.join(d, "page.pdf")
+            x = subprocess.run(["pdftotext", "-bbox-layout", pdf, "-"], capture_output=True, text=True,
+                               check=True).stdout
+            bs = sorted((tuple(float(v) for v in m) for m in WORD.findall(x)), key=lambda v: v[1])
+            mid = bs[1:-1]
+            b = (min(v[0] for v in mid) - 6, min(v[1] for v in mid) - 8, max(v[2] for v in mid) + 6,
+                 max(v[3] for v in mid) + 8)
+            tsv = os.path.join(d, "r.tsv")
+            with open(tsv, "w") as fh:
+                for src, cls in (("revtex", "[prd,amsmath,amssymb]{revtex4-1}"), ("article", "")):
+                    fh.write("\t".join([src, "fx", "1", src] + ["%.2f" % v for v in b] + [eq, pdf, "", "", "", cls])
+                             + "\n")
+            rev, art = rects.judge_rects(tsv, os.path.join(d, "w"))
+            with open(art["judge_out"]) as fh:
+                hs = [ln for ln in fh if ln.startswith("H ")]
+        self.assertEqual((rev["status"], rev["residual"], rev["class_used"]), ("OK", "0.0000", "revtex4-1"), rev)
+        self.assertEqual(art["class_used"], "article")
+        self.assertGreater(float(art["residual"]), 0.0, art)
+        self.assertTrue(hs and all(abs(float(h.split()[3]) - 0.4) < 0.02 for h in hs), hs)
+
     def test_the_authors_display_alignment_is_set(self):
         """a reading that is the author's own eqnarray* (align*, ...) compiles and reads exact, its & an alignment's and
         its cells maths (eqlists hs-stage-a2: 35 of 37 such readings were NOT_COMPILED, the maths mark's whatsit between
@@ -2907,6 +2938,11 @@ class JudgeRects(unittest.TestCase):
         self.assertEqual(judge.hplaced(list(zip(page, rd)), ca=page + [g("x", 35, 100)])[2], -1.0)  # right of it
         fffd = [g("a", 0, 100), g("&#xfffd;", 10, 100), g("c", 30, 100)]   # a glyph pdftotext could not name
         self.assertEqual(judge.hplaced(list(zip(fffd, rd)))[2], 0.0)
+        far = [g("a", 0, 100), g("b", 10, 100), g("c", 50, 100)]      # a column gap: 3.5 em past b's quad
+        self.assertEqual(judge.hplaced(list(zip(far, rd)))[2], 0.0)
+        near = [g("a", 0, 100), g("b", 10, 100), g("c", 39, 100)]     # 2.4 em past it: a \\qquad and more is measured
+        self.assertEqual(judge.hplaced(list(zip(near, rd)))[2], -1.9)
+        self.assertEqual(judge.hplaced(list(zip(rd, far)))[2], 0.0)   # the reading's gap as well
 
     def test_accent_on_ink_both_sides(self):
         """accent_on_ink: a drawn hat's stroke (29 x 9 px quad, a 2 px chevron) is ink against its XOR of 29, blank

@@ -2728,10 +2728,25 @@ ALPHABETS_FULL = "Too many math alphabets used"
 CLASS_MARK = re.compile(r"^%class (\[[A-Za-z0-9=.,-]*\])?\{([A-Za-z0-9-]+)\}$", re.M)
 
 
-def doc_class(pre: str) -> str:
-    """standalone's options for the class a preamble's CLASS_MARK names ("class=amsart,12pt,"), else \"\" (article)"""
+#: classes whose maths layout is set in article, by the lengths they change, since the class itself cannot hold a
+#: line box: revtex's output routine under standalone shipped 56,000 empty pages and never ended (eqlists hs-stage-a2,
+#: 0802.3344). Its \\arraycolsep is 3pt to article's 5pt, every array column 0.4 em narrower: 27 rows of 0802.3344
+#: read 0.4 em steps in each column of their \\left(\\begin{array}. \\tabcolsep likewise, 2pt to 6pt
+CLASS_LAYOUT = dict.fromkeys(("revtex4", "revtex4-1", "revtex4-2"),
+                             "\\setlength\\arraycolsep{3pt}\\setlength\\tabcolsep{2pt}")
+
+
+def class_layout(pre: str) -> str:
+    """the lengths CLASS_LAYOUT sets for the class a preamble's CLASS_MARK names, else \"\" """
     m = CLASS_MARK.search(pre or "")
-    if not m:
+    return CLASS_LAYOUT.get(m[2], "") if m else ""
+
+
+def doc_class(pre: str) -> str:
+    """standalone's options for the class a preamble's CLASS_MARK names ("class=amsart,12pt,"), else \"\" (article,
+    also for one in CLASS_LAYOUT)"""
+    m = CLASS_MARK.search(pre or "")
+    if not m or m[2] in CLASS_LAYOUT:
         return ""
     return "class=%s,%s" % (m[2], m[1][1:-1] + "," if m[1] and m[1] != "[]" else "")
 
@@ -2783,7 +2798,8 @@ def compile_group(jobs: list, pre: str, wd: str, passes: int = 12) -> tuple[str,
         ownfont.place(pre_run, wd)                   # the page's own faces' TFMs beside lines.tex
         with open(os.path.join(wd, "lines.tex"), "w", encoding="utf-8") as fh:
             fh.write("\\RequirePackage{fix-cm}\n"     # designs by size range, as the page's own (p174)
-                     + "\\documentclass[" + doc_class(pre_run) + "multi=pline,border=2pt,varwidth=60cm]{standalone}\n"
+                     + "\\documentclass[" + doc_class(pre_run) + "multi=pline,border=2pt,varwidth=60cm]{standalone}"
+                     + class_layout(pre_run) + "\n"
                      "\\usepackage[loading]{tracefnt}\\usepackage[T1]{fontenc}\\usepackage{amsmath,amssymb,amsfonts}"
                      + BOLD_TT +
                      # \mathscr: RSFS, as a page that prints it sets it (board lib:b21e554b9232's rsfs10); it only
@@ -3578,6 +3594,12 @@ def placed(pairs: list, near: int = 4, window: int = 24) -> list:
     return out
 
 
+#: the widest gap past a neighbour's quad a spacing command makes, in em: \\qquad is 2. Wider is an alignment's column
+#: gap (align* spreads its columns to the line width; 1411.5002's γ^μ = ...,  γ^μγ_ν: 11 em on the page, 44 em in
+#: an align* line box: steps of -7 to +44 em demoted 39 of eqlists' hs-a-4d2 author records)
+HGAP = 2.5
+
+
 def hplaced(pairs: list, skip: set = frozenset(), ca: list = (), cb: list = ()) -> list:
     """per pair, how far the reading set it right (+) or left (-) of where its left neighbour on the page says it
     belongs, as a share of the page glyph's size: its neighbour's x origin offset (page minus rendered) less its own.
@@ -3589,7 +3611,8 @@ def hplaced(pairs: list, skip: set = frozenset(), ca: list = (), cb: list = ()) 
     (a stand-in's metrics: MathTime brackets against CMEX's), a glyph pdftotext could not name (U+FFFD, an
     extensible piece whose metrics nothing here knows), a glyph of the page's line (`ca`) on any row between
     the two (the gap then spans a fraction's or a matrix's width, which its faces set), or a reading glyph (`cb`)
-    paired with nothing between them on its row (a glyph finding already). On the 47 heldout157 pages the 4da2158
+    paired with nothing between them on its row (a glyph finding already), or a gap past the neighbour wider than
+    HGAP on either side (an alignment's column gap, which its environment and line width set). On the 47 heldout157 pages the 4da2158
     check put up, 7 of 20 steps at 0.33-0.37 em and 5 of 20 at 0.37-0.5 were widths, 10 of 20 over 1.1 em had a
     glyph between; with widths and unpaired glyphs guarded, 3 of 20 at 0.33-0.37 still spanned a fraction or a
     matrix column (gaps of 0.65-4.2 em)"""
@@ -3621,6 +3644,7 @@ def hplaced(pairs: list, skip: set = frozenset(), ca: list = (), cb: list = ()) 
         p, q = pairs[best[1]]
         z = max(a[8], 1.0)
         if abs((p[5] - p[3]) - (q[5] - q[3])) > 0.02 * z or "&#xfffd;" in a[0] + b[0] + p[0] + q[0] or \
+                max(a[1] - p[5], b[1] - q[5]) > HGAP * z or \
                 any(p[1] < c[1] < a[1] for c in ca) or \
                 any(q[1] < c[1] < b[1] and abs(c[2] - b[2]) < 0.5 * z for c in lb):
             out.append(0.0)
