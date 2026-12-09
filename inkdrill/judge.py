@@ -27,6 +27,9 @@ line say it belongs, as a share of the page glyph's size, `placed`; over PLACE t
 counted also as `misplaced` in JUDGE1) <kind> (appended 2026-11-27, J4: what JUDGE1 counted for the pair, g glyph
 finding (a maths letter in the wrong face included, counted also as maths_style, S2), s style finding, - none; a flagged
 pair in a face TeX cannot set is -)
+After a G line whose pair is more than HPLACE off its left neighbour's step on a display line (`hplaced`,
+2026-12-09): `H L<i> <char> <step>`, the step as a share of the page glyph's size, + where the reading set it further
+right; a glyph finding, counted also as `misspaced` in JUDGE1, where its ink and place did not already make it one.
 After a G line whose finding is excused (`excused`, 2026-12-06): `E L<i> <char> delimiter|maths_text`: the reading
 is right by text there and not by ink. The G line and JUDGE1's glyph and style counts stay as they were, so "formulas
 exact" (ink) is unchanged; a formula line is "right by text" where each of its findings is a G line with an E line and
@@ -101,6 +104,15 @@ THRESHOLD = 7
 #: 0.33 since 2026-12-02: planted sub <-> superscript moves (tools/plant_errors.py) read 0.33 to 0.46 and passed at
 #: 0.5, 29 of 49 misses (A_{N,1} -> A^{N,1}: 0.366); of 593,705 right pairs on the 3 sets 93 read over 0.33
 PLACE = 0.33
+#: a pair on a display line set further right or left of its left neighbour than the page has it, by more than this
+#: share of its size, is a glyph finding, counted also as `misspaced` (`hplaced`; coordinator, 2026-12-09). Each glyph
+#: is compared at its own origin, so no spacing error showed: 2205.13449v2 p12's \quad for the page's \qquad (a
+#: 2.15 em gap) read 0. Display lines only: a justified text line stretches its spaces, an inline formula its thick
+#: spaces. From eqlists' author-verbatim T1 rows (3,463 rows of 246 documents at residual 0, 148,647 display pairs on
+#: d70fa93): 427 steps over 0.33 (0.29%), 455 over 0.25, 578 over 0.2; above a thick space (0.28 em), below a \quad.
+#: Those 427 are the T1 records' own rewrites, which ink cannot see: an eqnarray's `&=&` set in aligned, an align's
+#: column pairs in aligned, an eqnarray's middle column as wide as its widest entry
+HPLACE = 0.33
 CH = re.compile(r'<font name="([^"]*)"(?: size="([\d.]+)")?|<char c="(.*?)"(?: hexc="([0-9a-fA-F]+)")? quad="([^"]+)" '
                 r'x="([\d.\-]+)" y="([\d.\-]+)"(?: bidi="\d+")?(?: color="#([0-9a-fA-F]{6})")?')
 #: the reading's maths, marked: the snippet sets everything in maths mode ($..$, \[..\], the AMS displays) in this
@@ -3545,6 +3557,42 @@ def placed(pairs: list, near: int = 4, window: int = 24) -> list:
     return out
 
 
+def hplaced(pairs: list, skip: set = frozenset()) -> list:
+    """per pair, how far the reading set it right (+) or left (-) of where its left neighbour on the page says it
+    belongs, as a share of the page glyph's size: its neighbour's x origin offset (page minus rendered) less its own.
+    The neighbour is the nearest pair to its left in page x whose baseline is within half an em of its own (the same
+    visual row: a script's is; a quad is no guide, mupdf's are ink-tight and a comma's barely meets its digit's), and
+    so in the reading, left of it there too. A spacing error is one step: every glyph after a \\quad set for a
+    \\qquad moves together, so the step is charged to the first glyph after it, once. 0 where no neighbour (or
+    `skip`)"""
+    out = []
+    for k, (a, b) in enumerate(pairs):
+        if id(a) in skip:
+            out.append(0.0)
+            continue
+        cx = (a[3] + a[5]) / 2
+        best = None
+        for j, (p, q) in enumerate(pairs):
+            if j == k or id(p) in skip:
+                continue
+            px = (p[3] + p[5]) / 2
+            if px >= cx:
+                continue
+            if abs(a[2] - p[2]) >= 0.5 * max(a[8], p[8], 1.0):   # its baseline within half an em: scripts in,
+                continue                                         # a fraction's other half out
+            if abs((a[2] - b[2]) - (p[2] - q[2])) >= 0.5 * max(a[8], 1.0) or q[1] >= b[1]:   # and so in the
+                continue      # reading, in the same order: a pair whose partner sits on another row, or across its
+                              # neighbour's (two equal glyphs paired crosswise read 0 by ink), says nothing of the gap
+            if best is None or px > best[0]:
+                best = (px, j)
+        if best is None:
+            out.append(0.0)
+            continue
+        p, q = pairs[best[1]]
+        out.append(((p[1] - q[1]) - (a[1] - b[1])) / max(a[8], 1.0))   # + where the reading's gap is wider
+    return out
+
+
 def excused(t: str, tb: str, sa: str, sb: str, fa: str, kind: str) -> str | None:
     """a finding on a reading right by text, not by ink (coordinator, 2026-12-06): the formula stays non-exact, and
     is counted "right by text" where every finding on it is excused. Of one character only (another character is
@@ -3610,10 +3658,12 @@ def maths_face(t: str, sa: str, sb: str, fa: str, fb: str) -> bool:
 
 
 def count(res, t: str, tb: str, sa: str, sb: str, fa: str, flag: bool, pl: float, stand: bool = False,
-          maths: bool = False, shape: int | None = None, trusted: bool = False, own: bool = False) -> str:
+          maths: bool = False, shape: int | None = None, trusted: bool = False, own: bool = False,
+          hpl: float = 0.0) -> str:
     """one judged pair into the page's counts: flagged by its ink, a glyph or style finding by `finding`; a pair
     whose ink agrees but which sits more than PLACE of its size off its place (`placed`) is a glyph finding and
-    `misplaced`, in an unmeasurable face too: its place is read from the page's text, not from a font program.
+    `misplaced`, in an unmeasurable face too: its place is read from the page's text, not from a font program; one
+    more than HPLACE off its left neighbour's step (`hplaced`, `hpl`) likewise, and `misspaced`.
     A style finding on a maths letter (`maths`, maths_face) is a glyph finding, counted also as `maths_style`: a
     maths letter in the wrong face is ink the reading got wrong, as a wrong letter is (S2, 2026-11-30: nine pages
     whose \\mathrm x against the page's italic x read better than the plain x, the face being free). Text faces stay
@@ -3652,6 +3702,11 @@ def count(res, t: str, tb: str, sa: str, sb: str, fa: str, flag: bool, pl: float
     if abs(pl) > PLACE:
         res["flagged"] += 1
         res["misplaced"] += 1
+        res["glyph"] += 1
+        return "g"
+    if abs(hpl) > HPLACE:
+        res["flagged"] += 1
+        res["misspaced"] += 1
         res["glyph"] += 1
         return "g"
     return "-"
@@ -4240,7 +4295,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     # CircularStd); where it cannot either, the page is not judged
     if fam == "unmapped" and set_by != "setter" and ownfont.FAMILY not in own_fams.values():
         print(f"# page {pno}: family unmapped, {len(lv)} lines, A chars {len(ac)}", file=out)
-        print(f"JUDGE1 a_glyphs {len(ac)} a_unpaired {len(ac)} accents_folded 0 accents_on_ink 0 b_unpaired 0 bars_on_ink 0 lines_flat 0 misplaced 0 maths_style 0 own_faces 0 wildcard 0 wildcard_flagged 0 flagged 0 glyph 0 rules_a 0 rules_invented 0 rules_missing 0 "
+        print(f"JUDGE1 a_glyphs {len(ac)} a_unpaired {len(ac)} accents_folded 0 accents_on_ink 0 b_unpaired 0 bars_on_ink 0 lines_flat 0 misplaced 0 misspaced 0 maths_style 0 own_faces 0 wildcard 0 wildcard_flagged 0 flagged 0 glyph 0 rules_a 0 rules_invented 0 rules_missing 0 "
               f"glyphs 0 lines 0 not_compiled 0 style 0 unmappable 0 unmeasurable 0 unpaired_A 0 unpaired_B 0", file=out)
         print("STATUS FONT_UNMAPPED", file=out)
         return collections.Counter(lines=0, glyphs=0, flagged=0, style=0, glyph=0, not_compiled=0)
@@ -4274,7 +4329,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         bc = [by_outline(spelled(identified(spec_b.chars(bo + n + 1, cs), t), t))
               for n, cs in enumerate(bc) for t in (spec_b.traced(bo + n + 1, tr_b.get(bo + n + 1, [])),)]
     res = collections.Counter(lines=0, glyphs=0, flagged=0, style=0, glyph=0, not_compiled=0, unpaired_A=0,
-                              unpaired_B=0, accents_on_ink=0, bars_on_ink=0, accents_folded=0, lines_flat=0, misplaced=0, maths_style=0, wildcard=0, wildcard_flagged=0, unmappable=0, unmeasurable=0, rules_a=0,
+                              unpaired_B=0, accents_on_ink=0, bars_on_ink=0, accents_folded=0, lines_flat=0, misplaced=0, misspaced=0, maths_style=0, wildcard=0, wildcard_flagged=0, unmappable=0, unmeasurable=0, rules_a=0,
                               rules_missing=0, rules_invented=0, own_faces=len(own_fams), delimiter=0, maths_text=0)
     b_total = 0                                     # rendered glyphs of the lines that typeset
     # the faces set in the page's own programs: the header read the same whether the own-font route acted or not
@@ -4356,7 +4411,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     for ci, c in enumerate(ac):
         if ci in owner:
             of_line[owner[ci]].append(c)
-    work, places, bar_pairs, accent_pairs = [], {}, set(), set()                    # per judged line: (i, ln, b, ca, cb, pairs, U lines)
+    work, places, hplaces, bar_pairs, accent_pairs = [], {}, {}, set(), set()                    # per judged line: (i, ln, b, ca, cb, pairs, U lines)
     for i, ln in enumerate(lv[:len(bc)]):
         if i in failed:
             continue
@@ -4444,6 +4499,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 del ulines[gone]
         res["lines"] += 1
         places[i] = [0.0] * len(pairs) if u else placed(pairs)   # a rotated line: not measured
+        hplaces[i] = (hplaced(pairs, accent_pairs | bar_pairs) if not u and ln.get("type") in ("math", "equation")
+                      else [0.0] * len(pairs))           # display lines only (HPLACE)
         work.append((i, ln, b, ca, cb, pairs, ulines))
     scores, page400, bpages, near = {}, None, {}, {}
     glyph_owners = [(c, owner[ci]) for ci, c in enumerate(ac) if ci in owner]
@@ -4518,12 +4575,15 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 if flag and legacy_italic(t, tb, sa, sb, fa, pairs[k][0][8], pairs[k][1][8]):
                     flag = False                    # the page's maths letter in a design TeX no longer ships
                     res["legacy_italic"] += 1
-                pl = places[i][k]
+                pl, hpl = places[i][k], hplaces[i][k]
                 stand = set_by == "setter" and setter_mod.stand_in(fa, fb)
                 kind = count(res, t, tb, sa, sb, fa, flag, pl, stand, maths_face(t, sa, sb, fa, fb), shape, trusted,
-                             own)
-                print(f"G L{i} {t} {tb} {int(t == tb)} {xo} {so} {pc} {int(flag or abs(pl) > PLACE)} {sa} {sb} {fa} "
+                             own, hpl=hpl)
+                print(f"G L{i} {t} {tb} {int(t == tb)} {xo} {so} {pc} "
+                      f"{int(flag or abs(pl) > PLACE or abs(hpl) > HPLACE)} {sa} {sb} {fa} "
                       f"{pbox((t, ax, ay, qx0, qy0, qx1, qy1))} {round(pl, 3) + 0.0:.3f} {kind}", file=out)
+                if abs(hpl) > HPLACE:
+                    print(f"H L{i} {t} {round(hpl, 3) + 0.0:.3f}", file=out)
                 why = excused(t, tb, sa, sb, fa, kind)
                 if why:                                  # E: right by text, not by ink (board: "right by text")
                     res[why] += 1
@@ -4555,10 +4615,12 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
             xo, so, pc = score(diff)
             flag = so >= THRESHOLD
             sa, sb = style(fa) or "-", style(fb) or "-"
-            pl = places[i][k]
-            kind = count(res, t, tb, sa, sb, fa, flag, pl, maths=maths_face(t, sa, sb, fa, fb))
-            print(f"G L{i} {t} {tb} {int(t == tb)} {xo} {so} {pc} {int(flag or abs(pl) > PLACE)} {sa} {sb} {fa} "
-                  f"{pbox((t, ax, ay, qx0, qy0, qx1, qy1))} {round(pl, 3) + 0.0:.3f} {kind}", file=out)
+            pl, hpl = places[i][k], hplaces[i][k]
+            kind = count(res, t, tb, sa, sb, fa, flag, pl, maths=maths_face(t, sa, sb, fa, fb), hpl=hpl)
+            print(f"G L{i} {t} {tb} {int(t == tb)} {xo} {so} {pc} {int(flag or abs(pl) > PLACE or abs(hpl) > HPLACE)} "
+                  f"{sa} {sb} {fa} {pbox((t, ax, ay, qx0, qy0, qx1, qy1))} {round(pl, 3) + 0.0:.3f} {kind}", file=out)
+            if abs(hpl) > HPLACE:
+                print(f"H L{i} {t} {round(hpl, 3) + 0.0:.3f}", file=out)
             why = excused(t, tb, sa, sb, fa, kind)
             if why:
                 res[why] += 1

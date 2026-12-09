@@ -2819,6 +2819,55 @@ class JudgeRects(unittest.TestCase):
         self.assertGreater(float(two["residual"]), 0.0, two)
         self.assertEqual(int(two["unpaired_B"]), 2, two)
 
+    def test_a_quad_for_the_pages_qquad_is_a_finding(self):
+        """each glyph is compared at its own origin, so a spacing error read 0: 2205.13449v2 p12's display (eqlists
+        |44 and |46) set with \\quad for the page's \\qquad (HPLACE, `hplaced`). The \\qquad reading stays exact"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-rects-qq-", dir=os.environ.get("TMPDIR")) as d:
+            eq = "C_{(2s-1)}=0,\\qquad s=1, 2, \\ldots, k."
+            with open(os.path.join(d, "page.tex"), "w") as fh:
+                fh.write("\\documentclass[10pt]{article}\n\\usepackage{amsmath}\\pagestyle{empty}\n"
+                         "\\begin{document}\nText above.\n\\[" + eq + "\\]\nMore text.\n\\end{document}\n")
+            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                           capture_output=True, check=True)
+            pdf = os.path.join(d, "page.pdf")
+            x = subprocess.run(["pdftotext", "-bbox-layout", pdf, "-"], capture_output=True, text=True,
+                               check=True).stdout
+            bs = sorted((tuple(float(v) for v in m) for m in WORD.findall(x)), key=lambda v: v[1])
+            mid = bs[1:-1]
+            b = (min(v[0] for v in mid) - 2, min(v[1] for v in mid) - 6, max(v[2] for v in mid) + 2,
+                 max(v[3] for v in mid) + 2)
+            tsv = os.path.join(d, "r.tsv")
+            with open(tsv, "w") as fh:
+                for src, latex in (("qquad", eq), ("quad", "C_{(2s-1)}=0, \\quad s=1,2,\\ldots,k.")):
+                    fh.write("\t".join([src, "fx", "1", src] + ["%.2f" % v for v in b] + [latex, pdf]) + "\n")
+            qq, q = rects.judge_rects(tsv, os.path.join(d, "w"))
+            with open(q["judge_out"]) as fh:
+                out = fh.read()
+        self.assertEqual((qq["status"], qq["residual"]), ("OK", "0.0000"), qq)
+        self.assertGreater(float(q["residual"]), 0.0, q)
+        self.assertIn("misspaced 1 ", out)
+        h = [ln.split() for ln in out.splitlines() if ln.startswith("H ")]
+        self.assertEqual(len(h), 1, out)
+        self.assertEqual(h[0][2], "s")                  # the first glyph after the gap, once
+        self.assertLess(float(h[0][3]), -judge.HPLACE)  # set further left than the page has it
+
+    def test_hplaced(self):
+        """the step is the pair's origin offset less its left neighbour's, over its size; a neighbour counts on the
+        page's row and the reading's, in the same order, and not where skipped"""
+        g = lambda ch, x, y, z=10.0: (ch, x, y, x, y - z * 0.7, x + z * 0.5, y, "CMR10", z)
+        page = [g("a", 0, 100), g("b", 10, 100), g("c", 30, 100)]
+        rd = [g("a", 0, 50), g("b", 10, 50), g("c", 20, 50)]         # c set 10 pt (1 em) further left
+        self.assertEqual(judge.hplaced(list(zip(page, rd))), [0.0, 0.0, -1.0])
+        self.assertEqual(judge.hplaced(list(zip(page, rd)), skip={id(page[1])})[2], -1.0)   # a's step then
+        self.assertEqual(judge.hplaced(list(zip(page, rd)), skip={id(page[2])})[2], 0.0)
+        cross = [g("a", 0, 50), g("b", 25, 50), g("c", 20, 50)]      # b paired across c: says nothing of c's gap
+        self.assertEqual(judge.hplaced(list(zip(page, cross)))[2], -1.0)
+        row = [g("a", 0, 50), g("b", 15, 70), g("c", 20, 50)]        # b on another row of the reading (off b: -1.5)
+        self.assertEqual(judge.hplaced(list(zip(page, row)))[2], -1.0)
+        below = [g("a", 0, 100), g("b", 10, 120), g("c", 30, 100)]   # on the page, b is on another row, and on the
+        rb = [g("a", 0, 50), g("b", 15, 70), g("c", 20, 50)]         # reading's likewise (its offset c's): off b -1.5
+        self.assertEqual(judge.hplaced(list(zip(below, rb)))[2], -1.0)
+
     def test_accent_on_ink_both_sides(self):
         """accent_on_ink: a drawn hat's stroke (29 x 9 px quad, a 2 px chevron) is ink against its XOR of 29, blank
         paper is not; a pair with no XOR is on ink whatever its quad holds"""
