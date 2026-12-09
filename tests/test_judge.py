@@ -2718,7 +2718,12 @@ class JudgeRects(unittest.TestCase):
             with open(tsv, "w") as fh:
                 for src, latex in (("drop", eq), ("broken", "\\frac{x")):
                     fh.write("\t".join([src, "fx", "1", src] + ["%.2f" % v for v in b] + [latex, pdf, "mathtools"]) + "\n")
-            drop, broken = rects.judge_rects(tsv, os.path.join(d, "w"))
+                # dropping the packages keeps the class (eqlists 1407.4737 p19: two amsart rows came back in article)
+                fh.write("\t".join(["ams", "fx", "1", "ams"] + ["%.2f" % v for v in b] + [eq, pdf, "mathtools", "",
+                                                                                            "", "[11pt]{amsart}"]) + "\n")
+            drop, broken, ams = rects.judge_rects(tsv, os.path.join(d, "w"))
+            self.assertEqual((ams["status"], ams["class_used"]), ("OK", "amsart"), ams)
+            self.assertEqual(drop["class_used"], "article")
             self.assertEqual((drop["status"], drop["residual"]), ("OK", "0.0000"), drop)
             with open(drop["judge_out"]) as fh:
                 self.assertTrue(fh.readline().startswith("# judged without the author's packages"))
@@ -3009,10 +3014,14 @@ class RectsClass(unittest.TestCase):
         self.assertEqual(rects.doc_class({"class": "[11pt,reqno]{amsart}"}), "%class [11pt,reqno]{amsart}\n")
         self.assertEqual(judge.doc_class(rects.doc_class({"class": "[11pt,reqno]{amsart}"})), "class=amsart,11pt,reqno,")
         self.assertEqual(judge.doc_class(rects.doc_class({"class": "amsart"})), "class=amsart,")
+        self.assertEqual(rects.doc_class({"class": "[11pt, reqno, a4paper]{amsart}"}),
+                         "%class [11pt,reqno,a4paper]{amsart}\n")
         self.assertEqual(rects.doc_class({"class": "[sigconf]{acmart}"}), "", "loads fonts")
         self.assertEqual(rects.doc_class({"class": ""}), "")
         with self.assertRaises(ValueError):
             rects.doc_class({"class": "{amsart}\\input{x}"})
+        with self.assertRaises(ValueError):
+            rects.doc_class({"class": "[11pt, re qno]{amsart}"})
         self.assertTrue(rects.packages({"class": "amsart", "macros": "\\def\\x{1}"}).startswith("%class []{amsart}\n"))
 
 

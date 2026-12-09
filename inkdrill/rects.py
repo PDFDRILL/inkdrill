@@ -158,7 +158,8 @@ def doc_class(r: dict) -> str:
     cell = r.get("class", "").strip()
     if not cell:
         return ""
-    m = CLASS.fullmatch(cell)
+    # LaTeX ignores spaces around an option's comma ("[11pt, reqno, a4paper]{amsart}": eqlists 2602.14075v1)
+    m = CLASS.fullmatch(re.sub(r"\s*([,\[\]{}])\s*", r"\1", cell))
     if not m:
         raise ValueError("class: not [options]{name}: %s" % cell)
     if m[2] not in CLASSES or not subprocess.run(["kpsewhich", m[2] + ".cls"], capture_output=True,
@@ -229,11 +230,17 @@ def retry(jobs: list, wd: str) -> dict:
     first judgement stays beside it as judge.packages.out. (eqlists 1901.06950 p6: mathtools v1.31 stops
     `&\\operatorname*{..}` at the start of an aligned cell with "Missing control sequence inserted"; 8 rows ink-exact
     without the column were NOT_COMPILED with it.) The author's class goes first, alone: a row it makes NOT_COMPILED
-    is judged in article with its packages, then without them. Returns each work dir's extra preamble as judged."""
+    is judged in article with its packages; then its packages are dropped with the class kept; then both. Returns each
+    work dir's extra preamble as judged."""
     used = {j[3]: j[5] for j in jobs}
     strip = lambda x: judge.CLASS_MARK.sub("", x).lstrip("\n")
+    keep = lambda x: (lambda m: m[0] + "\n" if m else "")(judge.CLASS_MARK.search(x))
+    # the packages go with the class kept: a row its packages break is no reason to lose the class (eqlists
+    # 1407.4737 p19: mathtools stopped an aligned's \Leftrightarrow cell, and the row came back in article); then
+    # both, where the class alone was not the fault
     for tag, cut in (("class", lambda x: strip(x) if judge.CLASS_MARK.search(x) else None),
-                     ("packages", lambda x: "" if x else None)):
+                     ("packages", lambda x: keep(x) if strip(x) else None),
+                     ("class-and-packages", lambda x: "" if keep(x) and strip(x) else None)):
         again = []
         for j in jobs:
             jo, x = os.path.join(j[3], "judge.out"), used[j[3]]
