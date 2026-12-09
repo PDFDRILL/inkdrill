@@ -125,10 +125,19 @@ MATHS_COLOUR = "000001"
 #: starts black (INKOFF): the stack's state at a page's start is the last one set in any trial typesetting
 #: Only the outermost maths sets it: an inner $..$ (\\boldsymbol's, \\text's) runs \\everymath again, and its set-back
 #: would turn the rest of the outer formula black (board lib:c57ac038ae5f p293: 70 of its k after \\boldsymbol{x}_k)
+#: A display alignment (eqnarray, align, gather, multline, flalign, alignat and their stars) gets no mark at its
+#: start: TeX allows nothing between $$ and its \\halign, and the mark's whatsit made every such reading NOT_COMPILED
+#: ("Improper \\halign inside $$'s": eqlists hs-stage-a2, 35 of 37 author-environment candidates). Its cells are
+#: inline maths, which \\everymath marks. At \\begin{document}, after every package has defined its environments
 MATHMARK = ("\\newif\\ifinkmaths\\def\\inkoff{\\pdfcolorstack0 set{0 g 0 G}}\\def\\inkon{\\ifinkmaths\\else\\inkmathstrue"
             "\\pdfcolorstack0 set{0 0 0.004 rg 0 0 0.004 RG}\\aftergroup\\inkoff\\fi}"
             "\\everymath\\expandafter{\\the\\everymath\\inkon}"
-            "\\everydisplay\\expandafter{\\the\\everydisplay\\inkon}")
+            "\\newif\\ifinkalign\\everydisplay\\expandafter{\\the\\everydisplay\\ifinkalign\\else\\inkon\\fi}"
+            "\\def\\inkalignenv#1{\\expandafter\\let\\csname inkorig#1\\expandafter\\endcsname\\csname #1\\endcsname"
+            "\\expandafter\\def\\csname #1\\endcsname{\\inkaligntrue\\csname inkorig#1\\endcsname}}"
+            "\\AtBeginDocument{\\inkalignenv{eqnarray}\\inkalignenv{eqnarray*}\\inkalignenv{align}\\inkalignenv{align*}"
+            "\\inkalignenv{gather}\\inkalignenv{gather*}\\inkalignenv{multline}\\inkalignenv{multline*}"
+            "\\inkalignenv{flalign}\\inkalignenv{flalign*}\\inkalignenv{alignat}\\inkalignenv{alignat*}}")
 INKOFF = "\\inkoff "
 
 
@@ -2192,9 +2201,15 @@ def unligature(t: str, pairs: list) -> str:
     return t
 
 
+#: the display environments a reading may write at its top level, maths inside (latex_text). Inner ones (aligned,
+#: array, cases) stand inside one of these or inside \\[ \\]
+DISPLAY_ENV = re.compile(r"\\(begin|end)\s*\{(?:equation|eqnarray|align|gather|multline|flalign|alignat|displaymath)"
+                         r"\*?\}")
+
+
 def latex_text(s: str, drop: frozenset = frozenset()) -> str:
     """A reading's line as pdflatex input: raw % and # (and & outside maths) escaped, mapped characters (maths mode
-    tracked through $, \\( \\), \\[ \\]), compatibility forms through NFKC, characters in UNMAPPABLE or `drop`
+    tracked through $, \\( \\), \\[ \\] and the display environments, DISPLAY_ENV), compatibility forms through NFKC, characters in UNMAPPABLE or `drop`
     (those pdflatex reported it cannot set) removed, everything else unchanged."""
     s = "".join(unicodedata.normalize("NFKC", ch)              # compatibility forms first, so a full-width ％
                 if ord(ch) > 126 and unicodedata.decomposition(ch).startswith(("<compat>", "<wide>", "<narrow>"))
@@ -2216,6 +2231,12 @@ def latex_text(s: str, drop: frozenset = frozenset()) -> str:
                 math = True
             elif nx in ")]":
                 math = False
+            m = DISPLAY_ENV.match(s, i)
+            if m:                                    # an eqnarray*'s & is its alignment's, not text to escape
+                math = m[1] == "begin"
+                out.append(m[0])
+                i = m.end()
+                continue
             out.append(s[i:i + 2])
             i += 2
             continue
@@ -3557,14 +3578,23 @@ def placed(pairs: list, near: int = 4, window: int = 24) -> list:
     return out
 
 
-def hplaced(pairs: list, skip: set = frozenset()) -> list:
+def hplaced(pairs: list, skip: set = frozenset(), ca: list = (), cb: list = ()) -> list:
     """per pair, how far the reading set it right (+) or left (-) of where its left neighbour on the page says it
     belongs, as a share of the page glyph's size: its neighbour's x origin offset (page minus rendered) less its own.
     The neighbour is the nearest pair to its left in page x whose baseline is within half an em of its own (the same
     visual row: a script's is; a quad is no guide, mupdf's are ink-tight and a comma's barely meets its digit's), and
     so in the reading, left of it there too. A spacing error is one step: every glyph after a \\quad set for a
     \\qquad moves together, so the step is charged to the first glyph after it, once. 0 where no neighbour (or
-    `skip`)"""
+    `skip`), and where the gap holds more than the space: a neighbour whose page and reading glyphs differ in width
+    (a stand-in's metrics: MathTime brackets against CMEX's), a glyph pdftotext could not name (U+FFFD, an
+    extensible piece whose metrics nothing here knows), a glyph of the page's line (`ca`) on any row between
+    the two (the gap then spans a fraction's or a matrix's width, which its faces set), or a reading glyph (`cb`)
+    paired with nothing between them on its row (a glyph finding already). On the 47 heldout157 pages the 4da2158
+    check put up, 7 of 20 steps at 0.33-0.37 em and 5 of 20 at 0.37-0.5 were widths, 10 of 20 over 1.1 em had a
+    glyph between; with widths and unpaired glyphs guarded, 3 of 20 at 0.33-0.37 still spanned a fraction or a
+    matrix column (gaps of 0.65-4.2 em)"""
+    paired = {id(x) for x, _ in pairs} | {id(y) for _, y in pairs}
+    lb = [c for c in cb if id(c) not in paired]
     out = []
     for k, (a, b) in enumerate(pairs):
         if id(a) in skip:
@@ -3589,7 +3619,13 @@ def hplaced(pairs: list, skip: set = frozenset()) -> list:
             out.append(0.0)
             continue
         p, q = pairs[best[1]]
-        out.append(((p[1] - q[1]) - (a[1] - b[1])) / max(a[8], 1.0))   # + where the reading's gap is wider
+        z = max(a[8], 1.0)
+        if abs((p[5] - p[3]) - (q[5] - q[3])) > 0.02 * z or "&#xfffd;" in a[0] + b[0] + p[0] + q[0] or \
+                any(p[1] < c[1] < a[1] for c in ca) or \
+                any(q[1] < c[1] < b[1] and abs(c[2] - b[2]) < 0.5 * z for c in lb):
+            out.append(0.0)
+            continue
+        out.append(((p[1] - q[1]) - (a[1] - b[1])) / z)   # + where the reading's gap is wider
     return out
 
 
@@ -4499,8 +4535,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 del ulines[gone]
         res["lines"] += 1
         places[i] = [0.0] * len(pairs) if u else placed(pairs)   # a rotated line: not measured
-        hplaces[i] = (hplaced(pairs, accent_pairs | bar_pairs) if not u and ln.get("type") in ("math", "equation")
-                      else [0.0] * len(pairs))           # display lines only (HPLACE)
+        hplaces[i] = (hplaced(pairs, accent_pairs | bar_pairs, ca, cb)    # display lines only (HPLACE)
+                      if not u and ln.get("type") in ("math", "equation") else [0.0] * len(pairs))
         work.append((i, ln, b, ca, cb, pairs, ulines))
     scores, page400, bpages, near = {}, None, {}, {}
     glyph_owners = [(c, owner[ci]) for ci, c in enumerate(ac) if ci in owner]

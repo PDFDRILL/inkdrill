@@ -2851,6 +2851,35 @@ class JudgeRects(unittest.TestCase):
         self.assertEqual(h[0][2], "s")                  # the first glyph after the gap, once
         self.assertLess(float(h[0][3]), -judge.HPLACE)  # set further left than the page has it
 
+    def test_the_authors_display_alignment_is_set(self):
+        """a reading that is the author's own eqnarray* (align*, ...) compiles and reads exact, its & an alignment's and
+        its cells maths (eqlists hs-stage-a2: 35 of 37 such readings were NOT_COMPILED, the maths mark's whatsit between
+        $$ and the \\halign; then each & was set as text)"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-rects-eqn-", dir=os.environ.get("TMPDIR")) as d:
+            eq = "\\begin{eqnarray*}x &=& a+b \\\\ y &=& c\\end{eqnarray*}"
+            with open(os.path.join(d, "page.tex"), "w") as fh:
+                fh.write("\\documentclass[10pt]{article}\n\\usepackage{amsmath}\\pagestyle{empty}\n"
+                         "\\begin{document}\nText above.\n" + eq + "\nMore text.\n\\end{document}\n")
+            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                           capture_output=True, check=True)
+            pdf = os.path.join(d, "page.pdf")
+            x = subprocess.run(["pdftotext", "-bbox-layout", pdf, "-"], capture_output=True, text=True,
+                               check=True).stdout
+            bs = sorted((tuple(float(v) for v in m) for m in WORD.findall(x)), key=lambda v: v[1])
+            mid = bs[1:-1]
+            b = (min(v[0] for v in mid) - 2, min(v[1] for v in mid) - 6, max(v[2] for v in mid) + 2,
+                 max(v[3] for v in mid) + 2)
+            tsv = os.path.join(d, "r.tsv")
+            with open(tsv, "w") as fh:
+                for src, latex in (("own", eq), ("aligned", "\\begin{aligned}x &=& a+b \\\\ y &=& c\\end{aligned}")):
+                    fh.write("\t".join([src, "fx", "1", src] + ["%.2f" % v for v in b] + [latex, pdf]) + "\n")
+            own, rewrite = rects.judge_rects(tsv, os.path.join(d, "w"))
+            with open(own["judge_out"]) as fh:
+                out = fh.read()
+        self.assertEqual((own["status"], own["residual"], own["tex_errors"]), ("OK", "0.0000", ""), own)
+        self.assertIn("maths_style 0 ", out)            # its cells marked as maths
+        self.assertEqual(rewrite["status"], "OK", rewrite)
+
     def test_hplaced(self):
         """the step is the pair's origin offset less its left neighbour's, over its size; a neighbour counts on the
         page's row and the reading's, in the same order, and not where skipped"""
@@ -2867,6 +2896,17 @@ class JudgeRects(unittest.TestCase):
         below = [g("a", 0, 100), g("b", 10, 120), g("c", 30, 100)]   # on the page, b is on another row, and on the
         rb = [g("a", 0, 50), g("b", 15, 70), g("c", 20, 50)]         # reading's likewise (its offset c's): off b -1.5
         self.assertEqual(judge.hplaced(list(zip(below, rb)))[2], -1.0)
+        # the gap holds more than the space: a neighbour of another width (a stand-in's), a glyph paired with nothing
+        wide = [g("a", 0, 50), g("b", 10, 50, 12.0), g("c", 20, 50)]
+        wide[1] = ("b", 10, 50, 10, 41.6, 16, 50, "CMR10", 10.0)   # its quad 6 pt wide, the page's 5
+        self.assertEqual(judge.hplaced(list(zip(page, wide)))[2], 0.0)
+        self.assertEqual(judge.hplaced(list(zip(page, rd)), ca=page + [g("x", 20, 100)])[2], 0.0)
+        self.assertEqual(judge.hplaced(list(zip(page, rd)), cb=rd + [g("x", 15, 50)])[2], 0.0)
+        self.assertEqual(judge.hplaced(list(zip(page, rd)), ca=page + [g("x", 20, 130)])[2], 0.0)   # on any row
+        self.assertEqual(judge.hplaced(list(zip(page, rd)), cb=rd + [g("x", 15, 80)])[2], -1.0)   # the reading's: its row
+        self.assertEqual(judge.hplaced(list(zip(page, rd)), ca=page + [g("x", 35, 100)])[2], -1.0)  # right of it
+        fffd = [g("a", 0, 100), g("&#xfffd;", 10, 100), g("c", 30, 100)]   # a glyph pdftotext could not name
+        self.assertEqual(judge.hplaced(list(zip(fffd, rd)))[2], 0.0)
 
     def test_accent_on_ink_both_sides(self):
         """accent_on_ink: a drawn hat's stroke (29 x 9 px quad, a 2 px chevron) is ink against its XOR of 29, blank
