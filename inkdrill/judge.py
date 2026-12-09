@@ -2510,18 +2510,26 @@ def math_sizes(ac: list) -> str:
     # a digit is a script's where it sits off the baseline of a larger glyph just before it (s_1, x^2, and a
     # scriptscript digit after its script): a table's digits share their neighbour's size and baseline, and outvoted
     # everything (held-out lib:4035298a0439 p6: 70 Times digits at 9.33 bp declared 9.37 pt scripts; lib:4333fb33b38b
-    # p51: 207 Optima at 8.0). A script's run carries it on: the 1 of x^{-1} follows its minus (1705.09391 p8)
+    # p51: 207 Optima at 8.0). A script's run carries it on: the 1 of x^{-1} follows its minus (1705.09391 p8).
+    # On a page whose formulas are classic TeX maths, an OpenType maths face's digits are a figure's, as its letters
+    # are above (eqlists 2112.06360 p7: 5 raised TeXGyreBonumMath digits at 8.01 bp in a TikZ figure declared 8.05 pt
+    # scripts; the page's CMR7 subscripts, 6.97 bp, were set at 8 and flagged, 3 rows 0 -> 0.10-0.15)
+    # A script of a smaller block's glyph (a table or footnote at its own text size) is that block's, not the body's
+    # (eqlists 1306.1660 p3: a table at 8.1 bp with e_{12} in 5.67 bp digits declared 5.69 pt scriptscripts over the
+    # page's 4.79; its \theta_{a,b} limits were set large, 3 rows 0 -> 0.04-0.09)
+    block = lambda z: z < 0.95 * T and text[round(z, 3)] > ms[round(z, 3)]
     raised, seq = set(), [c for c in ac if c[0].strip()]
     for p, c in zip(seq, seq[1:]):
         if not 0 < c[1] - p[1] < 1.5 * p[8]:      # just right of it: the next line's first glyph is not its script
             continue
-        if (p[8] > 1.05 * c[8] and 0.1 * p[8] < abs(c[2] - p[2]) < 0.6 * p[8]) or \
+        if (p[8] > 1.05 * c[8] and 0.1 * p[8] < abs(c[2] - p[2]) < 0.6 * p[8] and not block(p[8])) or \
                 (id(p) in raised and abs(c[8] / p[8] - 1) < 0.05 and abs(c[2] - p[2]) < 0.1 * c[8]):
             raised.add(id(c))
     digits = collections.Counter(round(c[8], 3) for c in ac if c[0].isdigit() and c[8] < 0.95 * T
                                  and id(c) in raised and id(c) not in sid
                                  and not re.search(r"\d$|" + DIGIT_SCALED, c[7].split("+")[-1])
-                                 and not re.search(MATHLETTER, c[7].split("+")[-1]))
+                                 and not re.search(MATHLETTER, c[7].split("+")[-1])
+                                 and not (classic and re.search(OTFMATH, c[7])))
     s1 = [(n, z) for z, n in ms.items() if 0.62 * T <= z < 0.95 * T and n > text[z]]
     if not s1 or max(s1)[0] < 5:
         # too few maths letters: digits below the body size vote, in whatever face sets them. A newtx-Libertine page's

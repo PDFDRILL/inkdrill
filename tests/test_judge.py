@@ -5311,6 +5311,22 @@ class JudgeMathSizes(unittest.TestCase):
         ss = letters + [G("k", "LibertineMathMI5", 4.48)] * 3 + S("1", "LinLibertineT", 5.479, 10,
                                                                    base=("n", "LibertineMathMI7", 7.273), chain="-")
         self.assertIn("{7.3}{5.5}", judge.math_sizes(ss))
+        # on a classic TeX maths page an OpenType maths face's raised digits are a figure's (eqlists 2112.06360 p7:
+        # TeXGyreBonumMath at 8.01 bp declared 8.05 pt scripts over the page's CMR7 at 6.97); with no classic maths
+        # letters on the page (an OpenType maths page at its text size) they vote as any scalable face's
+        cm = [G("a", "CMR10", 9.963)] * 1600 + [G("x", "CMMI10", 9.963)] * 150 + S("1", "CMR7", 6.974, 37,
+                                                                                    base=("t", "CMMI10", 9.963))
+        fig = S("2", "TeXGyreBonumMath-Regular", 8.01, 5, base=("x", "TeXGyreBonumMath-Regular", 12.33), x0=900)
+        self.assertEqual(judge.math_sizes(cm + fig), "", "a figure's OpenType digits")
+        otf = [G("a", "CMR10", 9.963)] * 1600 + [G("x", "TeXGyreBonumMath-Regular", 9.963)] * 60
+        self.assertIn("{8.04}", judge.math_sizes(otf + S("2", "TeXGyreBonumMath-Regular", 8.01, 5,
+                                                         base=("x", "TeXGyreBonumMath-Regular", 9.963))))
+        # a smaller block's scripts are its own: e_{12} in a table at 8.1 bp beside 76 text letters of that size
+        # (eqlists 1306.1660 p3) do not vote the body's scriptscript size, as the body's own do
+        small = [G("e", "LinLibertineT", 7.0)] * 100 + S("2", "LinLibertineT", 4.9, 24, base=("e", "LinLibertineI", 7.0))
+        self.assertIn("{7.3}{4.5}", judge.math_sizes(letters + small))
+        self.assertIn("{7.3}{4.92}", judge.math_sizes(letters + S("2", "LinLibertineT", 4.9, 24,
+                                                                  base=("n", "LibertineMathMI", 8.966))))
         # a footnote's digits stay out by its letters
         self.assertEqual(judge.math_sizes(base + S("1", "LinLibertineT", 7.273, 30)
                                           + [G("e", "LinLibertineT", 7.273)] * 200), "", "footnote")
