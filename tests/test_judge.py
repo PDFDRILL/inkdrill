@@ -1786,6 +1786,35 @@ class JudgePdflatexNeverHangs(unittest.TestCase):
 
 
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and shutil.which("kpsewhich"), "needs " + ", ".join(TOOLS))
+class JudgeTexErrors(unittest.TestCase):
+    """every LaTeX error a job's compile met is kept (`TexErrors.log`), its own lines' and the group's: a reading set
+    through a preamble error reads OK, and no kept file said so (eqlists 2002.06055 p230). rects.out shows them"""
+
+    def test_a_lines_own_error_and_the_groups(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-texerr-") as d:
+            _, got = judge.compile_group([(["one", "two"], [10.0, 10.0]), (["\\nosuchmacro x", "four"], [10.0, 10.0])],
+                                         "", d)
+            self.assertEqual(got[0][0].log, [], "a clean job")
+            self.assertEqual(got[1][0].log, ["L0 ! Undefined control sequence."])
+            self.assertIn(0, got[1][0])
+            _, got = judge.compile_group([(["one"], [10.0]), (["two"], [10.0])], "\\nosuchpreamble", d)
+            self.assertEqual(got[0][0], {}, "set through it")
+            for f, _, _ in got:
+                self.assertEqual(f.log, ["group ! Undefined control sequence."])
+
+    def test_rects_column(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-texerr-") as d:
+            jo = os.path.join(d, "judge.out")
+            with open(jo, "w") as fh:
+                fh.write("# page 1\nTEXERR group ! Undefined control sequence.\nTEXERR L0 ! Package pgfkeys Error: "
+                         "I do not know the key '/tikz/0cell'\nN L0 NOT_COMPILED x 1 2 3 4\nSTATUS NOT_COMPILED\n")
+            self.assertEqual(rects.tex_errors(jo), "group ! Undefined control sequence. | L0 ! Package pgfkeys Error: "
+                                                   "I do not know the key '/tikz/0cell'")
+            self.assertEqual(rects.tex_errors(os.path.join(d, "none")), "")
+        self.assertEqual(rects.OUT_COLS[-1], "tex_errors")
+
+
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and shutil.which("kpsewhich"), "needs " + ", ".join(TOOLS))
 class JudgePdflatexStopped(unittest.TestCase):
     """a pdflatex pass that stops before its end under load (board147 lib:fe56cd934435 p56, gemma4, scan route: its
     last pass wrote 4 log lines and no PDF) left the previous pass's lines.pdf, which lacked the fonts' page, to be read
@@ -3013,7 +3042,7 @@ class RectsClass(unittest.TestCase):
                              + "\n")
             got = {o["obj_id"]: o for o in rects.judge_rects(tsv, os.path.join(d, "w"))}
             with open(os.path.join(d, "w", "rects.out.tsv")) as fh:
-                self.assertEqual(fh.readline().rstrip("\n").split("\t")[-1], "class_used")
+                self.assertIn("class_used", fh.readline().rstrip("\n").split("\t"))
             pitch = {}                                   # the reading's row pitch, in each group's own PDF
             for g in glob.glob(os.path.join(d, "w", "batch", "group-*", "lines.tex")):
                 with open(g) as fh:
@@ -5307,10 +5336,18 @@ class JudgeMathSizes(unittest.TestCase):
         for face, z in (("CMR7", 6.974), ("URWPalladioL-Roma", 7.57)):
             self.assertEqual(judge.math_sizes(base + S("1", face, z, 30)), "", face)
         # the scriptscript size, which few maths letters reach, the digits vote on too, through a script's run (the
-        # 1 of x^{-1} after its minus: 1705.09391 p8, 3 letters at 4.5 against 5.48 bp digits)
-        ss = letters + [G("k", "LibertineMathMI5", 4.48)] * 3 + S("1", "LinLibertineT", 5.479, 10,
-                                                                   base=("n", "LibertineMathMI7", 7.273), chain="-")
-        self.assertIn("{7.3}{5.5}", judge.math_sizes(ss))
+        # 1 of x^{-1} after its minus: 1705.09391 p8, 3 letters at 4.5 against 5.48 bp digits), the script itself a
+        # script (y^{n^{-1}}); straight off the body they are its scripts, as a footnote mark is (1306.1660 p3)
+        nn = [g for i in range(10) for g in (("y", 100 + 30 * i, 100, 0, 0, 0, 0, "LibertineMathMI", 8.966),
+                                              ("n", 105 + 30 * i, 97, 0, 0, 0, 0, "LibertineMathMI7", 7.273),
+                                              ("-", 110 + 30 * i, 95, 0, 0, 0, 0, "LinLibertineT", 5.479),
+                                              ("1", 113 + 30 * i, 95, 0, 0, 0, 0, "LinLibertineT", 5.479))]
+        ss = letters + [G("k", "LibertineMathMI5", 4.48)] * 3
+        self.assertIn("{7.3}{5.5}", judge.math_sizes(ss + nn))
+        self.assertIn("{7.3}{4.5}", judge.math_sizes(ss + S("1", "LinLibertineT", 5.479, 10,
+                                                              base=("y", "LibertineMathMI", 8.966))))
+        self.assertIn("{7.3}{4.5}", judge.math_sizes(ss + S("1", "LinLibertineT", 5.479, 10, chain="-",
+                                                              base=("y", "LibertineMathMI", 8.966))), "a run keeps it")
         # on a classic TeX maths page an OpenType maths face's raised digits are a figure's (eqlists 2112.06360 p7:
         # TeXGyreBonumMath at 8.01 bp declared 8.05 pt scripts over the page's CMR7 at 6.97); with no classic maths
         # letters on the page (an OpenType maths page at its text size) they vote as any scalable face's
@@ -5322,11 +5359,14 @@ class JudgeMathSizes(unittest.TestCase):
         self.assertIn("{8.04}", judge.math_sizes(otf + S("2", "TeXGyreBonumMath-Regular", 8.01, 5,
                                                          base=("x", "TeXGyreBonumMath-Regular", 9.963))))
         # a smaller block's scripts are its own: e_{12} in a table at 8.1 bp beside 76 text letters of that size
-        # (eqlists 1306.1660 p3) do not vote the body's scriptscript size, as the body's own do
+        # (eqlists 1306.1660 p3) do not vote the body's scriptscript size; a script's own scripts do, though its size
+        # has text letters (heldout157 lib:58b03e9a7cdb p263, Times scripts at 7.37 bp, digits at 5.98 on them)
         small = [G("e", "LinLibertineT", 7.0)] * 100 + S("2", "LinLibertineT", 4.9, 24, base=("e", "LinLibertineI", 7.0))
         self.assertIn("{7.3}{4.5}", judge.math_sizes(letters + small))
-        self.assertIn("{7.3}{4.92}", judge.math_sizes(letters + S("2", "LinLibertineT", 4.9, 24,
-                                                                  base=("n", "LibertineMathMI", 8.966))))
+        nested = [g for i in range(24) for g in (("x", 100 + 30 * i, 100, 0, 0, 0, 0, "LibertineMathMI", 8.966),
+                                                  ("n", 106 + 30 * i, 103, 0, 0, 0, 0, "LinLibertineI", 7.0),
+                                                  ("2", 111 + 30 * i, 105, 0, 0, 0, 0, "LinLibertineT", 4.9))]
+        self.assertIn("{7.3}{4.92}", judge.math_sizes(letters + [G("e", "LinLibertineT", 7.0)] * 100 + nested))
         # a footnote's digits stay out by its letters
         self.assertEqual(judge.math_sizes(base + S("1", "LinLibertineT", 7.273, 30)
                                           + [G("e", "LinLibertineT", 7.273)] * 200), "", "footnote")

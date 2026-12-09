@@ -34,7 +34,8 @@ class=), since a class sets maths layout no preamble line shows: amsart's \\line
 \\tiny align* rows 12.79 bp apart against article's 12.29, 44 subscripts out of place (coordinator, 2026-12-08). A class
 not in CLASSES (one that loads fonts fights the judge's own: acmart), one TeX Live does not have, or one the
 row does not compile in, leaves it in article (with its packages, then without):
-`class_used` in rects.out.tsv says which.
+`class_used` in rects.out.tsv says which. `tex_errors` (last) holds the LaTeX errors of the compile that set the
+reading, " | "-joined (`tex_errors`), empty where it compiled clean.
 
 Each rectangle is a one-line reading of its page: a lines.json holding one `math` line whose region is the rectangle.
 `judge_batch` judges it on the glyph route, the board's judge: the page glyphs whose centre lies in the rectangle
@@ -88,7 +89,7 @@ MACRO_REFUSED = re.compile(r"\\(?:write|immediate|openout|openin|read|input|incl
 ALPHABET = re.compile(r"\\DeclareMathAlphabet\{\\[A-Za-z]+\}(?:\{[A-Za-z0-9]+\}){4}")
 OUT_COLS = ("source", "doc", "page", "obj_id", "x0", "y0", "x1", "y1", "status", "residual", "glyph", "unpaired_A",
             "unpaired_B", "rules_missing", "rules_invented", "a_glyphs", "rules_a", "unmeasurable", "style", "crop",
-            "judge_out", "class_used")
+            "judge_out", "class_used", "tex_errors")
 DELIMITED = re.compile(r"^\s*(?:\$|\\\[|\\\(|\\begin\{(?:equation|align|gather|multline|eqnarray|displaymath)\*?\})")
 CROP_DPI = 200
 
@@ -166,6 +167,18 @@ def doc_class(r: dict) -> str:
                                                    text=True).stdout.strip():
         return ""
     return "%%class [%s]{%s}\n" % (m[1] or "", m[2])
+
+
+def tex_errors(judge_out: str) -> str:
+    """the LaTeX errors of the compile that set the row's reading (judge.out's TEXERR lines, `judge.TexErrors`), joined
+    with " | "; "" where it compiled clean or never ran. A row set through an error booked to no line reads OK with
+    them, and a re-run cannot say afterwards what that compile met (eqlists 2002.06055 p230)"""
+    try:
+        with open(judge_out, encoding="utf-8", errors="replace") as fh:
+            got = [ln[7:].rstrip("\n").replace("\t", " ") for ln in fh if ln.startswith("TEXERR ")]
+    except OSError:
+        return ""
+    return " | ".join(got)
 
 
 def class_used(extra: str) -> str:
@@ -305,7 +318,8 @@ def judge_rects(rects: str, wd: str) -> list[dict]:
                         rules_missing=c.get("rules_missing", ""), rules_invented=c.get("rules_invented", ""),
                         a_glyphs=rect_glyphs(c) if c else "", rules_a=c.get("rules_a", ""),
                         unmeasurable=c.get("unmeasurable", ""), style=c.get("style", ""), crop=cp, judge_out=jo,
-                        class_used=class_used(used.get(os.path.join(wd, "r%d" % n), ""))))
+                        class_used=class_used(used.get(os.path.join(wd, "r%d" % n), "")),
+                        tex_errors=tex_errors(jo)))
     with open(os.path.join(wd, "rects.out.tsv"), "w", encoding="utf-8") as fh:
         fh.write("\t".join(OUT_COLS) + "\n")
         for o in out:

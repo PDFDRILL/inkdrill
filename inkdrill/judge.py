@@ -35,7 +35,9 @@ Then `U L<i> A|B <char> <x0 y0 x1 y1>` for unpaired glyphs. The box is the glyph
 page at 400 dpi, px): the page glyph's on G and side-A U lines, the rendered glyph's carried into the page by its line's
 median pair offset on side-B U lines (fields appended 2026-11-21, so a parser by index from the front still reads), `N L<i> NOT_COMPILED <LaTeX error> <x0 y0 x1 y1>` (the line's region box, same frame: read it as the last four
 fields) for a line pdflatex could not set
-(the other lines still set and pair), a summary line `JUDGE1 lines .. glyphs .. flagged .. not_compiled ..
+(the other lines still set and pair), `TEXERR L<i>|group ! <LaTeX error>` (2026-12-09: every distinct error the
+reading's compile met, before the N lines, a line's own or one booked to no line, `TexErrors`), a summary line
+`JUDGE1 lines .. glyphs .. flagged .. not_compiled ..
 a_glyphs .. a_unpaired .. b_unpaired ..` (a_glyphs: all glyphs of the original page; a_unpaired: those that paired
 with nothing; b_unpaired: rendered glyphs with no partner; the board's ink residual is
 (findings + a_unpaired + b_unpaired) / a_glyphs; unmeasurable: paired glyphs whose original face TeX cannot
@@ -2514,22 +2516,25 @@ def math_sizes(ac: list) -> str:
     # On a page whose formulas are classic TeX maths, an OpenType maths face's digits are a figure's, as its letters
     # are above (eqlists 2112.06360 p7: 5 raised TeXGyreBonumMath digits at 8.01 bp in a TikZ figure declared 8.05 pt
     # scripts; the page's CMR7 subscripts, 6.97 bp, were set at 8 and flagged, 3 rows 0 -> 0.10-0.15)
-    # A script of a smaller block's glyph (a table or footnote at its own text size) is that block's, not the body's
-    # (eqlists 1306.1660 p3: a table at 8.1 bp with e_{12} in 5.67 bp digits declared 5.69 pt scriptscripts over the
-    # page's 4.79; its \theta_{a,b} limits were set large, 3 rows 0 -> 0.04-0.09)
-    block = lambda z: z < 0.95 * T and text[round(z, 3)] > ms[round(z, 3)]
-    raised, seq = set(), [c for c in ac if c[0].strip()]
+    # Each raised glyph keeps its level: 1 off a glyph on its own baseline, 2 off a level-1 script; a run keeps its
+    # first glyph's. A digit votes on the size of its level only: a footnote mark at 5.16 bp straight off 9.57 bp text
+    # is no scriptscript, nor is e_{12} in a table at 8.1 bp (eqlists 1306.1660 p3: 24 such digits at 5.67 declared
+    # 5.69 pt scriptscripts over the page's 4.79, its \theta_{a,b} limits set large, 3 rows 0 -> 0.04-0.09); a script's
+    # own scripts are (heldout157 lib:58b03e9a7cdb p263: Times digits at 5.98 bp on 7.37 bp scripts, 6 pt)
+    raised, seq = {}, [c for c in ac if c[0].strip()]
     for p, c in zip(seq, seq[1:]):
         if not 0 < c[1] - p[1] < 1.5 * p[8]:      # just right of it: the next line's first glyph is not its script
             continue
-        if (p[8] > 1.05 * c[8] and 0.1 * p[8] < abs(c[2] - p[2]) < 0.6 * p[8] and not block(p[8])) or \
+        if (p[8] > 1.05 * c[8] and 0.1 * p[8] < abs(c[2] - p[2]) < 0.6 * p[8]) or \
                 (id(p) in raised and abs(c[8] / p[8] - 1) < 0.05 and abs(c[2] - p[2]) < 0.1 * c[8]):
-            raised.add(id(c))
-    digits = collections.Counter(round(c[8], 3) for c in ac if c[0].isdigit() and c[8] < 0.95 * T
+            raised[id(c)] = raised[id(p)] if abs(c[8] / p[8] - 1) < 0.05 else raised.get(id(p), 0) + 1
+    digit = [(raised[id(c)], round(c[8], 3)) for c in ac if c[0].isdigit() and c[8] < 0.95 * T
                                  and id(c) in raised and id(c) not in sid
                                  and not re.search(r"\d$|" + DIGIT_SCALED, c[7].split("+")[-1])
                                  and not re.search(MATHLETTER, c[7].split("+")[-1])
-                                 and not (classic and re.search(OTFMATH, c[7])))
+                                 and not (classic and re.search(OTFMATH, c[7]))]
+    digits = collections.Counter(z for lv, z in digit if lv == 1)            # the script size's
+    digits2 = collections.Counter(z for lv, z in digit if lv > 1)            # the scriptscript size's
     s1 = [(n, z) for z, n in ms.items() if 0.62 * T <= z < 0.95 * T and n > text[z]]
     if not s1 or max(s1)[0] < 5:
         # too few maths letters: digits below the body size vote, in whatever face sets them. A newtx-Libertine page's
@@ -2545,7 +2550,7 @@ def math_sizes(ac: list) -> str:
     s1 = max(s1)[1]
     # the scriptscript size, which a page's maths letters rarely reach, is voted by its digits as well (1705.09391 p8:
     # 4.5 pt from 3 letters against 5.48 from its digits; at 5.5, 3 rows to residual 0)
-    s2 = [(n, z) for z, n in (ms + digits).items() if 0.35 * T <= z < 0.9 * s1]
+    s2 = [(n, z) for z, n in (ms + digits2).items() if 0.35 * T <= z < 0.9 * s1]
     if s2 and max(s2)[0] >= 3:
         s2 = max(s2)[1]
     else:
@@ -2698,13 +2703,29 @@ def doc_class(pre: str) -> str:
     return "class=%s,%s" % (m[2], m[1][1:-1] + "," if m[1] and m[1] != "[]" else "")
 
 
+class TexErrors(dict):
+    """a job's set-aside lines ({line index: error}, as a dict) and `log`: every distinct LaTeX error ("! ..." lines,
+    "Package ... Error" among them) its runs met, in order, each as `L<i> ! ...` for its own line's, `group ! ...` for
+    one booked to no line (the preamble's, \\end{document}'s), which every live job of the group gets. A reading can
+    be set through an error booked to no line, and the set-aside lines' first errors alone did not show it (eqlists
+    2002.06055 p230: a 0 no kept file could explain)"""
+
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.log = []
+
+    def note(self, e: str):
+        if e not in self.log:
+            self.log.append(e)
+
+
 def compile_group(jobs: list, pre: str, wd: str, passes: int = 12) -> tuple[str, list]:
     """Several pages' lines, all set in one preamble, in one pdflatex run per pass (`inkcmp-judge --batch`: pdflatex's
     start-up is most of its time). Each job keeps its own rules: its own dropped characters (a character is dropped
     from the job's lines whose line raised it), its own set-aside lines, its own pass count -- a job that has
     settled, or used its passes, no longer changes. jobs: [(texts, sizes)]. Returns (pdf path, [(failed, dropped,
     first page)]); job j's line i is page first + i + 1."""
-    failed = [dict() for _ in jobs]
+    failed = [TexErrors() for _ in jobs]
     drop = [set() for _ in jobs]
     used = [0] * len(jobs)
     live = [True] * len(jobs)
@@ -2768,23 +2789,31 @@ def compile_group(jobs: list, pre: str, wd: str, passes: int = 12) -> tuple[str,
             stopped = "pdflatex stopped before its end (exit %s)" % r.returncode
         if stopped:
             for j, (texts, _) in enumerate(jobs):
-                failed[j] = {i: stopped for i in range(len(texts))}
+                failed[j].update({i: stopped for i in range(len(texts))})
+                failed[j].note("group " + stopped)
             if os.path.exists(pdf):
                 os.remove(pdf)
             break
         new = [dict() for _ in jobs]
         newdrop = [set() for _ in jobs]
-        msg, uni = None, None
+        msg, uni, said = None, None, None
+
+        def unbooked():                              # an error with no line of its own: the group's
+            if msg is not None or uni is not None:
+                for j in range(len(jobs)):
+                    if live[j]:
+                        failed[j].note("group " + said)
         for ln in log:
             m = LOGERR.match(ln)
             if m:
+                unbooked()
                 msg, uni = m.group(1), None
+                said = "! " + INPUTLINE.sub("on its input line", msg)
                 u = UNICODE_ERR.search(msg)
                 if u:                                # a character, not the line: drop it from the job's lines
                     uni, msg = chr(int(u.group(1), 16)), None
-                    if len(jobs) == 1:               # one job: no need to wait for the line it came from
-                        newdrop[0].add(uni)
-                        uni = None
+                    if len(jobs) == 1:               # one job: no need to wait for the line it came from (which
+                        newdrop[0].add(uni)          # books it to TexErrors' log all the same, as in a batch)
                 continue
             m = LOGLINE.match(ln)
             if m and (msg is not None or uni is not None):
@@ -2796,13 +2825,17 @@ def compile_group(jobs: list, pre: str, wd: str, passes: int = 12) -> tuple[str,
                 # is what reached it, and the line that happened to come last in the group was booked for it (board
                 # 49-job batch: lib:4859edad9294 p1287). Unbooked, the group's PDF comes out short and is set again
                 idx = None if tl >= n else max((k for k, st in enumerate(starts) if st <= tl), default=None)
+                if idx is None:
+                    unbooked()
                 if idx is not None:
                     j, i = owner_of[idx]
+                    failed[j].note("L%d %s" % (i, said))
                     if uni is not None:
                         newdrop[j].add(uni)
                     elif i not in failed[j]:          # the group's line number is no part of the line's error
                         new[j].setdefault(i, INPUTLINE.sub("on its input line", msg))
                 msg, uni = None, None
+        unbooked()
         got_t = {m[1] for m in FONTLOG.finditer("\n".join(log))}
         rounds += 1
         more = not got_t <= tfms and rounds < passes
@@ -4251,6 +4284,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
           f"{own_note}", file=out)
     if set_by == "setter":
         res["setter"] = 1
+    for e in getattr(failed, "log", ()):            # every LaTeX error the reading's compile met (TexErrors)
+        print("TEXERR " + e, file=out)
     if len(bc) != len(lv):            # the document itself did not come out page for page: no line is trusted
         failed = {i: failed.get(i, "no snippet page (document failed)") for i in range(len(lv))}
         bc = []
