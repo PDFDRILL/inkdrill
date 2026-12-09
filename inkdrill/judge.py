@@ -3622,6 +3622,11 @@ def pbox(c, dx: float = 0.0, dy: float = 0.0) -> str:
     return (f"{math.floor((c[3] + dx) * S)} {math.floor((c[4] + dy) * S)} "
             f"{math.ceil((c[5] + dx) * S)} {math.ceil((c[6] + dy) * S)}")
 
+#: an accent on ink whose quad overlaps a page accent's by more than this (IoU) lands on that accent, not on glyphless
+#: ink. Only accents are asked: an accent stands close over its base letter, whose quad may meet it
+ACCENT_ON_GLYPH = 0.3
+
+
 def iou_quads(a, b, dx: float = 0.0, dy: float = 0.0) -> float:
     """intersection over union of two glyphs' quads, b's carried by (dx, dy) (pt)"""
     x0, y0, x1, y1 = b[3] + dx, b[4] + dy, b[5] + dx, b[6] + dy
@@ -4365,6 +4370,11 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
             _, pa, pbb = base
             dx, dy = pa[1] - pbb[1], pa[2] - pbb[2]          # B frame -> A frame (pt)
             pseudo = (acc[0], acc[1] + dx, acc[2] + dy, acc[3] + dx, acc[4] + dy, acc[5] + dx, acc[6] + dy, acc[7], acc[8])
+            # ink the page has as a glyph is that glyph's: a second accent landing on the page's one accent is not
+            # on ink the page lacks a glyph for (eqlists 1908.11682 p4: \bar{\bar 0} against \bar 0, the inner bar
+            # placed on the page macron its outer bar had paired, XOR 16 solid 0, read exact). It stays unpaired
+            if any(is_accent(c[0]) and iou_quads(c, pseudo) > ACCENT_ON_GLYPH for c in ca):
+                continue
             pairs.append((pseudo, acc))
             accent_pairs.add(id(pseudo))
             res["unpaired_B"] -= 1

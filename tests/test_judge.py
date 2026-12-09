@@ -2763,6 +2763,33 @@ class JudgeRects(unittest.TestCase):
             with open(hats["judge_out"]) as fh:
                 self.assertIn("accents_on_ink 1", fh.read())
 
+    def test_a_second_accent_is_not_on_the_pages_one(self):
+        """a reading's accent the page lacks may not pair with ink the page has as an accent glyph: t_{\\bar{\\bar 0}}
+        against the page's t_{\\bar 0} read exact, its inner bar placed on the page macron the outer bar had paired
+        (eqlists 1908.11682 p4, XOR 16 solid 0); it is unpaired. The single bar stays exact"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-rects-bb-", dir=os.environ.get("TMPDIR")) as d:
+            eq = "t_{\\bar{0}} (x, n) = \\sum_{i=2}^{m} t_{\\bar{0}}"
+            with open(os.path.join(d, "page.tex"), "w") as fh:
+                fh.write("\\documentclass[10pt]{article}\n\\usepackage{amsmath}\\pagestyle{empty}\n"
+                         "\\begin{document}\nText above.\n\\[" + eq + "\\]\nMore text.\n\\end{document}\n")
+            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                           capture_output=True, check=True)
+            pdf = os.path.join(d, "page.pdf")
+            x = subprocess.run(["pdftotext", "-bbox-layout", pdf, "-"], capture_output=True, text=True,
+                               check=True).stdout
+            bs = sorted((tuple(float(v) for v in m) for m in WORD.findall(x)), key=lambda v: v[1])
+            mid = bs[1:-1]
+            b = (min(v[0] for v in mid) - 2, min(v[1] for v in mid) - 6, max(v[2] for v in mid) + 2,
+                 max(v[3] for v in mid) + 2)
+            tsv = os.path.join(d, "r.tsv")
+            with open(tsv, "w") as fh:
+                for src, latex in (("one", eq), ("two", eq.replace("\\bar{0}", "\\bar{\\bar{0}}"))):
+                    fh.write("\t".join([src, "fx", "1", src] + ["%.2f" % v for v in b] + [latex, pdf]) + "\n")
+            one, two = rects.judge_rects(tsv, os.path.join(d, "w"))
+        self.assertEqual((one["status"], one["residual"]), ("OK", "0.0000"), one)
+        self.assertGreater(float(two["residual"]), 0.0, two)
+        self.assertEqual(int(two["unpaired_B"]), 2, two)
+
     def test_accent_on_ink_both_sides(self):
         """accent_on_ink: a drawn hat's stroke (29 x 9 px quad, a 2 px chevron) is ink against its XOR of 29, blank
         paper is not; a pair with no XOR is on ink whatever its quad holds"""
