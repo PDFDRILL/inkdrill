@@ -1560,8 +1560,11 @@ OWN_INK = True
 #: was the page glyph's quad alone, so a wider reading glyph was scored on the part over the page's: a reading m at the
 #: page's n laid two arches on the n and its third outside, xor 44 solid 1, residual 0 (eqlists fp-letter,
 #: arxiv.2309.13736 p15: \mathcal{M}_{m\times r} where the page prints n). With no neighbours in it (`OWN_INK`) the
-#: wider window holds the two glyphs' ink only
+#: wider window holds the two glyphs' ink only. Two CHARACTERS only: for one character the reading's quad can hold a
+#: ligature it drew for the letter, whose second letter is the page's next glyph, not drawn here (held-out
+#: lib:1ad7028d4990 p312: MinionPro-Cn f_h for f, xor 11 -> 296 at b063d9f; tests/test_judge_corpus.py)
 OWN_WINDOW = True
+OWN_WINDOW_ONE = False                  # widen for one character too, as b063d9f did (tests only)
 
 
 #: the largest horizontal font expansion (microtype, pdfTeX's \\pdfadjustspacing) a page glyph's matrix may carry
@@ -1805,7 +1808,8 @@ def glyph_scores(side_a: tuple, side_b, spec_b, bpdf: str, ac: list, work: list,
             full_adds[len(jobs)] = adds
             if OWN_INK and sa is not None and gb and not ink_b:     # both sides outlines: the glyph alone
                 adds = []
-                if OWN_WINDOW and not u:        # and the window holds the reading's glyph too
+                if OWN_WINDOW and not u and (OWN_WINDOW_ONE or html.unescape(pa[0]) != html.unescape(pbb[0])):
+                    # the window holds the reading's glyph too
                     win = (min(win[0], int(pbb[3] * S + dx) - 2), min(win[1], int(pbb[4] * S + dy) - 2),
                            max(win[2], int(pbb[5] * S + dx) + 3), max(win[3], int(pbb[6] * S + dy) + 3))
             if sa is None and fname(pa[7]) in t3() and not ink_b:     # the page's ink from the start, drawn snapped
