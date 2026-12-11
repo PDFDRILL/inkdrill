@@ -2918,6 +2918,58 @@ class JudgeRects(unittest.TestCase):
         self.assertEqual(old["status"], "OK", old)
         self.assertGreater(int(old["glyph"]), 0, old)
 
+    def test_a_wider_reading_glyph_is_scored_whole(self):
+        """OWN_WINDOW: the page prints M_{n x r}, the reading M_{m x r}. The window held the page's n alone, so the m's
+        first two arches lay over the n and its third went uncounted: residual 0 (eqlists fp-letter, arxiv.2309.13736
+        p15, 12 pt). With the reading's quad in the window the m is a glyph finding"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-rects-win-", dir=os.environ.get("TMPDIR")) as d:
+            with open(os.path.join(d, "page.tex"), "w") as fh:
+                fh.write("\\documentclass[12pt]{article}\n\\usepackage{amsmath}\\pagestyle{empty}\n"
+                         "\\begin{document}\nText above.\n\\[ M_{n\\times r} \\]\nMore text.\n\\end{document}\n")
+            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                           capture_output=True, check=True)
+            pdf = os.path.join(d, "page.pdf")
+            x = subprocess.run(["pdftotext", "-bbox-layout", pdf, "-"], capture_output=True, text=True,
+                               check=True).stdout
+            bs = sorted((tuple(float(v) for v in m) for m in WORD.findall(x)), key=lambda v: v[1])
+            mid = bs[1:-1]
+            b = (min(v[0] for v in mid) - 6, min(v[1] for v in mid) - 8, max(v[2] for v in mid) + 6,
+                 max(v[3] for v in mid) + 8)
+            tsv = os.path.join(d, "r.tsv")
+            with open(tsv, "w") as fh:
+                fh.write("\t".join(["mn", "fx", "1", "mn"] + ["%.2f" % v for v in b] + ["M_{m\\times r}", pdf]) + "\n")
+            rows = {}
+            for wide in (True, False):
+                with mock.patch.object(judge, "OWN_WINDOW", wide):
+                    r, = rects.judge_rects(tsv, os.path.join(d, "w%d" % wide))
+                with open(r["judge_out"]) as fh:
+                    gs = [ln.split() for ln in fh if ln.startswith("G ") and ln.split()[2:4] == ["n", "m"]]
+                rows[wide] = (r, gs)
+        new, gs = rows[True]
+        self.assertEqual(new["status"], "OK", new)
+        self.assertEqual(len(gs), 1, gs)
+        self.assertEqual((gs[0][8], gs[0][-1]), ("1", "g"), gs)
+        self.assertGreater(float(new["residual"]), 0.0, new)
+        old, gs = rows[False]
+        self.assertEqual(old["status"], "OK", old)
+        self.assertEqual(len(gs), 1, gs)
+        self.assertEqual(gs[0][-1], "-", gs)          # the defect: the m went uncounted
+        self.assertEqual(old["residual"], "0.0000", old)
+
+    def test_a_glyph_names_other_name_gives_its_character(self):
+        """Adobe's list gives U+00B7 two names, middot first; MathTime's MTSY names its centred dot periodcentered.
+        name_char read the first names only, so a reading's period for that dot was not twin_strict, and in a face
+        TeX cannot set it counted as nothing (held-out lib:daabfbd3281b p32, MathPix's \\ldots for \\cdots)"""
+        if not judge.setter_mod.agl():
+            self.skipTest("kpsewhich finds no glyphlist.txt")
+        self.assertEqual(judge.setter_mod.agl()["\u00b7"], "middot")     # the first name is the other one
+        self.assertEqual(judge.name_char("periodcentered"), "\u00b7")
+        self.assertEqual(judge.name_char("middot"), "\u00b7")
+        self.assertTrue(judge.twin_strict("&#xb7;", ".", "periodcentered"))
+        self.assertFalse(judge.twin_strict("&#xb7;", ".", "period"))
+        self.assertEqual(judge.finding("&#xb7;", ".", "x", "xi", 1, judge.twin_strict("&#xb7;", ".", "periodcentered")),
+                         "glyph")
+
     def test_the_authors_display_alignment_is_set(self):
         """a reading that is the author's own eqnarray* (align*, ...) compiles and reads exact, its & an alignment's and
         its cells maths (eqlists hs-stage-a2: 35 of 37 such readings were NOT_COMPILED, the maths mark's whatsit between

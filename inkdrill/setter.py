@@ -67,6 +67,7 @@ SUBSTITUTE = [(r"Times|Nimbus.*Rom|ptmr|utmr", "NimbusRomNo9L-Regu"), (r"Helveti
 
 
 _AGL = None
+_AGL_NAMES = {}
 
 
 def agl() -> dict:
@@ -82,7 +83,16 @@ def agl() -> dict:
                     m = re.fullmatch(r"([A-Za-z0-9._]+);([0-9A-F]{4})", ln.strip())
                     if m:
                         _AGL.setdefault(chr(int(m[2], 16)), m[1])
+                        _AGL_NAMES.setdefault(m[1], chr(int(m[2], 16)))
     return _AGL
+
+
+def agl_names() -> dict:
+    """Adobe's glyph list by NAME: every name of one character -> that character. `agl` keeps a character's first
+    name only, so a page's other name for it ("periodcentered" for U+00B7, whose first name is "middot") read as no
+    character (held-out lib:daabfbd3281b p32: MathTime's centred dots)"""
+    agl()
+    return _AGL_NAMES
 
 
 def glyph_name(c: str, full: bool = False) -> str | None:

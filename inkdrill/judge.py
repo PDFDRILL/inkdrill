@@ -1556,6 +1556,12 @@ def snap(side, adds, X: float, Y: float):
 #: moved, 80 down and 1 up. Where the page side is ink (a font with no outline the judge reads, a Type 3), the
 #: window holds the page's neighbours, and the reading's are drawn there too
 OWN_INK = True
+#: OWN_WINDOW (2026-12-11): such a pair's window holds the reading glyph's quad as well as the page glyph's. The window
+#: was the page glyph's quad alone, so a wider reading glyph was scored on the part over the page's: a reading m at the
+#: page's n laid two arches on the n and its third outside, xor 44 solid 1, residual 0 (eqlists fp-letter,
+#: arxiv.2309.13736 p15: \mathcal{M}_{m\times r} where the page prints n). With no neighbours in it (`OWN_INK`) the
+#: wider window holds the two glyphs' ink only
+OWN_WINDOW = True
 
 
 #: the largest horizontal font expansion (microtype, pdfTeX's \\pdfadjustspacing) a page glyph's matrix may carry
@@ -1653,7 +1659,7 @@ def name_char(name: str) -> str | None:
     """a glyph name's character: Adobe's glyph list, uniXXXX/uXXXX[XX], a one-letter name; else None"""
     global _NAME_CHAR
     if _NAME_CHAR is None:
-        _NAME_CHAR = {v: k for k, v in setter_mod.agl().items()}
+        _NAME_CHAR = setter_mod.agl_names()
     n = (name or "").split(".")[0]
     m = re.fullmatch(r"uni([0-9A-F]{4})|u([0-9A-F]{4,6})", n)
     if m:
@@ -1799,6 +1805,9 @@ def glyph_scores(side_a: tuple, side_b, spec_b, bpdf: str, ac: list, work: list,
             full_adds[len(jobs)] = adds
             if OWN_INK and sa is not None and gb and not ink_b:     # both sides outlines: the glyph alone
                 adds = []
+                if OWN_WINDOW and not u:        # and the window holds the reading's glyph too
+                    win = (min(win[0], int(pbb[3] * S + dx) - 2), min(win[1], int(pbb[4] * S + dy) - 2),
+                           max(win[2], int(pbb[5] * S + dx) + 3), max(win[3], int(pbb[6] * S + dy) + 3))
             if sa is None and fname(pa[7]) in t3() and not ink_b:     # the page's ink from the start, drawn snapped
                 sb, adds = snap(sb, adds, X, Y)
             jobs.append((sa, sb, win, adds))
