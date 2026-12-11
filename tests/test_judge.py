@@ -2194,7 +2194,7 @@ class MathSizesUnit(unittest.TestCase):
     def test_script_size_measured_from_the_maths_letters(self):
         ac = self.glyphs(("ABCDEF+LinLibertineT", 8.966, 200), ("GMLQBI+LinLibertineI", 8.966, 35),
                          ("IVFFFD+LinLibertineI7", 7.273, 49, 8.966), ("XYZ+LinLibertineT", 7.273, 30))
-        self.assertEqual(judge.math_sizes(ac), r"\DeclareMathSizes{9.0000}{9.0000}{7.3}{4.5}")
+        self.assertEqual(judge.math_sizes(ac), r"\DeclareMathSizes{9.0000}{9.0000}{7.3}{5.5}")   # newtxmath's own
         ac += self.glyphs(("ZDIDON+LinLibertineI5", 5.479, 4, 7.273))
         self.assertEqual(judge.math_sizes(ac), r"\DeclareMathSizes{9.0000}{9.0000}{7.3}{5.5}")
         self.assertEqual(judge.math_sizes(self.glyphs(("CMR10", 9.963, 300), ("CMMI10", 9.963, 20),
@@ -2220,6 +2220,20 @@ class MathSizesUnit(unittest.TestCase):
         # the same letters raised are scripts, and outvote the text's: the rule that cuts them is the raise
         ac = [c for c in ac if c[7:] != ("LinLibertineI7", 7.97)] + self.glyphs(("LinLibertineI7", 7.97, 182, 8.966))
         self.assertEqual(judge.math_sizes(ac), r"\DeclareMathSizes{9.0000}{9.0000}{8}{6.2}")
+
+    def test_a_newtx_pages_scriptscripts_take_newtxmaths_own_sizes(self):
+        # arxiv.2006.07859 p3, 9 pt newtx-Libertine (bp, as mutool gives them): 6 LinLibertineI7 scripts at 7.273 and
+        # one scriptscript, the 2 of \iint_{M^2} at 5.479, too few to vote. Half the body (4.54) flagged it; newtxmath
+        # sets 7.3 pt scripts over 5.5
+        page = self.glyphs(("LinLibertineT", 9.056, 1000), ("LinLibertineI", 8.966, 55))
+        self.assertEqual(judge.math_sizes(page + self.glyphs(("LinLibertineI7", 7.273, 6, 8.966))),
+                         r"\DeclareMathSizes{9.0000}{9.0000}{7.3}{5.5}")
+        # a script size newtxmath does not declare: its own ratio, .55 of the body
+        self.assertEqual(judge.math_sizes(page + self.glyphs(("LinLibertineI7", 7.0, 6, 8.966))),
+                         r"\DeclareMathSizes{9.0000}{9.0000}{7.03}{5}")
+        # the same sizes in Computer Modern: LaTeX's rule, half the body
+        cm = self.glyphs(("CMR9", 9.056, 1000), ("CMMI9", 8.966, 55), ("CMMI7", 7.273, 6, 8.966))
+        self.assertEqual(judge.math_sizes(cm), r"\DeclareMathSizes{9.0000}{9.0000}{7.3}{4.54}")
 
     def test_the_size_is_named_as_a_line_is_set(self):
         # LaTeX finds a \DeclareMathSizes by the size's name: a page at 9.963 bp is set at \fontsize{10.0004}, and
@@ -5619,7 +5633,7 @@ class JudgeMathSizes(unittest.TestCase):
                                               ("n", 105 + 30 * i, 97, 0, 0, 0, 0, "LibertineMathMI7", 7.273),
                                               ("-", 110 + 30 * i, 95, 0, 0, 0, 0, "LinLibertineT", 5.479),
                                               ("1", 113 + 30 * i, 95, 0, 0, 0, 0, "LinLibertineT", 5.479))]
-        ss = letters + [G("k", "LibertineMathMI5", 4.48)] * 3
+        ss = letters + S("k", "LibertineMathMI5", 4.48, 3, base=("n", "LibertineMathMI7", 7.273), x0=4000)
         self.assertIn("{7.3}{5.5}", judge.math_sizes(ss + nn))
         self.assertIn("{7.3}{4.5}", judge.math_sizes(ss + S("1", "LinLibertineT", 5.479, 10,
                                                               base=("y", "LibertineMathMI", 8.966))))
@@ -5639,7 +5653,7 @@ class JudgeMathSizes(unittest.TestCase):
         # (eqlists 1306.1660 p3) do not vote the body's scriptscript size; a script's own scripts do, though its size
         # has text letters (heldout157 lib:58b03e9a7cdb p263, Times scripts at 7.37 bp, digits at 5.98 on them)
         small = [G("e", "LinLibertineT", 7.0)] * 100 + S("2", "LinLibertineT", 4.9, 24, base=("e", "LinLibertineI", 7.0))
-        self.assertIn("{7.3}{4.5}", judge.math_sizes(letters + small))
+        self.assertIn("{7.3}{5.5}", judge.math_sizes(letters + small))         # newtxmath's own, not the table's 4.92
         nested = [g for i in range(24) for g in (("x", 100 + 30 * i, 100, 0, 0, 0, 0, "LibertineMathMI", 8.966),
                                                   ("n", 106 + 30 * i, 103, 0, 0, 0, 0, "LinLibertineI", 7.0),
                                                   ("2", 111 + 30 * i, 105, 0, 0, 0, 0, "LinLibertineT", 4.9))]

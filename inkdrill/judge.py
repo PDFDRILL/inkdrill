@@ -2535,6 +2535,13 @@ def otf_designs(t: float, s1: float, s2: float) -> str:
 #: LaTeX's own \\DeclareMathSizes (fontmath.ltx): body, script, scriptscript, pt
 LATEX_MATH_SIZES = [(5, 5, 5), (6, 5, 5), (7, 5, 5), (8, 6, 5), (9, 6, 5), (10, 7, 5), (10.95, 8, 6), (12, 8, 6),
                     (14.4, 10, 7), (17.28, 12, 10), (20.74, 14.4, 12), (24.88, 20.74, 14.4)]
+#: newtxmath's own \DeclareMathSizes (newtxmath.sty), script -> scriptscript, pt: a version's 9 pt took its 10 pt
+#: row (arxiv.1911.08378 p3 and 2006.07859 p3, 9 pt newtx-Libertine: scripts 7.27 bp and scriptscripts 5.48), and
+#: an undeclared size takes its \defaultscriptscriptratio, .55
+NEWTX_SCRIPTSCRIPT = {5.5: 5.5, 6: 5.5, 6.6: 5.5, 7.3: 5.5, 8: 6.1, 8.8: 6.6, 10.5: 7.9, 12.5: 9.4, 16.1: 11.4,
+                      18.2: 13.7}
+#: newtxmath's maths letters: Times-like NewTXMI, its libertine option's LinLibertineI 5 7 (older) and LibertineMathMI
+NEWTX_LETTERS = r"(?:LinLibertineI|LibertineMathMI)\d*$|NewTXMI|ntxmi"
 #: a font that names its design size (CMMI10, CMSY6, EURM7): Computer Modern's, the AMS's and Euler's
 DESIGN = re.compile(r"^(?:CM[A-Z]{1,6}|EU[A-Z]{2,3}|MSAM|MSBM)(\d{1,2})$")
 
@@ -2672,7 +2679,13 @@ def math_sizes(ac: list) -> str:
         # over 6 pt, not half of 10.95: eqlists unplaced arxiv.1511.00652 p31's D_infty in CMSY6 at 5.98 was set in
         # CMSY5 at 5.45 and flagged, one of 2 glyphs that cannot vote; arxiv.0806.1585 p22 likewise), else half
         std = next((ss for b, sc, ss in LATEX_MATH_SIZES if abs(pt(T) - b) < 0.1 and abs(pt(s1) - sc) < 0.1), None)
-        s2 = std * 72 / 72.27 if std else 0.5 * T
+        # on a newtxmath page, its own table, else its ratio (arxiv.2006.07859 p3: the 2 of \iint_{M^2}, 5.48 bp,
+        # the page's one scriptscript glyph, was set at half the body, 4.54, and flagged)
+        if any(re.search(NEWTX_LETTERS, c[7].split("+")[-1]) for c in letters):
+            std = next((ss for sc, ss in NEWTX_SCRIPTSCRIPT.items() if abs(pt(s1) - sc) < 0.1), None)
+            s2 = std * 72 / 72.27 if std else 0.55 * T
+        else:
+            s2 = std * 72 / 72.27 if std else 0.5 * T
     # named as a line's size is: vote_size takes a line's size rounded to 4 places, and a declaration named from the
     # unrounded size was never found (held-out lib:8fb4c29480b2 p4: 11.95593 bp declared as 12.0008, its lines set at
     # 12.0007 from 11.9559, their CMMI8/CMR8 scripts at 8.37 bp against the page's 7.97, 25 glyph findings on the
