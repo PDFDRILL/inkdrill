@@ -2636,23 +2636,36 @@ def math_sizes(ac: list) -> str:
     # at 6.97 bp, counted as text and vetoed its 5 Times script digits; mathptmx's 7.4 pt set them, 21 more findings)
     text = collections.Counter(round(c[8], 3) for c in ac if id(c) not in sid and id(c) not in raised
                                and c[0].isalpha() and not re.search(MATHFONT + "|" + MATHLETTER, c[7].split("+")[-1]))
-    # a maths letter votes on the size of its own level, as a digit does: a script off a larger glyph just before it.
-    # A small block's base letters are not scripts (arxiv.1911.08378 p3, 9 pt newtx-Libertine: an 8 pt algorithm's
-    # 182 LinLibertineI7 letters at 7.97 bp declared 8 pt scripts and its LinLibertineI5 scripts at 6.18 the
-    # scriptscripts, where the text's were 7.27 and 5.48)
+    # a maths letter raised as a script (off a larger glyph just before it, as a digit is) votes first: a small
+    # block's base letters are not scripts (arxiv.1911.08378 p3, 9 pt newtx-Libertine: an 8 pt algorithm's 182
+    # LinLibertineI7 letters at 7.97 bp declared 8 pt scripts and its LinLibertineI5 scripts at 6.18 the
+    # scriptscripts, where the text's 27 raised letters were 7.27 and 5.48). Its size is vetoed by the text only where
+    # all its letters are fewer than the text's. Where too few are raised, the unraised letters vote as well: a limit
+    # (holim_{i \in I}, \sum_{cls'}) has nothing larger just before it (eqlists T1 arxiv.2210.07763 p5: none of 12
+    # LibertineMathMI7 letters raised, nothing declared; 2103.01507 p76: 13 of 40 CMMI7 at 6.97 raised, vetoed by a
+    # 7 pt running header's 22 capitals, 6.3 pt declared). Not a scaled body font's, nor a letter with a script of
+    # its own: a scaled diagram's (2002.06055 p182, p385: 9 CMMI10 at 7.89 bp, 7 at 9.34 carrying scripts, declared
+    # 7.92 and 9.38 pt scripts)
     keep = lambda c: not (own and scaled_design(c[7], c[8]))
+    bases = {id(b) for b in base.values()}
+    allms = collections.Counter(round(c[8], 3) for c in letters if keep(c) and (
+        id(c) in raised or not scaled_design(c[7], c[8]) and id(c) not in bases))
+    allms.update(round(c[8], 3) for c in scripts)
     ms = collections.Counter(round(c[8], 3) for c in letters if keep(c) and raised.get(id(c)) == 1)
     ms.update(round(c[8], 3) for c in scripts)
-    # (and so does a text face's raised letter, as \textsuperscript and \text in a script set it: lib:5eaca668d00e p12)
-    digit = [(raised[id(c)], round(c[8], 3)) for c in ac if c[8] < 0.95 * T
-                                 and (c[0].isdigit() or c[0].isalpha() and not re.search(MATHFONT, c[7].split("+")[-1]))
+    # (a text face's raised letters are no digits: \textsuperscript's, \text's and an operator name's are raised as
+    # well as a script's. They join the digits' vote below only where they agree with it)
+    digit = [(raised[id(c)], round(c[8], 3)) for c in ac if c[8] < 0.95 * T and c[0].isdigit()
                                  and id(c) in raised and id(c) not in sid
                                  and not re.search(r"\d$|" + DIGIT_SCALED, c[7].split("+")[-1])
                                  and not re.search(MATHLETTER, c[7].split("+")[-1])
                                  and not (classic and re.search(OTFMATH, c[7]))]
     digits = collections.Counter(z for lv, z in digit if lv == 1)            # the script size's
     digits2 = collections.Counter(z for lv, z in digit if lv > 1)            # the scriptscript size's
-    s1 = [(n, z) for z, n in ms.items() if 0.62 * T <= z < 0.95 * T and n > text[z]]
+    s1 = [(n, z) for z, n in ms.items() if 0.62 * T <= z < 0.95 * T and allms[z] > text[z]]
+    if not s1 or max(s1)[0] < 5:
+        ms = allms
+        s1 = [(n, z) for z, n in ms.items() if 0.62 * T <= z < 0.95 * T and n > text[z]]
     if not s1 or max(s1)[0] < 5:
         # too few maths letters: digits below the body size vote, in whatever face sets them. A newtx-Libertine page's
         # are its text face's (eqlists 2001.04170 p4: s_1, s_2 in LinLibertineT at 7.27 bp; nothing was declared,
@@ -2661,7 +2674,23 @@ def math_sizes(ac: list) -> str:
         # size) sits at its own size under the script size (2107.03771: CMR7 at 7 under 7.3), and mathpazo draws
         # Palatino's maths digits scaled (2002.06055: Palladio at 7.57 under 7 pt scripts). A footnote's stay out by
         # its letters (text)
-        s1 = [(n, z) for z, n in (ms + digits).items() if 0.62 * T <= z < 0.95 * T and n > text[z]]
+        # A text face's raised letters (Times maths italics, \textsuperscript) vote with the digits on the size the
+        # digits vote for, five or more at one size: lib:5eaca668d00e p12's E^{Cliff}_{min}, 21 raised Times letters
+        # and 5 digits at 6.97 bp, against 18 unraised Times letters there (mathptmx's 7.4 pt set them, 21 more
+        # findings). Not at another size, nor fewer (Helvetica's raised \inf, 3 at 6.74 and 3 at 7.19 bp beside 2
+        # digits at each, on eqlists T1 arxiv.2002.05993 p6 declared 7.22 pt scripts); and where they sit at two sizes, or at another size than the digits' vote, the
+        # page sets its scripts at two sizes and its package's own are right for both: nothing is declared (T1
+        # 1801.06136 p4, p5, Times maths italics at both 6.97 and 7.37 bp, mathptmx's 7.4 pt: 7 or 7.4 pt declared,
+        # 3 rows 0 -> 0.05-0.19)
+        face = collections.Counter(round(c[8], 3) for c in ac if raised.get(id(c)) == 1 and c[0].isalpha()
+                                   and not re.search(MATHFONT + "|" + MATHLETTER, c[7].split("+")[-1]))
+        top = face.most_common(2)
+        if len(top) > 1 and top[1][1] >= 5 and 2 * top[1][1] >= top[0][1]:
+            return ""
+        own_face = collections.Counter({z: n for z, n in face.items() if digits[z] and n >= 5})
+        s1 = [(n, z) for z, n in (ms + digits + own_face).items() if 0.62 * T <= z < 0.95 * T and n > text[z]]
+        if s1 and max(s1)[0] >= 5 and top and top[0][1] >= 5 and top[0][0] != max(s1)[1]:
+            return ""
     if not s1 or max(s1)[0] < 5:
         return ""
     s1 = max(s1)[1]

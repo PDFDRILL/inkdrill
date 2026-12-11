@@ -5670,10 +5670,84 @@ class JudgeMathSizes(unittest.TestCase):
         page = [G("a", "Times-Roman", 9.963)] * 400 + S("C", "Times-Roman", 6.974, 21, base=("E", "Times-Italic", 9.963))
         self.assertIn("{10.0004}{10.0004}{7}{5}", judge.math_sizes(page + S("2", "Times-Roman", 6.974, 5, x0=2000,
                                                                        base=("E", "Times-Italic", 9.963))))
-        self.assertIn("{7}", judge.math_sizes(page), "the letters alone")
+        # beside 18 unraised Times letters at that size, as on the page: the raised letters vote with the 5 digits
+        unraised = [G("e", "Times-Roman", 6.974)] * 18
+        self.assertIn("{10.0004}{10.0004}{7}{5}", judge.math_sizes(page + unraised + S("2", "Times-Roman", 6.974, 5,
+                                                                       x0=2000, base=("E", "Times-Italic", 9.963))))
+        # a text face's raised letters alone do not vote: \textsuperscript's and an operator's are raised as well
+        self.assertEqual(judge.math_sizes(page), "", "the letters alone")
         # a block's text at that size is still text, and its size no script size
         self.assertEqual(judge.math_sizes([G("a", "Times-Roman", 9.963)] * 400 + [G("e", "Times-Roman", 6.974)] * 200
                                           + S("2", "Times-Roman", 6.974, 5, base=("E", "Times-Italic", 9.963))), "")
+
+    # eqlists T1 records exact on bc35274 and flagged on 6cf21a3 (counts and bp as mutool gives them on those pages)
+    def test_a_limits_letters_vote_though_nothing_raises_them(self):
+        # arxiv.2210.07763 p5, 9 pt newtx-Libertine: \sum_{cls' \in CLS}, 12 LibertineMathMI7 letters at 7.273 under
+        # their operators, none raised. Counting raised letters only, nothing was declared (residual 0.1833)
+        G = self.glyph
+        ac = [G("a", "LinLibertineT", 9.056)] * 1000 + [G("x", "LibertineMathMI", 8.966)] * 88
+        self.assertEqual(judge.math_sizes(ac + [G("c", "LibertineMathMI7", 7.273)] * 12),
+                         r"\DeclareMathSizes{9.0000}{9.0000}{7.3}{5.5}")
+
+    def test_a_scaled_diagrams_letters_vote_on_no_script_size(self):
+        # arxiv.2002.06055 p182 and p385 (eqlists near misses, exact on 6cf21a3): a scaled tikz-cd diagram's 9 CMMI10
+        # letters at 7.89 bp, and 7 at 9.343 each carrying a script; unraised, they declared 7.92 and 9.38 pt scripts
+        G, S = self.glyph, self.scripted
+        page = [G("a", "CMR10", 9.963)] * 785 + [G("x", "CMMI10", 9.963)] * 30
+        self.assertEqual(judge.math_sizes(page + [G("f", "CMMI10", 7.89)] * 9), "")
+        carry = S("1", "CMR7", 6.974, 7, base=("f", "CMMI10", 9.343))
+        self.assertEqual(judge.math_sizes(page + carry), "")
+        # unscaled and carrying nothing, a limit's letters vote
+        self.assertIn("{6.8}", judge.math_sizes(page + [G("f", "CMMI7", 6.776)] * 9))
+
+    def test_a_raised_size_is_vetoed_by_the_text_only_where_all_its_letters_are_fewer(self):
+        # arxiv.2103.01507 p76: 40 CMMI7 at 6.974, 13 of them raised (holim_{i \in I}'s are limits), beside a 7 pt
+        # running header's 22 CMR7 capitals; and 40 CMMI7 at 6.276, a 9 pt block's scripts, 10 raised. The 13 were
+        # vetoed by the header, and 6.3 pt scripts declared (2 rows 0 -> 0.31)
+        G, S = self.glyph, self.scripted
+        ac = [G("a", "CMR10", 9.963)] * 1222 + [G("A", "CMR7", 6.974)] * 22 + [G("x", "CMMI10", 9.963)] * 38
+        ac += S("n", "CMMI7", 6.974, 13, base=("x", "CMMI10", 9.963)) + [G("i", "CMMI7", 6.974)] * 27
+        ac += S("n", "CMMI7", 6.276, 10, base=("x", "CMMI10", 8.966), x0=2000) + [G("i", "CMMI7", 6.276)] * 30
+        self.assertIn("{10.0004}{10.0004}{7}{", judge.math_sizes(ac))
+        # its letters fewer than the header's: the header's size is no script size
+        few = [c for c in ac if c[7:] != ("CMMI7", 6.974) or c[1]]
+        self.assertIn("{6.3}", judge.math_sizes(few))
+
+    def test_a_text_faces_raised_letters_vote_only_beside_digits_of_their_size(self):
+        # arxiv.2002.05993 p6: 10 CMMI7 scripts at 6.974, vetoed by 44 letters of a 7 pt text; Helvetica's raised \inf
+        # at 6.738 bp (sans operator names) declared 7.22 pt scripts with its \inf at 7.19 (residual 0.0455)
+        G, S = self.glyph, self.scripted
+        ac = [G("a", "CMR10", 9.963)] * 1280 + [G("x", "CMMI10", 9.963)] * 11 + [G("e", "CMR7", 6.974)] * 44
+        ac += S("n", "CMMI7", 6.974, 10, base=("x", "CMMI10", 9.963))
+        self.assertEqual(judge.math_sizes(ac + S("i", "Helvetica", 6.738, 6, base=("x", "CMMI10", 9.963), x0=2000)), "")
+        # 3 raised \inf letters at each of two sizes beside 2 digits at each: too few to vote with them
+        two = (S("i", "Helvetica", 6.738, 3, base=("x", "CMMI10", 9.963), x0=2000)
+               + S("i", "Helvetica", 7.189, 3, base=("x", "CMMI10", 9.963), x0=3000)
+               + S("1", "Helvetica", 6.738, 2, base=("x", "CMMI10", 9.963), x0=4000)
+               + S("1", "Helvetica", 7.189, 2, base=("x", "CMMI10", 9.963), x0=5000))
+        self.assertEqual(judge.math_sizes(ac + two), "")
+        # digits vote where letters cannot tell
+        self.assertIn("{6.76}", judge.math_sizes(ac + S("1", "Helvetica", 6.738, 6, base=("x", "CMMI10", 9.963), x0=2000)))
+
+    def test_digits_against_a_text_faces_raised_letters_declare_nothing(self):
+        # arxiv.1801.06136 p5, Times maths italics: 33 raised at 7.372 bp (mathptmx's 7.4 pt) and 5 digits at 6.974.
+        # 7 pt declared set the 7.4 pt ones (2 rows 0 -> 0.09, 0.14); the page's package sets both
+        G, S = self.glyph, self.scripted
+        ac = [G("a", "NimbusRomNo9L-Regu", 10.062)] * 400
+        ac += S("k", "NimbusRomNo9L-ReguItal", 7.372, 33, base=("c", "NimbusRomNo9L-ReguItal", 10.062))
+        digits = S("1", "NimbusRomNo9L-Regu", 6.974, 5, base=("c", "NimbusRomNo9L-ReguItal", 10.062), x0=2000)
+        self.assertEqual(judge.math_sizes(ac + digits), "")
+        # arxiv.1801.06136 p4: raised Times maths italics at both sizes (30 at 6.974, 21 at 7.372) and digits at both:
+        # whichever is declared sets the other wrong
+        both = (S("j", "NimbusRomNo9L-ReguItal", 6.974, 30, base=("c", "NimbusRomNo9L-ReguItal", 10.062), x0=4000)
+                + S("n", "NimbusRomNo9L-ReguItal", 7.372, 21, base=("c", "NimbusRomNo9L-ReguItal", 10.062), x0=6000)
+                + S("1", "NimbusRomNo9L-Regu", 6.974, 8, base=("c", "NimbusRomNo9L-ReguItal", 10.062), x0=8000)
+                + S("1", "NimbusRomNo9L-Regu", 7.372, 6, base=("c", "NimbusRomNo9L-ReguItal", 10.062), x0=9000))
+        self.assertEqual(judge.math_sizes(ac[:400] + both), "")
+        self.assertIn("{7}", judge.math_sizes(ac[:400] + both[:60] + both[102:]), "one size: the digits' and letters'")
+        # where the letters sit at the digits' size, one script size (lib:5eaca668d00e p12)
+        same = S("k", "NimbusRomNo9L-ReguItal", 6.974, 33, base=("c", "NimbusRomNo9L-ReguItal", 10.062))
+        self.assertIn("{7}", judge.math_sizes(ac[:400] + same + digits))
 
     def test_eulers_8pt_eurm10_is_a_script_design(self):
         # amsfonts' ueur.fd takes eurm10 from 8 pt (arxiv.1407.4737 p18, 11 pt: 40 EURM10 scripts at 7.97 bp beside

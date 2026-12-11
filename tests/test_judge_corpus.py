@@ -7,6 +7,11 @@ Gated on `INKDRILL_CORPUS`, like the other corpus modules:
 
 And OT1_SF_MATH on arxiv.2002.06055 p165 (a script \\mathsf at ot1cmss.fd's own size).
 
+And MATH_SIZES_T1: twelve eqlists T1 records (human-checked, ink-exact on bc35274) that 6cf21a3's math_sizes flagged, all
+on script glyphs: a limit's letters (\\sum_{cls'}, holim_{i \\in I}) are not raised, so counting raised letters only lost
+their vote or let a running header veto it; a text face's raised letters (Helvetica's \\inf, Times maths italics at two
+sizes) voted with the digits. Each must read exact.
+
 OWN_WINDOW widens a pair's window to the reading glyph's quad where the two characters differ, and only there:
 - arxiv.2309.13736 p15: the author's \\mathcal{M}_{m\\times r} where the page prints n (CMMI8). In the page glyph's
   quad alone the m's first two arches lay over the n and its third went uncounted: xor 44, solid 1, residual 0
@@ -35,6 +40,24 @@ def _doc(doc_id: str) -> str | None:
         if private.doc_id(n) == doc_id:
             return os.path.join(_ROOT, n)
     return None
+
+
+# (tool, doc, page, obj_id, x0, y0, x1, y1, latex, pdf, packages, ...): the rows as eqlists' cand.tsv gives them, the pdf
+# found in the library
+MATH_SIZES_T1 = [
+    ('author', 'arxiv.1801.06136', '4', 'mathpix|arxiv.1801.06136|4|df38badec875460f89550d40a63c8ead|6', '113.18', '551.81', '287.14', '577.73', '[{\\ensuremath{\\bm{{C}}}} ^j, {\\ensuremath{\\bm{{\\phi}}}} _j] \\gets \\operatorname*{arg\\, min} _{{\\ensuremath{\\bm{{c}}}}  \\in \\ensuremath{\\mathbb{R}} _+^{k \\times 1} ,\\, s \\in [-M, M]} \\|{\\ensuremath{\\bm{{A}}}} ^j - {\\ensuremath{\\bm{{B}}}}  \\boxtimes _{{\\ensuremath{\\bm{{\\theta}}}} , s} {\\ensuremath{\\bm{{c}}}} \\|_F', None, 'graphicx,xspace,mathtools,bm', '', '', '[twoside,leqno,twocolumn]{article}'),
+    ('author', 'arxiv.1801.06136', '5', 'mathpix|arxiv.1801.06136|5|d75ac58633b84afd8bb0cc2eb4917069|7', '74.88', '400.03', '282.82', '424.80', '\\operatorname*{arg\\, min} _{{\\ensuremath{\\bm{{c}}}}  \\in \\ensuremath{\\mathbb{R}} _+^{k \\times 1} } \\|{\\ensuremath{\\bm{{a}}}}  - (\\sigma({\\ensuremath{\\bm{{\\theta}}}} +t) {\\ensuremath{\\bm{{B}}}}  \\boxtimes  {\\ensuremath{\\bm{{C}}}}  + (1-\\sigma({\\ensuremath{\\bm{{\\theta}}}} +t)) {\\ensuremath{\\bm{{B}}}}  {\\ensuremath{\\bm{{c}}}} )\\|_F \\;.', None, 'graphicx,xspace,mathtools,bm', '', '', '[twoside,leqno,twocolumn]{article}'),
+    ('author', 'arxiv.1801.06136', '5', 'mathpix|arxiv.1801.06136|5|b026fcbf06e84bb280c039c8e6d1bc50|9', '62.50', '572.83', '281.38', '605.95', '\\begin{aligned}\\operatorname*{arg\\, min} _{{\\ensuremath{\\bm{{c}}}}  \\in \\ensuremath{\\mathbb{R}} _+^{k \\times 1} } \\|{\\ensuremath{\\bm{{a}}}}  - {\\ensuremath{\\bm{{Y}}}} ({\\ensuremath{\\bm{{c}}}} ) {\\ensuremath{\\bm{{c}}}} \\|_F , \\;   {\\ensuremath{\\bm{{Y}}}} ({\\ensuremath{\\bm{{c}}}} )_{ij} = \\begin{cases}            1 & j = \\varphi(i, {\\ensuremath{\\bm{{c}}}} )   \\\\            1-{\\ensuremath{\\bm{{\\alpha}}}} _i &  \\text{otherwise \\;.}          \\end{cases}\\end{aligned}', None, 'graphicx,xspace,mathtools,bm', '', '', '[twoside,leqno,twocolumn]{article}'),
+    ('author', 'arxiv.2210.07763', '5', 'mathpix|arxiv.2210.07763|5|d36d7e24c8b04028960a89946cc7bd52|1', '89.86', '603.36', '257.47', '627.55', "IDF(cls) = \\frac{\\sum_{cls' \\in CLS}size(cls')}{\\sum_{cls' \\in CLS}size(cls') \\times \\sigma(cls,cls')}", None, '', '', '', '[sigconf]{acmart}'),
+    ('author', 'arxiv.1906.02691', '33', 'mathpix|arxiv.1906.02691|33|262eb6b62d6e4c559893176e460e372d|51', '67.08', '97.88', '346.33', '152.58', '\\begin{aligned}&D_{KL}(q_{\\mathcal{D},\\boldsymbol{\\phi} } ({\\mathbf{x}} ,{\\mathbf{z}} ) || p_{\\boldsymbol{\\theta} } ({\\mathbf{x}} ,{\\mathbf{z}} ))\\\\ &= D_{KL}(q_\\mathcal{D} ({\\mathbf{x}} ) || p_{\\boldsymbol{\\theta} } ({\\mathbf{x}} )) + {\\mathbb{E}_{q_\\mathcal{D} ({\\mathbf{x}} )}\\left[D_{KL}(q_{\\mathcal{D},\\boldsymbol{\\phi} } ({\\mathbf{z}} |{\\mathbf{x}} ) || p_{\\boldsymbol{\\theta} } ({\\mathbf{z}} |{\\mathbf{x}} ))\\right]}\\\\ &\\geq D_{KL}(q_\\mathcal{D} ({\\mathbf{x}} ) || p_{\\boldsymbol{\\theta} } ({\\mathbf{x}} ))\\end{aligned}', None, 'mathtools', '', '', '[MAL,biber]{nowfnt}'),
+    ('author', 'arxiv.1101.4542', '13', 'mathpix|arxiv.1101.4542|13|70918bd806cb44c597e0cc34663c98c9|20', '150.91', '352.80', '449.86', '366.34', '\\{{\\mathbf{1}} := {\\mathbf{1}}_0, {\\mathbf{e}}_0, {\\mathbf{e}}_1, {\\mathbf{e}}_2,{\\mathbf{E}}_0 := {\\mathbf{{{\\mathbf{e}}_{1}}{{\\mathbf{e}}_{2}}}}, {\\mathbf{E}}_1 := {\\mathbf{{{\\mathbf{e}}_{2}}{{\\mathbf{e}}_{0}}}}, {\\mathbf{E}}_2 := {\\mathbf{{{\\mathbf{e}}_{0}}{{\\mathbf{e}}_{1}}}}, {\\mathbf{I}} := {\\mathbf{e}}_0 {\\mathbf{e}}_1 {\\mathbf{e}}_2\\}', None, 'graphicx,xspace,xcolor'),
+    ('author', 'arxiv.1901.05873', '6', 'mathpix|arxiv.1901.05873|6|62568fbd593a446aa8d9d9d71cb86681|1', '79.49', '254.02', '271.58', '265.82', 'a_{0}x + b_{0}y + c_{0} = 0,~~~~~~~ a_{1}x + b_{1}y + c_{1} = 0', None, 'xspace,graphicx,xcolor', '', '', '[oneside,twocolumn]{article}'),
+    ('author', 'arxiv.1901.05873', '6', 'mathpix|arxiv.1901.05873|6|e9b310f0bc4a46dfac4db0575424cb5a|2', '349.34', '633.31', '522.72', '645.12', '{{\\mathbf{E}}_{0}} := {{\\mathbf{e}}_{1}}{{\\mathbf{e}}_{2}},~~~ {{\\mathbf{E}}_{1}}:={{\\mathbf{e}}_{2}}{{\\mathbf{e}}_{0}}, ~~~{{\\mathbf{E}}_{2}}:={{\\mathbf{e}}_{0}}{{\\mathbf{e}}_{1}}', None, 'xspace,graphicx,xcolor', '', '', '[oneside,twocolumn]{article}'),
+    ('author', 'arxiv.2103.01507', '76', 'mathpix|arxiv.2103.01507|76|9495504e32d544dd87f96f468751eb53|368', '269.28', '506.02', '342.43', '520.99', '\\lambda \\mapsto \\Sigma^{\\deg} {\\mathbb k} [\\Pi_{> \\lambda}]', None, 'graphicx,xy,mathtools,tikz-cd', '', '', 'amsart'),
+    ('author', 'arxiv.2103.01507', '76', 'mathpix|arxiv.2103.01507|76|8f7b9cb44f264fa9add6fedb0a584eb5|369', '266.11', '543.74', '345.31', '561.02', '\\lambda \\mapsto \\operatorname*{holim} _{i \\in I} |\\delta_{i, >\\lambda}|.', None, 'graphicx,xy,mathtools,tikz-cd', '', '', 'amsart'),
+    ('author', 'arxiv.2002.05993', '6', 'mathpix|arxiv.2002.05993|6|bf6f7ab5e2534feb951236fe87086f1a|18', '233.86', '687.46', '378.72', '701.57', '\\mathbf{A} ^{*_P}=(\\mathbf{A}  \\wedge \\mathbf{e} _\\infty)^{*\\sharp}=(\\mathbf{A} ^\\sharp \\wedge \\mathbf{e} _0)^*.', None, 'mathtools,xy,xcolor', '', '', 'amsart'),
+    ('author', '2002.05993_OCR', '6', 'mathpix|2002.05993_OCR|6|b61228207717431e944a14a47e6903d2|18', '233.86', '687.46', '378.72', '701.57', '\\mathbf{A} ^{*_P}=(\\mathbf{A}  \\wedge \\mathbf{e} _\\infty)^{*\\sharp}=(\\mathbf{A} ^\\sharp \\wedge \\mathbf{e} _0)^*.', None, 'mathtools,xy,xcolor', '', '', 'amsart'),
+]
 
 
 @unittest.skipUnless(_ROOT and os.path.isdir(_ROOT), "INKDRILL_CORPUS names no library")
@@ -95,6 +118,24 @@ class JudgeWindowCorpus(unittest.TestCase):
         r, gs = got[False]                              # fix-cm's 7.5 pt cmss8
         self.assertEqual(r["status"], "OK", r)
         self.assertTrue(any(g[8] == "1" for g in gs), gs)
+
+    def test_math_sizes_t1_records_read_exact(self):
+        """MATH_SIZES_T1: the 12 records, judged as eqlists judges them; each residual 0"""
+        rows = []
+        for r in MATH_SIZES_T1:
+            d = _doc(r[1])
+            if d is None:
+                self.skipTest("%s is not in the library" % r[1])
+            r = list(r)
+            r[9] = os.path.join(d, r[1] + ".pdf")
+            rows.append(r)
+        with tempfile.TemporaryDirectory(prefix="test-judge-corpus-t1-", dir=os.environ.get("TMPDIR")) as w:
+            tsv = os.path.join(w, "r.tsv")
+            with open(tsv, "w", encoding="utf-8") as fh:
+                fh.writelines("\t".join(r) + "\n" for r in rows)
+            got = [(r.get("obj_id"), r["status"], r["residual"], r["glyph"]) for r in rects.judge_rects(tsv, os.path.join(w, "j"))]
+        self.assertEqual(len(got), len(rows), got)
+        self.assertEqual([g for g in got if g[1:] != ("OK", "0.0000", 0)], [], got)
 
     def test_the_pages_own_ligatures_are_set_and_a_ligature_drawn_for_a_letter_keeps_its_window(self):
         d = _doc("lib:1ad7028d4990")
