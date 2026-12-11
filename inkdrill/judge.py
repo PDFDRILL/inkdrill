@@ -49,8 +49,10 @@ them out of the denominator; a face difference there is still a style finding; l
 region has height or width 0, judged empty, their page glyphs left unpaired -- a reader's fault, counted apart so
 it shows, lib:d68e0271bd4d p334; own_faces: the page's faces set in its own font programs (ownfont), 0 where the
 stand-ins set it; the header line names them after "own:"), and
-`STATUS OK|NOT_COMPILED|NO_TEXT|FONT_UNMAPPED`: a page with 0 paired glyphs has no residual. FONT_UNMAPPED: most of
-the page's text glyphs are in a family TeX cannot set (e.g. a commercial font), so same-font XOR does not apply.
+`STATUS OK|OK_STANDIN|NOT_COMPILED|NO_TEXT`: a page with 0 paired glyphs has no residual. OK_STANDIN (FONT_UNMAPPED
+and no number before 2026-12-11): most of the page's text glyphs are in a family TeX cannot set (e.g. a commercial
+font), so same-font XOR does not apply; the page is set in a stand-in family and its number measures the text, not
+the faces (`unmapped`, `unmapped_glyphs` in JUDGE1).
 Line text goes through `latex_text` first: characters pdflatex cannot set (U+2212, Greek, arrows, ...) become LaTeX,
 compatibility forms (ligatures, full-width) are NFKC-normalised. The engine stays pdflatex: the phase-exact scoring
 was validated on its Type 1 fonts.
@@ -414,7 +416,7 @@ def subsets_of(fontdir: str):
 
 
 #: the FONT_UNMAPPED pages set in their own programs, by PDF SHA-256 and page: written by tools/admit_unmapped.py,
-#: which measures each page (all its columns) against three conditions; a page not in it stays FONT_UNMAPPED
+#: which measures each page (all its columns) against three conditions; a page not in it is set in a stand-in (OK_STANDIN)
 ADMITTED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "unmapped_admitted.json")
 #: the measuring tool sets this to judge every unmapped page by the route (the conditions are measured on that run)
 ADMIT_ALL = False
@@ -1040,9 +1042,10 @@ def maths_packages(names) -> list:
     return pre
 
 
-def font_preamble(pdf: str, page: int) -> tuple[str, str]:
+def font_preamble(pdf: str, page: int, standin: bool = False) -> tuple[str, str]:
     """the page's text family, chosen by glyph count, plus any maths family it uses; "unmapped" when most text
-    glyphs are in fonts no FAMILIES entry sets (the judge then reports STATUS FONT_UNMAPPED, no residual)"""
+    glyphs are in fonts no FAMILIES entry sets (the judge then sets the page in a stand-in family, STATUS OK_STANDIN).
+    `standin`: that stand-in, the family of the page's mapped glyphs, else cm"""
     glyphs, font, kinds = collections.Counter(), "", collections.Counter()
     for fn, c in re.findall(r'<font name="([^"]*)"|<char c="(.*?)"', stext(pdf, str(page))):
         if fn:
@@ -1063,7 +1066,7 @@ def font_preamble(pdf: str, page: int) -> tuple[str, str]:
             fams[hit] += cnt
         else:
             unmapped += cnt
-    if unmapped > sum(fams.values()) or (nameless and not fams):   # most text glyphs are in a family TeX cannot
+    if not standin and (unmapped > sum(fams.values()) or (nameless and not fams)):   # most text glyphs are in a family TeX cannot
         return "unmapped", ""                                           # set, or in fonts with no name: no XOR
     fam = fams.most_common(1)[0][0] if fams else "cm"
     pre = [next(p for _, p, f in FAMILIES if f == fam)]
@@ -3857,7 +3860,7 @@ def maths_face(t: str, sa: str, sb: str, fa: str, fb: str) -> bool:
 
 def count(res, t: str, tb: str, sa: str, sb: str, fa: str, flag: bool, pl: float, stand: bool = False,
           maths: bool = False, shape: int | None = None, trusted: bool = False, own: bool = False,
-          hpl: float = 0.0) -> str:
+          hpl: float = 0.0, unmapped: bool = False) -> str:
     """one judged pair into the page's counts: flagged by its ink, a glyph or style finding by `finding`; a pair
     whose ink agrees but which sits more than PLACE of its size off its place (`placed`) is a glyph finding and
     `misplaced`, in an unmeasurable face too: its place is read from the page's text, not from a font program; one
@@ -3869,6 +3872,9 @@ def count(res, t: str, tb: str, sa: str, sb: str, fa: str, flag: bool, pl: float
     A MathTime Pro 2 page glyph (`shape` given: `wild_shape`, WILD) is judged by its shape alone, whatever the two
     characters and faces: from MARGIN on it is another symbol, a glyph finding (counted also as `wildcard_flagged`
     among the page's `wildcard` pairs); it is measured, not unmeasurable.
+    `unmapped`: a stand-in page's glyph in a face no family sets (STATUS OK_STANDIN): counted as `unmapped`, judged
+    as an unmeasurable face's (a wrong character only where trusted, no shape; its place as any glyph's); it stays
+    in the residual's denominator (coordinator, 2026-12-11)
     `own`: the face is set in the page's own program (ownfont), so it is measured even where TeX has no copy of it
     (held-out lib:434944130896 p5: Times New Roman's own program set every line, and 70 of 227 planted wrong
     letters went uncharged as "unmeasurable").
@@ -3888,9 +3894,11 @@ def count(res, t: str, tb: str, sa: str, sb: str, fa: str, flag: bool, pl: float
     if stand:
         res["stand_in"] += 1
     res["unmeasurable"] += um
+    if unmapped:                                # (only a stand-in page's JUDGE1 carries the field)
+        res["unmapped"] += 1
     if flag:
         res["flagged"] += 1
-        kind = finding(t, tb, sa, sb, um, trusted)
+        kind = finding(t, tb, sa, sb, um or unmapped, trusted)
         if kind == "style" and maths:
             res["maths_style"] += 1
             kind = "glyph"
@@ -4338,7 +4346,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     # findings of the same character in every column (held-out lib:840d3e7b6fef p242, eiii_2011 p38)
     own_fams = {}
     # a page no TeX family sets is set in its own programs only where it is admitted (`admitted`): measured to see
-    # planted errors and to make no more false findings than a mapped page; elsewhere FONT_UNMAPPED, as before
+    # planted errors and to make no more false findings than a mapped page; elsewhere in a stand-in family (OK_STANDIN)
     own_route = fam != "unmapped" or admitted(a_pdf, pno)
     if own_route and route != "scan":
         FO = Fonts(a_pdf, spec_a.fontdir, 0, extract=False)
@@ -4491,12 +4499,18 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 comp, set_by = (lambda texts, sz, pre, w: (sp, {}, set(), 0)), "setter"
     # a family TeX cannot set: only the setter, from the page's own font programs, can (board lib:69bc5c71b881 p16,
     # CircularStd); where it cannot either, the page is not judged
-    if fam == "unmapped" and set_by != "setter" and ownfont.FAMILY not in own_fams.values():
-        print(f"# page {pno}: family unmapped, {len(lv)} lines, A chars {len(ac)}", file=out)
-        print(f"JUDGE1 a_glyphs {len(ac)} a_unpaired {len(ac)} accents_folded 0 accents_on_ink 0 b_unpaired 0 bars_on_ink 0 lines_flat 0 misplaced 0 misspaced 0 maths_style 0 own_faces 0 wildcard 0 wildcard_flagged 0 flagged 0 glyph 0 rules_a 0 rules_invented 0 rules_missing 0 "
-              f"glyphs 0 lines 0 not_compiled 0 style 0 unmappable 0 unmeasurable 0 unpaired_A 0 unpaired_B 0", file=out)
-        print("STATUS FONT_UNMAPPED", file=out)
-        return collections.Counter(lines=0, glyphs=0, flagged=0, style=0, glyph=0, not_compiled=0)
+    # where it cannot either, the page is set in a stand-in family (coordinator, 2026-12-11; FONT_UNMAPPED before, no
+    # number for 5 board pages): its mapped glyphs' family, else cm. Every glyph pairs and counts unpaired, and a wrong
+    # character counts where the page's glyph name confirms it; a pair in a face no family sets is not judged on its
+    # shape (`unmapped`), which measures the stand-in, not the reading. STATUS OK_STANDIN: the number measures the
+    # text, not the faces (the board keeps it apart)
+    standin = fam == "unmapped" and set_by != "setter" and ownfont.FAMILY not in own_fams.values()
+    unmapped_face = lambda f: standin and bool(f) and _font_family(PREFIX.sub("", f.split("+")[-1])) == (False, None)
+    if standin:
+        fam, pre = memo(("pre-standin", a_pdf, pno), font_preamble, a_pdf, pno, True)
+        for x in (ms, ls):
+            if x:
+                pre = pre + "\n" + x if pre else x
     side_a = None
     if route == "glyph":                            # the original's side runs while pdflatex sets the reading
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
@@ -4776,7 +4790,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 pl, hpl = places[i][k], hplaces[i][k]
                 stand = set_by == "setter" and setter_mod.stand_in(fa, fb)
                 kind = count(res, t, tb, sa, sb, fa, flag, pl, stand, maths_face(t, sa, sb, fa, fb), shape, trusted,
-                             own, hpl=hpl)
+                             own, hpl=hpl, unmapped=unmapped_face(fa))
                 print(f"G L{i} {t} {tb} {int(t == tb)} {xo} {so} {pc} "
                       f"{int(flag or abs(pl) > PLACE or abs(hpl) > HPLACE)} {sa} {sb} {fa} "
                       f"{pbox((t, ax, ay, qx0, qy0, qx1, qy1))} {round(pl, 3) + 0.0:.3f} {kind}", file=out)
@@ -4814,7 +4828,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
             flag = so >= THRESHOLD
             sa, sb = style(fa) or "-", style(fb) or "-"
             pl, hpl = places[i][k], hplaces[i][k]
-            kind = count(res, t, tb, sa, sb, fa, flag, pl, maths=maths_face(t, sa, sb, fa, fb), hpl=hpl)
+            kind = count(res, t, tb, sa, sb, fa, flag, pl, maths=maths_face(t, sa, sb, fa, fb), hpl=hpl,
+                         unmapped=unmapped_face(fa))
             print(f"G L{i} {t} {tb} {int(t == tb)} {xo} {so} {pc} {int(flag or abs(pl) > PLACE or abs(hpl) > HPLACE)} "
                   f"{sa} {sb} {fa} {pbox((t, ax, ay, qx0, qy0, qx1, qy1))} {round(pl, 3) + 0.0:.3f} {kind}", file=out)
             if abs(hpl) > HPLACE:
@@ -4847,12 +4862,19 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     res["a_unpaired"] = (len(ac) - (res["glyphs"] - res["accents_on_ink"] - res["bars_on_ink"] + res["accents_folded"])
                          - res["bar_pieces_a"])
     res["b_unpaired"] = b_total - res["glyphs"] - res["bar_pieces_b"]   # a bar's pieces are the bar (stacked_pieces)
+    if standin:                                     # the page's glyphs in faces no family sets: JUDGE1 is integers
+        res["unmapped_glyphs"] = sum(1 for c in ac if unmapped_face(c[7]))   # (rects, board_run read int)
+        res["unmapped"] += 0
+        print("# unmapped share %.4f (%d of %d page glyphs in faces no family sets; set in %s as a stand-in)"
+              % (res["unmapped_glyphs"] / len(ac) if ac else 0.0, res["unmapped_glyphs"], len(ac), fam), file=out)
     if route == "glyph" and _MEMO is None:         # the page renders were intermediate (about 15 MB a page); a
         for f in os.listdir(wd):                    # batch shares one page's render between jobs: removed at its end
             if re.fullmatch(r"a400\.pgm|b\d+-\d+\.pgm", f):
                 os.remove(os.path.join(wd, f))
     print("JUDGE1 " + " ".join(f"{k} {v}" for k, v in sorted(res.items())), file=out)
     status = "OK" if res["glyphs"] else ("NOT_COMPILED" if res["not_compiled"] else "NO_TEXT")
+    if standin and status == "OK":
+        status = "OK_STANDIN"
     print(f"STATUS {status}", file=out)          # a page with 0 pairs has no residual
     return res
 

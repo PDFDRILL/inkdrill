@@ -859,6 +859,33 @@ class JudgeSetter(unittest.TestCase):
             _accent_case(d, "cm", "Some \\texttt{typewriter} text.", "Some text.")   # a CMTT page: none
             self.assertNotIn(judge.INCONSOLATA, judge.font_preamble(os.path.join(d, "cm", "page.pdf"), 1)[1])
 
+    def test_a_page_no_family_sets_is_judged_on_its_text_in_a_stand_in(self):
+        """a page whose text faces no family sets, which neither the setter nor its own programs set, is set in a
+        stand-in family (STATUS OK_STANDIN; FONT_UNMAPPED and no number before: held-out lib:23273a9ca353 p1, Adobe
+        Caecilia, and four more board pages). A right reading has no shape finding in the unmapped face; a wrong
+        character there is still a glyph finding; the pairs and page glyphs in it are counted (coordinator,
+        2026-12-11)"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-standin-") as d:
+            line = "Hilbert wrote about rings and $x + 1$ fields there."
+            pre = "\\usepackage{bookman}\n"            # URW Bookman: no FAMILIES entry
+            self.assertEqual(judge.font_preamble(*self.page_of(d, "page", line, pre))[0], "unmapped")
+            run = lambda name, read: (lambda r: (r[0], "\\n".join(r[1])))(_accent_case(d, name, line, read, pre, "glyph"))
+            res, out = run("right", line.replace("$x + 1$", "\\(x + 1\\)"))   # the board's route
+            self.assertIn("STATUS OK_STANDIN", out)
+            self.assertIn("# unmapped share", out)
+            self.assertGreaterEqual(res["unmapped"], 35, "the Bookman pairs are counted")
+            self.assertGreaterEqual(res["unmapped_glyphs"], res["unmapped"])
+            self.assertEqual((res["a_unpaired"], res["b_unpaired"], res["glyph"]), (0, 0, 0),
+                             [ln for ln in out.split("\n") if ln.startswith("G ") and ln.split()[-1] != "-"])
+            res, out = run("wrong", line.replace("$x + 1$", "\\(x + 1\\)").replace("rings", "rinqs"))
+            self.assertIn("STATUS OK_STANDIN", out)
+            self.assertGreaterEqual(res["glyph"], 1, "the planted q is a finding in the unmapped face too")
+
+    @staticmethod
+    def page_of(d, name, line, pre):
+        _accent_case(d, name, line, line, pre)
+        return os.path.join(d, name, "page.pdf"), 1
+
     def test_textsl_on_a_cmsl_page_is_set_in_cmsl(self):
         """a CM page's \\textsl is set in OT1 cmsl at the page's design (CMSL8 at 7 pt -> cmsl8), not T1's cm-super
         SFSL0700, the 7 pt design: board lib:d68e0271bd4d p334 L18, a correct \\textsl{CMel}, C solid 13, M solid 22"""

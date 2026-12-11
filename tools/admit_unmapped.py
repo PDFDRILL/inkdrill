@@ -1,4 +1,4 @@
-"""Which FONT_UNMAPPED pages the judge sets in their own font programs: measured per page, all its columns.
+"""Which FONT_UNMAPPED pages (OK_STANDIN since 2026-12-11: set in a stand-in family) the judge sets in their own font programs: measured per page, all its columns.
 
     python3 tools/admit_unmapped.py --runs <gate dir> --sets <set dir> ... --work <dir> [--out <list>]
 
@@ -44,8 +44,9 @@ SHARED_MAX = 0.01
 
 def agree_rate(text: str):
     """(rate, glyph findings, pairs) over a judge output's text-agreeing lines, or None where it has none (or is no
-    measurement: scan route, FONT_UNMAPPED, no JUDGE1)"""
-    if "scan route" in text or "STATUS FONT_UNMAPPED" in text or not re.search(r"^JUDGE1", text, re.M):
+    measurement: scan route, FONT_UNMAPPED, no JUDGE1; nor a mapped page's: OK_STANDIN, set in a stand-in family)"""
+    if ("scan route" in text or re.search(r"^STATUS (?:FONT_UNMAPPED|OK_STANDIN)$", text, re.M)
+            or not re.search(r"^JUDGE1", text, re.M)):
         return None
     G, U = collections.defaultdict(list), collections.Counter()
     for ln in text.splitlines():
@@ -139,7 +140,7 @@ def main(argv=None) -> int:
             outs = {c: os.path.join(runs, key + "-" + c, "judge.out") for c in COLUMNS}
             outs = {c: f for c, f in outs.items() if os.path.exists(f)}
             texts = {c: open(f, errors="replace").read() for c, f in outs.items()}
-            if any("STATUS FONT_UNMAPPED" in t for t in texts.values()):
+            if any(re.search(r"^STATUS (?:FONT_UNMAPPED|OK_STANDIN)$", t, re.M) for t in texts.values()):
                 m = next(re.search(r"^# page (\d+)", t, re.M) for t in texts.values())
                 cand.append((sname, d.rstrip("/"), key, int(m[1]) if m else 1, sorted(texts)))
             else:
