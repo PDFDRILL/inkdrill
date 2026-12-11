@@ -277,6 +277,10 @@ OT1_TT = (r"\DeclareTextFontCommand{\texttt}{\fontencoding{OT1}\ttfamily}"
 #: lib:d68e0271bd4d p334 ours: 16 of 42 text-face plants, \texttt{(\textbf{solution}*|mc*)}). txfonts' bold typewriter
 #: draws it, in both encodings the judge sets \texttt in (OT1_TT). Latin Modern's (lmtk10) was tried first: it is its
 #: light mono's bold, about cmtt's own weight, and left the 8 bold letters of that plant at solid 0
+#: the page's typewriter in Inconsolata, as \usepackage{inconsolata} sets it (Inconsolatazi4-Regular, -Bold): its zi4,
+#: at the package's own scale 1, for \texttt (font_preamble)
+INCONSOLATA_FONT = r"Inconsolata(?:zi4|-zi4)"
+INCONSOLATA = r"\usepackage{inconsolata}"
 BOLD_TT = r"\DeclareFontShape{T1}{cmtt}{bx}{n}{<-> t1xbtt}{}\DeclareFontShape{OT1}{cmtt}{bx}{n}{<-> txbtt}{}"
 #: \textsl on a page whose slanted faces are OT1 Computer Modern (CMSL8 at 6.97 pt -> cmsl8; cmbxsl, cmsltt, and the
 #: sans's slant cmssi likewise): the judge's T1 sets cm-super's SFSL0700, the 7 pt design, where the page has the 8 pt
@@ -1092,6 +1096,11 @@ def font_preamble(pdf: str, page: int) -> tuple[str, str]:
         pre.append(r"\DeclareTextFontCommand{\texttt}{\fontencoding{OT1}\fontfamily{txtt}\selectfont}")
     elif any(re.match(r"t1xb?tt$", n) for n in glyphs):
         pre.append(r"\renewcommand{\ttdefault}{txtt}")
+    # and in Inconsolata, \usepackage{inconsolata}'s zi4 (INCONSOLATA): the reading's right \texttt was set in
+    # cm-super's typewriter and flagged in every glyph (heldout2 2024.emnlp-main.153 p6 ours: 26 of its 72 glyph
+    # findings, a URL; eqlists arxiv.2405.07987 p8: \texttt{pos} in maths)
+    elif any(re.match(INCONSOLATA_FONT, n) for n in glyphs):
+        pre.append(INCONSOLATA)
     if any(re.match(CM_SANS, n) for n in glyphs):      # its sans (OT1_SF)
         pre.append(OT1_SF)
         pre.append(OT1_SF_MATH)

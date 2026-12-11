@@ -841,6 +841,24 @@ class JudgeSetter(unittest.TestCase):
             self.assertEqual((res["a_unpaired"], res["b_unpaired"], res["glyph"], res["style"]), (0, 0, 0, 0),
                              [ln for ln in out.split("\n") if ln.startswith("G ") and ln.split()[8] == "1"])
 
+    def test_texttt_on_an_inconsolata_page_is_set_in_inconsolata(self):
+        """a page whose typewriter is \\usepackage{inconsolata}'s zi4 (Inconsolatazi4-Regular) has its \\texttt set in
+        zi4, not cm-super's sftt: held-out2 2024.emnlp-main.153 p6 ours (Times, a URL in Inconsolata) had all 26 of
+        its typewriter glyphs flagged in shape; eqlists arxiv.2405.07987 p8 \\texttt{pos} in maths likewise"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-zi4-") as d:
+            line = "See \\texttt{https://github.com/pos-neg} for $P(\\texttt{pos} \\mid x_a)$ here."
+            pre = "\\usepackage{times}\n\\usepackage{inconsolata}\n"
+            res, out = self.run_case(d, "zi4", line, "See \\texttt{https://github.com/pos-neg} for "
+                                                      "\\(P(\\texttt{pos} \\mid x_a)\\) here.", pre)
+            self.assertIn("set by pdflatex", out)
+            zi4 = [ln for ln in out.split("\n") if ln.startswith("G ") and "Inconsolata" in ln]
+            self.assertEqual(len(zi4), 29, "the typewriter glyphs are paired: 26 of the URL, 3 of pos")
+            self.assertEqual((res["a_unpaired"], res["b_unpaired"], res["glyph"], res["style"]), (0, 0, 0, 0),
+                             [ln for ln in out.split("\n") if ln.startswith("G ") and ln.split()[-1] != "-"])
+            self.assertIn(judge.INCONSOLATA, judge.font_preamble(os.path.join(d, "zi4", "page.pdf"), 1)[1])
+            _accent_case(d, "cm", "Some \\texttt{typewriter} text.", "Some text.")   # a CMTT page: none
+            self.assertNotIn(judge.INCONSOLATA, judge.font_preamble(os.path.join(d, "cm", "page.pdf"), 1)[1])
+
     def test_textsl_on_a_cmsl_page_is_set_in_cmsl(self):
         """a CM page's \\textsl is set in OT1 cmsl at the page's design (CMSL8 at 7 pt -> cmsl8), not T1's cm-super
         SFSL0700, the 7 pt design: board lib:d68e0271bd4d p334 L18, a correct \\textsl{CMel}, C solid 13, M solid 22"""
