@@ -2179,28 +2179,52 @@ class MathSizesUnit(unittest.TestCase):
     """the page's maths sizes and a formula line's size vote (board 1805.01788 p3)"""
 
     def glyphs(self, *spec):
-        return [("x", 0, 0, 0, 0, 1, 1, font, size) for font, size, n in spec for _ in range(n)]
+        """n glyphs of a font at a size; given a base size as well, each is a script: raised a third of the base's
+        size off a "(" of it just before it, as a page draws x^2 (a maths letter votes as a script only)"""
+        out = []
+        for font, size, n, *base in spec:
+            for k in range(n):
+                if base:
+                    out.append(("(", 10.0 * k, 0, 0, 0, 1, 1, "BASE", base[0]))
+                    out.append(("x", 10.0 * k + 0.6 * base[0], base[0] / 3, 0, 0, 1, 1, font, size))
+                else:
+                    out.append(("x", 0, 0, 0, 0, 1, 1, font, size))
+        return out
 
     def test_script_size_measured_from_the_maths_letters(self):
         ac = self.glyphs(("ABCDEF+LinLibertineT", 8.966, 200), ("GMLQBI+LinLibertineI", 8.966, 35),
-                         ("IVFFFD+LinLibertineI7", 7.273, 49), ("XYZ+LinLibertineT", 7.273, 30))
+                         ("IVFFFD+LinLibertineI7", 7.273, 49, 8.966), ("XYZ+LinLibertineT", 7.273, 30))
         self.assertEqual(judge.math_sizes(ac), r"\DeclareMathSizes{9.0000}{9.0000}{7.3}{4.5}")
-        ac += self.glyphs(("ZDIDON+LinLibertineI5", 5.479, 4))
+        ac += self.glyphs(("ZDIDON+LinLibertineI5", 5.479, 4, 7.273))
         self.assertEqual(judge.math_sizes(ac), r"\DeclareMathSizes{9.0000}{9.0000}{7.3}{5.5}")
         self.assertEqual(judge.math_sizes(self.glyphs(("CMR10", 9.963, 300), ("CMMI10", 9.963, 20),
-                                                       ("CMMI7", 6.974, 12))), r"\DeclareMathSizes{10.0004}{10.0004}{7}{5}")
-        self.assertEqual(judge.math_sizes(self.glyphs(("CMR10", 9.963, 300), ("CMMI7", 6.974, 4))), "")
+                                                       ("CMMI7", 6.974, 12, 9.963))), r"\DeclareMathSizes{10.0004}{10.0004}{7}{5}")
+        self.assertEqual(judge.math_sizes(self.glyphs(("CMR10", 9.963, 300), ("CMMI7", 6.974, 4, 9.963))), "")
         self.assertEqual(judge.math_sizes(self.glyphs(("CMR10", 9.963, 300))), "")
-        self.assertEqual(judge.math_sizes(self.glyphs(("Times-Roman", 9.963, 300), ("QtxpctLqshvdMTMI", 7.572, 93),
+        self.assertEqual(judge.math_sizes(self.glyphs(("Times-Roman", 9.963, 300), ("QtxpctLqshvdMTMI", 7.572, 93, 9.963),
                                                        ("QtxpctLqshvdMTMI", 9.963, 83))),
                          r"\DeclareMathSizes{10.0004}{10.0004}{7.6}{5}")    # MathTime: its own (c57a p293)
-        self.assertEqual(judge.math_sizes(self.glyphs(("CMR10", 10.062, 300), ("CMMI7", 6.974, 26),
-                                                       ("CMMI6", 5.978, 6))), r"\DeclareMathSizes{10.0000}{10.0000}{7}{6}")
+        self.assertEqual(judge.math_sizes(self.glyphs(("CMR10", 10.062, 300), ("CMMI7", 6.974, 26, 10.062),
+                                                       ("CMMI6", 5.978, 6, 6.974))), r"\DeclareMathSizes{10.0000}{10.0000}{7}{6}")
+
+    def test_a_small_blocks_base_letters_are_no_scripts(self):
+        # arxiv.1911.08378 p3, 9 pt newtx-Libertine (bp and counts as mutool gives them): an 8 pt algorithm's base
+        # letters, 182 LinLibertineI7 at 7.97 beside 96 bold keywords, its scripts 21 LinLibertineI5 at 6.18; the
+        # text's scripts 33 LinLibertineI7 at 7.27 and, off those, 8 LinLibertineI5 at 5.48. Counted unraised, the
+        # algorithm's letters declared 8 pt scripts and its 6.18 the scriptscripts (residual 0.0345 and 0.0189)
+        ac = self.glyphs(("LinLibertineT", 8.966, 2000), ("LinLibertineI", 8.966, 228),
+                         ("LinLibertineTB", 7.97, 96), ("LinLibertineI7", 7.97, 182),
+                         ("LinLibertineI5", 6.18, 21, 7.97), ("LinLibertineI7", 7.273, 33, 8.966),
+                         ("LinLibertineI5", 5.479, 8, 7.273))
+        self.assertEqual(judge.math_sizes(ac), r"\DeclareMathSizes{9.0000}{9.0000}{7.3}{5.5}")
+        # the same letters raised are scripts, and outvote the text's: the rule that cuts them is the raise
+        ac = [c for c in ac if c[7:] != ("LinLibertineI7", 7.97)] + self.glyphs(("LinLibertineI7", 7.97, 182, 8.966))
+        self.assertEqual(judge.math_sizes(ac), r"\DeclareMathSizes{9.0000}{9.0000}{8}{6.2}")
 
     def test_the_size_is_named_as_a_line_is_set(self):
         # LaTeX finds a \DeclareMathSizes by the size's name: a page at 9.963 bp is set at \fontsize{10.0004}, and
         # {10} never applied there (board 113 lib:3fe71b4ef018 p328)
-        ms = judge.math_sizes(self.glyphs(("CMR10", 9.963, 300), ("CMMI7", 6.974, 12)))
+        ms = judge.math_sizes(self.glyphs(("CMR10", 9.963, 300), ("CMMI7", 6.974, 12, 9.963)))
         self.assertTrue(ms.startswith("\\DeclareMathSizes{%.4f}{%.4f}" % ((judge.set_size(9.963),) * 2)), ms)
 
     def test_every_exact_body_size_is_declared(self):
@@ -2208,7 +2232,7 @@ class MathSizesUnit(unittest.TestCase):
         # declaration named only the commonest (12.0008), lines set at 12.0007 took LaTeX's 0.7 for their scripts
         # (8.37 bp against the page's CMMI8/CMR8 at 7.97: 25 glyph findings on the right characters)
         ms = judge.math_sizes(self.glyphs(("CMR12", 11.95593, 300), ("CMR12", 11.95587, 120),
-                                          ("CMMI8", 7.9706, 30)))
+                                          ("CMMI8", 7.9706, 30, 11.95593)))
         # the names a line is set at: vote_size rounds a line's glyph sizes to 4 places before set_size
         for e in (11.95593, 11.95587):
             z = "%.4f" % judge.set_size(judge.vote_size([e] * 5, False))
@@ -5533,7 +5557,7 @@ class JudgeMathSizes(unittest.TestCase):
 
     def page(self, footnote_text):
         ac = [self.glyph("a", "CMR10", 9.963)] * 400 + [self.glyph("x", "CMMI10", 9.963)] * 60
-        ac += [self.glyph("1", "CMR7", 6.974)] * 23 + [self.glyph("n", "CMMI8", 7.97)] * 15
+        ac += [self.glyph("1", "CMR7", 6.974)] * 23 + self.scripted("n", "CMMI8", 7.97, 15, base=("x", "CMMI10", 9.963))
         return ac + [self.glyph("e", "CMR8", 7.97)] * footnote_text
 
     def test_a_footnotes_maths_is_not_the_script_size(self):
@@ -5583,7 +5607,7 @@ class JudgeMathSizes(unittest.TestCase):
                                                  ("4", 300, 102 + 20 * i, 0, 0, 0, 0, "LinLibertineT", 7.273))]
         self.assertEqual(judge.math_sizes(base + apart), "", "another column")
         # where the maths letters vote, they decide: script digits at another size (1705.09391 p9) do not
-        letters = base + [G("n", "LibertineMathMI7", 7.273)] * 8
+        letters = base + S("n", "LibertineMathMI7", 7.273, 8, base=("x", "LibertineMathMI", 8.966), x0=2000)
         self.assertIn("{7.3}", judge.math_sizes(letters + S("4", "LinLibertineT", 6.48, 24)))
         # a size design sits at its own size (CMR7 at 7 under 7.3) and mathpazo's Palatino is scaled: neither votes
         for face, z in (("CMR7", 6.974), ("URWPalladioL-Roma", 7.57)):
@@ -5624,11 +5648,25 @@ class JudgeMathSizes(unittest.TestCase):
         self.assertEqual(judge.math_sizes(base + S("1", "LinLibertineT", 7.273, 30)
                                           + [G("e", "LinLibertineT", 7.273)] * 200), "", "footnote")
 
+    def test_a_text_faces_raised_letters_are_scripts_not_text(self):
+        # held-out lib:5eaca668d00e p12: E^{Cliff}_{min} and E^{GW}_{min}, 21 Times-Roman script letters and 5 script
+        # digits at 6.974 bp beside Times-Italic E at 9.963. Counted as text they vetoed the digits' vote, and
+        # mathptmx's 7.4 pt set the scripts (21 glyph findings)
+        G, S = self.glyph, self.scripted
+        page = [G("a", "Times-Roman", 9.963)] * 400 + S("C", "Times-Roman", 6.974, 21, base=("E", "Times-Italic", 9.963))
+        self.assertIn("{10.0004}{10.0004}{7}{5}", judge.math_sizes(page + S("2", "Times-Roman", 6.974, 5, x0=2000,
+                                                                       base=("E", "Times-Italic", 9.963))))
+        self.assertIn("{7}", judge.math_sizes(page), "the letters alone")
+        # a block's text at that size is still text, and its size no script size
+        self.assertEqual(judge.math_sizes([G("a", "Times-Roman", 9.963)] * 400 + [G("e", "Times-Roman", 6.974)] * 200
+                                          + S("2", "Times-Roman", 6.974, 5, base=("E", "Times-Italic", 9.963))), "")
+
     def test_eulers_8pt_eurm10_is_a_script_design(self):
         # amsfonts' ueur.fd takes eurm10 from 8 pt (arxiv.1407.4737 p18, 11 pt: 40 EURM10 scripts at 7.97 bp beside
         # 34 EURM7 at 6.97 of a 10 pt part); left out as "scaled", 7 pt scripts were declared and its digits flagged
         ac = [self.glyph("a", "URWPalladioL-Roma", 10.909)] * 400 + [self.glyph("x", "EURM10", 10.909)] * 95
-        ac += [self.glyph("n", "EURM10", 7.97)] * 40 + [self.glyph("k", "EURM7", 6.974)] * 34
+        ac += self.scripted("n", "EURM10", 7.97, 40, base=("x", "EURM10", 10.909))
+        ac += self.scripted("k", "EURM7", 6.974, 34, base=("x", "EURM10", 9.963))
         got = judge.math_sizes(ac)
         self.assertIn("{8}", got)
         self.assertFalse(judge.scaled_design("EURM10", 7.97))
@@ -5639,7 +5677,7 @@ class JudgeMathSizes(unittest.TestCase):
         # eqlists unplaced arxiv.2103.01507 p288: 33 CMMI10 at 7.47 bp (a small block's maths) outvoted 25 CMMI7 at
         # 6.97, and 7.5 pt scripts were declared
         ac = [self.glyph("a", "CMR10", 9.963)] * 400 + [self.glyph("x", "CMMI10", 9.963)] * 60
-        ac += [self.glyph("x", "CMMI10", 7.472)] * 33 + [self.glyph("n", "CMMI7", 6.974)] * 25
+        ac += [self.glyph("x", "CMMI10", 7.472)] * 33 + self.scripted("n", "CMMI7", 6.974, 25, base=("x", "CMMI10", 9.963))
         got = judge.math_sizes(ac)
         self.assertIn("{7}", got)
         self.assertNotIn("{7.5}", got)
@@ -5650,29 +5688,30 @@ class JudgeMathSizes(unittest.TestCase):
         self.assertFalse(judge.scaled_design("Times-Italic", 6.974), "no design size in its name")
         # a page reduced as a whole: its scripts are scaled CMMI12 and nothing else (held-out lib:5eaca668d00e p12)
         ac = [self.glyph("a", "CMR12", 8.966)] * 400 + [self.glyph("x", "CMMI12", 8.966)] * 60
-        ac += [self.glyph("x", "CMMI12", 6.941)] * 17
+        ac += self.scripted("x", "CMMI12", 6.941, 17, base=("x", "CMMI12", 8.966))
         self.assertIn("{6.97}", judge.math_sizes(ac))
         # a page that scales one CMMI10 for every size: its body letters at their design are no script design
         ac = [self.glyph("a", "CMR10", 9.963)] * 400 + [self.glyph("x", "CMMI10", 9.963)] * 60
-        ac += [self.glyph("x", "CMMI10", 6.974)] * 17
+        ac += self.scripted("x", "CMMI10", 6.974, 17, base=("x", "CMMI10", 9.963))
         self.assertIn("{7}", judge.math_sizes(ac))
 
     def test_too_few_second_scripts_take_latexs_table(self):
         # eqlists unplaced arxiv.1511.00652 p31: an 11 pt page's one CMSY6 infinity at 5.98, set at half of 10.95
         ac = [self.glyph("a", "CMR10", 10.909)] * 400 + [self.glyph("x", "CMMI10", 10.909)] * 60
-        ac += [self.glyph("k", "CMMI8", 7.97)] * 40 + [self.glyph("n", "CMMI6", 5.978)] * 2
-        self.assertIn("{8}{6}", judge.math_sizes(ac))
-        stray = ac[:-2] + [self.glyph("n", "CMMI5", 4.981)] * 2        # two cannot vote for another size
+        ac += self.scripted("k", "CMMI8", 7.97, 40, base=("x", "CMMI10", 10.909))
+        two = lambda face, z: self.scripted("n", face, z, 2, base=("k", "CMMI8", 7.97), x0=3000)
+        self.assertIn("{8}{6}", judge.math_sizes(ac + two("CMMI6", 5.978)))
+        stray = ac + two("CMMI5", 4.981)                                # two cannot vote for another size
         self.assertIn("{8}{6}", judge.math_sizes(stray))
         # where the page's scripts are not its size's in LaTeX's table, half the body size, as before
         ac = [self.glyph("a", "CMR10", 10.909)] * 400 + [self.glyph("x", "CMMI10", 10.909)] * 60
-        ac += [self.glyph("k", "CMMI7", 6.974)] * 40
+        ac += self.scripted("k", "CMMI7", 6.974, 40, base=("x", "CMMI10", 10.909))
         self.assertIn("{7}{5.47}", judge.math_sizes(ac))
 
     def test_an_11pt_pages_7pt_scripts_vote(self):
         # held-out lib:cf848287cc59 p282: 43 CMMI7 at 6.97 under 10.91 bp text, 0.637 of it
         ac = [self.glyph("a", "CMR10", 10.913)] * 400 + [self.glyph("x", "CMMI10", 10.913)] * 60
-        ac += [self.glyph("N", "CMMI7", 6.972)] * 43
+        ac += self.scripted("N", "CMMI7", 6.972, 43, base=("x", "CMMI10", 10.913))
         self.assertIn("{7}", judge.math_sizes(ac))
 
     def test_an_opentype_maths_page_takes_three_designs(self):

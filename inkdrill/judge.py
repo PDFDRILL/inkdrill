@@ -2598,8 +2598,6 @@ def math_sizes(ac: list) -> str:
     # (not MathTime's scripts, which it sets in Times beside its maths: lib:55414ef637fe p63's vote went to mathptmx's
     # 7.4 pt when they counted as text, 14 more glyph findings)
     sid = {id(c) for c in scripts}
-    text = collections.Counter(round(c[8], 3) for c in ac if id(c) not in sid and c[0].isalpha()
-                               and not re.search(MATHFONT + "|" + MATHLETTER, c[7].split("+")[-1]))
     # 0.62: an 11 pt page's 7 pt scripts are 0.637 of it (held-out lib:cf848287cc59 p282: below 0.65 nothing was
     # declared, LaTeX's 8 pt set its subscript N, and its top serifs were read as 2 invented rules)
     # a body font scaled down (`scaled_design`) votes only on a page with no script designs of its own: a page
@@ -2607,8 +2605,6 @@ def math_sizes(ac: list) -> str:
     # bp, its only scripts; without them 21 more glyph findings)
     own = any(DESIGN.match(c[7].split("+")[-1]) and not scaled_design(c[7], c[8]) and 0.35 * T <= c[8] < 0.95 * T
               for c in letters)
-    ms = collections.Counter(round(c[8], 3) for c in letters if not (own and scaled_design(c[7], c[8])))
-    ms.update(round(c[8], 3) for c in scripts)
     # a digit is a script's where it sits off the baseline of a larger glyph just before it (s_1, x^2, and a
     # scriptscript digit after its script): a table's digits share their neighbour's size and baseline, and outvoted
     # everything (held-out lib:4035298a0439 p6: 70 Times digits at 9.33 bp declared 9.37 pt scripts; lib:4333fb33b38b
@@ -2621,14 +2617,28 @@ def math_sizes(ac: list) -> str:
     # is no scriptscript, nor is e_{12} in a table at 8.1 bp (eqlists 1306.1660 p3: 24 such digits at 5.67 declared
     # 5.69 pt scriptscripts over the page's 4.79, its \theta_{a,b} limits set large, 3 rows 0 -> 0.04-0.09); a script's
     # own scripts are (heldout157 lib:58b03e9a7cdb p263: Times digits at 5.98 bp on 7.37 bp scripts, 6 pt)
-    raised, seq = {}, [c for c in ac if c[0].strip()]
+    raised, base, seq = {}, {}, [c for c in ac if c[0].strip()]
     for p, c in zip(seq, seq[1:]):
         if not 0 < c[1] - p[1] < 1.5 * p[8]:      # just right of it: the next line's first glyph is not its script
             continue
         if (p[8] > 1.05 * c[8] and 0.1 * p[8] < abs(c[2] - p[2]) < 0.6 * p[8]) or \
                 (id(p) in raised and abs(c[8] / p[8] - 1) < 0.05 and abs(c[2] - p[2]) < 0.1 * c[8]):
             raised[id(c)] = raised[id(p)] if abs(c[8] / p[8] - 1) < 0.05 else raised.get(id(p), 0) + 1
-    digit = [(raised[id(c)], round(c[8], 3)) for c in ac if c[0].isdigit() and c[8] < 0.95 * T
+            base[id(c)] = base[id(p)] if abs(c[8] / p[8] - 1) < 0.05 else p     # the glyph it is a script of
+    # (a raised glyph is a script, not a block's text: held-out lib:5eaca668d00e p12's E^{Cliff}_{min}, 21 Times letters
+    # at 6.97 bp, counted as text and vetoed its 5 Times script digits; mathptmx's 7.4 pt set them, 21 more findings)
+    text = collections.Counter(round(c[8], 3) for c in ac if id(c) not in sid and id(c) not in raised
+                               and c[0].isalpha() and not re.search(MATHFONT + "|" + MATHLETTER, c[7].split("+")[-1]))
+    # a maths letter votes on the size of its own level, as a digit does: a script off a larger glyph just before it.
+    # A small block's base letters are not scripts (arxiv.1911.08378 p3, 9 pt newtx-Libertine: an 8 pt algorithm's
+    # 182 LinLibertineI7 letters at 7.97 bp declared 8 pt scripts and its LinLibertineI5 scripts at 6.18 the
+    # scriptscripts, where the text's were 7.27 and 5.48)
+    keep = lambda c: not (own and scaled_design(c[7], c[8]))
+    ms = collections.Counter(round(c[8], 3) for c in letters if keep(c) and raised.get(id(c)) == 1)
+    ms.update(round(c[8], 3) for c in scripts)
+    # (and so does a text face's raised letter, as \textsuperscript and \text in a script set it: lib:5eaca668d00e p12)
+    digit = [(raised[id(c)], round(c[8], 3)) for c in ac if c[8] < 0.95 * T
+                                 and (c[0].isdigit() or c[0].isalpha() and not re.search(MATHFONT, c[7].split("+")[-1]))
                                  and id(c) in raised and id(c) not in sid
                                  and not re.search(r"\d$|" + DIGIT_SCALED, c[7].split("+")[-1])
                                  and not re.search(MATHLETTER, c[7].split("+")[-1])
@@ -2650,7 +2660,11 @@ def math_sizes(ac: list) -> str:
     s1 = max(s1)[1]
     # the scriptscript size, which a page's maths letters rarely reach, is voted by its digits as well (1705.09391 p8:
     # 4.5 pt from 3 letters against 5.48 from its digits; at 5.5, 3 rows to residual 0)
-    s2 = [(n, z) for z, n in (ms + digits2).items() if 0.35 * T <= z < 0.9 * s1]
+    # and on the scriptscript size as a script's script: off a glyph of the script size (a limit's N of N_{out} under
+    # \sum has nothing larger just before it, so a level alone counts its out as a script: 1911.08378 p3)
+    ms2 = collections.Counter(round(c[8], 3) for c in letters if keep(c) and id(c) in base
+                              and (raised[id(c)] > 1 or abs(base[id(c)][8] / s1 - 1) < 0.05))
+    s2 = [(n, z) for z, n in (ms2 + digits2).items() if 0.35 * T <= z < 0.9 * s1]
     if s2 and max(s2)[0] >= 3:
         s2 = max(s2)[1]
     else:
