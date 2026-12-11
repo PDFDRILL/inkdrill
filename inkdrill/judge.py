@@ -97,6 +97,9 @@ S = DPI / 72
 OX = OY = -0.0625
 INK = 154
 THRESHOLD = 7
+#: the lru_caches hold a font name's or a file's answer; bounded, so a long-running caller cannot grow them without end
+#: (drillgroup 2026-12-10 memory rule)
+CACHE_SIZE = 4096
 #: a pair set this share of its page glyph's size above or below where its page neighbours and its line say it
 #: belongs is a glyph finding, however equal its ink (`placed`). The J1 cases read 0.84 (\\sin_2 for \\sin^2) and
 #: 1.47 (\\bigr)_{2} for \\right)^2); on the 49 board jobs every pair not already a finding read 0.40 or less, where
@@ -334,7 +337,7 @@ OT1_UNDERSCORE = (r"\AtBeginDocument{\DeclareTextCommand{\textunderscore}{T1}{\i
 NOTEXT = MATHFONT + r"|Inconsolata|Courier|CMTT|Mono|Symbol|Dingbat"
 
 
-@functools.lru_cache(maxsize=None)
+@functools.lru_cache(maxsize=CACHE_SIZE)
 def _font_family(f: str) -> tuple:
     """(not text, the NFSS family) of a font name without its subset tag: line_family's per-glyph question, asked
     once per name (21262 lines on heldout150 asked it per glyph: 26 s of 830)"""
@@ -401,7 +404,7 @@ ADMITTED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "unmapped_ad
 ADMIT_ALL = False
 
 
-@functools.lru_cache(maxsize=None)
+@functools.lru_cache(maxsize=CACHE_SIZE)
 def _admitted_list(path: str) -> frozenset:
     try:
         with open(path, encoding="utf-8") as fh:
@@ -411,7 +414,7 @@ def _admitted_list(path: str) -> frozenset:
     return frozenset((p["sha256"], int(p["page"])) for p in doc.get("pages", []) if p.get("admitted"))
 
 
-@functools.lru_cache(maxsize=None)
+@functools.lru_cache(maxsize=CACHE_SIZE)
 def _sha256(path: str) -> str:
     with open(path, "rb") as fh:
         return hashlib.sha256(fh.read()).hexdigest()
@@ -452,7 +455,7 @@ def line_voters(glyphs, formula: bool) -> tuple:
 PREFIX = re.compile(r"^(?:[A-Z][b-df-hj-np-tv-z]{5})+(?=[A-Z])")
 
 
-@functools.lru_cache(maxsize=None)
+@functools.lru_cache(maxsize=CACHE_SIZE)
 def style(font: str) -> str:
     """the face a font's name says: x maths, m mono, b bold, i italic, c small caps. Read from the name alone: the
     subset tag (ABCDEF+) and an obfuscation prefix are cut first -- "YvftdhLxcbxsTimes-Italic" read bold from "cbxs"."""
@@ -744,6 +747,29 @@ def face(font: str, glyph: str = "") -> str:
 
 
 _STEXT = {}                                           # per judge() call: font_preamble and chars read one page
+#: judge_batch stops before a page while the machine's MemAvailable is under this, and drops what it keeps between
+#: pages while its own RSS is over RSS_LIMIT (drillgroup PROTOCOL 2026-12-10: a job that may grow past 4 GB checks
+#: MemAvailable and its own RSS before each batch; inkcmp-judge kept about 20 MB a page, eqlists 9edf21c)
+MEM_FLOOR = 4 << 30
+RSS_LIMIT = 4 << 30
+
+
+def memory() -> tuple:
+    """(MemAvailable, this process's RSS) in bytes, from /proc; None where it cannot be read"""
+    def kb(path, key):
+        try:
+            with open(path, encoding="ascii") as fh:
+                for ln in fh:
+                    if ln.startswith(key + ":"):
+                        return int(ln.split()[1]) * 1024
+        except OSError:
+            pass
+        return None
+    return kb("/proc/meminfo", "MemAvailable"), kb("/proc/self/status", "VmRSS")
+
+
+class MemoryFloor(RuntimeError):
+    """the machine's MemAvailable fell under MEM_FLOOR: the batch stops rather than take the rest"""
 _MEMO = None                                          # judge_batch: the original's side, kept between its two passes
 
 
@@ -1102,7 +1128,7 @@ def dark_half(grey: bytes) -> bool:
     return 2 * len(grey.translate(None, bytes(range(INK, 256)))) > len(grey)
 
 
-@functools.lru_cache(maxsize=None)
+@functools.lru_cache(maxsize=CACHE_SIZE)
 def negative(pdf: str, page: int) -> bool:
     """a page printed light on dark (a slide: white text and a white fraction bar on black, board Uebung12 p2): every
     render of it is inverted (`pgm`), else its background read as ink, its bar was no page rule and the reading's
@@ -4764,7 +4790,34 @@ def judge_batch(jobs: list, route: str = "render", bwd: str | None = None, sette
     bwd = bwd or tempfile.mkdtemp(prefix="inkcmp-judge-batch-")
     os.makedirs(bwd, exist_ok=True)
 
+    pending = set(range(len(jobs)))
+    given = {}
+
+    def release(j):
+        """job j is judged: what the batch kept for its page and its snippets goes, unless a job still to come reads
+        it (the columns of one page share the page's side)"""
+        pending.discard(j)
+        pages = {(jobs[k][0], jobs[k][1]) for k in pending}
+        pdfs = {os.path.abspath(jobs[k][0]) for k in pending} | {os.path.abspath(given[k][0]) for k in pending
+                                                                   if k in given}
+        for key in [k for k in _MEMO if (k[1], k[2]) not in pages]:
+            del _MEMO[key]
+        for key in [k for k in _STEXT if k[0] not in pdfs]:
+            del _STEXT[key]
+
+    def guard():
+        """the memory rule, before each page: stop under MEM_FLOOR; over RSS_LIMIT drop what is kept between pages"""
+        avail, rss = memory()
+        if avail is not None and avail < MEM_FLOOR:
+            raise MemoryFloor("MemAvailable %d MB, under %d MB: the batch stops with %d of %d pages judged"
+                              % (avail >> 20, MEM_FLOOR >> 20, len(jobs) - len(pending), len(jobs)))
+        if rss is not None and rss > RSS_LIMIT:
+            _MEMO.clear()
+            _STEXT.clear()
+            stats["memory_released"] += 1
+
     def finish(j, compiler):
+        guard()
         a, p, lj, wd = jobs[j][:4]
         pe = jobs[j][4] if len(jobs[j]) > 4 else None
         xp = jobs[j][5] if len(jobs[j]) > 5 else ""
@@ -4783,6 +4836,7 @@ def judge_batch(jobs: list, route: str = "render", bwd: str | None = None, sette
             fh.write(buf.getvalue())
             if err:
                 fh.write("\n--- stderr ---\n" + err)
+        release(j)
     try:
         reqs = {}
         for j, job in enumerate(jobs):
@@ -4799,7 +4853,6 @@ def judge_batch(jobs: list, route: str = "render", bwd: str | None = None, sette
         for j, (texts, sizes, pre) in reqs.items():
             if texts:
                 groups[pre].append(j)
-        given = {}
         for g, (pre, js) in enumerate(groups.items()):
             gwd = os.path.join(bwd, "group-%d" % g)
             os.makedirs(gwd, exist_ok=True)

@@ -742,6 +742,42 @@ class JudgeBatch(unittest.TestCase):
                     with open(os.path.join(j[3], "judge.out"), encoding="utf-8") as fh:
                         self.assertEqual(fh.read(), single[name], (tag, name))
 
+    def test_a_judged_page_is_released_and_memory_is_checked(self):
+        """judge_batch keeps a page's side for its other columns and drops it after its last (drillgroup memory rule,
+        2026-12-10: _STEXT and the memo grew over a whole batch). Over RSS_LIMIT it drops all it keeps between pages,
+        and every judge.out is as before; under MEM_FLOOR it stops before the first page"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-batch-mem-", dir=os.environ.get("TMPDIR")) as d:
+            cases = [("clean", "The mean value of the sample, and 70\\% of it.",
+                      "The mean value of the sample, and 70% of it."),
+                     ("accent", "The mean value $\\overline{M}$ of the sample in question.",
+                      "The mean value \\(\\bar{M}\\) of the sample in question.")]
+            for name, page, read in cases:
+                _accent_case(d, name, page, read)
+            jobs = lambda tag: [(os.path.join(d, n, "page.pdf"), 1, os.path.join(d, n, "r.lines.json"),
+                                 os.path.join(d, n, tag + str(k))) for n, k in (("clean", 0), ("clean", 1), ("accent", 0))]
+            seen, real = [], judge.judge
+
+            def spy(a, *x, **k):
+                seen.append((os.path.basename(os.path.dirname(a)), k.get("compiler") is not None,
+                             {os.path.basename(os.path.dirname(key[1])) for key in judge._MEMO}))
+                return real(a, *x, **k)
+            with mock.patch.object(judge, "judge", spy):
+                st = judge.judge_batch(jobs("a"), bwd=os.path.join(d, "ba"), setter=False)
+            self.assertEqual(st["batched"], 3)
+            last = [m for n, c, m in seen if c][-3:]          # the second pass: clean, clean, accent
+            self.assertEqual([n for n, c, m in seen if c][-3:], ["clean", "clean", "accent"])
+            self.assertIn("clean", last[1])                   # the page's second column reads its kept side
+            self.assertNotIn("clean", last[2])                # and after it the page is gone
+            outs = lambda tag: [open(os.path.join(j[3], "judge.out"), encoding="utf-8").read() for j in jobs(tag)]
+            with mock.patch.object(judge, "RSS_LIMIT", 0):
+                st = judge.judge_batch(jobs("r"), bwd=os.path.join(d, "br"), setter=False)
+            self.assertGreater(st["memory_released"], 0)
+            self.assertEqual(outs("r"), outs("a"))
+            with mock.patch.object(judge, "MEM_FLOOR", 1 << 62):
+                with self.assertRaises(judge.MemoryFloor):
+                    judge.judge_batch(jobs("f"), bwd=os.path.join(d, "bf"), setter=False)
+            self.assertFalse(any(os.path.exists(os.path.join(j[3], "judge.out")) for j in jobs("f")))
+
     def test_latex_text_trailing_backslash(self):
         self.assertEqual(judge.latex_text("solution*\\"), "solution*\\textbackslash{}")
         self.assertEqual(judge.latex_text("a \\(x\\) b"), "a \\(x\\) b")

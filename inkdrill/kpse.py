@@ -9,7 +9,7 @@ import functools
 import subprocess
 
 
-@functools.lru_cache(maxsize=None)
+@functools.lru_cache(maxsize=4096)
 def which(*names: str) -> str:
     """kpsewhich's stdout for these names, as the command prints it"""
     return subprocess.run(["kpsewhich", *names], capture_output=True, text=True).stdout
