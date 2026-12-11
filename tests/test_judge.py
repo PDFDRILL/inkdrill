@@ -363,7 +363,7 @@ class JudgeLinesThatDoNotCompile(unittest.TestCase):
         self.assertEqual(judge.style("LMRoman10-Regular"), "")
 
 
-def _accent_case(tmp, name, page_line, read_line, preamble="", route="render", typ="text", setter=True):
+def _accent_case(tmp, name, page_line, read_line, preamble="", route="render", typ="text", setter=True, extra_pre=""):
     """one-line page set by pdflatex, read back as `read_line`; returns (res, judge output lines)"""
     d = os.path.join(tmp, name)
     os.makedirs(d)
@@ -387,7 +387,8 @@ def _accent_case(tmp, name, page_line, read_line, preamble="", route="render", t
         json.dump(doc, fh)
     out = io.StringIO()
     os.makedirs(os.path.join(d, "w"))
-    res = judge.judge(pdf, 1, lj, os.path.join(d, "w"), out=out, route=route, setter=setter)   # route: b123
+    res = judge.judge(pdf, 1, lj, os.path.join(d, "w"), out=out, route=route, setter=setter,   # route: b123
+                      extra_pre=extra_pre)
     return res, out.getvalue().splitlines()
 
 
@@ -880,6 +881,19 @@ class JudgeSetter(unittest.TestCase):
             res, out = run("wrong", line.replace("$x + 1$", "\\(x + 1\\)").replace("rings", "rinqs"))
             self.assertIn("STATUS OK_STANDIN", out)
             self.assertGreaterEqual(res["glyph"], 1, "the planted q is a finding in the unmapped face too")
+
+    def test_a_stand_in_page_is_set_with_the_readings_packages(self):
+        """the stand-in preamble keeps the reading's own packages (`extra_pre`): 855e33c dropped them, and every pair
+        with a package's command was NOT_COMPILED, Undefined control sequence (eqlists 2026-12-12: physics' \\expval on
+        arxiv.2107.03771 p17, 141 pairs; \\bm on arxiv.2306.02572 p10-25, 79 pairs)"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-standin-pkg-") as d:
+            line = "Hilbert wrote about rings and $\\bm{x} + 1$ fields there."
+            pre = "\\usepackage{bookman}\n\\usepackage{bm}\n"
+            res, out = _accent_case(d, "bm", line, line.replace("$\\bm{x} + 1$", "\\(\\bm{x} + 1\\)"), pre, "glyph",
+                                    extra_pre="\\usepackage{bm}")
+            out = "\n".join(out)
+            self.assertIn("STATUS OK_STANDIN", out)
+            self.assertEqual(res["not_compiled"], 0, [ln for ln in out.split("\n") if "Undefined" in ln])
 
     @staticmethod
     def page_of(d, name, line, pre):

@@ -4339,9 +4339,10 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     ls = line_spread(ac)                             # the page's own line spacing, which arrays and matrices take
     if ls and fam != "unmapped":
         pre = pre + "\n" + ls if pre else ls
-    if fam != "unmapped" and any(g[1] in ("planckover2pi", "planckover2pi1") and "MSBM" in g[4] for g in
-                                 trace(a_pdf, pno, pno, spec_a.trace_text).get(pno, [])):
-        pre = pre + "\n" + MSBM_HBAR if pre else MSBM_HBAR
+    hbar = MSBM_HBAR if any(g[1] in ("planckover2pi", "planckover2pi1") and "MSBM" in g[4] for g in
+                            trace(a_pdf, pno, pno, spec_a.trace_text).get(pno, [])) else ""
+    if hbar and fam != "unmapped":
+        pre = pre + "\n" + hbar if pre else hbar
     # the page's own text programs as its text faces (inkdrill/ownfont.py): the stand-in family's designs were
     # findings of the same character in every column (held-out lib:840d3e7b6fef p242, eiii_2011 p38)
     own_fams = {}
@@ -4508,8 +4509,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     unmapped_face = lambda f: standin and bool(f) and _font_family(PREFIX.sub("", f.split("+")[-1])) == (False, None)
     if standin:
         fam, pre = memo(("pre-standin", a_pdf, pno), font_preamble, a_pdf, pno, True)
-        for x in (ms, ls):
-            if x:
+        for x in (ms, ls, hbar, extra_pre):         # the reading's own packages too (eqlists 2026-12-12: physics'
+            if x:                                   # \expval undefined on arxiv.2107.03771 p17, \bm on 2306.02572)
                 pre = pre + "\n" + x if pre else x
     side_a = None
     if route == "glyph":                            # the original's side runs while pdflatex sets the reading
