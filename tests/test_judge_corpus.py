@@ -9,9 +9,10 @@ OWN_WINDOW widens a pair's window to the reading glyph's quad where the two char
 - arxiv.2309.13736 p15: the author's \\mathcal{M}_{m\\times r} where the page prints n (CMMI8). In the page glyph's
   quad alone the m's first two arches lay over the n and its third went uncounted: xor 44, solid 1, residual 0
   (eqlists fp-letter). It must be a glyph finding.
-- lib:1ad7028d4990 p312: the reading is set in the page's own MinionPro-Cn, which draws the ligature f_h for a letter
-  f. Widened for one character, the ligature's h was counted against the page's f alone (xor 11 -> 296, b063d9f).
-  Its f's must be judged as with the page glyph's quad alone.
+- lib:1ad7028d4990 p312: the reading is set in the page's own MinionPro-Cn. The setter took Minion's f_h, traced
+  under f, for every f; now it sets f_t, f_b, f_h where the page did, and no f is flagged (setter.lig_of). With the
+  setter as it was, the window of one character must stay the page glyph's quad: widened, the ligature's h counted
+  against the page's f alone (xor 11 -> 296, b063d9f).
 """
 from __future__ import annotations
 
@@ -21,7 +22,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from inkdrill import judge, private, rects
+from inkdrill import judge, private, rects, setter
 
 _ROOT = os.environ.get("INKDRILL_CORPUS")
 
@@ -65,25 +66,37 @@ class JudgeWindowCorpus(unittest.TestCase):
         self.assertEqual([g[-1] for g in nm], ["-"], nm)
         self.assertEqual(r["residual"], "0.0000", r)
 
-    def test_a_ligature_drawn_for_one_letter_is_not_counted_against_it(self):
+    def test_the_pages_own_ligatures_are_set_and_a_ligature_drawn_for_a_letter_keeps_its_window(self):
         d = _doc("lib:1ad7028d4990")
         if d is None:
             self.skipTest("lib:1ad7028d4990 is not in the library")
         stem = os.path.join(d, os.path.basename(d))
+
+        lig_of = setter.lig_of
+
+        def old_lig_of(name):                       # before: only the five ligatures TeX makes
+            j = lig_of(name)
+            return j if j in setter.LIGS else None
         got = {}
         with tempfile.TemporaryDirectory(prefix="test-judge-corpus-lig-", dir=os.environ.get("TMPDIR")) as w:
-            for wide, one in ((False, False), (True, False), (True, True)):
+            for old, wide, one in ((False, True, False), (True, False, False), (True, True, False), (True, True, True)):
                 buf = io.StringIO()
-                with mock.patch.object(judge, "OWN_WINDOW", wide), mock.patch.object(judge, "OWN_WINDOW_ONE", one):
-                    judge.judge(stem + ".pdf", 312, stem + ".lines.json", os.path.join(w, "w%d%d" % (wide, one)),
+                with mock.patch.object(judge, "OWN_WINDOW", wide), mock.patch.object(judge, "OWN_WINDOW_ONE", one), \
+                        mock.patch.object(setter, "lig_of", old_lig_of if old else lig_of):
+                    judge.judge(stem + ".pdf", 312, stem + ".lines.json", os.path.join(w, "w%d%d%d" % (old, wide, one)),
                                 out=buf, route="glyph")
-                got[wide, one] = [(g[1], g[8], g[-1]) for g in (ln.split() for ln in buf.getvalue().splitlines())
-                                  if g[:1] == ["G"] and g[2:4] == ["f", "f"] and "MinionPro-Cn" in g[11]]
-        old = got[False, False]
-        self.assertGreater(len(old), 0, "no f of MinionPro-Cn paired")
-        self.assertEqual(got[True, False], old)           # for one character the window is the page glyph's quad
+                got[old, wide, one] = [(g[1], g[8], g[-1]) for g in (ln.split() for ln in buf.getvalue().splitlines())
+                                       if g[:1] == ["G"] and g[2:4] == ["f", "f"] and "MinionPro-Cn" in g[11]]
         flags = lambda v: sum(f == "1" for _, f, _ in v)
-        self.assertGreater(flags(got[True, True]), flags(old), (flags(got[True, True]), flags(old)))   # b063d9f
+        now = got[False, True, False]
+        self.assertGreater(len(now), 40, "the page's f's of MinionPro-Cn paired")
+        self.assertEqual(flags(now), 0, now)                 # f, f_t, f_b, f_h: each as the page set it
+        # the setter as it was: Minion's f_h, traced under f, set every f of the reading. The window of one character
+        # is the page glyph's quad (b063d9f widened it: 8 -> 32 f's flagged)
+        old = got[True, False, False]
+        self.assertGreater(flags(old), 0, old)
+        self.assertEqual(got[True, True, False], old)
+        self.assertGreater(flags(got[True, True, True]), flags(old))
 
 if __name__ == "__main__":
     unittest.main()

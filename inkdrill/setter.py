@@ -38,12 +38,14 @@ LIGS = ("ffi", "ffl", "ff", "fi", "fl")
 
 def lig_of(name: str) -> str | None:
     """the ligature a glyph name stands for: fi, or f_i as fonts that name a ligature by its letters do (board
-    lib:69bc5c71b881 p16, CircularStd: f_f, f_i, f_f_i, f_l); None for any other glyph"""
+    lib:69bc5c71b881 p16, CircularStd: f_f, f_i, f_f_i, f_l); also one TeX does not make, f_t, f_b, f_h (held-out
+    lib:1ad7028d4990 p312, Minion Pro: its f_h, traced under f, set every f of the reading, and the page's f_t
+    against a reading's f and t apart was flagged); None for any other glyph"""
     if name in LIGS:
         return name
     parts = (name or "").split("_")
     j = "".join(parts)
-    return j if len(parts) > 1 and all(len(q) == 1 for q in parts) and j in LIGS else None
+    return j if len(parts) > 1 and all(len(q) == 1 and q.isalpha() for q in parts) else None
 NAME = {".": "period", ",": "comma", ":": "colon", ";": "semicolon", "-": "hyphen", "(": "parenleft",
         ")": "parenright", "[": "bracketleft", "]": "bracketright", "/": "slash", "?": "question", "!": "exclam",
         "'": "quoteright", "’": "quoteright", "‘": "quoteleft", "“": "quotedblleft",
@@ -479,7 +481,7 @@ def build(trace_text: str, traced: list, fonts, texts: list, sizes: list, wd: st
             here = pr["ligs"] if line_ligs is None else pr["ligs"] & line_ligs[li]
             s, i = plain(part), 0
             while i < len(s):
-                lig = next((l for l in LIGS if s.startswith(l, i) and l in here), None)
+                lig = next((l for l in sorted(here, key=lambda l: (-len(l), l)) if s.startswith(l, i)), None)
                 if lig:
                     f = slot(F, False)
                     lg = pr["lig_glyph"].get(lig, lig)

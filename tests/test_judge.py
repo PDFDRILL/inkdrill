@@ -1113,8 +1113,12 @@ class SetterSuperscriptsAndLigatureNames(unittest.TestCase):
 
     def test_units(self):
         from inkdrill import setter
-        self.assertEqual([setter.lig_of(n) for n in ("fi", "f_i", "f_f_i", "f_l", "f", "q.sc_u.sc", "a_b")],
-                         ["fi", "fi", "ffi", "fl", None, None, None])
+        self.assertEqual([setter.lig_of(n) for n in ("fi", "f_i", "f_f_i", "f_l", "f", "q.sc_u.sc")],
+                         ["fi", "fi", "ffi", "fl", None, None])
+        # one TeX does not make, as Minion Pro names it (held-out lib:1ad7028d4990 p312): set where the page set it,
+        # never for its first letter
+        self.assertEqual([setter.lig_of(n) for n in ("f_t", "f_b", "f_h", "f_f_t", "T_h", "f_1", "uni0066_uni0074")],
+                         ["ft", "fb", "fh", "fft", "Th", None, None])
         self.assertEqual(setter.supered("systems. ${}^{30}  $ Next"), "systems. \\textsuperscript{30} Next")
         self.assertEqual(setter.supered("risk. \\({ }^{31}\\) S"), "risk. \\textsuperscript{31} S")
         self.assertTrue(setter.text_line("a ${}^{3}$ b") and not setter.text_line("a $x^{2}$ b"))
