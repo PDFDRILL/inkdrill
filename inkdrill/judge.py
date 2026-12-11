@@ -289,6 +289,18 @@ CM_SLANTED = r"CM(?:SL|BXSL|SLTT|SSI)\d"
 #: as style findings while SFSX's bold went unread (style())
 OT1_SF = r"\DeclareTextFontCommand{\textsf}{\fontencoding{OT1}\sffamily}"
 CM_SANS = r"CMSS(?:BX|DC|I|Q|QI)?\d"
+#: \mathsf on such a page at ot1cmss.fd's own sizes, as the page's LaTeX set it. The judge loads fix-cm, which scales
+#: OT1 cmss continuously: a script \mathsf at 7.5 pt was cmss8 at 7.5 pt where the page took the fd's listed size 8
+#: (eqlists near misses arxiv.2002.06055 and 2004.05631v1, B 25x31 px on the page, 23x29 in the snippet; 70 \mathsf
+#: rows on e48a264: exact 17 -> 38, glyph 111 -> 84, 0 worse, every changed pair CMSS8). Its own family, so \textsf
+#: and fix-cm's cmss are untouched
+OT1_SF_MATH = (r"\DeclareFontFamily{OT1}{cmssfixed}{\hyphenchar\font45 }"
+               r"\DeclareFontShape{OT1}{cmssfixed}{m}{n}{<5><6><7><8>cmss8<9>cmss9<10><10.95>cmss10"
+               r"<12><14.4>cmss12<17.28><20.74><24.88>cmss17}{}"
+               r"\DeclareFontShape{OT1}{cmssfixed}{bx}{n}{<5><6><7><8><9><10><10.95><12><14.4><17.28>"
+               r"<20.74><24.88>cmssbx10}{}"
+               r"\DeclareMathAlphabet{\mathsf}{OT1}{cmssfixed}{m}{n}"
+               r"\SetMathAlphabet{\mathsf}{bold}{OT1}{cmssfixed}{bx}{n}")
 OT1_SC = r"\DeclareTextFontCommand{\textsc}{\fontencoding{OT1}\scshape}"
 #: the page's CMEX10 scaled to its maths size, as plain LaTeX does (exscale-less): amsfonts' LaTeX takes cmex7 to cmex9
 #: there, other designs (held-out DKT05 p4, a 9 pt page: MathPix's correct \sum flagged at xor 127; lib:75d36b26d9b3
@@ -1082,6 +1094,7 @@ def font_preamble(pdf: str, page: int) -> tuple[str, str]:
         pre.append(r"\renewcommand{\ttdefault}{txtt}")
     if any(re.match(CM_SANS, n) for n in glyphs):      # its sans (OT1_SF)
         pre.append(OT1_SF)
+        pre.append(OT1_SF_MATH)
     if any(re.match(r"CMCSC\d", n) for n in glyphs):   # its small caps
         pre.append(OT1_SC)
 

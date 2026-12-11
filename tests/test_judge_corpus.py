@@ -5,6 +5,8 @@ Gated on `INKDRILL_CORPUS`, like the other corpus modules:
 
     INKDRILL_CORPUS=~/pdfdrill-library python3 -m unittest tests.test_judge_corpus
 
+And OT1_SF_MATH on arxiv.2002.06055 p165 (a script \\mathsf at ot1cmss.fd's own size).
+
 OWN_WINDOW widens a pair's window to the reading glyph's quad where the two characters differ, and only there:
 - arxiv.2309.13736 p15: the author's \\mathcal{M}_{m\\times r} where the page prints n (CMMI8). In the page glyph's
   quad alone the m's first two arches lay over the n and its third went uncounted: xor 44, solid 1, residual 0
@@ -65,6 +67,34 @@ class JudgeWindowCorpus(unittest.TestCase):
         r, nm = got[False]                              # the defect, as eqlists found it
         self.assertEqual([g[-1] for g in nm], ["-"], nm)
         self.assertEqual(r["residual"], "0.0000", r)
+
+    def test_a_script_mathsf_at_the_fds_own_size(self):
+        """OT1_SF_MATH: arxiv.2002.06055 p165 (amsbook, no fix-cm) sets its tikz-cd label \\mathsf{\\Delta} in cmss8 at
+        8 pt, ot1cmss.fd's listed size; the judge's fix-cm scaled it to 7.5 pt and the Delta flagged (xor 108, solid
+        24). The author's own LaTeX reads exact with the fd's sizes"""
+        d = _doc("arxiv.2002.06055")
+        if d is None:
+            self.skipTest("arxiv.2002.06055 is not in the library")
+        latex = ("\\begin{aligned}\\begin{tikzcd} \\mathsf{B}  \\ar{r}{\\mathsf{\\Delta} } & \\mathsf{Bicat} "
+                 "^{\\mathsf{ps}} (\\mathsf{A} ,\\mathsf{B} ) \\end{tikzcd}\\end{aligned}")
+        row = ["author", "arxiv.2002.06055", "165", "cmss8", "256.90", "168.19", "354.53", "184.32", latex,
+               os.path.join(d, "arxiv.2002.06055.pdf"), "bbm,graphicx,xcolor,mathtools,tikz-cd", "", "", "amsbook"]
+        got = {}
+        with tempfile.TemporaryDirectory(prefix="test-judge-corpus-sf-", dir=os.environ.get("TMPDIR")) as w:
+            tsv = os.path.join(w, "r.tsv")
+            with open(tsv, "w", encoding="utf-8") as fh:
+                fh.write("\t".join(row) + "\n")
+            for fixed in (True, False):
+                with mock.patch.object(judge, "OT1_SF_MATH", judge.OT1_SF_MATH if fixed else ""):
+                    r, = rects.judge_rects(tsv, os.path.join(w, "w%d" % fixed))
+                with open(r["judge_out"], encoding="utf-8") as fh:
+                    got[fixed] = (r, [ln.split() for ln in fh if ln.startswith("G ") and "CMSS8" in ln])
+        r, gs = got[True]
+        self.assertEqual((r["status"], r["residual"]), ("OK", "0.0000"), (r, gs))
+        self.assertTrue(gs and all(g[8] == "0" for g in gs), gs)
+        r, gs = got[False]                              # fix-cm's 7.5 pt cmss8
+        self.assertEqual(r["status"], "OK", r)
+        self.assertTrue(any(g[8] == "1" for g in gs), gs)
 
     def test_the_pages_own_ligatures_are_set_and_a_ligature_drawn_for_a_letter_keeps_its_window(self):
         d = _doc("lib:1ad7028d4990")
