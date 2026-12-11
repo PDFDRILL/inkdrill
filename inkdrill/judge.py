@@ -2654,11 +2654,13 @@ def math_sizes(ac: list) -> str:
     # LibertineMathMI7 letters raised, nothing declared; 2103.01507 p76: 13 of 40 CMMI7 at 6.97 raised, vetoed by a
     # 7 pt running header's 22 capitals, 6.3 pt declared). Not a scaled body font's, nor a letter with a script of
     # its own: a scaled diagram's (2002.06055 p182, p385: 9 CMMI10 at 7.89 bp, 7 at 9.34 carrying scripts, declared
-    # 7.92 and 9.38 pt scripts)
+    # 7.92 and 9.38 pt scripts). A raised letter joins them only where it is raised off the body's size: a smaller
+    # block's scripts are its own (eqlists T1 arxiv.1404.2443 p1, 11 pt: a 10 pt abstract's \lfloor n_7 \rfloor, 2
+    # CMMI7 raised off CMEX10 at 9.96, and min(n,m)'s 3 CMMI7 declared 7 pt scripts; the body's P^\circ is CMSY8)
     keep = lambda c: not (own and scaled_design(c[7], c[8]))
     bases = {id(b) for b in base.values()}
     allms = collections.Counter(round(c[8], 3) for c in letters if keep(c) and (
-        id(c) in raised or not scaled_design(c[7], c[8]) and id(c) not in bases))
+        base[id(c)][8] >= 0.95 * T if id(c) in raised else not scaled_design(c[7], c[8]) and id(c) not in bases))
     allms.update(round(c[8], 3) for c in scripts)
     ms = collections.Counter(round(c[8], 3) for c in letters if keep(c) and raised.get(id(c)) == 1)
     ms.update(round(c[8], 3) for c in scripts)
@@ -2673,8 +2675,12 @@ def math_sizes(ac: list) -> str:
     digits2 = collections.Counter(z for lv, z in digit if lv > 1)            # the scriptscript size's
     s1 = [(n, z) for z, n in ms.items() if 0.62 * T <= z < 0.95 * T and allms[z] > text[z]]
     if not s1 or max(s1)[0] < 5:
-        ms = allms
-        s1 = [(n, z) for z, n in ms.items() if 0.62 * T <= z < 0.95 * T and n > text[z]]
+        # and the text vetoes them at a near size: a 9 pt block's text in Times prints at 9.0 and 9.06 bp, its CMMI9
+        # at 8.966 (eqlists T1 arxiv.2110.03469 p21: 12 such letters declared 9 pt scripts, by the digits' vote below
+        # as well; n_0's CMR7 0 was set at 9). Vetoed here, they stay out of that vote
+        near = lambda z: sum(n for y, n in text.items() if abs(y / z - 1) < 0.015)
+        ms = collections.Counter({z: n for z, n in allms.items() if n > near(z)})
+        s1 = [(n, z) for z, n in ms.items() if 0.62 * T <= z < 0.95 * T]
     if not s1 or max(s1)[0] < 5:
         # too few maths letters: digits below the body size vote, in whatever face sets them. A newtx-Libertine page's
         # are its text face's (eqlists 2001.04170 p4: s_1, s_2 in LinLibertineT at 7.27 bp; nothing was declared,

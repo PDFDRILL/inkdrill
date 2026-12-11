@@ -10,7 +10,9 @@ And OT1_SF_MATH on arxiv.2002.06055 p165 (a script \\mathsf at ot1cmss.fd's own 
 And MATH_SIZES_T1: twelve eqlists T1 records (human-checked, ink-exact on bc35274) that 6cf21a3's math_sizes flagged, all
 on script glyphs: a limit's letters (\\sum_{cls'}, holim_{i \\in I}) are not raised, so counting raised letters only lost
 their vote or let a running header veto it; a text face's raised letters (Helvetica's \\inf, Times maths italics at two
-sizes) voted with the digits. Each must read exact.
+sizes) voted with the digits. Each must read exact. Two more that 6ec923f flagged (exact on e9f5240): a smaller
+block's scripts voted for the body (arxiv.1404.2443 p1), and a 9 pt block's CMMI9 at 8.966 bp escaped its Times
+text's veto at 9.0 (arxiv.2110.03469 p21).
 
 OWN_WINDOW widens a pair's window to the reading glyph's quad where the two characters differ, and only there:
 - arxiv.2309.13736 p15: the author's \\mathcal{M}_{m\\times r} where the page prints n (CMMI8). In the page glyph's
@@ -57,6 +59,8 @@ MATH_SIZES_T1 = [
     ('author', 'arxiv.2103.01507', '76', 'mathpix|arxiv.2103.01507|76|8f7b9cb44f264fa9add6fedb0a584eb5|369', '266.11', '543.74', '345.31', '561.02', '\\lambda \\mapsto \\operatorname*{holim} _{i \\in I} |\\delta_{i, >\\lambda}|.', None, 'graphicx,xy,mathtools,tikz-cd', '', '', 'amsart'),
     ('author', 'arxiv.2002.05993', '6', 'mathpix|arxiv.2002.05993|6|bf6f7ab5e2534feb951236fe87086f1a|18', '233.86', '687.46', '378.72', '701.57', '\\mathbf{A} ^{*_P}=(\\mathbf{A}  \\wedge \\mathbf{e} _\\infty)^{*\\sharp}=(\\mathbf{A} ^\\sharp \\wedge \\mathbf{e} _0)^*.', None, 'mathtools,xy,xcolor', '', '', 'amsart'),
     ('author', '2002.05993_OCR', '6', 'mathpix|2002.05993_OCR|6|b61228207717431e944a14a47e6903d2|18', '233.86', '687.46', '378.72', '701.57', '\\mathbf{A} ^{*_P}=(\\mathbf{A}  \\wedge \\mathbf{e} _\\infty)^{*\\sharp}=(\\mathbf{A} ^\\sharp \\wedge \\mathbf{e} _0)^*.', None, 'mathtools,xy,xcolor', '', '', 'amsart'),
+    ('author', 'arxiv.1404.2443', '1', 'mathpix|arxiv.1404.2443|1|3554049e67604992a05955baa2364604|0', '215.71', '627.39', '379.00', '641.78', '\\operatorname{ic} (P)=\\operatorname{xc} ({{P}^\\circ})=\\operatorname{xc} (P)=\\operatorname{ic} ({{P}^\\circ}).', None, 'graphicx', '', '', '[11pt]{article}'),
+    ('author', 'arxiv.2110.03469', '21', 'mathpix|arxiv.2110.03469|21|62555581ad134d58a3facec9f6d820d5|15', '262.94', '228.38', '348.19', '252.00', 'n _0(\\epsilon,\\delta) = \\frac{1}{\\epsilon}\\log\\frac{1}{\\delta}\\enspace .', None, 'graphicx,xspace', '', '', 'article'),
 ]
 
 
@@ -120,7 +124,7 @@ class JudgeWindowCorpus(unittest.TestCase):
         self.assertTrue(any(g[8] == "1" for g in gs), gs)
 
     def test_math_sizes_t1_records_read_exact(self):
-        """MATH_SIZES_T1: the 12 records, judged as eqlists judges them; each residual 0"""
+        """MATH_SIZES_T1: the 14 records, judged as eqlists judges them; each residual 0"""
         rows = []
         for r in MATH_SIZES_T1:
             d = _doc(r[1])

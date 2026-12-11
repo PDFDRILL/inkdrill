@@ -5707,6 +5707,27 @@ class JudgeMathSizes(unittest.TestCase):
         self.assertEqual(judge.math_sizes(ac + [G("c", "LibertineMathMI7", 7.273)] * 12),
                          r"\DeclareMathSizes{9.0000}{9.0000}{7.3}{5.5}")
 
+    def test_a_smaller_blocks_scripts_vote_not_for_the_body(self):
+        # eqlists T1 arxiv.1404.2443 p1, 11 pt CM (exact on e9f5240, 0.0769 on 6ec923f): a 10 pt abstract's \lfloor
+        # n_7 \rfloor, 2 CMMI7 n raised off CMEX10 at 9.963, and min(n,m)'s 3 unraised CMMI7, voted 7 pt scripts for the
+        # 10.95 pt body, whose P^\circ prints its circle in CMSY8. A raised letter votes with the unraised only where
+        # it is raised off the body's size
+        G, S = self.glyph, self.scripted
+        page = ([G("a", "CMR10", 10.909)] * 700 + [G("P", "CMMI10", 10.909)] * 17 + [G("a", "CMR10", 9.963)] * 600
+                + [G("n", "CMMI7", 6.974)] * 3)
+        self.assertEqual(judge.math_sizes(page + S("n", "CMMI7", 6.974, 2, base=("⌊", "CMEX10", 9.963))), "")
+        self.assertIn("{7}", judge.math_sizes(page + S("n", "CMMI7", 6.974, 2, base=("P", "CMMI10", 10.909))))
+
+    def test_a_smaller_blocks_maths_letters_are_vetoed_by_its_text_at_a_near_size(self):
+        # eqlists T1 arxiv.2110.03469 p21, Times (exact on e9f5240, 0.0556 on 6ec923f): a 9 pt block's 12 unraised
+        # CMMI9 at 8.966 bp declared 9 pt scripts; its Times text prints at 9.0 and 9.06 bp, never 8.966, so the
+        # exact-size veto saw none. The 7 pt subscript 0 of n_0 was set at 9 and flagged
+        G = self.glyph
+        page = [G("a", "NimbusRomNo9L-Regu", 9.963)] * 1000 + [G("x", "CMMI10", 9.963)] * 45
+        block = [G("e", "NimbusRomNo9L-Regu", 9.0)] * 38 + [G("e", "NimbusRomNo9L-Regu", 9.06)] * 115
+        self.assertEqual(judge.math_sizes(page + block + [G("x", "CMMI9", 8.966)] * 12), "")
+        self.assertIn("{9}", judge.math_sizes(page + [G("x", "CMMI9", 8.966)] * 12))   # no text there: a vote
+
     def test_a_scaled_diagrams_letters_vote_on_no_script_size(self):
         # arxiv.2002.06055 p182 and p385 (eqlists near misses, exact on 6cf21a3): a scaled tikz-cd diagram's 9 CMMI10
         # letters at 7.89 bp, and 7 at 9.343 each carrying a script; unraised, they declared 7.92 and 9.38 pt scripts
