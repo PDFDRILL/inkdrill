@@ -2498,6 +2498,65 @@ class JudgeNewtxLibertine(unittest.TestCase):
             self.assertEqual((res["glyph"], res["style"]), (0, 0), [ln for ln in out.getvalue().splitlines()
                                                                     if ln.startswith("G ") and ln.split()[8] == "1"])
 
+    @unittest.skipUnless(os.path.exists(judge.INKCMP), "needs build/inkcmp")
+    def test_an_older_newtx_pages_ell_and_calligraphic_scripts(self):
+        """arxiv.2006.07859 (acmart): \\ell from rtxmi, \\mathcal from cmsy at omscmsy.fd's own sizes (CMSY7 at 7 pt
+        in 7.3 pt scripts). Set as today's newtxmath and fix-cm do, the right \\ell and \\mathcal{A} are flagged"""
+        page = ("\\usepackage{libertine}\\usepackage[libertine]{newtxmath}\n"
+                "\\DeclareFontFamily{OML}{oldnx}{\\skewchar\\font127 }\\DeclareFontShape{OML}{oldnx}{m}{it}"
+                "{<-6.3>rtxmi5<6.3-8.6>rtxmi7<8.6->rtxmi}{}\\DeclareSymbolFont{oldnx}{OML}{oldnx}{m}{it}"
+                "\\DeclareMathSymbol{\\ell}{\\mathord}{oldnx}{96}\\DeclareMathAlphabet{\\mathcal}{OMS}{cmsy}{m}{n}\n"
+                "\\DeclareMathSizes{9}{9}{7.3}{5.5}\n")
+        line = "Let $\\ell_{I} + x_{\\mathcal{A}} \\leq \\ell_{J} y_{\\mathcal{A}} + \\mathcal{A} a_{\\ell} + b_{kmn} + c_{xyz}$ hold here."   # letters enough to vote 7.3 pt
+        keep = {n: getattr(judge, n) for n in ("LEGACY_ITALIC", "ELL_RTXMI", "CMSY_FIXED")}
+
+        def run(**off):
+            judge.LEGACY_ITALIC = re.compile(r"^(?:LinLibertineI|LibertineMathMI)\d*$")   # TeX ships only today's italic
+            for n, v in off.items():
+                setattr(judge, n, v)
+            try:
+                with tempfile.TemporaryDirectory(prefix="test-judge-ell-", dir=os.environ.get("TMPDIR")) as d:
+                    out = io.StringIO()
+                    _accent_case(d, "l", "{\\fontsize{9}{11}\\selectfont " + line + "}", line, page)
+                    pdf = os.path.join(d, "l", "page.pdf")
+                    res = judge.judge(pdf, 1, os.path.join(d, "l", "r.lines.json"), os.path.join(d, "l", "g"), out=out,
+                                      route="glyph", setter=False,
+                                      extra_pre="\\DeclareMathAlphabet{\\mathcal}{OMS}{cmsy}{m}{n}")   # eqlists' cell
+                    bad = {g[2] for g in map(str.split, out.getvalue().splitlines()) if g[0] == "G" and g[5] != "0"}
+                    self.assertGreaterEqual(sum(ln.startswith("G ") for ln in out.getvalue().splitlines()), 16)
+                    return res["glyph"] + res["unpaired_A"] + res["unpaired_B"], bad, judge.font_preamble(pdf, 1)[1]
+            finally:
+                for n, v in keep.items():
+                    setattr(judge, n, v)
+        n, bad, pre = run()
+        self.assertEqual((n, bad), (0, set()))
+        self.assertIn(judge.ELL_RTXMI, pre)
+        self.assertIn(judge.CMSY_FIXED, pre)
+        self.assertEqual(run(ELL_RTXMI="")[1], {"&#x2113;"})
+        self.assertEqual(run(CMSY_FIXED="")[1], {"A"})
+
+    def test_a_symbol_font_is_no_text_face(self):
+        """a one-line page whose + (txsys) outnumber its words' letters: txsys was taken for the page's own text face,
+        and "Let" and "and" were set in it and lost, 6 glyphs unpaired on a right reading"""
+        line = "Let $x_{a_{j}} + y_{b_{j}} + z_{c_{n}} + a_{j} + x_{n_{j}}$ and $x_{i_{j}} + a_{i} + b_{k} + c_{n} + y_{m_{j}}$"
+        with tempfile.TemporaryDirectory(prefix="test-judge-txsys-", dir=os.environ.get("TMPDIR")) as d:
+            res, _ = _accent_case(d, "t", "{\\fontsize{9}{11}\\selectfont " + line + "}", line,
+                                  "\\usepackage{libertine}\\usepackage[libertine]{newtxmath}\n"
+                                  "\\DeclareMathSizes{9}{9}{7.3}{5.5}\n", route="glyph")
+        self.assertEqual((res["glyph"], res["style"], res["unpaired_A"], res["unpaired_B"]), (0, 0, 0, 0))
+
+    def test_cmsy_at_its_design_sizes(self):
+        real = judge.stext
+        fonts = lambda *fs: "".join('<font name="%s" size="%s">' % f for f in fs)
+        try:
+            for xml, want in ((fonts(("ABCDEF+CMSY7", "6.9738"), ("ABCDEF+CMSY9", "8.9664")), True),
+                              (fonts(("ABCDEF+CMSY7", "7.2727"), ("ABCDEF+CMSY9", "8.9664")), False),
+                              (fonts(("ABCDEF+CMMI7", "6.9738")), False)):
+                judge.stext = lambda *a, xml=xml: xml
+                self.assertIs(judge.cmsy_at_design("x.pdf", 1), want, xml)
+        finally:
+            judge.stext = real
+
     def test_plain_newtx_page_keeps_plain_newtxmath(self):
         with tempfile.TemporaryDirectory(prefix="test-judge-ntx-") as d:
             _accent_case(d, "t", "Let $x_i + y$ hold.", "Let \\(x_i + y\\) hold.",

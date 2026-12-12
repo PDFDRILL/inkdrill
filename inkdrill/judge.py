@@ -167,6 +167,9 @@ OTFMATH = r"LatinModernMath|STIX(?:Two)?Math|XITSMath|TeXGyre\w*Math|LibertinusM
 #: its maths size is the page's own only where it differs from the text size by more than this share (`math_sizes`)
 OTFMATH_SCALED = 0.03
 MATHFONT = r"CMSY|CMMI|CMEX|MSBM|MSAM|EU[RFSE]|MTMI|MTSY|MTEX|MT2(?:MI|SY|EX)|(?:HF|CM)BR(?:MI|SY)|" + OTFMATH   # MathTime since 2026-11-21
+#: txfonts', pxfonts' and newtx's maths faces, never a page's own text face: on a page of one line whose + outnumbered
+#: its words (8 to 6), txsys was taken for the text's, and a right "Let ... and" was set in it and lost
+TX_MATHS = r"^[rn]?[tp]x(?:b?mi|b?sy|b?ex)|^LibertineMath"
 #: the maths faces left out of a line's size vote: MATHFONT without MathTime. Leaving MathTime out too put display lines
 #: on their script size (board18 lib:3fe71b4ef018 p328 L20: 32 glyphs at 9.963 pt, 22 at 6.974; without MathTime 19
 #: and 20), so the line was set at 7 pt: MathPix glyph findings 33 -> 66 there.
@@ -326,6 +329,17 @@ CMEX_SCALED = r"\DeclareFontShape{OMX}{cmex}{m}{n}{<-> cmex10}{}"
 #: was flagged at solid 395 (arxiv.2202.09464v1 p7, eqlists same-character near misses: 9 rectangles, \sum and
 #: \big brackets, on it and arxiv.1906.03304)
 CMEX_FIXED = r"\DeclareFontShape{OMX}{cmex}{m}{n}{<-> sfixed * [%s] cmex10}{}"
+#: omscmsy.fd's own sizes, which fix-cm (the judge loads it) makes scalable: a newtxmath page whose \mathcal is cmsy
+#: has 7.3 pt scripts and prints their \mathcal in CMSY7 at 7, the nearest size the fd lists; set at 7.3, a right
+#: \mathcal{A} was flagged (arxiv.2006.07859 p19, eqlists same-character near misses, xor 99)
+CMSY_FIXED = (r"\DeclareFontShape{OMS}{cmsy}{m}{n}{<5><6><7><8><9><10>gen*cmsy"
+              r"<10.95><12><14.4><17.28><20.74><24.88>cmsy10}{}")
+#: an older newtxmath[libertine]'s \ell: rtxmi's, as its comma and period are; today's is LibertineMathMI's
+#: (arxiv.2006.07859 p6, p7, p8, p19: a right \ell flagged at xor 107 to 119, solid 18 to 25)
+ELL_RTXMI = (r"\DeclareFontFamily{OML}{inkrtxmi}{\skewchar\font127 }"
+             r"\DeclareFontShape{OML}{inkrtxmi}{m}{it}{<-6.3>rtxmi5<6.3-8.6>rtxmi7<8.6->rtxmi}{}"
+             r"\DeclareMathAlphabet{\inkrtxmi}{OML}{inkrtxmi}{m}{it}"
+             r"\AtBeginDocument{\def\ell{{\inkrtxmi{\mathchar29024 }}}}")          # class 7, so the alphabet sets it: "7160
 EULERVM = r"\usepackage{eulervm}"
 #: a newtxmath page whose maths digits and operator names are Computer Modern's (an older newtxmath[libertine], as
 #: acmart loaded it: eqlists 2107.03771, CMR9/7/5 digits and CMR9 \\sin beside LibertineMathMI letters; set in
@@ -1100,6 +1114,11 @@ def font_preamble(pdf: str, page: int, standin: bool = False) -> tuple[str, str]
             and any(n for (f, k), n in kinds.items() if k == "D" and re.match(r"CMR\d", f))):
         pre.append(CM_OPERATORS)
         pre.insert(next(j for j, x in enumerate(pre) if re.search(r"newtxmath", x)), NEWTX_NOOPT)
+    if NEWTX_LIBERTINE in pre and any(LEGACY_ITALIC.match(n) for n in glyphs) and any(
+            re.fullmatch(r"rtxmi[57]?", n) for n in glyphs):
+        pre.append(ELL_RTXMI)
+    if any(re.search(r"newtxmath", x) for x in pre) and cmsy_at_design(pdf, page):
+        pre.append(CMSY_FIXED)
     if any(re.search(TIMES_ITALIC, n) for n in glyphs) and not any(re.match(r"CMTI\d", n) for n in glyphs):
         pre.append(MATHIT_PTM)                        # the page's \mathit is its Times italic, not CMTI
     if any(re.match(r"CMTT\d", n) for n in glyphs):   # the page's typewriter is OT1 Computer Modern: T1's is cm-super,
@@ -1373,6 +1392,14 @@ def scaled_cmex(pdf: str, page: int) -> bool:
     """the page prints CMEX10 at a size other than 10 pt (stext's sizes are bp)"""
     return any(n.split("+")[-1] == "CMEX10" and abs(float(z) * 72.27 / 72 - 10) > .3
                for n, z in re.findall(r'<font name="([^"]*)" size="([^"]*)"', stext(pdf, str(page))))
+
+
+def cmsy_at_design(pdf: str, page: int) -> bool:
+    """whether the page prints CMSY, and each of its designs at its design size only (within 0.02 bp): the fd's listed
+    sizes, not cmsy scaled to the page's maths sizes"""
+    at = [(int(m[1]), float(m[2])) for m in re.finditer(r'<font name="(?:[A-Z]{6}\+)?CMSY(\d+)" size="([^"]*)"',
+                                                        stext(pdf, str(page)))]
+    return bool(at) and all(abs(z - n * 72 / 72.27) < 0.02 for n, z in at)
 
 
 def cmex_sizes(pdf: str, page: int) -> list:
@@ -4544,7 +4571,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         def program(name):
             ids = FO.find(name)
             return FO.ids()[ids[0]] if ids else (FO.truetype(name) or FO.truetype_face(name))
-        counts = collections.Counter(c[7] for c in ac if c[7] and not re.search(MATHFONT + r"|Symbol|Dingbat", c[7].split("+")[-1]))
+        counts = collections.Counter(c[7] for c in ac if c[7] and not re.search(MATHFONT + r"|Symbol|Dingbat|" + TX_MATHS,
+                                                                                c[7].split("+")[-1]))
         own_pre, own_fams = memo(("own", a_pdf, pno), ownfont.preamble, counts, program, style, MATHFONT,
                                  NFSS.get(fam) in SANS_NFSS, NFSS.get(fam, "cmr"), os.path.join(wd, "own"),
                                  "cmtt", trace_gids(spec_a.trace_text, pno).get, subsets_of(FO.wd))
