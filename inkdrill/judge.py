@@ -3218,6 +3218,15 @@ def rule_like(comp: list) -> bool:
     return w >= 8 and w >= 3 * h and h <= 6
 
 
+def stroke_like(comp: list) -> bool:
+    """`rule_like` with a margin of the raster's phase: a horizontal stroke that is a rule, or would be one set a part of
+    a pixel higher or wider (>= 6 px long, >= 2x as long as thick, at most 8 px thick). Never a rule by itself: only what
+    the other side's rule may lie on (rule_ink). An \\underbrace's 6.4 px arm inks 6 rows or 7 by where it falls"""
+    xs, ys = [p[0] for p in comp], [p[1] for p in comp]
+    w, h = max(xs) - min(xs) + 1, max(ys) - min(ys) + 1
+    return w >= 6 and w >= 2 * h and h <= 8
+
+
 def runs01(t: bytes) -> list:
     """(first, last) of each run of 1 in a row of 0/1 bytes"""
     out, i = [], t.find(1)
@@ -3236,8 +3245,8 @@ def and_not(t: bytes, c) -> bytes:
 
 
 def rule_components(rows: list) -> list:
-    """the 8-connected components of row runs [(y, [(x0, x1), ...]), ...] (y increasing) that are rule_like, as
-    pixel lists in the order of their first run: `[c for c in components(px) if rule_like(c)]` without visiting
+    """the 8-connected components of row runs [(y, [(x0, x1), ...]), ...] (y increasing) that are stroke_like, as
+    pixel lists in the order of their first run: `[c for c in components(px) if stroke_like(c)]` without visiting
     every pixel"""
     runs, par = [], []
 
@@ -3279,8 +3288,8 @@ def rule_components(rows: list) -> list:
             if x1 > b[2]:
                 b[2] = x1
             b[3] = y                                  # runs come in increasing y
-    keep = {r for r, b in box.items() if (b[2] - b[0] + 1) >= 8 and (b[2] - b[0] + 1) >= 3 * (b[3] - b[1] + 1)
-            and b[3] - b[1] + 1 <= 6}
+    keep = {r for r, b in box.items() if (b[2] - b[0] + 1) >= 6 and (b[2] - b[0] + 1) >= 2 * (b[3] - b[1] + 1)
+            and b[3] - b[1] + 1 <= 8}
     groups, members = {}, {}
     for k, (y, x0, x1) in enumerate(runs):
         r = f(k)
@@ -3320,7 +3329,7 @@ def frame_edges(b, rr) -> list:
 
 
 def rule_pixels(acrop, bpage, up, acov, bcov, region) -> tuple:
-    """rule_ink's pixel stage in Python, the reference for `inkcmp rules`: per side the rule-like components of the
+    """rule_ink's pixel stage in Python, the reference for `inkcmp rules`: per side the stroke_like components of the
     ink no quad covers (A: in the region; B: the whole snippet page), each with its touch count -- the pixels with a
     4-neighbour of covered ink. A rule stands free when touch <= 0.3 of its pixels: a glyph's edge outside its quad
     (TeX's CM under a page's Times) borders glyph ink along its length, a vinculum touches its radical sign only at
@@ -3620,7 +3629,7 @@ DASHES = frozenset("-\u2010\u2011\u2012\u2013\u2014\u2212_") | {"&#x2010;", "&#x
 
 
 def rule_ink(i, b, ca, cb, pairs, acrop, bpage, res, out, pad=1, tol=2, boxes=None, glyphs=None, display=False,
-             up=UP, stage=None, inside_only=False, a_page=None, a_owner=None, tables=None):
+             up=UP, stage=None, inside_only=False, a_page=None, a_owner=None, tables=None, a_seen=None):
     """Non-glyph ink of a formula line (rules, fraction bars, radical vincula), page against rendering.
     - page rules: the page's ink in the line box (+4 px) that none of the page's own glyph quads covers;
     - rendered rules: the snippet page's ink that no glyph covers, where a paired glyph's cover is its PARTNER's page
@@ -3629,7 +3638,10 @@ def rule_ink(i, b, ca, cb, pairs, acrop, bpage, res, out, pad=1, tol=2, boxes=No
     - each rendered rule moves into the page's frame by the offset of the paired glyph nearest it in x (displayed
       maths is spaced differently, so one offset for the line misplaces its parts);
     - a page rule less than half explained by rendered rule ink within `tol` px is MISSING, a rendered rule with no
-      page partner INVENTED. Rules are horizontal (`rule_like`). 400-dpi grid. A page rule over an accent already
+      page partner INVENTED;
+    - neither is said where the other side has the stroke at that place but did not take it for a rule (`stroke_like`;
+      page_rules' maths and table tests): each side is classified on its own raster, and a limit falls on either side
+      of a part of a pixel. `a_seen`: the page's such strokes as a pixel set, found once from the page. Rules are horizontal (`rule_like`). 400-dpi grid. A page rule over an accent already
       measured on ink (\\bar over a drawn \\overline) is that accent's partner and is skipped."""
     aw, ah, ab, cx0, cy0 = acrop
     pw, ph, pb = bpage
@@ -3694,6 +3706,10 @@ def rule_ink(i, b, ca, cb, pairs, acrop, bpage, res, out, pad=1, tol=2, boxes=No
         b_comps = stage("B", bcov, (0, 0, PW - 1, PH - 1))
     else:
         a_comps, b_comps = rule_pixels(acrop, bpage, up, acov, bcov, (xa, ya, xb, yb))
+    b_strokes = b_comps
+    if a_seen is None:
+        a_seen = {p for comp, touch in a_comps if touch <= 0.3 * len(comp) for p in comp}
+    a_comps, b_comps = ([(c, t) for c, t in comps if rule_like(c)] for comps in (a_comps, b_comps))
     # inline maths: only rules over the maths -- overlapping a maths-font glyph in x (a footnote rule above a
     # "^3" line is not part of a formula); in display lines every rule counts
     # The page decides what is maths: a rendered glyph whose page partner is a maths glyph is maths too, whatever its
@@ -3711,7 +3727,7 @@ def rule_ink(i, b, ca, cb, pairs, acrop, bpage, res, out, pad=1, tol=2, boxes=No
     op = OWN_PAD if a_page is not None else pad       # J10 path: OWN_PAD; the render route keeps its pad
     own_b = [(c[3] * S, c[4] * S, c[5] * S, c[6] * S) for c in cb]
     glyph_piece = lambda comp, touch: touch > 0 and inside_quads(comp, own_b, op)
-    b_rules = []
+    b_rules, in_dash = [], lambda comp: False
     if a_page is None:
         kept = [comp for comp, touch in b_comps
                 if touch <= 0.3 * len(comp) and over_maths(comp, mx_b) and not glyph_piece(comp, touch)]
@@ -3730,10 +3746,13 @@ def rule_ink(i, b, ca, cb, pairs, acrop, bpage, res, out, pad=1, tol=2, boxes=No
                           (pw, ph, pb) if up == 1 else None, lt)   # (1511.08771 p2709's 8 overlines: 8 missing)
     bars = [(min(p[0] for p in c), max(p[0] for p in c) + 1, (min(p[1] for p in c) + max(p[1] for p in c) + 1) / 2)
             for c in kept]
-    for comp, bar in zip(kept, bars):
+
+    def on_page(comp, bar):
         xs = [p[0] for p in comp]
         dx, dy = offset_at((min(xs) + max(xs)) / 2, bar, bars)
-        b_rules.append([(round(x + dx), round(y + dy)) for x, y in comp])
+        return [(round(x + dx), round(y + dy)) for x, y in comp]
+    b_rules = [on_page(comp, bar) for comp, bar in zip(kept, bars)]
+    b_seen = None                                      # the rendered strokes that are no rule, on the page's frame
     b_map = {p for comp in b_rules for p in comp}
     near = lambda pts, x, y: any((x + ddx, y + ddy) in pts for ddx in range(-tol, tol + 1) for ddy in range(-tol, tol + 1))
     a_rules = ([c for c, touch in a_comps if touch <= 0.3 * len(c) and over_maths(c, mx_a)] if a_page is None
@@ -3749,11 +3768,19 @@ def rule_ink(i, b, ca, cb, pairs, acrop, bpage, res, out, pad=1, tol=2, boxes=No
             continue                                       # the partner of an accent measured on ink
         res["rules_a"] += 1
         if sum(1 for x, y in comp if near(b_map, x, y)) < 0.5 * len(comp):
+            if b_seen is None:
+                b_seen = {p for c, touch in b_strokes if touch <= 0.3 * len(c) and not any(c is k for k in kept)
+                          and not glyph_piece(c, touch) and not in_dash(c)
+                          for p in on_page(c, (min(q[0] for q in c), max(q[0] for q in c) + 1,
+                                               (min(q[1] for q in c) + max(q[1] for q in c) + 1) / 2))}
+            if sum(1 for x, y in comp if near(b_seen, x, y)) >= 0.5 * len(comp):
+                continue
             res["rules_missing"] += 1
             xs, ys = [p[0] for p in comp], [p[1] for p in comp]
             print(f"R L{i} missing {min(xs)} {min(ys)} {max(xs) + 1} {max(ys) + 1} {len(comp)}", file=out)
     for comp in b_rules:
-        if sum(1 for x, y in comp if near(a_map, x, y)) < 0.5 * len(comp):
+        if (sum(1 for x, y in comp if near(a_map, x, y)) < 0.5 * len(comp)
+                and sum(1 for x, y in comp if near(a_seen, x, y)) < 0.5 * len(comp)):
             res["rules_invented"] += 1
             xs, ys = [p[0] for p in comp], [p[1] for p in comp]
             print(f"R L{i} invented {min(xs)} {min(ys)} {max(xs) + 1} {max(ys) + 1} {len(comp)}", file=out)
@@ -4900,10 +4927,12 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
             if is_formula(ln) and pairs:
                 rule_ink(i, b, ca, cb, pairs, (aw, ah, ab, 0, 0), bpages[i][:3], collections.Counter(), io.StringIO(),
                          boxes=boxes, glyphs=[], display=ln.get("type") in ("math", "equation"), up=1,
-                         stage=collect(i), inside_only=rules_inside, a_page=[])
+                         stage=collect(i), inside_only=rules_inside, a_page=[], a_seen=frozenset())
         got = rules_job(reqs, wd)
         mt = mathpix_tables([lines_json] + list(peers or []), pno, pw_pt)
-        a_page = page_rules(not_page_glyphs(got[0], ac), ac, (aw, ah, ab),
+        strokes = not_page_glyphs(got[0], ac)
+        a_seen = {p for comp, touch in strokes if touch <= 0.3 * len(comp) for p in comp}
+        a_page = page_rules([(c, t) for c, t in strokes if rule_like(c)], ac, (aw, ah, ab),
                             None if mt is None else (lambda ra, rb: in_tables(mt, *comp_centre(ra))
                                                      and in_tables(mt, *comp_centre(rb))))
         for i, *_ in work:
@@ -4968,7 +4997,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 aw, ah, ab, _ = page400.get()
                 rule_ink(i, b, ca, cb, pairs, (aw, ah, ab, 0, 0), bpages[i][:3], res, out, boxes=boxes,
                          glyphs=glyph_owners, display=ln.get("type") in ("math", "equation"), up=1, stage=stages[i],
-                         inside_only=rules_inside, a_page=a_page, a_owner=a_owner, tables=mt)
+                         inside_only=rules_inside, a_page=a_page, a_owner=a_owner, tables=mt, a_seen=a_seen)
             continue
         pw, ph, pb = pgm(bpdf, bo + i + 1, DPI * UP)
         mg = 240                                              # 30 px at 400 dpi: ink above a tight box (accents)

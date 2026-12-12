@@ -4920,6 +4920,53 @@ class JudgeRuleOverPageMaths(unittest.TestCase):
         self.assertEqual((res["rules_a"], res["rules_missing"], res["rules_invented"]), (1, 0, 0))
 
 
+class JudgeRulePhase(unittest.TestCase):
+    """a limit that falls on the two sides of a part of a pixel is no finding (eqlists, 2026-12-12: two T1 records,
+    exact on 5adaad0, red on 88d0722, whose snippet stood 0.6 px elsewhere on the raster). What neither side has at that
+    place stays one"""
+    W, H = 400, 200
+    draw = JudgeRuleOverPageMaths.draw
+
+    def rules(self, ca, cb, rect_a, rect_b, a_page=None, a_seen=None):
+        acrop = (self.W, self.H, self.draw(rect_a), 0, 0)
+        res, out = collections.Counter(), io.StringIO()
+        judge.rule_ink(0, (10, 10, 390, 190), ca, cb, list(zip(ca, cb)), acrop, (self.W, self.H, self.draw(rect_b)),
+                       res, out, up=1, display=True, a_page=a_page, a_seen=a_seen)
+        return res["rules_a"], res["rules_missing"], res["rules_invented"]
+
+    def test_an_underbraces_arm_six_rows_on_one_side_and_seven_on_the_other(self):
+        # arxiv.2605.30882v1 p8: the arm 282 px long, 1053..1059 rendered, a row more on the page
+        S = judge.S
+        c = [(0, 60 / S, 90 / S, 60 / S, 50 / S, 90 / S, 90 / S, "CMMI10", 9.96)]
+        six, seven, thick = (50, 120, 332, 126), (50, 120, 332, 127), (50, 117, 332, 129)
+        self.assertEqual(self.rules(c, c, [seven], [six]), (0, 0, 0))
+        self.assertEqual(self.rules(c, c, [six], [seven]), (1, 0, 0))
+        self.assertEqual(self.rules(c, c, [six], [six]), (1, 0, 0))
+        self.assertEqual(self.rules(c, c, [], [six]), (0, 0, 1))                    # nothing there: invented, missing
+        self.assertEqual(self.rules(c, c, [six], []), (1, 1, 0))
+        self.assertEqual(self.rules(c, c, [thick], [six]), (0, 0, 1))               # a 12 px beam is no rule's stroke
+        self.assertEqual(self.rules(c, c, [(50, 140, 332, 147)], [six]), (0, 0, 1))  # a stroke, elsewhere
+
+    def test_a_fraction_bar_one_side_takes_for_maths(self):
+        # arxiv.2310.10631v3 p4: \\frac{1}{1-\\frac{1}{j}}, the j 43 px under the bar at 1.5 of its height (28.8 px)
+        S = judge.S
+        def glyphs(d):
+            q = [("1", 125, 49, 151, 83, "CMR9", 8.97), ("1", 77, 118, 103, 152, "CMR9", 8.97),
+                 ("j", 172, 146.1, 190, 174.9, "CMMI6", 5.98)]
+            return [(t, x0 / S, (y1 + d) / S, x0 / S, (y0 + d) / S, x1 / S, (y1 + d) / S, f, z)
+                    for t, x0, y0, x1, y1, f, z in q]
+        bar = (77, 101, 199, 103)
+        comp = [(x, y) for y in range(101, 103) for x in range(77, 199)]
+        ca, cb = glyphs(0), glyphs(0.3)
+        self.assertEqual(len(judge.page_rules([(comp, 0)], ca)), 1)
+        self.assertEqual(judge.page_rules([(comp, 0)], cb), [])                     # the rendered side alone says no
+        self.assertEqual(self.rules(ca, cb, [bar], [bar], a_page=[comp], a_seen=set(comp)), (1, 0, 0))
+        self.assertEqual(self.rules(ca, cb, [bar], [], a_page=[comp], a_seen=set(comp)), (1, 1, 0))
+        # and the other way round: the rendered side takes the bar, the page has it as a stroke only
+        self.assertEqual(self.rules(cb, ca, [bar], [bar], a_page=[], a_seen=set(comp)), (0, 0, 0))
+        self.assertEqual(self.rules(cb, ca, [], [bar], a_page=[], a_seen=set()), (0, 0, 1))
+
+
 class JudgeMathTimeWildcards(unittest.TestCase):
     """MathTime Pro 2: the page's text is a glyph's code as a letter (D for =, . for (, ; for ,), so its glyphs are
     wildcards for identity: aligned with the reading's glyphs whatever their character, and judged by shape against

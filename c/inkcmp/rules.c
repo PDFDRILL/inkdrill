@@ -1,6 +1,6 @@
 /* inkcmp rules: the pixel stage of the judge's rule comparison (inkdrill/judge.py rule_ink, CONTRACT.md unit 5).
    Per job: a grey page sampled on the 400 grid, the ink no glyph quad covers in a region, its 8-connected
-   components that are rule-like (judge.rule_like: >= 8 px wide, >= 3x as wide as tall, <= 6 px tall), each with
+   components that are strokes (judge.stroke_like: >= 6 px wide, >= 2x as wide as tall, <= 8 px tall), each with
    the number of its pixels that have a 4-neighbour of COVERED ink (judge.rule_ink free()). Equal to the Python it
    replaces (tests-c/test_inkcmp_glyphs.py R1 holds the two against each other on random pages).
 
@@ -115,7 +115,7 @@ static int run_job(Job *j, long k, FILE *out) {
     if (rr[i].y < by0[r]) by0[r] = rr[i].y;
     if (rr[i].y > by1[r]) by1[r] = rr[i].y;
   }
-  /* the components to report: a rule-like one whole; a closed frame (a \\boxed display, \\fbox) as its top and
+  /* the components to report: a stroke whole; a closed frame (a \\boxed display, \\fbox) as its top and
      bottom edges, rows [ya, yb] of it (J5: a rendered frame is one connected rectangle, the page's often four rules).
      A frame (>= 40 x 30 px: it encloses at least a character; board lib:5a5c76391c9c p4 had a glyph's 16 px remnant
      pass): its top and bottom bands, each 1..6 rows of >= 90 % of its width, and its left and right columns
@@ -127,7 +127,7 @@ static int run_job(Job *j, long k, FILE *out) {
   for (size_t i = 0; i < nr; i++) {                  /* roots in increasing index = order of the first run */
     if (find(par, (int)i) != (int)i) continue;
     int w = bx1[i] - bx0[i] + 1, h = by1[i] - by0[i] + 1;
-    if (w >= 8 && w >= 3 * h && h <= 6) { pc[np++] = (Piece){i, by0[i], by1[i]}; continue; }
+    if (w >= 6 && w >= 2 * h && h <= 8) { pc[np++] = (Piece){i, by0[i], by1[i]}; continue; }
     if (w < 40 || h < 30) continue;                /* a frame encloses at least a character: not a glyph's remnant */
     for (int y = by0[i]; y <= by1[i]; y++) rw[y] = lh[y] = rh[y] = 0;
     for (size_t t = i; t < nr && rr[t].y <= by1[i]; t++) {

@@ -13,6 +13,9 @@ their vote or let a running header veto it; a text face's raised letters (Helvet
 sizes) voted with the digits. Each must read exact. Two more that 6ec923f flagged (exact on e9f5240): a smaller
 block's scripts voted for the body (arxiv.1404.2443 p1), and a 9 pt block's CMMI9 at 8.966 bp escaped its Times
 text's veto at 9.0 (arxiv.2110.03469 p21).
+And two that 88d0722's page geometry flagged on rules only (exact on 5adaad0, every glyph paired): the same setting
+stood a part of a pixel elsewhere on the raster, and one side's rule was no rule on the other: an \\underbrace's arm of 6
+rows against 7 (arxiv.2605.30882v1 p8), a \\frac bar at page_rules' 1.5 glyph heights (arxiv.2310.10631v3 p4).
 
 OWN_WINDOW widens a pair's window to the reading glyph's quad where the two characters differ, and only there:
 - arxiv.2309.13736 p15: the author's \\mathcal{M}_{m\\times r} where the page prints n (CMMI8). In the page glyph's
@@ -61,6 +64,8 @@ MATH_SIZES_T1 = [
     ('author', '2002.05993_OCR', '6', 'mathpix|2002.05993_OCR|6|b61228207717431e944a14a47e6903d2|18', '233.86', '687.46', '378.72', '701.57', '\\mathbf{A} ^{*_P}=(\\mathbf{A}  \\wedge \\mathbf{e} _\\infty)^{*\\sharp}=(\\mathbf{A} ^\\sharp \\wedge \\mathbf{e} _0)^*.', None, 'mathtools,xy,xcolor', '', '', 'amsart'),
     ('author', 'arxiv.1404.2443', '1', 'mathpix|arxiv.1404.2443|1|3554049e67604992a05955baa2364604|0', '215.71', '627.39', '379.00', '641.78', '\\operatorname{ic} (P)=\\operatorname{xc} ({{P}^\\circ})=\\operatorname{xc} (P)=\\operatorname{ic} ({{P}^\\circ}).', None, 'graphicx', '', '', '[11pt]{article}'),
     ('author', 'arxiv.2110.03469', '21', 'mathpix|arxiv.2110.03469|21|62555581ad134d58a3facec9f6d820d5|15', '262.94', '228.38', '348.19', '252.00', 'n _0(\\epsilon,\\delta) = \\frac{1}{\\epsilon}\\log\\frac{1}{\\delta}\\enspace .', None, 'graphicx,xspace', '', '', 'article'),
+    ('author', 'arxiv.2605.30882v1', '8', 'mathpix|arxiv.2605.30882v1|8|5d75bcff6fcb45b08e35d4c565687972|2000017', '111.46', '149.76', '483.84', '206.78', '\\begin{align*}     \\mathcal{F}_l &= A^*_{q_l}(\\mu_{q_l}) + A_{p_l}(\\eta_{p_l}) - \\eta_{p_l}^\\top \\mu_{q_l} - \\mathbb{E}_{q_l} [\\xi_{\\phi_l}(\\check{x}_l)^\\top \\check{x}_{l-1}] + \\mathbb{E}_{q_l} [A_{\\phi_l}(\\xi_{\\phi_l}(\\check{x}_l))] - \\log h_{x_{l-1}} \\\\     &= \\underbrace{A_{q_l}^*(\\mu_{q_l})+A_{p_l}(\\eta_{p_l})-\\eta_{p_l}^\\top\\mu_{q_l}}_{\\text{KLD terms}}\\underbrace{-\\bar\\xi_{\\phi_l}^\\top\\check x_{l-1}+\\frac{1}{2}\\bar\\xi_{\\phi_l}^\\top G_{\\phi_l}\\bar\\xi_{\\phi_l}+\\frac{1}{2}\\text{Tr}[G_{\\phi_l}\\Sigma_{\\xi_{\\phi_l}}]-\\log h_{x_{l-1}}}_{\\text{Log-likelihood terms}}. \\end{align*}', None, 'graphicx,xcolor', '', '', 'article'),
+    ('author', 'arxiv.2310.10631v3', '4', 'mathpix|arxiv.2310.10631v3|4|e9353e5c49a3416fbbd3e122c3a7088f|2000000', '167.04', '417.02', '442.94', '556.99', '\\begin{align*} \\sum_{k=2}^{\\infty} f(k) &= \\sum_{k=2}^{\\infty} \\sum_{j=2}^{2008} \\frac{1}{j^k} = \\sum_{j=2}^{2008} \\sum_{k=2}^{\\infty} \\frac{1}{j^k}= \\sum_{j=2}^{2008} \\frac{1}{j^2} \\sum_{k=0}^{\\infty} \\frac{1}{j^k}= \\sum_{j=2}^{2008} \\frac{1}{j^2} \\frac{1}{1-\\frac{1}{j}}\\\\ &= \\sum_{j=2}^{2008} \\frac{1}{j(j-1)}= \\sum_{j=2}^{2008} \\left(\\frac{1}{j-1} - \\frac{1}{j}\\right)\\\\  &= \\left(\\frac{1}{1} - \\frac{1}{2}\\right) + \\left(\\frac{1}{2} - \\frac{1}{3}\\right) + \\dots + \\left(\\frac{1}{2007} - \\frac{1}{2008}\\right)\\\\ &= 1 - \\frac{1}{2008}\\\\ &= \\boxed{\\frac{2007}{2008}}. \\end{align*}', None, 'xcolor,xspace,graphicx,bm', '', '', 'article'),
 ]
 
 
@@ -124,7 +129,7 @@ class JudgeWindowCorpus(unittest.TestCase):
         self.assertTrue(any(g[8] == "1" for g in gs), gs)
 
     def test_math_sizes_t1_records_read_exact(self):
-        """MATH_SIZES_T1: the 14 records, judged as eqlists judges them; each residual 0"""
+        """MATH_SIZES_T1: the 16 records, judged as eqlists judges them; each residual 0"""
         rows = []
         for r in MATH_SIZES_T1:
             d = _doc(r[1])
