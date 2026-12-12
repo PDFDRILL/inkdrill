@@ -5913,6 +5913,19 @@ class JudgeMathSizes(unittest.TestCase):
             self.assertEqual(len(judge.cmex_sizes(os.path.join(d, "two.pdf"), 1)), 2)
             self.assertIn(judge.CMEX_SCALED, judge.font_preamble(os.path.join(d, "two.pdf"), 1)[1])
 
+    def test_maths_above_the_text_is_declared_at_its_own_size(self):
+        # arxiv.2202.09464v1 p17: Palladio at 9.5 bp, CMMI10 at 9.963, scripts CMMI7 at 6.974
+        g = lambda n, f, z: [("x", 0, 0, 0, 0, 1, 1, f, z)] * n
+        page = g(2000, "AB+URWPalladioL-Roma", 9.5) + g(600, "CD+CMMI10", 9.963) + g(200, "EF+CMMI7", 6.974)
+        self.assertEqual(judge.maths_over_text(page), (9.5, 9.963))
+        self.assertIn("\\DeclareMathSizes{9.5356}{10.0004}", judge.math_sizes(page))
+        same = g(2000, "AB+URWPalladioL-Roma", 9.5) + g(600, "CD+CMMI10", 9.5) + g(200, "EF+CMMI7", 6.65)
+        self.assertIsNone(judge.maths_over_text(same), "maths at the text size")
+        few = g(2000, "AB+URWPalladioL-Roma", 9.5) + g(19, "CD+CMMI10", 9.963)
+        self.assertIsNone(judge.maths_over_text(few), "too few to tell")
+        big = g(2000, "AB+URWPalladioL-Roma", 9.5) + g(600, "CD+CMMI12", 11.5)
+        self.assertIsNone(judge.maths_over_text(big), "a heading's maths, 21% above")
+
     def test_a_page_with_a_second_cmex_design_keeps_cmex_scaled(self):
         # held-out sigma26-090 p28: CMEX10 at 10.91 bp in the body, CMEX9 at 8.97 in a footnote
         st = '<font name="AB+CMEX10" size="10.9091"><char c="x"/><font name="CD+CMEX9" size="8.9664"><char c="y"/>'

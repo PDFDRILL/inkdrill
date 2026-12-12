@@ -2589,6 +2589,23 @@ def scaled_design(font: str, size: float) -> bool:
 DIGIT_SCALED = r"Palladio|Palatino|pplr"
 
 
+def maths_over_text(ac: list):
+    """(the text size, bp as printed; the maths size) on a page whose CM maths letters stand 2 to 15% above its text,
+    as \\DeclareMathSizes{9.5}{10}{7}{5} sets them (arxiv.2202.09464v1, arxiv.1906.03304: Palladio text at 9.5 bp,
+    CMMI10 at 9.963; its \\textbf{S} in maths, set with its line at 10 pt, flagged at xor 170); None elsewhere"""
+    body = collections.Counter(round(c[8], 3) for c in ac if c[8] > 0)
+    if not body:
+        return None
+    T = body.most_common(1)[0][0]
+    cm = [round(c[8], 3) for c in ac if re.match(r"CMMI\d", c[7].split("+")[-1])]
+    hi = collections.Counter(z for z in cm if 1.02 * T < z <= 1.15 * T)
+    at = sum(1 for z in cm if abs(z / T - 1) <= 0.02)
+    if sum(hi.values()) < 20 or sum(hi.values()) <= 2 * at:
+        return None
+    exact = collections.Counter(c[8] for c in ac if round(c[8], 3) == T)
+    return exact.most_common(1)[0][0], hi.most_common(1)[0][0]
+
+
 def math_sizes(ac: list) -> str:
     """the page's own maths sizes, as \\DeclareMathSizes for its body size: the commonest maths-letter size between 0.62
     and 0.95 of the body size is its script size, the one below 0.9 of that its scriptscript size (or half the body
@@ -2752,7 +2769,8 @@ def math_sizes(ac: list) -> str:
     # unrounded size was never found (held-out lib:8fb4c29480b2 p4: 11.95593 bp declared as 12.0008, its lines set at
     # 12.0007 from 11.9559, their CMMI8/CMR8 scripts at 8.37 bp against the page's 7.97, 25 glyph findings on the
     # right characters). Every exact size of the body bucket, so each line's own finds it
-    return "".join("\\DeclareMathSizes{%s}{%s}{%g}{%g}" % (z, z, pt(s1), pt(s2))
+    mo = maths_over_text(ac)                  # maths above the text: the text size's maths at the maths size
+    return "".join("\\DeclareMathSizes{%s}{%s}{%g}{%g}" % (z, "%.4f" % set_size(mo[1]) if mo else z, pt(s1), pt(s2))
                    for z in sorted({"%.4f" % set_size(round(e, 4)) for e in exact}))
 
 
@@ -4406,6 +4424,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     for ci, c in enumerate(ac):
         cgrid[(int((c[3] + c[5]) / 2 * S // 256), int((c[4] + c[6]) / 2 * S // 256))].append(ci)
     nomath, page_size_pt = size_voters(ac, MATHPAZO in (pre or ""))
+    mo = maths_over_text(ac) if ms else None
     for ln in lv:
         b = box(ln)
         near = sorted(ci for gx in range(int(b[0] // 256), int(b[2] // 256) + 1)
@@ -4413,6 +4432,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         cs = [ac[ci][8] for ci in near if nomath[ci] and inside(ac[ci], b)]
         mb = tuple(ac[ci][8] for ci in near if nomath[ci] and inside(ac[ci], b) and re.search(MATHBASE, ac[ci][7]))
         sizes.append(vote_size(cs, is_formula(ln), page_size_pt, mb))
+        if mo and abs(sizes[-1] / mo[1] - 1) < 0.005:   # a line at the maths size above the text's is set at the text
+            sizes[-1] = round(mo[0], 4)                 # size, its maths at the maths size (`maths_over_text`)
         fs, fl = line_voters([ac[ci] for ci in near if inside(ac[ci], b)], is_formula(ln))
         lfams.append(fs)
         lletters.append(fl)
