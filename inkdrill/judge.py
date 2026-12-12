@@ -1721,7 +1721,8 @@ def glyph_flag(solid: int, holes: tuple | None, t: str, tb: str, strict: bool = 
 #: (arxiv.1808.09800v2 p2: a display's final comma read as a period, xor 15 in one piece, solid 0, both candidates
 #: residual 0). Same-character punctuation pairs reach piece 19 at p99 on the 157 sets, which is why this holds only
 #: for a pair of two characters the page's glyph name tells apart
-THIN_TWINS = {frozenset(",."), frozenset(";:")}
+#: \hbar's bar likewise (xor 17 to 20, piece 12, solid 0 against an h)
+THIN_TWINS = {frozenset(",."), frozenset(";:"), frozenset("\u210fh"), frozenset("\u0127h")}
 THIN_PIECE = 4
 
 
@@ -1774,19 +1775,51 @@ def name_char(name: str) -> str | None:
     return _NAME_CHAR.get(n)
 
 
+#: (a TeX maths font's glyph name, the page's character) -> the letter. Adobe's list lacks these names or means another
+#: letter by them (phi1: its PHI SYMBOL, TeX's \varphi), so each counts only with a page character that agrees;
+#: U+01EB is what many producers' maps write for CMMI's epsilon1
+TEX_LETTERS = {("lscript", "\u2113"): "\u2113", ("epsilon1", "\u03f5"): "\u03f5", ("epsilon1", "\u01eb"): "\u03f5",
+               ("phi1", "\u03c6"): "\u03c6", ("rho1", "\u03f1"): "\u03f1", ("pi1", "\u03d6"): "\u03d6",
+               ("kappa1", "\u03f0"): "\u03f0", ("planckover2pi1", "\u210f"): "\u210f",
+               ("planckover2pi", "\u210f"): "\u210f", ("Rfractur", "\u211c"): "\u211c",
+               ("Ifractur", "\u2111"): "\u2111"}
+
+
+def named_character(t: str, ga: str) -> tuple:
+    """(the page's character, the one its glyph's name gives or None). A maths font's u1D456 (LibertineMathMI's i, the
+    MATHEMATICAL ITALIC SMALL I) is the letter i, and a page whose map keeps 16 bits of it, U+D456, means that too"""
+    a, named = html.unescape(t), name_char(ga)
+    if (ga, a) in TEX_LETTERS:
+        return (TEX_LETTERS[ga, a],) * 2
+    if named and len(named) == 1 and ord(named) > 0xffff:
+        letter = math_letter(named)
+        if letter and len(a) == 1 and ord(a) == ord(named) & 0xffff:
+            a = letter
+        named = letter
+    return a, named
+
+
+def letter_unnamed(t: str, ga: str) -> bool:
+    """whether the page's character is a letter its glyph's name does not confirm: another letter read for it is held
+    to THRESHOLD only (twin_strict), so a reading exact by ink is not exact beyond doubt there"""
+    a, named = named_character(t, ga)
+    # U+02C6, a \widehat's, is alphabetic to Python (a modifier letter, Lm): an accent, not a letter
+    return len(a) == 1 and a.isalpha() and unicodedata.category(a) != "Lm" and named != a
+
+
 def twin_strict(t: str, tb: str, ga: str) -> bool:
     """a pair whose characters differ, outside TWINS, where the page's glyph NAME gives the page's character: then
     the reading's other character is a reading error however thin its difference in ink, and TWIN_THRESHOLD applies
     (SPELLINGS: one character's spellings, never strict).
     Where the name says otherwise or nothing (a page whose text layer reads ! for its arrow, D for =, numbered glyphs),
     the page's character is not trusted and THRESHOLD stays"""
-    a, b = html.unescape(t), html.unescape(tb)
+    (a, named), b = named_character(t, ga), html.unescape(tb)
     if a == b or len(a) != 1 or len(b) != 1:
         return False
     if any(a in s and b in s for s in SPELLINGS) and not (a in DASHES_SPELLED and b in DASHES_SPELLED
                                                          and DASH_LENGTH.get(a, a) != DASH_LENGTH.get(b, b)):
         return False
-    return name_char(ga) == a
+    return named == a
 
 
 #: the dashes of SPELLINGS by length: a hyphen's three spellings are one, an en dash, an em dash, a figure dash and a
@@ -4766,7 +4799,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         bc = [by_outline(spelled(identified(spec_b.chars(bo + n + 1, cs), t), t))
               for n, cs in enumerate(bc) for t in (spec_b.traced(bo + n + 1, tr_b.get(bo + n + 1, [])),)]
     res = collections.Counter(lines=0, glyphs=0, flagged=0, style=0, glyph=0, not_compiled=0, unpaired_A=0,
-                              unpaired_B=0, accents_on_ink=0, bars_on_ink=0, accents_folded=0, lines_flat=0, misplaced=0, misspaced=0, maths_style=0, wildcard=0, wildcard_flagged=0, unmappable=0, unmeasurable=0, rules_a=0,
+                              unpaired_B=0, accents_on_ink=0, bars_on_ink=0, accents_folded=0, lines_flat=0, misplaced=0, misspaced=0, maths_style=0, wildcard=0, wildcard_flagged=0, unmappable=0, unmeasurable=0, letters_unnamed=0, rules_a=0,
                               rules_missing=0, rules_invented=0, own_faces=len(own_fams), delimiter=0, maths_text=0)
     b_total = 0                                     # rendered glyphs of the lines that typeset
     # the faces set in the page's own programs: the header read the same whether the own-font route acted or not
@@ -4997,6 +5030,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                     "\\textsc" in ln.get("text", "") and html.unescape(t) == html.unescape(tb).upper())
                 if not trusted and shape is None and stand_in_tells(r, near.get((i, k), ()), t, tb, fa):
                     trusted = True
+                res["letters_unnamed"] += letter_unnamed(t, ga)
                 flag = glyph_flag(so, holes, t, tb, trusted, pc) if shape is None else shape >= MARGIN
                 # measured where the page's own program drew BOTH sides: a face in own_fams that the reading set in
                 # maths (\\mathrm{K}: TeX's maths roman, not the page's Times Ten) is two designs again (held-out

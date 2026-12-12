@@ -34,7 +34,8 @@ class=), since a class sets maths layout no preamble line shows: amsart's \\line
 \\tiny align* rows 12.79 bp apart against article's 12.29, 44 subscripts out of place (coordinator, 2026-12-08). A class
 not in CLASSES (one that loads fonts fights the judge's own: acmart), one TeX Live does not have, or one the
 row does not compile in, leaves it in article (with its packages, then without):
-`class_used` in rects.out.tsv says which. `tex_errors` (last) holds the LaTeX errors of the compile that set the
+`class_used` in rects.out.tsv says which. `letters_unnamed` counts the paired page letters no glyph name confirms:
+another letter read for one is held to the looser THRESHOLD (judge.twin_strict). `tex_errors` (last) holds the LaTeX errors of the compile that set the
 reading, " | "-joined (`tex_errors`), empty where it compiled clean.
 
 Each rectangle is a one-line reading of its page: a lines.json holding one `math` line whose region is the rectangle.
@@ -90,7 +91,7 @@ MACRO_REFUSED = re.compile(r"\\(?:write|immediate|openout|openin|read|input|incl
 ALPHABET = re.compile(r"\\DeclareMathAlphabet\{\\[A-Za-z]+\}(?:\{[A-Za-z0-9]+\}){4}")
 OUT_COLS = ("source", "doc", "page", "obj_id", "x0", "y0", "x1", "y1", "status", "residual", "glyph", "unpaired_A",
             "unpaired_B", "rules_missing", "rules_invented", "a_glyphs", "rules_a", "unmeasurable", "style", "crop",
-            "judge_out", "class_used", "tex_errors")
+            "judge_out", "class_used", "letters_unnamed", "tex_errors")
 DELIMITED = re.compile(r"^\s*(?:\$|\\\[|\\\(|\\begin\{(?:equation|align|gather|multline|eqnarray|displaymath)\*?\})")
 CROP_DPI = 200
 
@@ -320,7 +321,7 @@ def judge_rects(rects: str, wd: str) -> list[dict]:
                         a_glyphs=rect_glyphs(c) if c else "", rules_a=c.get("rules_a", ""),
                         unmeasurable=c.get("unmeasurable", ""), style=c.get("style", ""), crop=cp, judge_out=jo,
                         class_used=class_used(used.get(os.path.join(wd, "r%d" % n), "")),
-                        tex_errors=tex_errors(jo)))
+                        letters_unnamed=c.get("letters_unnamed", ""), tex_errors=tex_errors(jo)))
     with open(os.path.join(wd, "rects.out.tsv"), "w", encoding="utf-8") as fh:
         fh.write("\t".join(OUT_COLS) + "\n")
         for o in out:

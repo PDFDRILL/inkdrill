@@ -502,6 +502,20 @@ thin-stroke miss, and an expected-failure test holds it open.
     2x as long as thick, at most 8 px thick); rule_like still decides what is a rule. A rule is neither missing nor
     invented where the other side has that very stroke free of glyph ink (judge.same_stroke: both ends and the middle
     height within 2 px, the thickness within 1). This can only remove rule findings; rules_a does not change.
+    - A rendered bar already counted as a rule is no such witness for a page bar (c50cd02): one bar of a reading
+      answered for two equally long bars of the page, a false exact. Against the line above this can only add findings.
+  - **changed 2026-12-12 (eqlists, arxiv.2006.07859): an older newtxmath[libertine] page.** Its \ell is set from rtxmi
+    (judge.ELL_RTXMI), its \mathcal from CMSY at omscmsy.fd's own sizes (CMSY_FIXED), and a tx/newtx maths face is
+    never taken for the page's own text face (TX_MATHS) (a75b5cc).
+  - **changed 2026-12-12 (planted errors on T1 records): which names confirm the page's letter.** A pair of two
+    different characters is held to TWIN_THRESHOLD only where the page glyph's name gives the page's character. Now
+    such a name is also a maths font's u1D456 (the letter i), and TeX's own lscript, epsilon1, phi1, rho1, pi1, kappa1,
+    planckover2pi1, Rfractur, Ifractur where the page's character agrees (judge.TEX_LETTERS). Before, v_I for v_i,
+    c for \epsilon and h for \hbar could read exact. \hbar's bar is thinner than two pixels and has no solid block:
+    \hbar/h is a THIN_TWINS pair, as comma/period.
+    - `letters_unnamed` (JUDGE1, and a rects.out.tsv column before tex_errors) counts the paired page letters no name
+      confirms: ligatures, numbered names, most Type 3 fonts. 0 says the stricter limit held for every letter of the
+      record, not that every thin difference is seen.
   - **changed 2026-11-28 (coordinator, pdfdrill-51's held-out run, 96 born pages): faces with no twin, URW Gothic,
     and the setter's `\textsf`.**
     - On each page below, every glyph finding pairs the same letter, so these findings are shape differences

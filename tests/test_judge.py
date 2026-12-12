@@ -3166,6 +3166,49 @@ class JudgeRects(unittest.TestCase):
         self.assertEqual(judge.finding("&#xb7;", ".", "x", "xi", 1, judge.twin_strict("&#xb7;", ".", "periodcentered")),
                          "glyph")
 
+    def test_a_math_letters_name_gives_its_letter(self):
+        """LibertineMathMI names its italic i u1D456, the MATHEMATICAL ITALIC SMALL I: the page's i. Not taken for one,
+        the name confirmed nothing and the pair kept THRESHOLD, set for two glyphs of one character: a reading's
+        \\mathbf{v}_I for v_i at 6.6 pt, solid 5, read exact (arxiv.2603.01471 p4, a planted error)"""
+        self.assertTrue(judge.twin_strict("i", "I", "u1D456"))
+        self.assertFalse(judge.twin_strict("i", "i", "u1D456"))
+        self.assertFalse(judge.twin_strict("j", "I", "u1D456"), "a name that says another letter confirms nothing")
+        self.assertTrue(judge.twin_strict("&#x3c6;", "&#x3d5;", "u1D711"))                  # \\varphi, and not \\phi
+        self.assertFalse(judge.twin_strict("&#x3d5;", "&#x3c6;", "u1D711"))
+        # a page whose map keeps the code's low 16 bits only (arxiv.2306.04271 p4: U+D45B for U+1D45B)
+        self.assertTrue(judge.twin_strict("&#xd45b;", "m", "u1D45B"))
+        self.assertFalse(judge.twin_strict("&#xd45b;", "n", "u1D45B"))
+        self.assertTrue(judge.glyph_flag(5, (0, 0), "i", "I", judge.twin_strict("i", "I", "u1D456"), 11))
+        unnamed = judge.letter_unnamed
+        self.assertEqual([unnamed(*x) for x in (("i", "u1D456"), ("&#xd456;", "u1D456"), ("i", "i"), ("2", "g17"), ("&#x2212;", ""),
+                                                ("&#x2c6;", "hatwide"))], [False] * 6)
+        self.assertEqual([unnamed(*x) for x in (("i", "g17"), ("i", ""), ("D", "lscript"), ("f", "fi"))], [True] * 4)
+
+    def test_a_tex_fonts_own_names_give_their_letters(self):
+        """CMMI's lscript, epsilon1, phi1, rho1 and MSBM's planckover2pi1 stand in no list of Adobe's, or for another
+        letter there (phi1 is the PHI SYMBOL to Adobe, \\varphi to TeX). A reading's c for \\epsilon and h for \\hbar
+        read exact at THRESHOLD (arxiv.2110.03469 p20, arxiv.2602.14075v1 p7, 1411.5002 p5: 5 of 164 planted)"""
+        for name, c, wrong in (("lscript", "&#x2113;", "l"), ("epsilon1", "&#x3f5;", "c"), ("phi1", "&#x3c6;", "&#x3d5;"),
+                               ("rho1", "&#x3f1;", "p"), ("planckover2pi1", "&#x210f;", "h"), ("Rfractur", "&#x211c;", "R")):
+            self.assertTrue(judge.twin_strict(c, wrong, name), name)
+            self.assertFalse(judge.twin_strict(c, c, name), name)
+            self.assertFalse(judge.letter_unnamed(c, name), name)
+            self.assertFalse(judge.twin_strict("D", wrong, name), "a page character the name does not give: " + name)
+        # cmmi10's epsilon1 mapped to U+01EB by many producers: \\epsilon is no other letter there, c is
+        self.assertFalse(judge.twin_strict("&#x1eb;", "&#x3f5;", "epsilon1"))
+        self.assertTrue(judge.twin_strict("&#x1eb;", "c", "epsilon1"))
+        # Adobe's reading of phi1 stays confirmed where the page's own map says so
+        self.assertTrue(judge.twin_strict("&#x3d5;", "&#x3c6;", "phi1"))
+
+    def test_an_h_for_hbar_is_told_by_its_bar(self):
+        """\\hbar's bar is thinner than two pixels: h read for it, xor 17 to 20 in a piece of 12, has no solid block
+        (arxiv.2207.03560 p11, arxiv.2307.11927 p1, 1411.5002 p5: exact, the glyph's name confirming the page's)"""
+        for t, tb, name in (("&#x210f;", "h", "planckover2pi1"), ("h", "&#x210f;", "h"), ("&#x127;", "h", "hbar")):
+            strict = judge.twin_strict(t, tb, name)
+            self.assertTrue(strict, name)
+            self.assertTrue(judge.glyph_flag(0, (1, 1), t, tb, strict, 12), name)
+            self.assertFalse(judge.glyph_flag(0, (1, 1), t, t, judge.twin_strict(t, t, name), 12), "one letter")
+
     def test_the_authors_display_alignment_is_set(self):
         """a reading that is the author's own eqnarray* (align*, ...) compiles and reads exact, its & an alignment's and
         its cells maths (eqlists hs-stage-a2: 35 of 37 such readings were NOT_COMPILED, the maths mark's whatsit between
