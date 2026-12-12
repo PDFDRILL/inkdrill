@@ -496,6 +496,12 @@ thin-stroke miss, and an expected-failure test holds it open.
     - Measured: c57a p293's (13.9) with pdfdrill-bd's faithful \boxed reading goes from 2 rules missing to 0.
     - The 49 board jobs are byte-identical to 47326fc. Without the size floor, a 16 px glyph remnant on lib:5a5c76391c9c
       p4 had passed as a frame.
+  - **changed 2026-12-12 (eqlists, 2 multi-row T1 records): a rule one side's raster does not take for a rule.**
+    Each side is classified on its own raster, and rule_like's limits (and page_rules' maths test) can fall on either
+    side of a part of a pixel. `inkcmp rules` and its Python reference therefore report strokes (at least 6 px long,
+    2x as long as thick, at most 8 px thick); rule_like still decides what is a rule. A rule is neither missing nor
+    invented where the other side has that very stroke free of glyph ink (judge.same_stroke: both ends and the middle
+    height within 2 px, the thickness within 1). This can only remove rule findings; rules_a does not change.
   - **changed 2026-11-28 (coordinator, pdfdrill-51's held-out run, 96 born pages): faces with no twin, URW Gothic,
     and the setter's `\textsf`.**
     - On each page below, every glyph finding pairs the same letter, so these findings are shape differences
