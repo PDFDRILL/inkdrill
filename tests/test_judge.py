@@ -3369,12 +3369,13 @@ class RectsClass(unittest.TestCase):
     ROWS = 'b_6 = {} & \\left(a_{11} a_{22} - a_{12} a_{21}\\right) \\left(a_{11} a_{23} - a_{13} a_{21}\\right) \\left(a_{11} a_{32} - a_{12} a_{31}\\right) \\left(a_{11} a_{33} - a_{13} a_{31}\\right) \\\\ & \\cdot \\left(a_{11} a_{22} a_{33} - a_{11} a_{23} a_{32} - a_{12} a_{21} a_{33} + a_{12} a_{23} a_{31} + a_{13} a_{21} a_{32} - a_{13} a_{22} a_{31}\\right) \\\\ b_5 = {} & {-}6 a_{11}^5 a_{22}^2 a_{23}^{\\vphantom{1}} a_{32}^{\\vphantom{1}} a_{33}^2 + 6 a_{11}^5 a_{22}^{\\vphantom{1}} a_{23}^2 a_{32}^2 a_{33}^{\\vphantom{1}} + 8 a_{11}^4 a_{12}^{\\vphantom{1}} a_{21}^{\\vphantom{1}} a_{22}^{\\vphantom{1}} a_{23}^{\\vphantom{1}} a_{32}^{\\vphantom{1}} a_{33}^2 \\\\ & - 5 a_{11}^4 a_{12}^{\\vphantom{1}} a_{21}^{\\vphantom{1}} a_{23}^2 a_{32}^2 a_{33}^{\\vphantom{1}} + 5 a_{11}^4 a_{12}^{\\vphantom{1}} a_{22}^2 a_{23}^{\\vphantom{1}} a_{31}^{\\vphantom{1}} a_{33}^2 - 8 a_{11}^4 a_{12}^{\\vphantom{1}} a_{22}^{\\vphantom{1}} a_{23}^2 a_{31}^{\\vphantom{1}} a_{32}^{\\vphantom{1}} a_{33}^{\\vphantom{1}} \\\\ & + 5 a_{11}^4 a_{13}^{\\vphantom{1}} a_{21}^{\\vphantom{1}} a_{22}^2 a_{32}^{\\vphantom{1}} a_{33}^2 - 8 a_{11}^4 a_{13}^{\\vphantom{1}} a_{21}^{\\vphantom{1}} a_{22}^{\\vphantom{1}} a_{23}^{\\vphantom{1}} a_{32}^2 a_{33}^{\\vphantom{1}} + 8 a_{11}^4 a_{13}^{\\vphantom{1}} a_{22}^2 a_{23}^{\\vphantom{1}} a_{31}^{\\vphantom{1}} a_{32}^{\\vphantom{1}} a_{33}^{\\vphantom{1}} \\\\ & - 5 a_{11}^4 a_{13}^{\\vphantom{1}} a_{22}^{\\vphantom{1}} a_{23}^2 a_{31}^{\\vphantom{1}} a_{32}^2 - 2 a_{11}^3 a_{12}^2 a_{21}^2 a_{23}^{\\vphantom{1}} a_{32}^{\\vphantom{1}} a_{33}^2 - 6 a_{11}^3 a_{12}^2 a_{21}^{\\vphantom{1}} a_{22}^{\\vphantom{1}} a_{23}^{\\vphantom{1}} a_{31}^{\\vphantom{1}} a_{33}^2'
 
     def test_the_class_sets_the_rows(self):
-        eq = "\\begin{aligned}" + self.ROWS + "\\end{aligned}"
+        # alignedat: rows the judge leaves at the class's pitch; an aligned's take the page's (`page_geometry`)
+        eq = "\\begin{alignedat}{1}" + self.ROWS + "\\end{alignedat}"
         with tempfile.TemporaryDirectory(prefix="test-judge-rects-cls-", dir=os.environ.get("TMPDIR")) as d:
             with open(os.path.join(d, "page.tex"), "w") as fh:
                 fh.write("\\documentclass{amsart}\n\\usepackage{amsmath}\\pagestyle{empty}\n\\begin{document}\n"
-                         "{\\tiny\\begin{align*}" + eq.replace("\\begin{aligned}", "").replace(
-                             "\\end{aligned}", "") + "\\end{align*}}\n\\end{document}\n")
+                         "{\\tiny\\begin{align*}" + eq.replace("\\begin{alignedat}{1}", "").replace(
+                             "\\end{alignedat}", "") + "\\end{align*}}\n\\end{document}\n")
             subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
                            capture_output=True, check=True)
             pdf = os.path.join(d, "page.pdf")
@@ -3708,7 +3709,9 @@ class JudgePrintedRows(unittest.TestCase):
         self.assertEqual([c[0] for c in ra], ["a", "2", "b", "c", "d"])
         self.assertEqual([c[0] for c in rb], ["a", "2", "b", "c", "d"])
         self.assertIsNone(judge.printed_rows(a[:2], b[:2]), "one row: the x order")
-        self.assertIsNone(judge.printed_rows(a, b[:2] + [g("c", 0, 5, 30)]), "bands differ: the x order")
+        chained = judge.printed_rows(a, b[:2] + [g("c", 0, 5, 30)])     # a tall c chains the rows: cut at a's (`bands_at`)
+        self.assertEqual([c[0] for c in chained[1]], ["a", "b", "c"])
+        self.assertIsNone(judge.printed_rows(a, b + [g("e", 0, 40, 50)]), "2 bands against 3: the x order")
         big = [g("x", k, 0, 10) for k in range(10)] + [g("y", 0, 20, 30)]
         self.assertIsNone(judge.printed_rows(big, big[:3] + [g("y", 0, 20, 30)]), "10 against 3 glyphs: not the same row")
 
@@ -5913,6 +5916,38 @@ class JudgeMathSizes(unittest.TestCase):
             self.assertEqual(len(judge.cmex_sizes(os.path.join(d, "two.pdf"), 1)), 2)
             self.assertIn(judge.CMEX_SCALED, judge.font_preamble(os.path.join(d, "two.pdf"), 1)[1])
 
+    @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+    def test_a_line_of_maths_above_the_text_is_set_at_the_text_size(self):
+        """\\textbf in maths is at the text size: on a page with 9.5 pt text and 10 pt maths, a right
+        \\textbf{S}(x+y) set with its line at 10 pt was flagged (arxiv.2202.09464v1 p17)"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-mtext-") as d:
+            body = ("\\fontsize{9.5}{12}\\selectfont " + "Some words of the text stand here to carry its size. " * 6
+                    + "$" + "a_{1}+b_{n}+c_{i}+d_{2}+e+" * 4 + "f$ \\par ")
+            maths = "\\textbf{SMS}(x+y+z+u+v)=a+b+c+d"
+            pre = "\\usepackage{fix-cm}\\DeclareMathSizes{9.5}{10}{7}{5}\n"
+            page = body + "\\vspace{20pt}\\noindent $" + maths + "$"
+            _accent_case(d, "whole", page, "x", pre)                   # the page; then its last line alone as reading
+            pdf = os.path.join(d, "whole", "page.pdf")
+            ac = judge.chars(pdf, 1, 1)[0]
+            self.assertIsNotNone(judge.maths_over_text(ac))
+            y = max(c[2] for c in ac)
+            ln = [c for c in ac if abs(c[2] - y) < 2]
+            wpt, hpt = judge.page_size(pdf, 1)
+            reg = {"top_left_x": int(min(c[3] for c in ln) * 10) - 10, "top_left_y": int(min(c[4] for c in ln) * 10) - 10,
+                   "width": int((max(c[5] for c in ln) - min(c[3] for c in ln)) * 10) + 20,
+                   "height": int((max(c[6] for c in ln) - min(c[4] for c in ln)) * 10) + 20}
+            lj = os.path.join(d, "r.lines.json")
+            with open(lj, "w") as fh:
+                json.dump({"pages": [{"page": 1, "page_width": round(wpt * 10), "page_height": round(hpt * 10), "lines": [
+                    {"type": "math", "text": "\\[" + maths + "\\]", "region": reg}]}]}, fh)
+            out = io.StringIO()
+            os.makedirs(os.path.join(d, "w2"))
+            res = judge.judge(pdf, 1, lj, os.path.join(d, "w2"), out=out, route="glyph")
+            g = [x for x in out.getvalue().splitlines() if x.startswith("G ")]
+            self.assertEqual(len(g), len(ln), out.getvalue()[-600:])
+            self.assertEqual([x for x in g if x.split()[1:3] == ["L0", "S"] and int(x.split()[5]) > 20], [])
+            self.assertEqual(res["glyph"], 0, g)
+
     def test_maths_above_the_text_is_declared_at_its_own_size(self):
         # arxiv.2202.09464v1 p17: Palladio at 9.5 bp, CMMI10 at 9.963, scripts CMMI7 at 6.974
         g = lambda n, f, z: [("x", 0, 0, 0, 0, 1, 1, f, z)] * n
@@ -5952,6 +5987,95 @@ class JudgeMathSizes(unittest.TestCase):
             g = [ln for ln in out if ln.startswith("G ") and "CMEX10" in ln]
             self.assertEqual(len(g), 1, out)
             self.assertEqual((res["glyph"], g[0].split()[8]), (0, "0"), g)
+
+
+class JudgePageGeometry(unittest.TestCase):
+    """a display set at the page's own geometry (`page_geometry`): its \\tag at the region's right edge, its rows at the
+    page's pitch, not at TeX's in a 60 cm box (coordinator, 2026-12-12)"""
+
+    @staticmethod
+    def g(ch, x, y, size=10.0):
+        return (ch, x, y, x, y - 7, x + 5, y, "CMR10", size)
+
+    @staticmethod
+    def two_rows(tall, dy=0.0, pitch=10.0, dx=0.0):
+        """two rows of a..h, `pitch` apart, their letters' x interleaved, `tall` the quads' height; dx moves row 2"""
+        return sorted([(ch, 10.0 * i + r * (3 + dx), 100 + dy + r * pitch, 10.0 * i + r * (3 + dx),
+                        100 + dy + r * pitch - 0.7 * tall, 10.0 * i + 5 + r * (3 + dx),
+                        100 + dy + r * pitch + 0.3 * tall, "CMMI10", 10.0)
+                       for r, row in enumerate(("abcdefgh", "stuvwxyz")) for i, ch in enumerate(row)],
+                      key=lambda c: c[1])
+
+    def test_a_chained_side_is_cut_at_the_others_rows(self):
+        a = self.two_rows(9.0)
+        b = self.two_rows(12.0, dy=40.0, dx=-6.0)                     # taller quads chain; row 2 starts left of row 1
+        self.assertEqual((len(judge.bands(a)), len(judge.bands(b))), (2, 1))
+        self.assertGreater(len(judge.sequence_pairs(a, b)[1]), 0, "the x order leaves glyphs unpaired")
+        for ca, cb in ((a, b), (b, a)):                               # either side may be the one that chains
+            ra, rb, pairs, ua, ub, by_row = judge.choose_order(ca, cb)
+            self.assertEqual((len(pairs), len(ua), len(ub), by_row), (16, 0, 0, 1))
+            self.assertTrue(all(p[0] == q[0] for p, q in pairs))
+        self.assertIsNone(judge.printed_rows(b, b), "chained on both sides: no rows to cut at")
+        other = [("9",) + c[1:] for c in b]
+        self.assertIsNone(judge.printed_rows(a, other), "no equal character to carry the rows over")
+
+    def test_rows(self):
+        r = judge.display_rows
+        t = "\\[\\begin{aligned}a&=b\\\\[3pt]c&=\\sqrt{d\\\\e}\\\\\\end{aligned}\\]"
+        env, start, end, cuts = r(t)
+        self.assertEqual((env, [t[i:j] for i, j in cuts]), ("aligned", ["\\\\[3pt]"]))   # not in a group, not the last
+        self.assertIsNone(r("\\[\\begin{aligned}a&=\\begin{matrix}1\\\\2\\end{matrix}\\\\b\\end{aligned}\\]"), "nested")
+        self.assertIsNone(r("\\[\\begin{matrix}1\\\\2\\end{matrix}\\]"), "a matrix is no alignment")
+        self.assertIsNone(r("\\[\\begin{aligned}a&=b\\end{aligned}\\]"), "one row")
+
+    def test_baselines(self):
+        g, f = self.g, judge.row_baselines
+        rows = [g("=", 50, 100), g("=", 50, 118.3), g("=", 80, 118.35)]
+        frac = [g("a", 60, 93), g("b", 60, 107)]                       # a display fraction's, off the rows' baselines
+        self.assertEqual([round(y, 1) for y in f(rows + frac, 2, 10)], [100, 118.3])
+        self.assertIsNone(f(rows + frac, 3, 10), "two rows on the page, three in the reading")
+        self.assertEqual(f([g("a", 1, 100), g("b", 1, 115), g("n", 9, 118, 7)], 2, 10), [100, 115])   # no signs
+        self.assertIsNone(f([g("=", 1, 100), g("=", 1, 104)], 2, 10), "4 pt apart: no rows of 10 pt")
+
+    def test_the_tag_is_on_the_page(self):
+        g, f = self.g, judge.tag_on_page
+        tag = [g("(", 300, 100), g("1", 306, 100), g(")", 312, 100)]
+        self.assertTrue(f([g("x", 50, 100)] + tag))
+        self.assertTrue(f([g("x", 298, 80)] + tag), "another row may reach as far")
+        self.assertFalse(f([g("f", 294, 100)] + tag), "f(1)")
+        self.assertFalse(f([g("x", 50, 100)]))
+        t = "\\[x\\tag{1}\\]"
+        self.assertIn("\\inktagged{301.125pt}", judge.page_geometry(t, [g("x", 50, 100)] + tag, 10, 300))
+        self.assertEqual(judge.page_geometry(t, [g("x", 50, 100)], 10, 300), t)
+
+    @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+    def test_a_tagged_two_row_display(self):
+        # board lib:3fe71b4ef018 p328's (14.4.15): 6 glyphs unpaired on each side with the tag at 60 cm
+        rows = ("A &= -\\frac{1}{\\rho^{2}}(Q\\cos\\delta + NQ\\sin\\delta)c\\,dt\\\\ "
+                "&\\quad + \\frac{1-\\cos\\vartheta}{\\rho^{2}}Q\\biggl[-\\rho^{2}\\sin\\delta + 2r\\frac{Nh}{Mc}\\cos\\delta\\biggr]d\\phi")
+        with tempfile.TemporaryDirectory(prefix="test-judge-tag-") as d:
+            for name, read in (("star", "\\begin{align*}" + rows + "\\tag{14.4.15}\\end{align*}"),
+                               ("inner", "\\[\\begin{aligned}" + rows + "\\end{aligned}\\tag{14.4.15}\\]")):
+                res, out = _accent_case(d, name, read, read, "\\usepackage{amsmath}\n", "glyph", "math")
+                self.assertEqual((res["not_compiled"], res["unpaired_A"], res["unpaired_B"], res["glyph"]), (0, 0, 0, 0), out)
+                boxes = judge.chars(os.path.join(d, name, "w", "lines.pdf"), 1, 9)[-1]
+                self.assertLess(max(c[5] for c in boxes) - min(c[3] for c in boxes), 600, "the tag at the page's margin")
+
+    @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+    def test_rows_take_the_pages_pitch(self):
+        rows = "a &= b + c\\\\%s d &= \\tfrac{1}{2} + f\\\\%s g &= h + k"
+        with tempfile.TemporaryDirectory(prefix="test-judge-pitch-") as d:
+            page = "\\[\\begin{aligned}" + rows % ("[6pt]", "[1pt]") + "\\end{aligned}\\]"
+            for name, a, z in (("inner", "\\[\\begin{aligned}", "\\end{aligned}\\]"), ("star", "\\begin{align*}", "\\end{align*}")):
+                res, out = _accent_case(d, name, page, a + rows % ("", "") + z, "\\usepackage{amsmath}\n",
+                                        "glyph", "math")
+                self.assertEqual((res["not_compiled"], res["unpaired_A"], res["misplaced"], res["glyph"]), (0, 0, 0, 0), out)
+                ys = lambda cs: sorted({round(c[2], 1) for c in cs if c[0] == "="})
+                pa = ys(judge.chars(os.path.join(d, name, "page.pdf"), 1, 1)[0])
+                pb = ys(judge.chars(os.path.join(d, name, "w", "lines.pdf"), 1, 9)[-1])
+                self.assertEqual((len(pa), len(pb)), (3, 3), (pa, pb))
+                for k in (1, 2):
+                    self.assertAlmostEqual(pa[k] - pa[k - 1], pb[k] - pb[k - 1], delta=0.15)
 
 
 class JudgeMathTimeParens(unittest.TestCase):

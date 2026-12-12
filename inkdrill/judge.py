@@ -144,6 +144,15 @@ MATHMARK = ("\\newif\\ifinkmaths\\def\\inkoff{\\pdfcolorstack0 set{0 g 0 G}}\\de
             "\\inkalignenv{gather}\\inkalignenv{gather*}\\inkalignenv{multline}\\inkalignenv{multline*}"
             "\\inkalignenv{flalign}\\inkalignenv{flalign*}\\inkalignenv{alignat}\\inkalignenv{alignat*}}")
 INKOFF = "\\inkoff "
+#: a display at the page's own geometry (`page_geometry`; coordinator, 2026-12-12). \\inktagged{w}: flush left in the
+#: region's width w, its \\tag flush right and never on a line of its own (amsmath picks \\calc@shift@align when it is
+#: loaded, so its fleqn variant cannot be had for one line). \\inkpitch{p}: rows p apart, baseline to baseline,
+#: whatever their heights (up to 100 pt of overlap: amsmath's display alignments begin with \\vskip-\\lineskiplimit,
+#: which \\maxdimen overflows; the skip also keeps an align*'s first row clear of the snippet's top)
+GEOMETRY = ("\\makeatletter\\def\\inktagged#1{\\hsize#1\\linewidth#1\\columnwidth#1\\textwidth#1\\@fleqntrue\\@mathmargin0pt"
+            "\\def\\calc@shift@align{\\global\\let\\tag@shifts\\@empty\\begingroup\\loop\\ifnum\\row@>0 \\saveshift@0"
+            "\\advance\\row@\\m@ne\\repeat\\endgroup}}"
+            "\\def\\inkpitch#1{\\jot0pt\\baselineskip#1\\lineskiplimit-100pt\\lineskip0pt\\relax}\\makeatother")
 
 
 class MathsFont(str):
@@ -2589,6 +2598,96 @@ def scaled_design(font: str, size: float) -> bool:
 DIGIT_SCALED = r"Palladio|Palatino|pplr"
 
 
+ROW_ENV = re.compile(r"\\(begin|end)\{([A-Za-z]+\*?)\}")
+ROWS_INNER, ROWS_DISPLAY = ("aligned", "gathered", "split"), ("align", "align*", "gather", "gather*")
+#: the signs a display's rows are aligned at: one stands on every row's own baseline, not on a fraction's
+RELATION = set("=<>\u2264\u2265\u2248\u2261\u223c\u2243\u2245\u2192\u2208\u2282\u2286\u21d2\u21d4\u2260\u226a\u226b\u221d")
+
+
+def display_rows(t: str):
+    """(the environment, where its body starts and ends, its rows' \\\\ as (start, end, their [skip] in pt or None))
+    of a reading whose one row environment holds no other; None elsewhere. A nested one is left as it is: an array's
+    rows have \\baselineskip 0, and \\inkpitch's \\lineskiplimit would print them over each other"""
+    ms = list(ROW_ENV.finditer(t))
+    if len(ms) != 2 or ms[0][1] != "begin" or ms[1][1] != "end" or ms[0][2] != ms[1][2]:
+        return None
+    if ms[0][2] not in ROWS_INNER + ROWS_DISPLAY or re.search(r"\\(?:intertext|shortintertext|hline|substack)\b", t):
+        return None
+    cuts, depth, i, end = [], 0, ms[0].end(), ms[1].start()
+    while i < end:
+        if t.startswith("\\\\", i):
+            m = re.compile(r"\\\\\*?(?:\s*\[\s*(-?[\d.]+)\s*([a-z]+)\s*\])?").match(t, i, end)
+            if depth == 0:
+                cuts.append((i, m.end()))
+            i = m.end()
+        else:
+            depth += {"{": 1, "}": -1}.get(t[i], 0)
+            i += 2 if t[i] == "\\" else 1
+    if cuts and not t[cuts[-1][1]:end].strip():      # a last row's \\ starts no row
+        cuts.pop()
+    return (ms[0][2], ms[0].start(), ms[1].end(), cuts) if cuts else None
+
+
+def row_baselines(cs: list, n: int, size: float):
+    """the page's n row baselines (bp, top to bottom) under a display's glyphs `cs`, or None where they cannot be told:
+    the baselines of its full-size relation signs, else of all its full-size glyphs, where there are exactly n. A
+    display fraction's numerator and denominator have baselines of their own, so the signs are asked first"""
+    full = [c for c in cs if c[8] >= 0.95 * size]
+    for pool in ([c for c in full if html.unescape(c[0]) in RELATION], full):
+        ys = []
+        for y in sorted(c[2] for c in pool):
+            if not ys or y - ys[-1][-1] > 0.15 * size:
+                ys.append([y])
+            else:
+                ys[-1].append(y)
+        if len(ys) == n:
+            ys = [statistics.median(y) for y in ys]
+            if all(0.8 * size <= q - p <= 8 * size for p, q in zip(ys, ys[1:])):
+                return ys
+    return None
+
+
+def tag_on_page(cs: list) -> bool:
+    """whether a display's glyphs on the page end in its number: the rightmost is a ), and the glyphs back to its ( on
+    that baseline stand 0.8 em or more clear of the formula there. A region that leaves the number out gives no width
+    to set it at"""
+    if not cs:
+        return False
+    last = max(cs, key=lambda c: c[5])
+    if html.unescape(last[0]) != ")":
+        return False
+    row = sorted((c for c in cs if abs(c[2] - last[2]) < 0.15 * last[8]), key=lambda c: c[1], reverse=True)
+    k = next((k for k, c in enumerate(row) if html.unescape(c[0]) == "("), None)
+    if k is None:
+        return False
+    return all(row[k][3] - c[5] >= 0.8 * last[8] for c in row[k + 1:])
+
+
+def page_geometry(t: str, cs: list, size: float, width: float) -> str:
+    """a display's text set at the page's own geometry: its rows at the page's pitch, its \\tag at the region's right
+    edge (`width`, bp). TeX's own pitch and the snippet's 60 cm are the judge's, not the reading's: a right \\tag at
+    x 5769 stretched the line's extent threefold and left six of the formula's glyphs unpaired (board
+    lib:3fe71b4ef018 p328, its two rows joined in an align*), and rows 15.1 pt apart for the page's 18.3 misplaced a
+    right 4 (held-out lib:b5bb54d3f554 p163). `cs`: the page's glyphs in the region; `size`: the line's, bp"""
+    pt = lambda z: "%.3fpt" % (z * 72.27 / 72)
+    got = display_rows(t)
+    ys = row_baselines(cs, len(got[3]) + 1, size) if got else None
+    if ys:
+        env, start, end, cuts = got
+        steps = [q - p for p, q in zip(ys, ys[1:])]
+        least = min(steps)
+        body, at = "", start
+        for (i, j), d in zip(cuts, steps):
+            body += t[at:i] + "\\\\" + ("[%s]" % pt(d - least) if d - least > 0.005 else "[0pt]")
+            at = j
+        body += t[at:end]
+        body = "{\\inkpitch{%s}%s}" % (pt(least), body)   # in a group of its own: $$ appends its box before its own
+        t = t[:start] + body + t[end:]
+    if "\\tag" in t and tag_on_page(cs):
+        t = "{\\inktagged{%s}%s}" % (pt(width), t)
+    return t
+
+
 def maths_over_text(ac: list):
     """(the text size, bp as printed; the maths size) on a page whose CM maths letters stand 2 to 15% above its text,
     as \\DeclareMathSizes{9.5}{10}{7}{5} sets them (arxiv.2202.09464v1, arxiv.1906.03304: Palladio text at 9.5 bp,
@@ -2978,7 +3077,7 @@ def compile_group(jobs: list, pre: str, wd: str, passes: int = 12) -> tuple[str,
                      + BOLD_TT +
                      # \mathscr: RSFS, as a page that prints it sets it (board lib:b21e554b9232's rsfs10); it only
                      # declares the alphabet, a line without it is set as before (glyphdrill3-e4, 2026-11-26)
-                     "\\usepackage{mathrsfs}" + FIRSTCHAR + MATHMARK + "\n" + pre_run + "\n\\begin{document}\n" + "\n".join(body)
+                     "\\usepackage{mathrsfs}" + FIRSTCHAR + MATHMARK + GEOMETRY + "\n" + pre_run + "\n\\begin{document}\n" + "\n".join(body)
                      + "\n\\end{document}\n")
         env = None
         if PK_PRE in pre_run:                        # its map beside lines.tex; METAFONT's bitmaps in the job's folder
@@ -4325,6 +4424,26 @@ def spread(pairs: list) -> float:
     return sum(abs(a[2] - b[2] - dy) for a, b in pairs)
 
 
+def bands_at(rows: list, cs: list, other: list) -> list:
+    """the glyphs `other`, whose quads chain into one band, cut into bands where the other side's `rows` (the bands of
+    its glyphs `cs`) are: halfway between one row's lowest baseline and the next one's highest, carried over by the
+    vertical offset most of their equal characters share. Rows set at the page's own tight pitch (`page_geometry`)
+    chain on one side only, where two fonts' quads differ in height (held-out DKT05 p4 MathPix: 5 rows 9.96 bp apart,
+    cut on the page, one band in the reading: 22 / 22 unpaired in x order, 0 / 0 in row order)"""
+    ys = collections.defaultdict(list)
+    for c in other:
+        ys[c[0]].append(c[2])
+    votes = collections.Counter(round(c[2] - y, 1) for c in cs for y in ys.get(c[0], ()))
+    if not votes:
+        return []
+    dy = min(votes, key=lambda d: (-votes[d], abs(d), d))
+    cuts = [(max(c[2] for c in p) + min(c[2] for c in q)) / 2 for p, q in zip(rows, rows[1:])]
+    out = [[] for _ in rows]
+    for c in other:
+        out[sum(c[2] + dy > y for y in cuts)].append(c)
+    return [sorted(b, key=lambda c: c[1]) for b in out] if all(out) else []
+
+
 def printed_rows(ca: list, cb: list) -> tuple | None:
     """both sides in row order when the line is several printed rows: the same number of bands (>= 2) on both sides,
     band for band of similar size (glyph counts within 30 %, or 2). Sorted by x alone, rows interleave, and a print
@@ -4335,6 +4454,10 @@ def printed_rows(ca: list, cb: list) -> tuple | None:
     lib:1a36bfe66b9c p154 Gemma4 L3: a prime in the main band on the page and above it in the reading left the page's
     phi and the reading's, equal ink, unpaired)."""
     ra, rb = bands(ca), bands(cb)
+    if len(ra) > 1 and len(rb) == 1:
+        rb = bands_at(ra, ca, cb)
+    elif len(rb) > 1 and len(ra) == 1:
+        ra = bands_at(rb, cb, ca)
     if len(ra) < 2 or len(ra) != len(rb):
         return None
     if any(abs(len(x) - len(y)) > max(2, 0.3 * max(len(x), len(y))) for x, y in zip(ra, rb)):
@@ -4419,6 +4542,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     def inside(c, b):
         return b[0] <= (c[3] + c[5]) / 2 * S < b[2] and b[1] <= (c[4] + c[6]) / 2 * S < b[3]
 
+    lglyphs = []                                                   # per line: the page's glyphs in its region
     sizes, lfams, lpairs, lletters = [], [], [], []              # per line: its size, its glyphs' font names, its f pairs
     cgrid = collections.defaultdict(list)          # glyphs by the cell of their centre, in page order
     for ci, c in enumerate(ac):
@@ -4434,15 +4558,18 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         sizes.append(vote_size(cs, is_formula(ln), page_size_pt, mb))
         if mo and abs(sizes[-1] / mo[1] - 1) < 0.005:   # a line at the maths size above the text's is set at the text
             sizes[-1] = round(mo[0], 4)                 # size, its maths at the maths size (`maths_over_text`)
-        fs, fl = line_voters([ac[ci] for ci in near if inside(ac[ci], b)], is_formula(ln))
+        lglyphs.append([ac[ci] for ci in near if inside(ac[ci], b)])
+        fs, fl = line_voters(lglyphs[-1], is_formula(ln))
         lfams.append(fs)
         lletters.append(fl)
         lpairs.append(f_pairs([ac[ci] for ci in near if inside(ac[ci], b) and not re.search(MATHFONT, ac[ci][7])]))
     set_by = "pdflatex"
     own_group = {v: ownfont.group(k) for k, v in own_fams.items()}    # inkown2 -> FormataOTF
     texts = []
-    for ln, fs, fp, fl in zip(lv, lfams, lpairs, lletters):
+    for ln, fs, fp, fl, cs, sz in zip(lv, lfams, lpairs, lletters, lglyphs, sizes):
         t, lf = line_tex(ln), line_family(fs, fam, fl)
+        if ln.get("type") in ("math", "equation"):
+            t = page_geometry(t, cs, sz, ln["region"]["width"] * k / S)
         if own_fams:                                 # a line in one of the page's own faces: that face's family
             of = collections.Counter(own_fams.get(f.split("+")[-1]) for f in fs
                                      if not re.search(MATHFONT + r"|Symbol|Dingbat", f.split("+")[-1])).most_common(1)
