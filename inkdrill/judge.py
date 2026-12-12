@@ -3758,7 +3758,7 @@ def rule_ink(i, b, ca, cb, pairs, acrop, bpage, res, out, pad=1, tol=2, boxes=No
         dx, dy = offset_at((min(xs) + max(xs)) / 2, bar, bars)
         return [(round(x + dx), round(y + dy)) for x, y in comp]
     b_rules = [on_page(comp, bar) for comp, bar in zip(kept, bars)]
-    b_seen = None                                      # the rendered strokes, rules or not, on the page's frame
+    b_seen = None                                      # the rendered strokes that are no rules, on the page's frame
     b_map = {p for comp in b_rules for p in comp}
     near = lambda pts, x, y: any((x + ddx, y + ddy) in pts for ddx in range(-tol, tol + 1) for ddy in range(-tol, tol + 1))
     a_rules = ([c for c, touch in a_comps if touch <= 0.3 * len(c) and over_maths(c, mx_a)] if a_page is None
@@ -3774,10 +3774,11 @@ def rule_ink(i, b, ca, cb, pairs, acrop, bpage, res, out, pad=1, tol=2, boxes=No
             continue                                       # the partner of an accent measured on ink
         res["rules_a"] += 1
         if sum(1 for x, y in comp if near(b_map, x, y)) < 0.5 * len(comp):
-            if b_seen is None:
+            if b_seen is None:                         # a rendered rule is no witness: it has had its place above, and
+                ruled = {comp_box(c) for c in kept}    # one bar of the reading never answers for two of the page
                 b_seen = [comp_box(on_page(c, (x0, x1, (y0 + y1) / 2))) for c, touch in b_strokes
                           if touch <= 0.3 * len(c) and not glyph_piece(c, touch) and not in_dash(c)
-                          for x0, y0, x1, y1 in (comp_box(c),)]
+                          for x0, y0, x1, y1 in (comp_box(c),) if (x0, y0, x1, y1) not in ruled]
             if any(same_stroke(comp_box(comp), q) for q in b_seen):
                 continue
             res["rules_missing"] += 1

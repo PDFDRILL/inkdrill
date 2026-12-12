@@ -4989,6 +4989,23 @@ class JudgeRulePhase(unittest.TestCase):
                            res, io.StringIO(), up=1, display=True, a_page=[comp], a_seen=[bar])
             self.assertEqual((res["rules_a"], res["rules_missing"], res["rules_invented"]), (1, 1, 0), sign)
 
+    def test_a_rendered_rule_has_one_place(self):
+        # held-out lib:f0f0b38843de p2, \\frac{\\Gamma(\\frac{n+1}{2})}{..}: the inner bar goes with its numerator's row,
+        # the two parentheses, 15 px low. Seen a second time as a mere stroke it went with its own n+1, to the page's
+        # bar: there it explained that one too, and stayed invented 15 px below
+        S = judge.S
+        g = lambda t, x0, y0, y1, d, f="CMMI10": (t, x0 / S, (y1 + d) / S, x0 / S, (y0 + d) / S, (x0 + 20) / S, (y1 + d) / S, f, 9.96)
+        page = lambda d: [g("(", 60, 40, 80, d, "CMR10"), g(")", 260, 40, 80, d, "CMR10"), g("n", 110, 30, 55, 0),
+                          g("1", 160, 30, 55, 0, "CMR7"), g("x", 100, 110, 140, 0), g("y", 150, 110, 140, 0),
+                          g("z", 200, 110, 140, 0)]
+        ca, cb = page(15), page(0)
+        outer, inner = (50, 100, 300, 103), (100, 60, 200, 63)
+        self.assertEqual(self.rules(ca, cb, [outer, inner], [outer, inner]), (2, 1, 1))
+        self.assertEqual(self.rules(page(0), cb, [outer, inner], [outer, inner]), (2, 0, 0))
+        # two bars of the page, equally long, 15 px apart, and one in the reading: one of the two is missing. Each was
+        # explained by the same rendered bar, once in each of its places, and the reading came out exact (eqlists)
+        self.assertEqual(self.rules(ca, cb, [outer, inner, (100, 75, 200, 78)], [outer, inner]), (3, 1, 0))
+
 
 class JudgeMathTimeWildcards(unittest.TestCase):
     """MathTime Pro 2: the page's text is a glyph's code as a letter (D for =, . for (, ; for ,), so its glyphs are
