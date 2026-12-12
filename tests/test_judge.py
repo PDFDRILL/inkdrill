@@ -5896,17 +5896,49 @@ class JudgeMathSizes(unittest.TestCase):
     @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
     def test_scaled_cmex_is_cmex10(self):
         with tempfile.TemporaryDirectory(prefix="test-judge-cmex-") as d:
-            for name, opt in (("nine", "9pt"), ("ten", "10pt")):
+            for name, opt, more in (("nine", "9pt", ""), ("ten", "10pt", ""),
+                                    ("two", "9pt", "{\\large \\[ \\sum_{k=1}^n k \\]}")):
                 with open(os.path.join(d, name + ".tex"), "w") as fh:
                     # CMEX10 scaled to the maths size, as an older LaTeX printed the 9 pt pages (today's takes CMEX9)
                     fh.write("\\documentclass[%s]{extarticle}" % opt + judge.CMEX_SCALED
-                             + "\\pagestyle{empty}\\begin{document}Eine Summe \\[ \\sum_{k=1}^n k \\]\\end{document}\n")
+                             + "\\pagestyle{empty}\\begin{document}Eine Summe \\[ \\sum_{k=1}^n k \\]" + more
+                             + "\\end{document}\n")
                 subprocess.run(["pdflatex", "-interaction=nonstopmode", name + ".tex"], cwd=d, capture_output=True)
             if not os.path.exists(os.path.join(d, "nine.pdf")):
                 self.skipTest("needs extarticle")
             self.assertTrue(judge.scaled_cmex(os.path.join(d, "nine.pdf"), 1))
             self.assertFalse(judge.scaled_cmex(os.path.join(d, "ten.pdf"), 1))
-            self.assertIn(judge.CMEX_SCALED, judge.font_preamble(os.path.join(d, "nine.pdf"), 1)[1])
+            # at one size, the page's CMEX10 is fixed at it; at two, it scales with the maths
+            self.assertIn(judge.CMEX_FIXED % "9.000", judge.font_preamble(os.path.join(d, "nine.pdf"), 1)[1])
+            self.assertEqual(len(judge.cmex_sizes(os.path.join(d, "two.pdf"), 1)), 2)
+            self.assertIn(judge.CMEX_SCALED, judge.font_preamble(os.path.join(d, "two.pdf"), 1)[1])
+
+    def test_a_page_with_a_second_cmex_design_keeps_cmex_scaled(self):
+        # held-out sigma26-090 p28: CMEX10 at 10.91 bp in the body, CMEX9 at 8.97 in a footnote
+        st = '<font name="AB+CMEX10" size="10.9091"><char c="x"/><font name="CD+CMEX9" size="8.9664"><char c="y"/>'
+        old = judge.stext
+        try:
+            judge.stext = lambda pdf, pages: st
+            self.assertEqual(judge.cmex_sizes("p.pdf", 1), ["9.000", "10.950"])
+            judge.stext = lambda pdf, pages: st.split("<font name=\"CD")[0]
+            self.assertEqual(judge.cmex_sizes("p.pdf", 1), ["10.950"])
+        finally:
+            judge.stext = old
+
+    @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+    def test_a_cmex10_at_the_text_size_under_10_pt_maths_is_set_at_its_own_size(self):
+        """a page whose CMEX10 is at 9.5 bp while its maths letters are CMMI10 at 10 pt (arxiv.2202.09464v1 p7, a 9.5 bp
+        Palatino page): a correct display \\sum, its cmex scaled to the line's 10 pt, was flagged at solid 395"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-cmexfix-") as d:
+            line = "Eine Summe $\\displaystyle\\sum_{i=1}^{n} x_i$ hier."
+            pre = ("\\DeclareFontFamily{OMX}{cmexp}{}\\DeclareFontShape{OMX}{cmexp}{m}{n}{<-> sfixed * [9.5] cmex10}{}"
+                   "\\DeclareSymbolFont{largesymbols}{OMX}{cmexp}{m}{n}\n")      # cmex10 is preloaded at 10 pt
+            res, out = _accent_case(d, "fix", line, line.replace("$\\displaystyle", "\\(\\displaystyle").replace("x_i$", "x_i\\)"),
+                                    pre, "glyph")
+            self.assertEqual(judge.cmex_sizes(os.path.join(d, "fix", "page.pdf"), 1), ["9.500"])
+            g = [ln for ln in out if ln.startswith("G ") and "CMEX10" in ln]
+            self.assertEqual(len(g), 1, out)
+            self.assertEqual((res["glyph"], g[0].split()[8]), (0, "0"), g)
 
 
 class JudgeMathTimeParens(unittest.TestCase):

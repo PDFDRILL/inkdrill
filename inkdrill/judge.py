@@ -312,6 +312,11 @@ OT1_SC = r"\DeclareTextFontCommand{\textsc}{\fontencoding{OT1}\scshape}"
 #: there, other designs (held-out DKT05 p4, a 9 pt page: MathPix's correct \sum flagged at xor 127; lib:75d36b26d9b3
 #: p11: a \left( at xor 171 -> 4)
 CMEX_SCALED = r"\DeclareFontShape{OMX}{cmex}{m}{n}{<-> cmex10}{}"
+#: the page's CMEX10 at its one size, whatever the line's maths size: a page whose text is 9.5 bp Palatino and whose
+#: maths is CMMI10 at 10 pt prints its \sum in CMEX10 at 9.5 bp; scaled to the line's 10 pt, a correct display \sum
+#: was flagged at solid 395 (arxiv.2202.09464v1 p7, eqlists same-character near misses: 9 rectangles, \sum and
+#: \big brackets, on it and arxiv.1906.03304)
+CMEX_FIXED = r"\DeclareFontShape{OMX}{cmex}{m}{n}{<-> sfixed * [%s] cmex10}{}"
 EULERVM = r"\usepackage{eulervm}"
 #: a newtxmath page whose maths digits and operator names are Computer Modern's (an older newtxmath[libertine], as
 #: acmart loaded it: eqlists 2107.03771, CMR9/7/5 digits and CMR9 \\sin beside LibertineMathMI letters; set in
@@ -1138,7 +1143,8 @@ def font_preamble(pdf: str, page: int, standin: bool = False) -> tuple[str, str]
     if r"\usepackage{mathptmx}" in pre and times_parens(pdf, page):
         pre.append(MT_PARENS)
     if scaled_cmex(pdf, page):
-        pre.append(CMEX_SCALED)
+        one = cmex_sizes(pdf, page)
+        pre.append(CMEX_FIXED % one[0] if len(one) == 1 else CMEX_SCALED)
     if EULERVM in pre:
         pre.append(euler_sizes(pdf, page))
     return fam, "\n".join(x for x in pre if x)
@@ -1358,6 +1364,15 @@ def scaled_cmex(pdf: str, page: int) -> bool:
     """the page prints CMEX10 at a size other than 10 pt (stext's sizes are bp)"""
     return any(n.split("+")[-1] == "CMEX10" and abs(float(z) * 72.27 / 72 - 10) > .3
                for n, z in re.findall(r'<font name="([^"]*)" size="([^"]*)"', stext(pdf, str(page))))
+
+
+def cmex_sizes(pdf: str, page: int) -> list:
+    """the sizes, in pt to the thousandth, at which the page prints CMEX, any design: a page that also prints CMEX9 in
+    its 9 pt lines scales its CMEX with them (held-out sigma26-090 p28: its footnote's \\big( in CMEX9, set in CMEX10
+    fixed at the body's size, flagged)"""
+    return sorted({"%.3f" % (float(z) * 72.27 / 72)
+                   for n, z in re.findall(r'<font name="([^"]*)" size="([^"]*)"', stext(pdf, str(page)))
+                   if re.fullmatch(r"CMEX\d+", n.split("+")[-1])}, key=float)
 
 
 def euler_sizes(pdf: str, page: int) -> str:
