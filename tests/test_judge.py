@@ -250,6 +250,128 @@ class JudgeBornDigital(unittest.TestCase):
         self.assertEqual(judge.UP, 8)
 
 
+
+class JudgeDrawnArrow(unittest.TestCase):
+    """an arrow the page draws as a path is the reading's arrow glyph of that direction at that place, once
+    (arxiv.2002.06055 p42: numbers from its trace)"""
+    T = ' transform=".1 0 0 -.1 0 792">'
+
+    def page(self, x0=2926.0, x1=3060.49, tip=((3081.16, 6405.6), (3048.09, 6422.14), (3060.49, 6405.6),
+                                               (3048.09, 6389.07)), y=6405.6):
+        step = lambda k, p: '<%s x="%s" y="%s"/>' % (("moveto" if k == 0 else "lineto",) + tuple(p))
+        return ('<stroke_path linewidth="4.4807"' + self.T + step(0, (x0, y)) + step(1, (x1, y)) + "</stroke_path>\n"
+                + '<fill_path winding="nonzero"' + self.T + "".join(step(k, p) for k, p in enumerate(tip)) + "</fill_path>")
+
+    def test_found_with_its_direction(self):
+        ((way, tail, apex, y, kind),), other = judge.drawn_arrows(self.page())
+        self.assertEqual((kind, other), ("", []))
+        self.assertEqual((way, round(tail, 2), round(apex, 2), round(y, 2)), (1, 292.6, 308.12, 151.44))
+        left = ((3282.06, 4182.55), (3315.13, 4166.02), (3302.73, 4182.55), (3315.13, 4199.09))
+        ((way, tail, apex, y, kind),), _ = judge.drawn_arrows(self.page(3302.73, 3517.18, left, 4182.55))
+        self.assertEqual((way, round(tail, 2), round(apex, 2)), (-1, 351.72, 328.21))
+
+    def test_other_drawings_are_none(self):
+        far = tuple((x + 60, y) for x, y in ((3081.16, 6405.6), (3048.09, 6422.14), (3060.49, 6405.6), (3048.09, 6389.07)))
+        half = ((3081.16, 6405.6), (3048.09, 6422.14), (3060.49, 6405.6), (3048.09, 6400.0))
+        square = ((3060.0, 6395.6), (3080.0, 6395.6), (3080.0, 6415.6), (3060.0, 6415.6))
+        for tip in (far, half, square):
+            arrows, other = judge.drawn_arrows(self.page(tip=tip))
+            self.assertEqual((arrows, len(other)), ([], 2))             # and named as not compared
+        back = ((2905.33, 6405.6), (2938.4, 6422.14), (2926.0, 6405.6), (2938.4, 6389.07))
+        both = self.page() + self.page(tip=back).split("\n")[1]
+        self.assertEqual([a[4] for a in judge.drawn_arrows(both)[0]], ["two"])           # a tip at both ends
+        self.assertEqual(judge.drawn_arrows(self.page().split("\n")[0])[0], [])          # a bare line
+        bar = self.page() + '<stroke_path' + self.T + '<moveto x="2926" y="6390"/><lineto x="2926" y="6421.2"/></stroke_path>'
+        self.assertEqual([a[4] for a in judge.drawn_arrows(bar)[0]], ["tail"])           # a drawn \\mapsto
+        dashed = self.page().replace('linewidth="4.4807"', 'linewidth="4.4807" dash_phase="0" dash="2.99 2.99"')
+        self.assertEqual([a[4] for a in judge.drawn_arrows(dashed)[0]], ["dashed"])
+
+    def test_a_stroked_tip(self):
+        """tikz-cd's today: two curves through the tip's corner, the line ending 0.22 pt inside it"""
+        page = ('<stroke_path transform="1 0 0 -1 108.041 10.618"><moveto x="3.5198" y="0"/><lineto x="18.58237" y="0"/>'
+                '</stroke_path>\n<stroke_path transform="%s 126.84741 10.618"><moveto x="-2.32999" y="2.68843"/>'
+                '<curveto x1="-1.9043" y1="1.07535" x2="-.9557" y2=".31364" x3="0" y3="0"/><curveto x1="-.9557" '
+                'y1="-.31364" x2="-1.9043" y2="-1.07535" x3="-2.32999" y3="-2.68843"/></stroke_path>')
+        ((way, _, apex, y, kind),), other = judge.drawn_arrows(page % "1 0 0 -1")
+        self.assertEqual((way, round(apex, 3), y, kind, other), (1, 126.847, 10.618, "", []))
+        self.assertEqual(judge.drawn_arrows(page % "-1 0 0 1")[0], [])          # pointing back into the line
+
+    def test_both_drawn(self):
+        pairs, _ = self.line()
+        page, mine = self.ARROW[0], (1, 91.8, 106.5, 51.51, "")
+        self.assertEqual(judge.drawn_alike(pairs, [page], [mine]), ([], []))
+        self.assertEqual(judge.drawn_alike(pairs, [page], [mine, mine]), ([], [1]))        # one answers one
+        self.assertEqual(judge.drawn_alike(pairs, [page], []), ([0], []))
+        self.assertEqual(judge.drawn_alike(pairs, [], [mine]), ([], [0]))
+        for other in ((-1, 106.5, 91.8, 51.51, ""), (1, 91.8, 106.5, 48.5, ""), (1, 91.8, 106.5, 51.51, "dashed")):
+            self.assertEqual(judge.drawn_alike(pairs, [page], [other]), ([0], [0]))
+        self.assertEqual(judge.on_drawn(*self.line(("&#x2192;", 91.2, 8.3)), [page[:4] + ("tail",)])[1:], (0, []))
+
+    def test_what_is_not_compared_is_counted(self):
+        S = judge.S
+        region, bar = (0, 0, 100 * S, 100 * S), (10 * S, 20 * S - 1, 30 * S, 20 * S + 2)
+        flat, upright, out = (10, 20, 30, 20), (40, 10, 40, 30), (140, 10, 140, 30)
+        self.assertEqual(judge.uncompared([flat, upright, out], region, [bar]), 1)
+        self.assertEqual(judge.uncompared([flat, upright, out], region, []), 2)
+        frame = (-3, -3, -3, 103)                                        # a \\boxed frame's side, 3 pt outside
+        self.assertEqual(judge.uncompared([frame, (-9, -3, -9, 103)], region, []), 1)
+
+    def test_a_rule_drawn_as_an_image_is_counted(self):
+        """arxiv.1511.08771 (dvips): every rule of the page is an image mask of one pixel"""
+        mask = '<fill_image_mask transform=".48 0 -0 -24.48 249.228 96.712" colorspace="DeviceCMYK" color="0 0 0 1" width="1" height="1"/>'
+        (x0, y0, x1, y1), = judge.drawn_arrows(mask)[1]
+        self.assertEqual([round(v, 3) for v in (x0, y0, x1, y1)], [249.228, 72.232, 249.708, 96.712])
+        white = '<fill_path colorspace="DeviceGray" color="1" transform="1 0 0 1 0 0"><moveto x="0" y="0"/><lineto x="9" y="9"/></fill_path>'
+        self.assertEqual(judge.drawn_arrows(white), ([], []))
+
+    def test_a_shaft_is_no_rule(self):
+        x0, y, x1 = 292.6 * judge.S, round(152.19 * judge.S), 306.0 * judge.S
+        row = lambda dy: ([(x, y + dy) for x in range(round(x0), round(x1))], 0)
+        self.assertEqual(judge.not_shafts([row(0), row(12)], self.ARROW), [row(12)])
+
+    @staticmethod
+    def g(ch, x, w, y=154.68, top=7.0, low=2.0, size=9.96):
+        return (ch, x, y, x, y - top, x + w, y + low, "F", size)
+
+    def line(self, *between, dy=0.0):
+        """page ": 1 [drawn] B (", reading the same with `between`; the reading's frame is shifted"""
+        g = self.g
+        a = [g("1", 283.44, 5.0), g("B", 312.12, 6.6), g("(", 318.72, 4.4)]
+        b = [g("1", 83.4, 5.0, 54.0), g("B", 107.0, 6.6, 54.0), g("(", 113.6, 4.4, 54.0)]
+        ub = [g(ch, x, w, 54.0 + dy, 4.2, -0.9) for ch, x, w in between]
+        return list(zip(a, b)), ub
+
+    ARROW = [(1, 292.6, 308.116, 152.19, "")]
+
+    def test_takes_its_arrow_once(self):
+        pairs, ub = self.line(("&#x2192;", 91.2, 8.3))
+        self.assertEqual(judge.on_drawn(pairs, ub, self.ARROW), ([], 1, [0]))
+        pairs, ub = self.line(("&#x2192;", 91.2, 4.0), ("&#x2192;", 98.0, 4.0))
+        left, n, took = judge.on_drawn(pairs, ub, self.ARROW)
+        self.assertEqual((len(left), n, took), (1, 1, [0]))
+
+    def test_other_arrows_stay(self):
+        for ch in ("&#x2190;", "&#x21d2;", "&#x21a6;", "&#x2212;", "&#xfffd;"):
+            pairs, ub = self.line((ch, 91.2, 8.3))
+            self.assertEqual(judge.on_drawn(pairs, ub, self.ARROW), (ub, 0, []))
+
+    def test_another_place_stays(self):
+        pairs, ub = self.line(("&#x2192;", 118.5, 8.3))                 # after the bracket
+        self.assertEqual(judge.on_drawn(pairs, ub, self.ARROW), (ub, 0, []))
+        pairs, ub = self.line(("&#x2192;", 91.2, 8.3), dy=-3.5)         # a third of its size higher
+        self.assertEqual(judge.on_drawn(pairs, ub, self.ARROW), (ub, 0, []))
+
+    def test_a_long_arrows_shaft_goes_with_it(self):
+        for ch in ("&#x2212;", "&#xfffd;"):
+            pairs, ub = self.line((ch, 88.0, 8.3), ("&#x2192;", 94.4, 8.3))
+            if ch == "&#xfffd;":                                        # as flat as MnSymbol's
+                ub[0] = ub[0][:4] + (50.9, ub[0][5], 51.36) + ub[0][7:]
+            self.assertEqual(judge.on_drawn(pairs, ub, self.ARROW), ([], 2, [0]))
+        pairs, ub = self.line(("&#x2212;", 88.0, 5.0), ("&#x2192;", 95.8, 8.3))     # a minus of its own
+        self.assertEqual(judge.on_drawn(pairs, ub, self.ARROW), (ub[:1], 1, [0]))
+        pairs, ub = self.line(("&#xfffd;", 88.0, 8.3), ("&#x2192;", 94.4, 8.3))     # nameless and not flat
+        self.assertEqual(judge.on_drawn(pairs, ub, self.ARROW), (ub[:1], 1, [0]))
+
 if __name__ == "__main__":
     unittest.main()
 

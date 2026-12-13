@@ -587,6 +587,221 @@ EXT_FONT = re.compile(r"CMEX|MTEX|MT2EX|txex|BLEX|esint|LMMathExtension|cmex")
 STACKED = ("|", "&#x2016;")
 
 
+#: an arrow a page draws as a path (Xy-pic, TikZ), not as a glyph: the text of the arrow glyph of each direction, and the
+#: shaft pieces TeX joins to a long one (\\relbar: \\longrightarrow is a minus overlapping an arrow)
+ARROWS = {"\u2192": 1, "\u27f6": 1, "\u2190": -1, "\u27f5": -1}
+SHAFT = ("-", "\u2212")
+PATH = re.compile(r'<(stroke|fill)_path\b([^>]*)>(.*?)</\1_path>', re.S)
+IMAGE = re.compile(r'<fill_image(?:_mask)?\b[^>]*transform="([^"]+)"')
+STEP = re.compile(r'<(moveto|lineto|curveto|closepath)\b([^>]*)/>')
+
+
+def drawn_paths(text: str) -> list:
+    """[(kind, dashed, points in pt, curved)] of the paths of one page of `mutool trace`, white ones left out, and
+    of its images' corners: the points the pen goes through, a curve's end and not its controls"""
+    out = []
+    for kind, attr, body in PATH.findall(text):
+        m, ink = re.search(r'transform="([^"]+)"', attr), re.search(r' color="([^"]*)"', attr)
+        space = re.search(r'colorspace="([^"]*)"', attr)
+        if not m or (ink and space and "CMYK" not in space[1] and all(float(v) >= 1 for v in ink[1].split())):
+            continue
+        a, b, c, d, e, f = (float(v) for v in m[1].split())
+        pts, curved = [], False
+        for n, at in STEP.findall(body):
+            if n == "closepath":
+                continue
+            v = dict(re.findall(r'(\w+)="([^"]+)"', at))
+            x, y = (float(v["x3"]), float(v["y3"])) if n == "curveto" else (float(v["x"]), float(v["y"]))
+            curved = curved or n == "curveto"
+            pts.append((x * a + y * c + e, x * b + y * d + f))
+        if len(pts) > 1 and max(abs(u - w) for u, w in zip(pts[0], pts[-1])) < 1e-6:
+            pts.pop()
+        if pts:
+            out.append((kind, "dash=" in attr, pts, curved))
+    for t in IMAGE.findall(text):                     # dvips and Distiller draw a rule as an image of one pixel
+        a, b, c, d, e, f = (float(v) for v in t.split())
+        out.append(("image", False, [(e, f), (a + e, b + f), (a + c + e, b + d + f), (c + e, d + f)], False))
+    return out
+
+
+def drawn_arrows(text: str) -> tuple:
+    """(arrows, the boxes of the page's other paths) of one page of `mutool trace`. A horizontal arrow is (direction,
+    tail x, tip x, y, kind) in pt: a stroked straight line, and at one end of it a tip, filled or stroked -- two
+    corners as far above the line as below it, every other point on the line, the foremost beyond the line's end. The
+    page alone decides; no reading is looked at. A tip's design is not compared: 2002.06055 p42 prints a filled one of
+    4 corners, and its author's source sets a stroked one of two curves with today's tikz-cd. `kind`: "" a plain arrow,
+    else what makes it another one: "dashed", "tail" (a path at its other end: a drawn \\mapsto, a hook), "two" (a tip
+    at both ends, or two at one)"""
+    paths = drawn_paths(text)
+    box = lambda pts: (min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts))
+    boxes = [box(p[2]) for p in paths]
+    lines = [k for k, (kind, _, pts, curved) in enumerate(paths) if kind == "stroke" and len(pts) == 2 and not curved
+             and abs(pts[0][1] - pts[1][1]) <= 0.05 and abs(pts[0][0] - pts[1][0]) > 1]
+    out, used = [], set()
+    for n in lines:
+        x0, x1, y = boxes[n][0], boxes[n][2], paths[n][2][0][1]
+        tips, at = [], {1: set(), -1: set()}
+        for k, (_, _, pts, _) in enumerate(paths):
+            bx = boxes[k]
+            if k == n or bx[3] < y - 0.5 or bx[1] > y + 0.5 or bx[3] - bx[1] > 12 or bx[2] - bx[0] > 12:
+                continue
+            for way, end in ((1, x1), (-1, x0)):
+                if bx[0] - 1 <= end <= bx[2] + 1:
+                    at[way].add(k)
+            on = sorted(p[0] for p in pts if abs(p[1] - y) <= 0.1)
+            off = [p for p in pts if abs(p[1] - y) > 0.1]
+            if (len(off) != 2 or not on or abs(off[0][1] + off[1][1] - 2 * y) > 0.1
+                    or abs(off[0][0] - off[1][0]) > 0.1):
+                continue
+            wing = off[0][0]
+            for way, end, apex in ((1, x1, on[-1]), (-1, x0, on[0])):
+                # the line ends inside the tip: between its wings and its corner
+                if 0 < (apex - wing) * way <= 8 and (apex - end) * way >= -0.1 and (end - wing) * way >= -0.1:
+                    tips.append((way, apex, k))
+        if not tips:
+            continue
+        way, apex, _ = tips[0]
+        two = len(tips) > 1
+        tail = at[-way] - {t[2] for t in tips}
+        out.append((way, x0 if way > 0 else x1, apex, y, "two" if two else "tail" if tail else
+                    "dashed" if paths[n][1] else ""))
+        used |= {n} | {t[2] for t in tips} | tail
+    return out, [b for k, b in enumerate(boxes) if k not in used]
+
+
+def uncompared(others: list, region: tuple, rules: list) -> int:
+    """how many of a side's drawn paths (boxes in pt) in a region (px) neither the glyphs, the rules nor the arrows
+    compare: every one but the flat ones that lie on a rule (px boxes) of that side: a diagonal, a curve, a frame's
+    upright, a line the judge takes for no rule. A region is as tight as its glyphs, and a frame stands outside it
+    (arxiv.2006.07859 p1: 2 pt), so a path counts that comes within 4 pt of it: \\fboxsep and the line"""
+    n, pad = 0, 4 * S
+    for x0, y0, x1, y1 in others:
+        x0, y0, x1, y1 = (v * S for v in (x0, y0, x1, y1))
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        if x1 < region[0] - pad or x0 > region[2] + pad or y1 < region[1] - pad or y0 > region[3] + pad:
+            continue
+        if y1 - y0 <= 8 and any(r[0] - 2 <= cx <= r[2] + 2 and r[1] - 2 <= cy <= r[3] + 2 for r in rules):
+            continue
+        n += 1
+    return n
+
+
+def same_place(pairs: list, x0, x1, y, arrow: tuple, tol: float) -> bool:
+    """whether the rendered arrow from x0 to x1 at height y stands where the page draws `arrow`: no paired glyph of its
+    row is left of one and right of the other, the nearest on each side are the same, and it is as high over them (tol,
+    pt). A glyph is of the row if it comes within 0.4 of its size of the arrow's height on BOTH sides: a subscript whose
+    top passes that height by 0.05 pt on one raster only (arxiv.2002.06055 p270) must not be a neighbour there alone,
+    and an arrow shifted below the letters (its p23, 2103.01507 p294) touches none. A label on the arrow itself is on
+    neither side"""
+    _, tail, tip, ya, _ = arrow
+    ends = ((min(tail, tip), max(tail, tip), ya), (x0, x1, y))
+    near = {1: [], -1: []}
+    for pq in pairs:
+        way = []
+        for g, (a, b, h) in zip(pq, ends):
+            mid, pad = (g[3] + g[5]) / 2, 0.4 * (g[8] or 10.0)
+            if not g[4] - pad < h < g[6] + pad:
+                break
+            way.append(-1 if mid < a else 1 if mid > b else 0)
+        if len(way) < 2 or 0 in way:
+            continue
+        if way[0] != way[1]:
+            return False
+        near[way[0]].append(pq)
+    here = []
+    for way, row in near.items():
+        # the gap to the arrow: the same glyph is the nearest on both sides, or one as near (a sub- and a superscript)
+        gap = lambda pq, side: pq[side][3] if way > 0 else -pq[side][5]
+        if row:
+            # a subscript hangs as deep as its formula's other scripts make it (arxiv.2002.06055 p270: an F 1 pt deeper
+            # than the page's): only the row's full-size glyphs say where the arrow stands
+            full = max(max(p[0][8] or 10.0 for p in r) for r in near.values() if r)
+            row = [p for p in row if (p[0][8] or 10.0) >= 0.85 * full]
+        if row:
+            first = [min(row, key=lambda pq: gap(pq, side)) for side in (0, 1)]
+            if any(abs(gap(first[0], side) - gap(first[1], side)) > 1 for side in (0, 1)):
+                return False
+            here.append(first[1])
+    if not here:
+        return False
+    if all(abs((ya - p[0][2]) - (y - p[1][2])) <= tol for p in here):
+        return True
+    # between two lines of a cell, the page's 17.5 pt apart and the reading's 14.5 (arxiv.2103.01507 p34, p127: a
+    # reading does not state the pitch): as far between the lines next above and below it, the same on both sides
+    big = max(p[0][8] or 10.0 for p in here)
+    lines = [p for p in pairs if (p[0][8] or 10.0) >= 0.85 * big and abs(p[0][2] - ya) <= 2 * big]
+    over, under = ([p for p in lines if (p[0][2] <= ya) == up and (p[1][2] <= y) == up] for up in (True, False))
+    if not over or not under or len(over) + len(under) < len(lines):
+        return False
+    u, d = max(over, key=lambda p: p[0][2]), min(under, key=lambda p: p[0][2])
+    return abs((ya - u[0][2]) - (y - u[1][2]) * (d[0][2] - u[0][2]) / (d[1][2] - u[1][2])) <= tol
+
+
+def on_drawn(pairs: list, ub: list, drawn: list) -> tuple:
+    """(unpaired B without the arrows the page draws, the number of those glyphs, the drawn arrows they took). An unpaired
+    arrow glyph of the reading is the page's drawn arrow where it points the same way and stands at the same place
+    (same_place, within a quarter of its size in height). One drawn arrow answers for one arrow. Its length is not
+    compared: a drawn arrow has the length its author gave it. A minus TeX joined to the glyph (\\longrightarrow)
+    goes with it"""
+    left, gone, took = list(ub), 0, []
+    for g in ub:
+        way = ARROWS.get(html.unescape(g[0]))
+        if way is None:
+            continue
+        size = g[8] or 10.0
+        whole, grown = [g], True
+        while grown:
+            grown = False
+            for q in left:
+                # MnSymbol's shaft has no character: a nameless glyph as flat as a line
+                if ((html.unescape(q[0]) in SHAFT or q[0] == "&#xfffd;" and q[6] - q[4] <= 0.1 * size) and not
+                        any(q is w for w in whole) and abs(q[2] - g[2]) <= 0.05
+                        and any(q[3] < w[5] - 0.1 and q[5] > w[3] + 0.1 for w in whole)):
+                    whole.append(q)
+                    grown = True
+        x0, x1 = min(q[3] for q in whole), max(q[5] for q in whole)
+        for k, d in enumerate(drawn):                 # an arrow glyph is centred on TeX's maths axis
+            if d[0] == way and not d[4] and k not in took and same_place(pairs, x0, x1, g[2] - 0.25 * size, d, 0.25 * size):
+                took.append(k)
+                left = [q for q in left if not any(q is w for w in whole)]
+                gone += len(whole)
+                break
+    return left, gone, took
+
+
+def drawn_alike(pairs: list, page: list, reading: list) -> tuple:
+    """(the page's drawn arrows no drawn arrow of the reading answers, the reading's that answer none), as indices: one
+    answers one, the same way and kind, at the same place, within 1 pt in height (both are drawn: 2002.06055 p42's author
+    source lands on the page's own). Before, neither side's drawn arrows were compared with anything, and that line
+    read exact with its arrow reversed or gone"""
+    took, extra = set(), []
+    for n, (way, tail, tip, y, kind) in enumerate(reading):
+        k = next((k for k, d in enumerate(page) if k not in took and d[0] == way and d[4] == kind
+                  and same_place(pairs, min(tail, tip), max(tail, tip), y, d, 1.0)), None)
+        if k is None:
+            extra.append(n)
+        else:
+            took.add(k)
+    return [k for k in range(len(page)) if k not in took], extra
+
+
+def arrow_box(arrow: tuple) -> tuple:
+    """a drawn arrow's box in px of the 400 grid, its tip's height left out: where its shaft's ink is"""
+    _, tail, tip, y, _ = arrow
+    return min(tail, tip) * S, (y - 0.5) * S, max(tail, tip) * S, (y + 0.5) * S
+
+
+def not_shafts(comps: list, arrows: list) -> list:
+    """[(pixels, touch)] without the shafts of drawn arrows, which are compared as arrows and are no rules"""
+    boxes = [arrow_box(a) for a in arrows]
+    out = []
+    for comp, touch in comps:
+        x0, y0, x1, y1 = comp_box(comp)
+        if not any(x0 >= b[0] - 2 and x1 <= b[2] + 2 and b[1] <= (y0 + y1) / 2 <= b[3] for b in boxes):
+            out.append((comp, touch))
+    return out
+
+
 def stacked_pieces(pairs: list, ua: list, ub: list) -> tuple:
     """(unpaired A, unpaired B, (absorbed A, absorbed B)) without the pieces of a paired extensible bar: an unpaired | (or ‖) of an
     extension font stacked on a paired one of its side -- its x span overlapping by half, at most 1 pt above or below
@@ -3694,7 +3909,8 @@ DASHES = frozenset("-\u2010\u2011\u2012\u2013\u2014\u2212_") | {"&#x2010;", "&#x
 
 
 def rule_ink(i, b, ca, cb, pairs, acrop, bpage, res, out, pad=1, tol=2, boxes=None, glyphs=None, display=False,
-             up=UP, stage=None, inside_only=False, a_page=None, a_owner=None, tables=None, a_seen=None):
+             up=UP, stage=None, inside_only=False, a_page=None, a_owner=None, tables=None, a_seen=None,
+             shafts=(), kept_boxes=None):
     """Non-glyph ink of a formula line (rules, fraction bars, radical vincula), page against rendering.
     - page rules: the page's ink in the line box (+4 px) that none of the page's own glyph quads covers;
     - rendered rules: the snippet page's ink that no glyph covers, where a paired glyph's cover is its PARTNER's page
@@ -3772,6 +3988,7 @@ def rule_ink(i, b, ca, cb, pairs, acrop, bpage, res, out, pad=1, tol=2, boxes=No
         b_comps = stage("B", bcov, (0, 0, PW - 1, PH - 1))
     else:
         a_comps, b_comps = rule_pixels(acrop, bpage, up, acov, bcov, (xa, ya, xb, yb))
+    b_comps = not_shafts(b_comps, shafts)           # the reading's drawn arrows are compared as arrows
     b_strokes = b_comps
     if a_seen is None:
         a_seen = [comp_box(comp) for comp, touch in a_comps if touch <= 0.3 * len(comp)]
@@ -3810,6 +4027,8 @@ def rule_ink(i, b, ca, cb, pairs, acrop, bpage, res, out, pad=1, tol=2, boxes=No
         kept = page_rules([(comp, touch) for comp, touch in b_comps if not glyph_piece(comp, touch)
                            and not in_dash(comp)], gb,
                           (pw, ph, pb) if up == 1 else None, lt)   # (1511.08771 p2709's 8 overlines: 8 missing)
+    if kept_boxes is not None:
+        kept_boxes += [comp_box(c) for c in kept]
     bars = [(min(p[0] for p in c), max(p[0] for p in c) + 1, (min(p[1] for p in c) + max(p[1] for p in c) + 1) / 2)
             for c in kept]
 
@@ -4582,6 +4801,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     tr_a = spec_a.traced(pno, trace(a_pdf, pno, pno, spec_a.trace_text).get(pno, []))
     ac = spelled(variant_letters(identified(inkless(ac, tr_a), tr_a), tr_a), tr_a)
     ac = by_outline(ac)
+    drawn, other_a = drawn_arrows(spec_a.trace_text)
+    drawn_taken, drawn_b, other_b, arrow_lines = set(), {}, {}, {}
     ms = math_sizes(ac)                              # the page's maths sizes, after its packages' own
     if ms and fam != "unmapped":
         pre = pre + "\n" + ms if pre else ms
@@ -4796,10 +5017,12 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                   trace(bpdf, bo + 1, bo + len(lv), spec_b.trace_text))
     if spec_b:
         tr_b = side_b[1] if side_b else trace(bpdf, bo + 1, bo + len(lv), spec_b.trace_text)
+        for m in re.finditer(r'<page number="(\d+)".*?</page>', spec_b.trace_text, re.S):
+            drawn_b[int(m[1]) - bo - 1], other_b[int(m[1]) - bo - 1] = drawn_arrows(m[0])
         bc = [by_outline(spelled(identified(spec_b.chars(bo + n + 1, cs), t), t))
               for n, cs in enumerate(bc) for t in (spec_b.traced(bo + n + 1, tr_b.get(bo + n + 1, [])),)]
     res = collections.Counter(lines=0, glyphs=0, flagged=0, style=0, glyph=0, not_compiled=0, unpaired_A=0,
-                              unpaired_B=0, accents_on_ink=0, bars_on_ink=0, accents_folded=0, lines_flat=0, misplaced=0, misspaced=0, maths_style=0, wildcard=0, wildcard_flagged=0, unmappable=0, unmeasurable=0, letters_unnamed=0, rules_a=0,
+                              unpaired_B=0, arrows_drawn=0, arrows_a=0, arrows_b=0, drawn_other_a=0, drawn_other_b=0, accents_on_ink=0, bars_on_ink=0, accents_folded=0, lines_flat=0, misplaced=0, misspaced=0, maths_style=0, wildcard=0, wildcard_flagged=0, unmappable=0, unmeasurable=0, letters_unnamed=0, rules_a=0,
                               rules_missing=0, rules_invented=0, own_faces=len(own_fams), delimiter=0, maths_text=0)
     b_total = 0                                     # rendered glyphs of the lines that typeset
     # the faces set in the page's own programs: the header read the same whether the own-font route acted or not
@@ -4912,6 +5135,25 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         ua, ub, taken = stacked_pieces(pairs, ua, ub)
         res["bar_pieces_a"] += taken[0]
         res["bar_pieces_b"] += taken[1]
+        here = [k for k, (_, p, q, y, _) in enumerate(drawn) if k not in drawn_taken
+                and b[0] <= (p + q) / 2 * S <= b[2] and b[1] <= y * S <= b[3]]
+        there = drawn_b.get(i, []) if not u else []
+        if is_formula(ln) and not u and (here or there):
+            ub, n, took = on_drawn(pairs, ub, [drawn[k] for k in here])
+            res["arrows_drawn"] += n
+            res["arrows_a"] += len(here)
+            res["arrows_b"] += len(there) + len(took)
+            drawn_taken.update(here)
+            rest = [drawn[k] for n, k in enumerate(here) if n not in took]
+            lost, extra = drawn_alike(pairs, rest, there)
+            res["rules_a"] += len(here)              # drawn ink, counted as a rule is: one each in the denominator
+            res["rules_missing"] += len(lost)
+            res["rules_invented"] += len(extra)
+            adx, ady = b_to_a(pairs, ca, cb)
+            arrow_lines[i] = ["R L%d %s %d %d %d %d arrow" % ((i, what) + tuple(round(v) for v in box)) for what, box in
+                              [("missing", arrow_box(rest[k])) for k in lost]
+                              + [("invented", arrow_box((w, p + adx, q + adx, y + ady, kd)))
+                                 for w, p, q, y, kd in (there[k] for k in extra)]]
         res["unpaired_A"] += len(ua)
         res["unpaired_B"] += len(ub)
         # positions in the R lines' frame (the page at 400 dpi, px): the page glyph's quad box; a rendered glyph's
@@ -4997,7 +5239,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                          stage=collect(i), inside_only=rules_inside, a_page=[], a_seen=[])
         got = rules_job(reqs, wd)
         mt = mathpix_tables([lines_json] + list(peers or []), pno, pw_pt)
-        strokes = not_page_glyphs(got[0], ac)
+        strokes = not_shafts(not_page_glyphs(got[0], ac), drawn)
         a_seen = [comp_box(comp) for comp, touch in strokes if touch <= 0.3 * len(comp)]
         a_page = page_rules([(c, t) for c, t in strokes if rule_like(c)], ac, (aw, ah, ab),
                             None if mt is None else (lambda ra, rb: in_tables(mt, *comp_centre(ra))
@@ -5006,7 +5248,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
             stages[i] = (lambda i: lambda side, quads, reg: got[where[(i, side)]])(i)
         a_owner = [rule_owner(c, boxes, glyph_owners, rules_inside) for c in a_page]
     for i, ln, b, ca, cb, pairs, ulines in work:
-        for u in ulines:
+        for u in ulines + arrow_lines.get(i, []):
             print(u, file=out)
         if route == "glyph":
             for k, ((t, ax, ay, qx0, qy0, qx1, qy1, fa, *_), (tb, bx, by, _, _, _, _, fb, *_)) in enumerate(pairs):
@@ -5063,9 +5305,13 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                     print(f"E L{i} {t} {why}", file=out)
             if is_formula(ln) and pairs:
                 aw, ah, ab, _ = page400.get()
+                kept_b = []
                 rule_ink(i, b, ca, cb, pairs, (aw, ah, ab, 0, 0), bpages[i][:3], res, out, boxes=boxes,
                          glyphs=glyph_owners, display=ln.get("type") in ("math", "equation"), up=1, stage=stages[i],
-                         inside_only=rules_inside, a_page=a_page, a_owner=a_owner, tables=mt, a_seen=a_seen)
+                         inside_only=rules_inside, a_page=a_page, a_owner=a_owner, tables=mt, a_seen=a_seen,
+                         shafts=drawn_b.get(i, []), kept_boxes=kept_b)
+                res["drawn_other_a"] += uncompared(other_a, b, [comp_box(c) for c in a_page])
+                res["drawn_other_b"] += uncompared(other_b.get(i, []), (0, 0) + bpages[i][:2], kept_b)
             continue
         pw, ph, pb = pgm(bpdf, bo + i + 1, DPI * UP)
         mg = 240                                              # 30 px at 400 dpi: ink above a tight box (accents)
@@ -5122,7 +5368,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     # is paired with it; a bar's own pieces (`stacked_pieces`) are that bar
     res["a_unpaired"] = (len(ac) - (res["glyphs"] - res["accents_on_ink"] - res["bars_on_ink"] + res["accents_folded"])
                          - res["bar_pieces_a"])
-    res["b_unpaired"] = b_total - res["glyphs"] - res["bar_pieces_b"]   # a bar's pieces are the bar (stacked_pieces)
+    res["b_unpaired"] = b_total - res["glyphs"] - res["bar_pieces_b"] - res["arrows_drawn"]   # a bar's pieces are the bar (stacked_pieces)
     if standin:                                     # the page's glyphs in faces no family sets: JUDGE1 is integers
         res["unmapped_glyphs"] = sum(1 for c in ac if unmapped_face(c[7]))   # (rects, board_run read int)
         res["unmapped"] += 0

@@ -35,7 +35,9 @@ class=), since a class sets maths layout no preamble line shows: amsart's \\line
 not in CLASSES (one that loads fonts fights the judge's own: acmart), one TeX Live does not have, or one the
 row does not compile in, leaves it in article (with its packages, then without):
 `class_used` in rects.out.tsv says which. `letters_unnamed` counts the paired page letters no glyph name confirms:
-another letter read for one is held to the looser THRESHOLD (judge.twin_strict). `tex_errors` (last) holds the LaTeX errors of the compile that set the
+another letter read for one is held to the looser THRESHOLD (judge.twin_strict). `drawn` there says what of a drawing
+was compared (`drawn`): a residual of 0 covers the whole drawing only where its "other" counts are 0/0, or it is
+empty. `tex_errors` (last) holds the LaTeX errors of the compile that set the
 reading, " | "-joined (`tex_errors`), empty where it compiled clean.
 
 Each rectangle is a one-line reading of its page: a lines.json holding one `math` line whose region is the rectangle.
@@ -91,7 +93,7 @@ MACRO_REFUSED = re.compile(r"\\(?:write|immediate|openout|openin|read|input|incl
 ALPHABET = re.compile(r"\\DeclareMathAlphabet\{\\[A-Za-z]+\}(?:\{[A-Za-z0-9]+\}){4}")
 OUT_COLS = ("source", "doc", "page", "obj_id", "x0", "y0", "x1", "y1", "status", "residual", "glyph", "unpaired_A",
             "unpaired_B", "rules_missing", "rules_invented", "a_glyphs", "rules_a", "unmeasurable", "style", "crop",
-            "judge_out", "class_used", "letters_unnamed", "tex_errors")
+            "judge_out", "class_used", "letters_unnamed", "drawn", "tex_errors")
 DELIMITED = re.compile(r"^\s*(?:\$|\\\[|\\\(|\\begin\{(?:equation|align|gather|multline|eqnarray|displaymath)\*?\})")
 CROP_DPI = 200
 
@@ -169,6 +171,13 @@ def doc_class(r: dict) -> str:
                                                    text=True).stdout.strip():
         return ""
     return "%%class [%s]{%s}\n" % (m[1] or "", m[2])
+
+
+def drawn(c: dict) -> str:
+    """what of the rectangle's drawing was compared: "arrows P/R other P/R", page and reading: its horizontal arrows,
+    which are compared, and its other paths, which are not (`judge.uncompared`). "" where neither side draws"""
+    n = [c.get(k, 0) for k in ("arrows_a", "arrows_b", "drawn_other_a", "drawn_other_b")]
+    return "arrows %d/%d other %d/%d" % tuple(n) if any(n) else ""
 
 
 def tex_errors(judge_out: str) -> str:
@@ -321,7 +330,8 @@ def judge_rects(rects: str, wd: str) -> list[dict]:
                         a_glyphs=rect_glyphs(c) if c else "", rules_a=c.get("rules_a", ""),
                         unmeasurable=c.get("unmeasurable", ""), style=c.get("style", ""), crop=cp, judge_out=jo,
                         class_used=class_used(used.get(os.path.join(wd, "r%d" % n), "")),
-                        letters_unnamed=c.get("letters_unnamed", ""), tex_errors=tex_errors(jo)))
+                        letters_unnamed=c.get("letters_unnamed", ""), drawn=drawn(c) if c else "",
+                        tex_errors=tex_errors(jo)))
     with open(os.path.join(wd, "rects.out.tsv"), "w", encoding="utf-8") as fh:
         fh.write("\t".join(OUT_COLS) + "\n")
         for o in out:

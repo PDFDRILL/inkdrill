@@ -516,6 +516,18 @@ thin-stroke miss, and an expected-failure test holds it open.
     - `letters_unnamed` (JUDGE1, and a rects.out.tsv column before tex_errors) counts the paired page letters no name
       confirms: ligatures, numbered names, most Type 3 fonts. 0 says the stricter limit held for every letter of the
       record, not that every thin difference is seen.
+  - **changed 2026-12-13 (eqlists, 267 exact T1 records on pages with a drawing): drawn horizontal arrows are compared.**
+    An arrow a page draws as a path (tikz-cd, Xy-pic) was compared with nothing: arxiv.2002.06055 p42 read exact with
+    its arrow reversed or gone, and a correct \to was an unpaired glyph there. judge.drawn_arrows finds them on each side
+    alone: a stroked horizontal line with a tip at one end; its kind is plain, dashed, tail or two tips.
+    - One arrow answers for one: the same way and kind, at the same place among the paired glyphs (same_place). An arrow
+      glyph of the reading (\to, \longrightarrow) answers a plain drawn one. Length and tip design are not compared.
+    - A drawn arrow without its partner is `R missing` or `R invented` with a last field `arrow`, and counts in
+      rules_missing/rules_invented; each page arrow adds 1 to rules_a.
+    - JUDGE1: `arrows_a`, `arrows_b`, `arrows_drawn` (reading glyphs paired with drawn arrows), `drawn_other_a`,
+      `drawn_other_b` (paths compared with nothing: diagonals, curves, vertical arrows, frames).
+    - rects.out.tsv: `drawn` = "arrows P/R other P/R" (page/reading), after letters_unnamed. A residual of 0 covers the
+      whole drawing only where `other` is 0/0 or the cell is empty.
   - **changed 2026-11-28 (coordinator, pdfdrill-51's held-out run, 96 born pages): faces with no twin, URW Gothic,
     and the setter's `\textsf`.**
     - On each page below, every glyph finding pairs the same letter, so these findings are shape differences
