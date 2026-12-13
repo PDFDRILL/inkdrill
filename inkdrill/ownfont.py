@@ -25,6 +25,7 @@ import shutil
 import subprocess
 
 from . import kpse
+from . import tool
 
 #: the TFM of each face this process made: compile_group copies the ones its preamble names beside lines.tex
 TFM: dict = {}
@@ -73,7 +74,7 @@ def ligtable(tfm: str, afm: str | None = None) -> None:
     through tftopl, gains a LIGTABLE, and back through pltotf"""
     vec = encoding_vector()
     code = {n: i for i, n in enumerate(vec) if n != ".notdef"}
-    pl = subprocess.run(["tftopl", tfm], capture_output=True, text=True, timeout=60).stdout
+    pl = tool.run(["tftopl", tfm], made=(tfm,), capture_output=True, text=True, timeout=60).stdout
     if not pl:
         return
     have = {int(m[1], 8) for m in re.finditer(r"^\(CHARACTER O (\d+)", pl, re.M)}
@@ -106,7 +107,7 @@ def ligtable(tfm: str, afm: str | None = None) -> None:
     plf = tfm[:-4] + ".pl"
     with open(plf, "w", encoding="latin-1") as fh:
         fh.write(pl)
-    subprocess.run(["pltotf", plf, tfm], capture_output=True, text=True, timeout=60)
+    tool.run(["pltotf", plf, tfm], made=(tfm,), capture_output=True, text=True, timeout=60)
 
 
 def available() -> bool:
@@ -146,24 +147,25 @@ def make(src: str, face: str, mono: bool, cache: str, kern: str | None = None,
         more = []
         for k, (xs, xg) in enumerate(extra or []):
             sfd = os.path.join(cache, "%s-x%d.sfd" % (tag, k))
-            subprocess.run(["fontforge", "-quiet", "-lang=py", "-c", NAME_ONLY, os.path.abspath(xs), sfd,
+            tool.run(["fontforge", "-quiet", "-lang=py", "-c", NAME_ONLY, os.path.abspath(xs), sfd,
                             ",".join("%d:%d" % kv for kv in sorted((xg or {}).items()))],
-                           capture_output=True, text=True, timeout=120)
+                           made=(sfd,), capture_output=True, text=True, timeout=120)
             if os.path.exists(sfd):
                 more.append(sfd)
-        subprocess.run(["fontforge", "-quiet", "-lang=py", "-c", FONTFORGE, src, pfb, tag, names, ";".join(more)],
-                       capture_output=True, text=True, timeout=120)
+        tool.run(["fontforge", "-quiet", "-lang=py", "-c", FONTFORGE, src, pfb, tag, names, ";".join(more)],
+                       made=(pfb, afm), capture_output=True, text=True, timeout=120)
         if not (os.path.exists(pfb) and os.path.exists(afm)):
             return None
         ligatures(afm)
         if kern:
             kerning(afm, kern)
-        subprocess.run(["afm2tfm", afm, "-T", enc()[0], tfm], capture_output=True, text=True, cwd=cache, timeout=60)
+        tool.run(["afm2tfm", afm, "-T", enc()[0], tfm], made=(tfm,), capture_output=True, text=True, cwd=cache, timeout=60)
         if os.path.exists(tfm):
             ligtable(tfm, afm)
         # a TFM TeX refuses ("Bad metric (TFM) file": held-out DE102006022948B4 p1's ArialUnicodeMS) fails the whole
         # snippet: tftopl reads it first, and a face it refuses keeps the stand-in
-        if not os.path.exists(tfm) or subprocess.run(["tftopl", tfm], capture_output=True, timeout=60).returncode:
+        if not os.path.exists(tfm) or tool.run(["tftopl", tfm], made=(tfm,), capture_output=True,
+                                                 timeout=60).returncode:
             if os.path.exists(tfm):
                 os.remove(tfm)
             return None
@@ -496,8 +498,8 @@ def same_name_maps(names, program, cache: str) -> str:
         none = pfb + ".none"
         if not os.path.exists(pfb) and not os.path.exists(none):
             os.makedirs(cache, exist_ok=True)
-            r = subprocess.run(["fontforge", "-quiet", "-lang=py", "-c", SAME_NAME, os.path.abspath(src), mine, pfb],
-                               capture_output=True, text=True, timeout=120)
+            r = tool.run(["fontforge", "-quiet", "-lang=py", "-c", SAME_NAME, os.path.abspath(src), mine, pfb],
+                               made=(pfb,), capture_output=True, text=True, timeout=120)
             if not os.path.exists(pfb):
                 with open(none, "w") as fh:
                     fh.write(r.stdout + r.stderr)

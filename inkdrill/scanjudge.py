@@ -55,10 +55,10 @@ import os
 import re
 import statistics
 import shutil
-import subprocess
 import sys
 
 from . import nest, pnmio
+from . import tool
 
 DPI = 300
 #: the reading's snippet is rendered at twice the page's resolution: at 300 dpi the grey cut at 128 closes the small
@@ -82,7 +82,7 @@ def components(pgm: str, dpi: int = DPI) -> list:
 
 def render(pdf: str, prefix: str, first: int | None = None, dpi: int = DPI) -> list:
     args = ["pdftoppm", "-gray", "-r", str(dpi)] + (["-f", str(first), "-l", str(first)] if first else [])
-    subprocess.run(args + [pdf, prefix], check=True, capture_output=True)
+    tool.run(args + [pdf, prefix], check=True, capture_output=True)
     return sorted(glob.glob(prefix + "-*.pgm"), key=lambda p: int(re.search(r"-(\d+)\.pgm$", p)[1]))
 
 
@@ -406,7 +406,7 @@ def _swap_templates(wd: str) -> dict:
         with open(os.path.join(d, "t.tex"), "w") as fh:
             fh.write("\\documentclass[10pt]{article}\\usepackage[T1]{fontenc}\\pagestyle{empty}\\begin{document}"
                      "\\noindent t\\newpage\\noindent n\\end{document}\n")
-        subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "t.tex"], cwd=d,
+        tool.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "t.tex"], cwd=d,
                        capture_output=True, check=True)
         for ch, p in zip("tn", render(os.path.join(d, "t.pdf"), os.path.join(d, "tp"), dpi=SNIP_DPI)):
             m = pnmio.load_mask(p, dpi=SNIP_DPI)

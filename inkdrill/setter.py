@@ -28,9 +28,9 @@ import collections
 import html
 import os
 import re
-import subprocess
 
 from . import kpse
+from . import tool
 from . import charstring, type1
 
 LIGS = ("ffi", "ffl", "ff", "fi", "fl")
@@ -78,7 +78,7 @@ def agl() -> dict:
     global _AGL
     if _AGL is None:
         _AGL = {}
-        path = subprocess.run(["kpsewhich", "glyphlist.txt"], capture_output=True, text=True).stdout.strip()
+        path = tool.run(["kpsewhich", "glyphlist.txt"], capture_output=True, text=True).stdout.strip()
         if path:
             with open(path, encoding="latin-1") as fh:
                 for ln in fh:
@@ -143,7 +143,7 @@ def tex_type1(font: str) -> str | None:
     global _MAP
     if _MAP is None:
         _MAP = {}
-        p = subprocess.run(["kpsewhich", "pdftex.map"], capture_output=True, text=True).stdout.strip()
+        p = tool.run(["kpsewhich", "pdftex.map"], capture_output=True, text=True).stdout.strip()
         if p:
             for ln in open(p, encoding="latin-1"):
                 f = ln.split()

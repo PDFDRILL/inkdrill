@@ -77,6 +77,7 @@ import re
 import subprocess
 
 from . import judge
+from . import tool
 
 COLS = ("source", "doc", "page", "obj_id", "x0", "y0", "x1", "y1", "latex", "pdf")
 OPTIONAL = ("packages", "alphabets", "macros", "class", "exclude")
@@ -207,7 +208,7 @@ def doc_class(r: dict) -> str:
     # this does not read is set in article like any class not applied, and never fails its row: only an AMS class's
     # options reach TeX, and the author's may hold anything ("[1p,sort&compress]{elsarticle}": 1411.5002, 21 rows)
     m = CLASS.fullmatch(re.sub(r"\s*([,\[\]{}])\s*", r"\1", cell))
-    if not m or m[2] not in CLASSES or not subprocess.run(["kpsewhich", m[2] + ".cls"], capture_output=True,
+    if not m or m[2] not in CLASSES or not tool.run(["kpsewhich", m[2] + ".cls"], capture_output=True,
                                                    text=True).stdout.strip():
         return ""
     return "%%class [%s]{%s}\n" % (m[1] or "", m[2])
@@ -283,7 +284,7 @@ def crop(r: dict, path: str) -> None:
     x0, y0, x1, y1 = (float(r[k]) for k in ("x0", "y0", "x1", "y1"))
     k = CROP_DPI / 72
     X, Y = int(x0 * k), int(y0 * k)
-    subprocess.run(["pdftoppm", "-png", "-singlefile", "-r", str(CROP_DPI), "-f", r["page"], "-l", r["page"],
+    tool.run(["pdftoppm", "-png", "-singlefile", "-r", str(CROP_DPI), "-f", r["page"], "-l", r["page"],
                     "-x", str(X), "-y", str(Y), "-W", str(max(1, int(x1 * k + 1) - X)),
                     "-H", str(max(1, int(y1 * k + 1) - Y)), r["pdf"], path[:-4]], check=True, capture_output=True)
 
@@ -340,7 +341,7 @@ def judge_rects(rects: str, wd: str) -> list[dict]:
         lj = os.path.join(rw, "reading.lines.json")
         try:
             doc, extra = reading(r), packages(r)
-        except (OSError, ValueError, subprocess.CalledProcessError, TypeError) as e:   # its page cannot be read: this
+        except (OSError, ValueError, subprocess.CalledProcessError, TypeError, tool.ToolDied) as e:   # its page cannot be read: this
             bad[n] = "%s: %s" % (type(e).__name__, e)                                   # row fails, the others run
             continue
         with open(lj, "w", encoding="utf-8") as fh:
@@ -362,7 +363,7 @@ def judge_rects(rects: str, wd: str) -> list[dict]:
         cp = os.path.join(wd, "crops", "%d.png" % n)
         try:
             crop(r, cp)
-        except (OSError, subprocess.CalledProcessError):
+        except (OSError, subprocess.CalledProcessError, tool.ToolDied):
             cp = ""
         out.append(dict({k: r[k] for k in COLS[:8]}, status=st, residual=res, glyph=c.get("glyph", ""),
                         unpaired_A=c.get("unpaired_A", ""), unpaired_B=c.get("unpaired_B", ""),

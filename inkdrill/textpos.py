@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 import os
 import re
-import subprocess
+from . import tool
 
 DUMP_JS = r"""
 function hex(buf) {
@@ -337,9 +337,9 @@ def origins(pdf: str, first: int, last, wd: str, trace_text: str | None = None, 
         fh.write(DUMP_JS)
     if fontdir:
         os.makedirs(fontdir, exist_ok=True)
-    p = subprocess.run(["mutool", "run", js, os.path.abspath(pdf), str(first), str(-1 if last is None else last)]
+    p = tool.run(["mutool", "run", js, os.path.abspath(pdf), str(first), str(-1 if last is None else last)]
                        + ([os.path.abspath(fontdir)] if fontdir else []), capture_output=True, text=True)
-    tr = trace_text if trace_text is not None else subprocess.run(
+    tr = trace_text if trace_text is not None else tool.run(
         ["mutool", "trace", pdf, f"{first}-{'N' if last is None else last}"], capture_output=True, text=True).stdout
     traced, cur, M = {}, None, None
     for m in TRACE_G.finditer(tr):

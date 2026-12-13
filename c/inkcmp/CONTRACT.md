@@ -549,6 +549,10 @@ thin-stroke miss, and an expected-failure test holds it open.
     - \Rightarrow and \Longrightarrow answer a drawn double arrow, \twoheadrightarrow a two-headed one. A hook or
       \mapsto set as glyphs does not answer a drawn one: both sides are findings (known gap).
     - The path of a "tail" also counts in drawn_other_a/_b: one such end is not told from another.
+  - **changed 2026-12-13: a dead tool is no answer.** Where an external tool is killed by a signal or does not start,
+    the page's judge.out is `ERROR <tool> <cause>` and `STATUS NOT_JUDGED <tool> <cause>`, with no JUDGE1; --batch counts
+    `not_judged`, a --rects row is ERROR, a single run exits 3. An exit code a tool chose itself stays an answer.
+    Before, 51 fontforge calls that could not load a library left eight page-columns at STATUS OK.
   - **changed 2026-11-28 (coordinator, pdfdrill-51's held-out run, 96 born pages): faces with no twin, URW Gothic,
     and the setter's `\textsf`.**
     - On each page below, every glyph finding pairs the same letter, so these findings are shape differences

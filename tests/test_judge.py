@@ -2132,11 +2132,9 @@ class JudgePdflatexStopped(unittest.TestCase):
             self.assertEqual(got[1][0], {})
             self.assertTrue(os.path.exists(pdf))
 
-    def test_a_run_that_never_finishes_fails_every_line(self):
-        pages, got, _ = self.run_with(lambda n: n >= 2)
-        self.assertEqual(set(got[0][0]), {0, 1})
-        self.assertIn("pdflatex stopped", got[0][0][0])
-        self.assertIsNone(pages, "no stale PDF")
+    def test_a_run_killed_every_time_is_no_error_of_the_lines(self):
+        with self.assertRaisesRegex(judge.tool.ToolDied, "pdflatex killed by SIGKILL"):
+            self.run_with(lambda n: n >= 2)
 
 
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and shutil.which("kpsewhich"), "needs " + ", ".join(TOOLS))

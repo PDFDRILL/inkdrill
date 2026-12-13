@@ -29,6 +29,8 @@ OFF_THE_CLI_PATH = {
     "setter": "a text-only reading set in the page's own font program "
               "(bin/inkcmp-judge, through judge), not by pdflatex",
     "kpse": "kpsewhich asked once per name (bin/inkcmp-judge, through judge, ownfont and setter)",
+    "tool": "external tools run so that a dead one raises (bin/inkcmp-judge, through judge, rects, ownfont, setter, "
+            "kpse, textpos and scanjudge)",
     "ownfont": "the page's own text programs as pdflatex text faces "
                "(bin/inkcmp-judge, through judge)",
     "textpos": "the judge's glyph origins from the PDF's text operators "

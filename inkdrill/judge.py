@@ -51,7 +51,8 @@ them out of the denominator; a face difference there is still a style finding; l
 region has height or width 0, judged empty, their page glyphs left unpaired -- a reader's fault, counted apart so
 it shows, lib:d68e0271bd4d p334; own_faces: the page's faces set in its own font programs (ownfont), 0 where the
 stand-ins set it; the header line names them after "own:"), and
-`STATUS OK|OK_STANDIN|NOT_COMPILED|NO_TEXT`: a page with 0 paired glyphs has no residual. OK_STANDIN (FONT_UNMAPPED
+`STATUS OK|OK_STANDIN|NOT_COMPILED|NO_TEXT|NOT_JUDGED <tool> <cause>`: a page with 0 paired glyphs has no residual.
+NOT_JUDGED: an external tool was killed or did not start (inkdrill/tool.py), and nothing is said of the reading. OK_STANDIN (FONT_UNMAPPED
 and no number before 2026-12-11): most of the page's text glyphs are in a family TeX cannot set (e.g. a commercial
 font), so same-font XOR does not apply; the page is set in a stand-in family and its number measures the text, not
 the faces (`unmapped`, `unmapped_glyphs` in JUDGE1).
@@ -95,6 +96,7 @@ from . import kpse
 from . import ownfont
 from . import setter as setter_mod
 from . import textpos
+from . import tool
 
 DPI, UP = 400, 8
 S = DPI / 72
@@ -1079,7 +1081,7 @@ def stext(pdf: str, pages: str) -> str:
     key = (os.path.abspath(pdf), pages, os.stat(pdf).st_mtime_ns)
     if key not in _STEXT:
         f, _, l = pages.partition("-")
-        _STEXT[key] = uncut(subprocess.run(["mutool", "draw", "-F", "stext", "-o", "-", pdf, pages],
+        _STEXT[key] = uncut(tool.run(["mutool", "draw", "-F", "stext", "-o", "-", pdf, pages],
                                            capture_output=True, text=True, check=True).stdout,
                             pdf, int(f), int(l) if l and l != "N" else (int(f) if not l else None))
     return _STEXT[key]
@@ -1131,7 +1133,7 @@ def t1_text() -> dict:
     """T1 code -> its text in mutool's spelling (ASCII bare, else &#x..;), from the TeX tree's own tables:
     cm-super-t1.enc (code -> glyph name) and glyphtounicode.tex (name -> Unicode; fi -> f i)"""
     if not _T1:
-        enc = subprocess.run(["kpsewhich", "cm-super-t1.enc", "glyphtounicode.tex"], capture_output=True, text=True,
+        enc = tool.run(["kpsewhich", "cm-super-t1.enc", "glyphtounicode.tex"], capture_output=True, text=True,
                              check=True).stdout.split()
         with open(enc[0], encoding="latin-1") as fh:
             names = re.findall(r"^/([^\s\[]+)\s*$", re.sub(r"%.*", "", fh.read()), re.M)
@@ -1193,9 +1195,9 @@ def t1_bitmaps(pdf: str, names) -> bool:
         m = re.fullmatch(r"Type3 \((\d+) 0 R\)", n)
         if not m:
             continue
-        font = subprocess.run(["mutool", "show", pdf, m[1]], capture_output=True, text=True).stdout
+        font = tool.run(["mutool", "show", pdf, m[1]], capture_output=True, text=True).stdout
         e = re.search(r"/Encoding\s+(\d+)\s+0\s+R", font)
-        enc = subprocess.run(["mutool", "show", pdf, e[1]], capture_output=True, text=True).stdout if e else font
+        enc = tool.run(["mutool", "show", pdf, e[1]], capture_output=True, text=True).stdout if e else font
         d = re.search(r"/Differences\s*\[(.*?)\]", enc, re.S)
         if d:                                       # a code, then names that take it and the codes after it
             k = None
@@ -1212,7 +1214,7 @@ PK_FONTS = re.compile(r"(?:ec|tc)[a-z]+\d+$")
 
 def pk_map() -> str:
     """pdftex.map without the lines of the fonts PK_FONTS names (they are then set from PK)"""
-    src = subprocess.run(["kpsewhich", "pdftex.map"], capture_output=True, text=True, check=True).stdout.strip()
+    src = tool.run(["kpsewhich", "pdftex.map"], capture_output=True, text=True, check=True).stdout.strip()
     with open(src, encoding="latin-1") as fh:
         return "".join(ln for ln in fh if not PK_FONTS.match(ln.split(" ", 1)[0]))
 
@@ -1441,7 +1443,7 @@ def negative(pdf: str, page: int) -> bool:
     render of it is inverted (`pgm`), else its background read as ink, its bar was no page rule and the reading's
     right 1/(det A) bar counted invented. Decided once per page on the WHOLE page at 30 dpi: a crop can be mostly
     dark on an ordinary page (a black figure). A pdflatex snippet page is white and never one"""
-    out = subprocess.run(["pdftoppm", "-cropbox", "-r", "30", "-gray", "-hide-annotations", "-f", str(page), "-l",
+    out = tool.run(["pdftoppm", "-cropbox", "-r", "30", "-gray", "-hide-annotations", "-f", str(page), "-l",
                           str(page), "-singlefile", pdf], capture_output=True, check=True).stdout
     m = re.match(rb"P5\s+(\d+)\s+(\d+)\s+255\s", out)
     return dark_half(out[m.end():])
@@ -1455,7 +1457,7 @@ def pgm(pdf: str, page: int, dpi: int, crop: tuple | None = None) -> tuple[int, 
            "-f", str(page), "-l", str(page)]
     if crop:
         cmd += ["-x", str(crop[0]), "-y", str(crop[1]), "-W", str(crop[2]), "-H", str(crop[3])]
-    out = subprocess.run(cmd + ["-singlefile", pdf], capture_output=True, check=True).stdout
+    out = tool.run(cmd + ["-singlefile", pdf], capture_output=True, check=True).stdout
     m = re.match(rb"P5\s+(\d+)\s+(\d+)\s+255\s", out)
     grey = out[m.end():]
     return int(m[1]), int(m[2]), grey.translate(NEGATIVE) if negative(pdf, page) else grey
@@ -1463,7 +1465,7 @@ def pgm(pdf: str, page: int, dpi: int, crop: tuple | None = None) -> tuple[int, 
 
 def page_size(pdf: str, page: int) -> tuple[float, float]:
     """CropBox width and height in pt (the frame poppler renders and MathPix measures)"""
-    x = subprocess.run(["pdfinfo", "-box", "-f", str(page), "-l", str(page), pdf], capture_output=True, text=True,
+    x = tool.run(["pdfinfo", "-box", "-f", str(page), "-l", str(page), pdf], capture_output=True, text=True,
                        check=True).stdout
     m = re.search(rf"Page\s+{page} CropBox:\s+([\d.\-]+)\s+([\d.\-]+)\s+([\d.\-]+)\s+([\d.\-]+)", x)
     return float(m[3]) - float(m[1]), float(m[4]) - float(m[2])
@@ -1549,7 +1551,7 @@ def letter_boxes(path: str) -> dict:
         code = ("import fontforge, sys\nf = fontforge.open(sys.argv[1])\n"
                 "print(' '.join('%s:%d,%d' % (g, f[g].boundingBox()[0], f[g].boundingBox()[2]) "
                 "for g in 'CDrmxBEn' if g in f and f[g].isWorthOutputting()))")
-        out = subprocess.run(["fontforge", "-lang=py", "-c", code, path], capture_output=True, text=True,
+        out = tool.run(["fontforge", "-lang=py", "-c", code, path], capture_output=True, text=True,
                              timeout=120).stdout.split()
         _BOXES[path] = {w.split(":")[0]: tuple(int(v) for v in w.split(":")[1].split(",")) for w in out if ":" in w}
     return _BOXES[path]
@@ -1578,13 +1580,13 @@ def maths_copy(tag: str) -> str | None:
         return None
     dst = os.path.join(os.path.dirname(src), mtag + ".tfm")
     if not os.path.exists(dst):
-        pl = subprocess.run(["tftopl", src], capture_output=True, text=True, timeout=60).stdout
+        pl = tool.run(["tftopl", src], capture_output=True, text=True, timeout=60).stdout
         pl = re.sub(r"\(LIGTABLE\n(?:   .*\n)*   \)\n", "", pl)
         pl = re.sub(r"\(BOUNDARYCHAR [^)]*\)\n", "", pl)
         plf = dst[:-4] + ".pl"
         with open(plf, "w") as fh:
             fh.write(pl)
-        if subprocess.run(["pltotf", plf, dst], capture_output=True, text=True, timeout=60).returncode:
+        if tool.run(["pltotf", plf, dst], capture_output=True, text=True, timeout=60).returncode:
             return None
     ownfont.TFM[mtag] = dst
     return mtag
@@ -1685,7 +1687,7 @@ def euler_sizes(pdf: str, page: int) -> str:
 
 
 def trace_text(pdf: str, first: int, last) -> str:
-    return uncut(subprocess.run(["mutool", "trace", pdf, f"{first}-{'N' if last is None else last}"],
+    return uncut(tool.run(["mutool", "trace", pdf, f"{first}-{'N' if last is None else last}"],
                                 capture_output=True, text=True, check=True).stdout, pdf, first, last)
 
 
@@ -1703,7 +1705,7 @@ def full_names(pdf: str, first: int, last) -> dict:
     key = (os.path.abspath(pdf), first, last)
     if key not in _FULL:
         args = ["pdffonts", "-f", str(first)] + (["-l", str(last)] if last is not None else [])
-        lines = subprocess.run(args + [pdf], capture_output=True, text=True).stdout.splitlines()[2:]
+        lines = tool.run(args + [pdf], capture_output=True, text=True).stdout.splitlines()[2:]
         # a Type 0 font's BaseFont ends in its CMap, which no glyph's face is read from: SourceSansPro-SemiboldIt-
         # Identity-H, read in full, lost its italic (held-out lib:265db6b0a169 p110: three style findings became
         # glyph findings)
@@ -1843,7 +1845,7 @@ def pgms(pdf: str, pages: list, dpi: int, wd: str) -> dict:
     for lo, hi in [(pages[0], pages[-1])] if pages else []:   # one call over the range: poppler's start-up costs
         want = set(pages)                                     # more than the small snippet pages between
         pre = os.path.join(wd, f"b{lo}")
-        subprocess.run(["pdftoppm", "-cropbox", "-r", str(dpi), "-gray", "-aa", "no", "-aaVector", "no",
+        tool.run(["pdftoppm", "-cropbox", "-r", str(dpi), "-gray", "-aa", "no", "-aaVector", "no",
                         "-hide-annotations", "-f", str(lo), "-l", str(hi), pdf, pre], capture_output=True, check=True)
         for f in os.listdir(wd):
             m = re.fullmatch(rf"b{lo}-0*(\d+)\.pgm", f)
@@ -1914,7 +1916,7 @@ def type3_names(pdf: str, page: int | None) -> set:
     is left out): poppler draws their glyphs from its glyph cache at the floor of the device origin. page None: the
     whole document's"""
     rng = [] if page is None else ["-f", str(page), "-l", str(page)]
-    out = subprocess.run(["pdffonts"] + rng + [pdf], capture_output=True, text=True).stdout
+    out = tool.run(["pdffonts"] + rng + [pdf], capture_output=True, text=True).stdout
     kinds = collections.defaultdict(set)
     for ln in out.splitlines()[2:]:
         m = re.match(r"(\S+)\s+(Type 3|Type 1C|Type 1|TrueType|CID \S+(?: \S+)?)\s", ln)
@@ -2380,7 +2382,7 @@ class Fonts:
     def __init__(self, pdf: str, wd: str, base: int = 0, extract: bool = True):
         os.makedirs(wd, exist_ok=True)
         if extract:                                   # else Spec's `mutool run` wrote them
-            subprocess.run(["mutool", "extract", os.path.abspath(pdf)], cwd=wd, capture_output=True)
+            tool.run(["mutool", "extract", os.path.abspath(pdf)], cwd=wd, capture_output=True)
         self.files = sorted(os.path.join(wd, f) for f in os.listdir(wd) if f.endswith((".pfa", ".pfb", ".cff")))
         self.base = base
         self.names = {base + i: font_name(f) for i, f in enumerate(self.files)}
@@ -2457,7 +2459,7 @@ def glyph_job(fonts: list, pairs: list, page_pgm: str | None, pagebs: list = (),
         for ad in (more[0] if more else ()):
             job.append(f"add {ad[0]} {place(ad[1:])}")
     job.append("end")
-    p = subprocess.run([INKCMP, "glyphs"], input="\n".join(job) + "\n", capture_output=True, text=True)
+    p = tool.run([INKCMP, "glyphs"], input="\n".join(job) + "\n", capture_output=True, text=True)
     if p.returncode:
         raise RuntimeError("inkcmp glyphs: " + p.stderr.strip())
     res = []
@@ -3344,7 +3346,7 @@ PDFLATEX_RETRIES = 2
 
 def page_texts(pdf: str) -> list[str]:
     """each page's text (pdftotext), in page order"""
-    p = subprocess.run(["pdftotext", "-enc", "UTF-8", pdf, "-"], capture_output=True, text=True, errors="replace")
+    p = tool.run(["pdftotext", "-enc", "UTF-8", pdf, "-"], capture_output=True, text=True, errors="replace")
     return p.stdout.split("\f")
 
 
@@ -3495,6 +3497,8 @@ def compile_group(jobs: list, pre: str, wd: str, passes: int = 12) -> tuple[str,
                 stopped = None
                 break
             stopped = "pdflatex stopped before its end (exit %s)" % r.returncode
+        if stopped and stopped != "pdflatex timed out":
+            tool.check(["pdflatex"], r.returncode, r.stdout, (pdf,))      # killed each time: no line of it is at fault
         if stopped:
             for j, (texts, _) in enumerate(jobs):
                 failed[j].update({i: stopped for i in range(len(texts))})
@@ -3772,7 +3776,7 @@ def rules_job(requests: list, wd: str) -> list:
         job.append("job %d %d %d %d" % reg)
         job += ["quad %r %r %r %r" % tuple(q) for q in quads]
     job.append("end")
-    p = subprocess.run([INKCMP, "rules"], input="\n".join(job) + "\n", capture_output=True, text=True)
+    p = tool.run([INKCMP, "rules"], input="\n".join(job) + "\n", capture_output=True, text=True)
     if p.returncode:
         raise RuntimeError("inkcmp rules: " + p.stderr.strip())
     out, cur, comp = [], None, None
@@ -5525,6 +5529,11 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     return res
 
 
+def not_judged(e: tool.ToolDied) -> str:
+    """the whole judge.out of a page a tool died on: no JUDGE1, so no residual, and never STATUS OK"""
+    return "ERROR %s\nSTATUS NOT_JUDGED %s\n" % (e, e)
+
+
 class _Need(Exception):
     """judge_batch's first pass: the page's lines are known, stop before setting them"""
 
@@ -5580,6 +5589,9 @@ def judge_batch(jobs: list, route: str = "render", bwd: str | None = None, sette
                   rules_inside=rules_inside, extra_pre=xp)
         except _Need:
             raise
+        except tool.ToolDied as e:                   # what was printed before it died is no judgement of this page
+            buf = io.StringIO(not_judged(e))
+            stats["not_judged"] += 1
         except Exception:
             import traceback
             err = traceback.format_exc()
@@ -5608,9 +5620,13 @@ def judge_batch(jobs: list, route: str = "render", bwd: str | None = None, sette
         for g, (pre, js) in enumerate(groups.items()):
             gwd = os.path.join(bwd, "group-%d" % g)
             os.makedirs(gwd, exist_ok=True)
-            pdf, got = compile_group([reqs[j][:2] for j in js], pre, gwd)
+            try:
+                pdf, got = compile_group([reqs[j][:2] for j in js], pre, gwd)
+            except tool.ToolDied:                    # page by page: a tool that is still dead names itself there
+                stats["groups_tool_died"] += 1
+                continue
             want = sum(len(reqs[j][0]) for j in js) + (got[0][2] if got else 0)   # + the fonts' page
-            info = subprocess.run(["pdfinfo", pdf], capture_output=True, text=True).stdout if os.path.exists(pdf) else ""
+            info = tool.run(["pdfinfo", pdf], capture_output=True, text=True).stdout if os.path.exists(pdf) else ""
             m = re.search(r"Pages:\s+(\d+)", info)
             if not m or int(m[1]) != want:           # one page's fatal error took the group down: page by page
                 stats["groups_set_again"] += 1
@@ -5691,12 +5707,21 @@ def main(argv=None) -> int:
         print(__doc__.strip().splitlines()[2].strip(), file=sys.stderr)
         return 2
     a_pdf, pno, lj = argv[0], int(argv[1]), argv[2]
-    if wd:
-        os.makedirs(wd, exist_ok=True)
-        judge(a_pdf, pno, lj, wd, route=route, setter=use_setter, peers=peers)
-    else:
-        with tempfile.TemporaryDirectory(prefix="inkcmp-judge-") as d:
-            judge(a_pdf, pno, lj, d, route=route, setter=use_setter, peers=peers)
+    buf = io.StringIO()
+    try:
+        if wd:
+            os.makedirs(wd, exist_ok=True)
+            judge(a_pdf, pno, lj, wd, out=buf, route=route, setter=use_setter, peers=peers)
+        else:
+            with tempfile.TemporaryDirectory(prefix="inkcmp-judge-") as d:
+                judge(a_pdf, pno, lj, d, out=buf, route=route, setter=use_setter, peers=peers)
+    except tool.ToolDied as e:
+        print(not_judged(e), end="")
+        return 3
+    except BaseException:                           # any other error: what was printed before it, as ever
+        print(buf.getvalue(), end="")
+        raise
+    print(buf.getvalue(), end="")
     return 0
 
 

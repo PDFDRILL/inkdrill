@@ -6,10 +6,10 @@ judge runs, so each answer is kept."""
 from __future__ import annotations
 
 import functools
-import subprocess
+from . import tool
 
 
 @functools.lru_cache(maxsize=4096)
 def which(*names: str) -> str:
     """kpsewhich's stdout for these names, as the command prints it"""
-    return subprocess.run(["kpsewhich", *names], capture_output=True, text=True).stdout
+    return tool.run(["kpsewhich", *names], capture_output=True, text=True).stdout
