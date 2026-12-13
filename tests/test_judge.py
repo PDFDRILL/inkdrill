@@ -609,6 +609,84 @@ class JudgeMathSymbols(unittest.TestCase):
 
 
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+class JudgeMarkOwners(unittest.TestCase):
+    """a mark belongs to the line its base belongs to, also where no line judged holds the base (eqlists 2026-12-13:
+    t-498aaef25ecbb8d5, a right reading 0.0323 from 9bb11e3 on)"""
+    BOX = (100, 300, 900, 380)
+
+    @staticmethod
+    def g(t, x, base, w=20, up=26, down=8, size=9.96, font="CMMI10", at=None):
+        """a glyph in px of the 400 grid: text, left edge, baseline, width, its quad's reach over and under it"""
+        S = judge.S
+        return (t, (x if at is None else at) / S, base / S, x / S, (base - up) / S, (x + w) / S, (base + down) / S, font, size)
+
+    def own(self, *cs, boxes=None):
+        o = judge.line_owners(list(cs), [self.BOX] if boxes is None else boxes, 1.6)
+        return [o.get(k) for k in range(len(cs))]
+
+    def test_a_stroke_of_the_line_above(self):
+        # arxiv.2409.02789v2 p3: "For i \\neq j" ends 30 px over the display, whose C stands under the stroke
+        stroke = self.g("&#x338;", 400, 280, w=1, up=40, down=12, font="CMSY10")
+        sign, under = self.g("=", 400, 280, w=40, font="CMR10"), self.g("C", 395, 352, w=36, up=38)
+        self.assertEqual(self.own(stroke, sign, under), [None, None, 0])
+        # without its sign it is still no accent of the C
+        self.assertEqual(self.own(stroke, under), [None, 0])
+        # the line above judged too: the stroke is that line's
+        self.assertEqual(self.own(stroke, sign, under, boxes=[self.BOX, (100, 240, 900, 292)]), [1, 1, 0])
+
+    def test_a_stroke_of_the_line_below(self):
+        # its centre in the box, the sign it strikes outside
+        stroke = self.g("&#x338;", 400, 400, w=1, up=60, down=0, font="CMSY10")
+        sign = self.g("=", 401, 400, w=40, up=14, down=0, font="CMR10")
+        self.assertEqual(self.own(stroke, sign), [None, None])
+
+    def test_a_stroke_with_no_sign_beside_it_stays(self):
+        stroke = self.g("&#x338;", 890, 350, w=1, up=40, down=12, font="CMSY10")
+        far = self.g("=", 960, 350, w=40, font="CMR10")
+        self.assertEqual(self.own(stroke, far), [0, None])
+
+    def test_a_stroke_that_sticks_out(self):
+        # the sign's centre in the box, the stroke's 8 px over it
+        stroke = self.g("&#x338;", 400, 330, w=1, up=76, down=0, font="CMSY10")
+        sign = self.g("=", 402, 330, w=40, up=14, down=0, font="CMR10")
+        self.assertEqual(self.own(stroke, sign), [0, 0])
+        # the sign right of it, not the letter before, which another line holds
+        before = self.g("i", 378, 330, w=20)
+        self.assertEqual(self.own(before, stroke, sign, boxes=[(100, 300, 398, 380), (400, 300, 900, 380)]), [0, 1, 1])
+
+    def test_a_stroke_goes_with_its_sign_and_with_no_other(self):
+        # the box ends over the baseline: the stroke hangs below it with its centre and its origin, the sign does not
+        stroke = self.g("&#x338;", 400, 384, w=1, up=0, down=30, font="CMSY10")
+        self.assertEqual(self.own(stroke, self.g("=", 402, 384, w=40, up=30, down=0)), [0, 0])
+        # its centre in one line's box and its sign in the next one's
+        stroke = self.g("&#x338;", 400, 350, w=1, up=40, down=12, font="CMSY10")
+        self.assertEqual(self.own(stroke, self.g("=", 402, 350, w=40), boxes=[(100, 300, 402, 380), (402, 300, 900, 380)]),
+                         [1, 1])
+        # a narrow sign, and the letter after it outside the box
+        bar, a = self.g("|", 402, 350, w=10), self.g("a", 416, 350)
+        self.assertEqual(self.own(stroke, a, bar, boxes=[(100, 300, 412, 380)]), [0, None, 0])
+
+    def test_an_accent_of_the_line_above(self):
+        # \\hat{x} in the text line, its x between the accent and the display's M: the accent is not M's
+        hat, x = self.g("&#x302;", 400, 288, w=24, up=38, down=-20), self.g("x", 402, 288, up=18, down=0)
+        M = self.g("M", 395, 352, w=44, up=52, down=0)
+        self.assertEqual(self.own(hat, x, M), [None, None, 0])
+        # \\hat{M} in the display, the accent over the box: M's, as before
+        hat = self.g("&#x302;", 405, 324, w=24, up=40, down=-28)
+        self.assertEqual(self.own(hat, M), [0, 0])
+
+    def test_an_accent_of_the_line_below(self):
+        hat = self.g("&#x302;", 400, 410, w=24, up=50, down=-30)
+        x = self.g("x", 402, 410, up=18, down=0)
+        self.assertEqual(self.own(hat, x), [None, None])
+        # a letter of the display over it changes nothing, one it may be drawn for keeps it
+        self.assertEqual(self.own(hat, x, self.g("y", 402, 352)), [None, None, 0])
+        self.assertEqual(self.own(hat, x, self.g("y", 412, 408, up=72)), [0, None, 0])
+        # an accent of an extension font hangs, its baseline tells nothing: it stays where its centre is
+        wide = self.g("&#x302;", 400, 410, w=24, up=50, down=-30, font="ABCDEF+CMEX10")
+        self.assertEqual(self.own(wide, x), [0, None])
+
+
 class JudgeAccents(unittest.TestCase):
     """An accent above a tight line box belongs to its base's line; a rendered accent the page has as ink only is
     measured against that ink (board 2103.01507 p118: MathPix's \\bar over the page's \\overline)."""

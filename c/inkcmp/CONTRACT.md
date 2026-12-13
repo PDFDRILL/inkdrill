@@ -553,6 +553,10 @@ thin-stroke miss, and an expected-failure test holds it open.
     the page's judge.out is `ERROR <tool> <cause>` and `STATUS NOT_JUDGED <tool> <cause>`, with no JUDGE1; --batch counts
     `not_judged`, a --rects row is ERROR, a single run exits 3. An exit code a tool chose itself stays an answer.
     Before, 51 fontforge calls that could not load a library left eight page-columns at STATUS OK.
+  - **changed 2026-12-13 (eqlists t-498aaef25ecbb8d5, arxiv.2409.02789v2 p3): a mark goes where its base goes.** The
+    stroke of a \not (U+0338) belongs to the line of the sign it strikes, not to the glyph under it. An accent's base is
+    looked for among all glyphs of the page: if the base is in no judged line, neither is the accent, also where its own
+    centre is in the box. The stroke of "i \neq j" in the text over a display was an unpaired glyph of the display.
   - **changed 2026-11-28 (coordinator, pdfdrill-51's held-out run, 96 born pages): faces with no twin, URW Gothic,
     and the setter's `\textsf`.**
     - On each page below, every glyph finding pairs the same letter, so these findings are shape differences

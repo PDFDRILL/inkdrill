@@ -4892,6 +4892,101 @@ def printed_rows(ca: list, cb: list) -> tuple | None:
     return [c for r in ra for c in r], [c for r in rb for c in r]
 
 
+def centre_in(c: tuple, b: tuple) -> bool:
+    """whether the glyph's centre is in the box (px)"""
+    return b[0] <= (c[3] + c[5]) / 2 * S < b[2] and b[1] <= (c[4] + c[6]) / 2 * S < b[3]
+
+
+def mark_bases(ac: list, ci: int) -> list:
+    """the glyphs ac[ci], an accent or a \\not, may be drawn for, by their baselines: TeX sets an accent on its base's
+    baseline or raises it by less than 0.7 em, and a \\not (U+0338) on the baseline of the sign it strikes, which begins
+    where the stroke does"""
+    c, out = ac[ci], []
+    em, slash = max(c[8], 1.0), html.unescape(c[0]) == "\u0338"
+    for bi, d in enumerate(ac):
+        if bi == ci or is_accent(d[0]):
+            continue
+        if slash:
+            if abs(d[2] - c[2]) <= 0.1 * em and -0.1 * em <= d[3] - c[1] <= 0.5 * em:
+                out.append(bi)
+        elif d[5] > c[3] and d[3] < c[5] and -0.1 * em <= d[2] - c[2] <= 0.7 * em:
+            out.append(bi)
+    return out
+
+
+def line_owners(ac: list, boxes: list, k: float) -> dict:
+    """{glyph of the page: the line it belongs to}. boxes: the lines' regions, px; k: one pixel of the reading, px"""
+    # each original glyph belongs to ONE line: the smallest box that holds its centre. Where a reading's boxes
+    # overlap, a glyph was paired once per box (board 2312.11532 p7: 3396 pairs of 3325 glyphs)
+    owner = {}
+    cell = 256                                      # boxes by grid cell of the 400 grid, in line order
+    grid = collections.defaultdict(list)
+    for li, b in enumerate(boxes):
+        for gx in range(int(b[0] // cell), int(b[2] // cell) + 1):
+            for gy in range(int(b[1] // cell), int(b[3] // cell) + 1):
+                grid[(gx, gy)].append(li)
+    for ci, c in enumerate(ac):
+        best = None
+        for li in grid.get((int((c[3] + c[5]) / 2 * S // cell), int((c[4] + c[6]) / 2 * S // cell)), ()):
+            b = boxes[li]
+            if centre_in(c, b):
+                a = (b[2] - b[0]) * (b[3] - b[1])
+                if best is None or a < best[0]:
+                    best = (a, li)
+        if best is not None:
+            owner[ci] = best[1]
+    # a box that ends at the baseline leaves out what hangs below it: a comma's centre lies under the box its origin
+    # is in (board37 1805.01788 p3 L54: ours' box to y 520, the commas' centres at 521; 38 commas unpaired in ours
+    # where MathPix's deeper boxes paired them). Such a glyph belongs to the smallest box holding its origin, to
+    # within one of the reading's pixels (its integer coordinates: L5's box ends 0.8 px above the comma's origin).
+    for ci, c in enumerate(ac):
+        if ci in owner:
+            continue
+        cx, oy = (c[3] + c[5]) / 2 * S, c[2] * S
+        best = None
+        for li in grid.get((int(cx // cell), int(oy // cell)), ()):
+            b = boxes[li]
+            if b[0] <= cx < b[2] and b[1] - k <= oy < b[3] + k:     # k: one reading pixel, its coordinates' rounding
+                a = (b[2] - b[0]) * (b[3] - b[1])
+                if best is None or a < best[0]:
+                    best = (a, li)
+        if best is not None:
+            owner[ci] = best[1]
+    # a mark goes where its base goes. One of a text line beside the box may reach into it (arxiv.2409.02789v2 p3: the
+    # stroke of "For i \\neq j", 30 px over a display, was taken for an accent of the display's C)
+    for ci, c in enumerate(ac):
+        if not is_accent(c[0]):
+            continue
+        bases = mark_bases(ac, ci)
+        if bases and html.unescape(c[0]) == "\u0338":
+            b = min(bases, key=lambda q: abs(ac[q][3] - c[1]))
+            if b in owner:
+                owner[ci] = owner[b]
+            else:
+                owner.pop(ci, None)
+            continue
+        if ci in owner:                             # a hung one (\\widehat's, in an extension font) says no baseline
+            if bases and not any(q in owner for q in bases) and not EXT_FONT.search(c[7] or ""):
+                del owner[ci]
+            continue
+        if html.unescape(c[0]) == "\u0338":
+            continue
+        # an accent above its base often lies above a tight line box (\\bar{M}: the macron at 201-202 px, the box from
+        # 203): it belongs to the line of the nearest glyph directly below it, within one glyph height
+        cx0, cy1, h = c[3], c[6], max(c[6] - c[4], 1.0)
+        best = None
+        for bi, d in enumerate(ac):
+            if bi == ci or d[5] <= cx0 or d[3] >= c[5] or is_accent(d[0]) and bi not in owner:
+                continue                            # base glyphs overlapping the accent in x
+            gap = d[4] - cy1                        # base top below accent bottom (pt, y down)
+            dh = max(d[6] - d[4], 1.0)
+            if -0.5 * h <= gap <= dh and (best is None or gap < best[0]):
+                best = (gap, bi)
+        if best is not None and best[1] in owner:
+            owner[ci] = owner[best[1]]
+    return owner
+
+
 def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route: str = "render",
           compiler=None, setter: bool = True, peers: list | None = None,
           rules_inside: bool = False, extra_pre: str = "") -> collections.Counter:
@@ -4971,8 +5066,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         return (r["top_left_x"] * k, r["top_left_y"] * k, (r["top_left_x"] + r["width"]) * k,
                 (r["top_left_y"] + r["height"]) * k)
 
-    def inside(c, b):
-        return b[0] <= (c[3] + c[5]) / 2 * S < b[2] and b[1] <= (c[4] + c[6]) / 2 * S < b[3]
+    inside = centre_in
 
     def shut_out(c, ln):
         """whether the glyph stands in a box the line's `exclude` names (its centre does): [[x0, y0, x1, y1], ...] in
@@ -5180,59 +5274,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     res["unmappable"] = sum(1 for i, ln in enumerate(lv) if i not in failed for ch in ln["text"] if ch in gone)
     for ch in sorted(dropped):
         print(f"D U+{ord(ch):04X} dropped (pdflatex cannot set it)", file=out)
-    # each original glyph belongs to ONE line: the smallest box that holds its centre. Where a reading's boxes
-    # overlap, a glyph was paired once per box (board 2312.11532 p7: 3396 pairs of 3325 glyphs)
     boxes = [box(ln) for ln in lv]
-    owner = {}
-    cell = 256                                      # boxes by grid cell of the 400 grid, in line order
-    grid = collections.defaultdict(list)
-    for li, b in enumerate(boxes):
-        for gx in range(int(b[0] // cell), int(b[2] // cell) + 1):
-            for gy in range(int(b[1] // cell), int(b[3] // cell) + 1):
-                grid[(gx, gy)].append(li)
-    for ci, c in enumerate(ac):
-        best = None
-        for li in grid.get((int((c[3] + c[5]) / 2 * S // cell), int((c[4] + c[6]) / 2 * S // cell)), ()):
-            b = boxes[li]
-            if inside(c, b):
-                a = (b[2] - b[0]) * (b[3] - b[1])
-                if best is None or a < best[0]:
-                    best = (a, li)
-        if best is not None:
-            owner[ci] = best[1]
-    # a box that ends at the baseline leaves out what hangs below it: a comma's centre lies under the box its origin
-    # is in (board37 1805.01788 p3 L54: ours' box to y 520, the commas' centres at 521; 38 commas unpaired in ours
-    # where MathPix's deeper boxes paired them). Such a glyph belongs to the smallest box holding its origin, to
-    # within one of the reading's pixels (its integer coordinates: L5's box ends 0.8 px above the comma's origin).
-    for ci, c in enumerate(ac):
-        if ci in owner:
-            continue
-        cx, oy = (c[3] + c[5]) / 2 * S, c[2] * S
-        best = None
-        for li in grid.get((int(cx // cell), int(oy // cell)), ()):
-            b = boxes[li]
-            if b[0] <= cx < b[2] and b[1] - k <= oy < b[3] + k:     # k: one reading pixel, its coordinates' rounding
-                a = (b[2] - b[0]) * (b[3] - b[1])
-                if best is None or a < best[0]:
-                    best = (a, li)
-        if best is not None:
-            owner[ci] = best[1]
-    # an accent above its base often lies above a tight line box (\bar{M}: the macron at 201-202 px, the box from
-    # 203): it belongs to the line of the nearest owned glyph directly below it, within one glyph height
-    for ci, c in enumerate(ac):
-        if ci in owner or not is_accent(c[0]):
-            continue
-        cx0, cy1, h = c[3], c[6], max(c[6] - c[4], 1.0)
-        best = None
-        for bi, d in enumerate(ac):
-            if bi not in owner or bi == ci or d[5] <= cx0 or d[3] >= c[5]:
-                continue                            # base glyphs overlapping the accent in x
-            gap = d[4] - cy1                        # base top below accent bottom (pt, y down)
-            dh = max(d[6] - d[4], 1.0)
-            if -0.5 * h <= gap <= dh and (best is None or gap < best[0]):
-                best = (gap, owner[bi])
-        if best is not None:
-            owner[ci] = best[1]
+    owner = line_owners(ac, boxes, k)
     for ci, li in sorted(owner.items()):             # what the caller's boxes take out of a line, one X line each
         if lv[li].get("exclude") and shut_out(ac[ci], lv[li]):
             del owner[ci]
