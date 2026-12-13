@@ -3288,6 +3288,21 @@ class JudgeRects(unittest.TestCase):
         self.assertEqual(judge.finding("&#xb7;", ".", "x", "xi", 1, judge.twin_strict("&#xb7;", ".", "periodcentered")),
                          "glyph")
 
+    def test_one_symbol_for_two_macros(self):
+        """mathptmx has one epsilon: a page's ϵ read \\epsilon is not an error (held-out164 rph8-g15q p8)"""
+        sym, eps, var = "ABCDEF+StandardSymL-Slant_167", "&#x3f5;", "&#x3b5;"
+        one = judge.one_symbol
+        self.assertTrue(judge.twin_strict(eps, var, "epsilon1"))                 # what flagged it
+        self.assertTrue(one(eps, var, sym, r"the threshold \(\epsilon\), then"))
+        self.assertTrue(one(eps, var, sym, r"\(\epsilon_{1} > \varepsilon\)"))   # both macros: one glyph, no telling
+        self.assertFalse(one(eps, var, sym, r"the threshold \(\varepsilon\)"))   # the wrong macro stays an error
+        self.assertFalse(one(eps, var, sym, r"\(\epsilonx\)"))
+        self.assertFalse(one(eps, var, "CMMI10", r"\(\epsilon\)"))               # CM has both glyphs
+        self.assertFalse(one(var, eps, sym, r"\(\epsilon\)"))
+        self.assertTrue(one("&#x3f1;", "&#x3c1;", sym, r"\(\varrho\)"))
+        self.assertFalse(one("&#x3f1;", "&#x3c1;", sym, r"\(\rho\)"))
+        self.assertFalse(one("c", var, sym, r"\(\epsilon\)"))
+
     def test_a_math_letters_name_gives_its_letter(self):
         """LibertineMathMI names its italic i u1D456, the MATHEMATICAL ITALIC SMALL I: the page's i. Not taken for one,
         the name confirmed nothing and the pair kept THRESHOLD, set for two glyphs of one character: a reading's

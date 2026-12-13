@@ -528,6 +528,9 @@ thin-stroke miss, and an expected-failure test holds it open.
       `drawn_other_b` (paths compared with nothing: diagonals, curves, vertical arrows, frames).
     - rects.out.tsv: `drawn` = "arrows P/R other P/R" (page/reading), after letters_unnamed. A residual of 0 covers the
       whole drawing only where `other` is 0/0 or the cell is empty.
+  - **changed 2026-12-13 (1059e10's gate): one glyph for two macros.** mathptmx draws \epsilon and \varepsilon with one
+    glyph, \rho and \varrho with another. Where the page prints U+03F5 (or U+03F1) and the reading's line holds \epsilon
+    (or \varrho), that pair keeps THRESHOLD (judge.one_symbol). A line that holds both macros cannot show a swap.
   - **changed 2026-11-28 (coordinator, pdfdrill-51's held-out run, 96 born pages): faces with no twin, URW Gothic,
     and the setter's `\textsf`.**
     - On each page below, every glyph finding pairs the same letter, so these findings are shape differences

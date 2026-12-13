@@ -2037,6 +2037,20 @@ def twin_strict(t: str, tb: str, ga: str) -> bool:
     return named == a
 
 
+#: (page's character, rendered one) -> the macro: mathptmx draws \\epsilon and \\varepsilon with Symbol's one epsilon,
+#: \\rho and \\varrho with its one rho
+ONE_SYMBOL = {("\u03f5", "\u03b5"): "epsilon", ("\u03f1", "\u03c1"): "varrho"}
+
+
+def one_symbol(t: str, tb: str, fb: str, text: str) -> bool:
+    """whether the rendered character differs only because mathptmx has no other glyph for the macro the reading holds:
+    the page's \u03f5 (MathTime's epsilon1) against the \u03b5 that \\epsilon gives in Symbol is the right letter in another
+    design, so THRESHOLD applies (held-out164 lib:a30b60dd1ebb p16, rph8-g15q p8: \\epsilon flagged on the right reading).
+    A reading's \\varepsilon there is flagged, unless its line holds an \\epsilon as well: the glyph does not tell them apart"""
+    macro = ONE_SYMBOL.get((html.unescape(t), html.unescape(tb)))
+    return bool(macro and "StandardSym" in fb and re.search(r"\\%s(?![A-Za-z])" % macro, text))
+
+
 #: the dashes of SPELLINGS by length: a hyphen's three spellings are one, an en dash, an em dash, a figure dash and a
 #: minus are other characters. The alignment keeps them one key, the ink tells them apart, and a thin dash's extra
 #: length is under THRESHOLD's solid count: a planted en dash for the page's hyphen passed (held-out
@@ -5269,7 +5283,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 # page's faked small caps (held-out lib:2e7715ad935a p202, FIGURE: a full F, smaller IGURE), not a
                 # reading error; MathPix's plain lowercase Figure stays strict
                 trusted = twin_strict(t, tb, ga) and not (
-                    "\\textsc" in ln.get("text", "") and html.unescape(t) == html.unescape(tb).upper())
+                    "\\textsc" in ln.get("text", "") and html.unescape(t) == html.unescape(tb).upper()) and not (
+                    one_symbol(t, tb, fb, ln.get("text", "")))
                 if not trusted and shape is None and stand_in_tells(r, near.get((i, k), ()), t, tb, fa):
                     trusted = True
                 res["letters_unnamed"] += letter_unnamed(t, ga)
