@@ -2,7 +2,7 @@
 
 Input, one row per rectangle, tab-separated, `#` lines skipped:
 
-    source  doc  page  obj_id  x0  y0  x1  y1  latex  pdf  [packages  [alphabets  [macros]]]
+    source  doc  page  obj_id  x0  y0  x1  y1  latex  pdf  [packages  [alphabets  [macros  [class  [exclude]]]]]
 
 The box is in PDF points in the page's CropBox frame, y down from the top (MathPix's and the board's frame). `latex`
 is the reader's LaTeX for the rectangle. Without math delimiters it is set as display maths (`\\[ ... \\]`), with
@@ -40,6 +40,14 @@ was compared (`drawn`): a residual of 0 covers the whole drawing only where its 
 empty. `tex_errors` (last) holds the LaTeX errors of the compile that set the
 reading, " | "-joined (`tex_errors`), empty where it compiled clean.
 
+`exclude`, optional: boxes of page glyphs to leave out, "x0,y0,x1,y1;x0,y0,x1,y1;..." in the frame of the rectangle's
+own columns: a printed equation number the reading does not hold (eqlists and the coordinator, 2026-12-12). A box may
+end in ":paired" (eqlists' mark for a glyph that had paired); it is left out all the same. A page glyph whose centre
+lies in a box is in no count and no denominator. The reading's own \\tag is left out with it only where it says the
+same as those glyphs; another number stays and is counted. Nothing is left out that no box names. `excluded`
+(rects.out.tsv) records it: the number of glyphs left out of the number of boxes, the glyphs' boxes in pt, and
+the reading's tag where that went too. Any other text in the cell makes the row ERROR.
+
 Each rectangle is a one-line reading of its page: a lines.json holding one `math` line whose region is the rectangle.
 `judge_batch` judges it on the glyph route, the board's judge: the page glyphs whose centre lies in the rectangle
 are paired with the rendered LaTeX's glyphs, and `inkcmp glyphs`/`inkcmp rules` (the C core) score each pair and each
@@ -71,7 +79,7 @@ import subprocess
 from . import judge
 
 COLS = ("source", "doc", "page", "obj_id", "x0", "y0", "x1", "y1", "latex", "pdf")
-OPTIONAL = ("packages", "alphabets", "macros", "class")
+OPTIONAL = ("packages", "alphabets", "macros", "class", "exclude")
 #: the class cell: the author's \\documentclass name with its options, "amsart" or "[12pt]{revtex4-2}"
 CLASS = re.compile(r"(?:\[([A-Za-z0-9=.,-]*)\])?\{?([A-Za-z0-9-]+)\}?")
 #: the classes a reading is set in: those that set maths layout and load no fonts. acmart loads newtxmath beside the
@@ -93,7 +101,8 @@ MACRO_REFUSED = re.compile(r"\\(?:write|immediate|openout|openin|read|input|incl
 ALPHABET = re.compile(r"\\DeclareMathAlphabet\{\\[A-Za-z]+\}(?:\{[A-Za-z0-9]+\}){4}")
 OUT_COLS = ("source", "doc", "page", "obj_id", "x0", "y0", "x1", "y1", "status", "residual", "glyph", "unpaired_A",
             "unpaired_B", "rules_missing", "rules_invented", "a_glyphs", "rules_a", "unmeasurable", "style", "crop",
-            "judge_out", "class_used", "letters_unnamed", "drawn", "tex_errors")
+            "judge_out", "class_used", "letters_unnamed", "drawn", "excluded",
+            "tex_errors")
 DELIMITED = re.compile(r"^\s*(?:\$|\\\[|\\\(|\\begin\{(?:equation|align|gather|multline|eqnarray|displaymath)\*?\})")
 CROP_DPI = 200
 
@@ -115,6 +124,35 @@ def read_rows(path: str) -> list[dict]:
     return rows
 
 
+def exclusions(r: dict) -> list:
+    """the row's exclude cell as boxes in pt; ValueError for anything else"""
+    out = []
+    for part in filter(None, (p.strip() for p in r.get("exclude", "").split(";"))):
+        try:
+            x0, y0, x1, y1 = (float(v) for v in re.sub(r":paired$", "", part).split(","))
+        except ValueError:
+            raise ValueError("exclude: not a box x0,y0,x1,y1: %s" % part) from None
+        if not (0 <= x0 < x1 < 1e5 and 0 <= y0 < y1 < 1e5):
+            raise ValueError("exclude: an empty box or one off the page: %s" % part)
+        out.append((x0, y0, x1, y1))
+    return out
+
+
+def excluded(judge_out: str, boxes: list) -> str:
+    """what the exclude cell took out, from judge.out's X lines: "4 of 4 x0,y0,x1,y1;... \\tag{22}"; "" for no cell"""
+    if not boxes:
+        return ""
+    a, b = [], []
+    with open(judge_out, encoding="utf-8", errors="replace") as fh:
+        for ln in fh:
+            f = ln.split()
+            if ln.startswith("X ") and f[2] == "A":
+                a.append(",".join("%.2f" % (int(v) / judge.S) for v in f[-4:]))
+            elif ln.startswith("X ") and f[2] == "B":
+                b.append(" " + " ".join(f[3:]))
+    return "%d of %d %s%s" % (len(a), len(boxes), ";".join(a), "".join(b))
+
+
 def reading(r: dict) -> dict:
     """the one-line lines.json of a rectangle: its page at 400 dpi, the rectangle as the line's region"""
     pno = int(r["page"])
@@ -123,9 +161,11 @@ def reading(r: dict) -> dict:
     x0, y0, x1, y1 = (float(r[k]) for k in ("x0", "y0", "x1", "y1"))
     tex = r["latex"].strip()
     text = tex if DELIMITED.match(tex) else "\\[\n" + tex + "\n\\]"
-    return {"pages": [{"page": pno, "page_width": round(w * s), "page_height": round(h * s), "lines": [
-        {"type": "math", "id": r["obj_id"], "text": text,
-         "region": {"top_left_x": x0 * s, "top_left_y": y0 * s, "width": (x1 - x0) * s, "height": (y1 - y0) * s}}]}]}
+    line = {"type": "math", "id": r["obj_id"], "text": text,
+            "region": {"top_left_x": x0 * s, "top_left_y": y0 * s, "width": (x1 - x0) * s, "height": (y1 - y0) * s}}
+    if r.get("exclude", "").strip():
+        line["exclude"] = [[v * s for v in q] for q in exclusions(r)]
+    return {"pages": [{"page": pno, "page_width": round(w * s), "page_height": round(h * s), "lines": [line]}]}
 
 
 def packages(r: dict) -> str:
@@ -331,7 +371,8 @@ def judge_rects(rects: str, wd: str) -> list[dict]:
                         unmeasurable=c.get("unmeasurable", ""), style=c.get("style", ""), crop=cp, judge_out=jo,
                         class_used=class_used(used.get(os.path.join(wd, "r%d" % n), "")),
                         letters_unnamed=c.get("letters_unnamed", ""), drawn=drawn(c) if c else "",
-                        tex_errors=tex_errors(jo)))
+                        tex_errors=tex_errors(jo),
+                        excluded="" if n in bad or not os.path.exists(jo) else excluded(jo, exclusions(r))))
     with open(os.path.join(wd, "rects.out.tsv"), "w", encoding="utf-8") as fh:
         fh.write("\t".join(OUT_COLS) + "\n")
         for o in out:

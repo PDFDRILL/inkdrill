@@ -3035,7 +3035,7 @@ class RectsUnit(unittest.TestCase):
                 with self.assertRaises(ValueError, msg=bad):
                     rects.packages({"packages": "", "alphabets": bad})
             with open(p, "a") as fh:
-                fh.write("s\td\t1\to1\t1\t2\t3\t4\tx\tx.pdf\tbm\t\t\\def\\a{b}\tamsart\textra\n")   # 15 columns
+                fh.write("s\td\t1\to1\t1\t2\t3\t4\tx\tx.pdf\tbm\t\t\\def\\a{b}\tamsart\t1,2,3,4\textra\n")   # 16 columns
             with self.assertRaises(ValueError):
                 rects.read_rows(p)
 
@@ -3596,6 +3596,99 @@ class JudgeRects(unittest.TestCase):
             none, got = rects.judge_rects(tsv, os.path.join(d, "w"))
             self.assertEqual(none["status"], "NOT_COMPILED", none)
             self.assertEqual((got["status"], got["residual"]), ("OK", "0.0000"), got)
+
+
+class RectsExclude(unittest.TestCase):
+    """the exclude cell: a printed equation number named box by box is in no count, and what went is recorded (eqlists
+    and the coordinator, 2026-12-12: 17 rectangles whose only findings are the number's glyphs)"""
+
+    def test_cell(self):
+        self.assertEqual(rects.exclusions({"exclude": " 1,2,3,4:paired; 5.5,6,7,8 ;"}), [(1, 2, 3, 4), (5.5, 6, 7, 8)])
+        self.assertEqual(rects.exclusions({}), [])
+        for bad in ("1,2,3", "a,b,c,d", "3,2,1,4", "1,2,3,4:other", "1,2,3,nan", "-1,2,3,4", "(22)"):
+            with self.assertRaises(ValueError, msg=bad):
+                rects.exclusions({"exclude": bad})
+
+    def test_same_tag(self):
+        cs = [(c, float(x)) for x, c in enumerate(("(", "3", ".", "&#x2212;", "a", ")"))]
+        for t, want in (("\\tag{3.-a}", True), ("\\tag*{(3.-a)}", True), ("\\tag{\\text{3}.\\mathrm{-a}}", True),
+                        ("\\tag{3.-b}", False), ("\\tag*{3.-a}", False), ("\\tag{\\textdagger 3.-a}", False)):
+            self.assertEqual(judge.same_tag(judge.TAG.search("x " + t), cs[::-1]), want, t)
+
+    @unittest.skipUnless(all(map(shutil.which, TOOLS)) and os.path.exists(judge.INKCMP), "needs pdflatex, mutool, poppler, inkcmp")
+    def test_a_printed_number(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-rects-excl-", dir=os.environ.get("TMPDIR")) as d:
+            eq = "a + b = c_{1}"
+            with open(os.path.join(d, "page.tex"), "w") as fh:
+                fh.write("\\documentclass[10pt]{article}\n\\usepackage{amsmath}\\pagestyle{empty}\n\\begin{document}\n"
+                         "Text above.\n\\[" + eq + "\\tag{22}\\]\nMore text.\n\\end{document}\n")
+            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                           capture_output=True, check=True)
+            pdf = os.path.join(d, "page.pdf")
+            cs = judge.chars(pdf, 1, 1)[0]
+            y = next(c for c in cs if c[0] == "=")[2]
+            row = [c for c in cs if abs(c[2] - y) < 4]
+            b = (min(c[3] for c in row) - 2, min(c[4] for c in row) - 2, max(c[5] for c in row) + 2, max(c[6] for c in row) + 2)
+            self.assertEqual("".join(c[0] for c in row), "a+b=c1(22)")
+            cell = lambda gs: ";".join("%.2f,%.2f,%.2f,%.2f" % tuple(c[3:7]) for c in gs)
+            number, letter = cell(row[-4:]), cell(row[:1])
+            tsv = os.path.join(d, "r.tsv")
+            rows = (("none", eq, ""), ("cut", eq, number), ("paired", eq, number.replace(";", ":paired;")),
+                    ("same", eq + "\\tag{22}", number), ("other", eq + "\\tag{23}", number), ("part", eq, cell(row[-4:-1])),
+                    ("wrong", eq.replace("b", "d"), number), ("letter", eq, number + ";" + letter), ("bad", eq, "(22)"),
+                    ("empty", eq, number + ";1,1,2,2"))
+            with open(tsv, "w") as fh:
+                for n, t, x in rows:
+                    fh.write("\t".join([n, "fx", "1", n] + ["%.2f" % v for v in b] + [t, pdf, "", "", "", "", x]) + "\n")
+            got = {o["obj_id"]: o for o in rects.judge_rects(tsv, os.path.join(d, "w"))}
+            with open(os.path.join(d, "w", "rects.out.tsv")) as fh:
+                head = fh.readline().rstrip("\n").split("\t")
+                self.assertEqual(fh.readline().rstrip("\n").split("\t")[head.index("excluded")], "")
+            with open(got["cut"]["judge_out"]) as fh:
+                marks = fh.read()
+        f = lambda n: (got[n]["status"], got[n]["residual"], got[n]["unpaired_A"], got[n]["unpaired_B"], got[n]["a_glyphs"])
+        self.assertEqual(f("none"), ("OK", "0.4000", 4, 0, 10))
+        for n in ("cut", "paired", "same", "empty"):
+            self.assertEqual(f(n), ("OK", "0.0000", 0, 0, 6), n)
+        self.assertTrue(got["cut"]["excluded"].startswith("4 of 4 ") and got["cut"]["excluded"].count(";") == 3, got["cut"])
+        self.assertNotIn("\\tag", got["cut"]["excluded"])
+        self.assertTrue(got["same"]["excluded"].endswith(" \\tag{22}"), got["same"])
+        self.assertTrue(got["empty"]["excluded"].startswith("4 of 5 "), got["empty"])    # a box that held nothing shows
+        self.assertEqual(sum(ln.startswith("X L0 A ") for ln in marks.splitlines()), 4)
+        # what no box names, or what the reading says otherwise, is still counted
+        self.assertEqual(f("other"), ("OK", "0.6667", 0, 4, 6))
+        self.assertEqual(f("part")[2:], (1, 0, 7))
+        self.assertGreater(float(got["wrong"]["residual"]), 0)
+        self.assertEqual(f("letter")[3:], (1, 5))
+        self.assertTrue(got["letter"]["excluded"].startswith("5 of 5 "))
+        self.assertEqual((got["bad"]["status"], got["bad"]["excluded"]), ("ERROR", ""))
+
+    @unittest.skipUnless(all(map(shutil.which, TOOLS)) and os.path.exists(judge.INKCMP), "needs pdflatex, mutool, poppler, inkcmp")
+    def test_a_number_between_two_rows_is_no_row(self):
+        """the number stands at the middle of a two-row display, on a baseline of its own: with it left out the rows
+        still take the page's pitch (`page_geometry`), not TeX's"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-rects-excl2-", dir=os.environ.get("TMPDIR")) as d:
+            eq = "\\begin{aligned} a + b &= c_{1} + x \\\\%s d + e &= f_{2} - y \\end{aligned}"
+            with open(os.path.join(d, "page.tex"), "w") as fh:
+                fh.write("\\documentclass[10pt]{article}\n\\usepackage{amsmath}\\pagestyle{empty}\n\\begin{document}\n"
+                         "Text above.\n\\[" + eq % "[14pt]" + "\\tag{22}\\]\nMore text.\n\\end{document}\n")
+            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                           capture_output=True, check=True)
+            pdf = os.path.join(d, "page.pdf")
+            cs = judge.chars(pdf, 1, 1)[0]
+            ys = [c[2] for c in cs if c[0] == "="]
+            row = [c for c in cs if ys[0] - 4 < c[2] < ys[1] + 4]
+            number = [c for c in row if ys[0] + 4 < c[2] < ys[1] - 4]
+            self.assertEqual("".join(c[0] for c in number), "(22)")
+            b = (min(c[3] for c in row) - 2, min(c[4] for c in row) - 2, max(c[5] for c in row) + 2, max(c[6] for c in row) + 2)
+            with open(os.path.join(d, "r.tsv"), "w") as fh:
+                fh.write("\t".join(["s", "fx", "1", "o"] + ["%.2f" % v for v in b] + [eq % "", pdf, "", "", "", "", ";".join(
+                    "%.2f,%.2f,%.2f,%.2f" % tuple(c[3:7]) for c in number)]) + "\n")
+            keep, seen = judge.page_geometry, []
+            with mock.patch.object(judge, "page_geometry", lambda *a: seen.append(keep(*a)) or seen[-1]):
+                got, = rects.judge_rects(os.path.join(d, "r.tsv"), os.path.join(d, "w"))
+        self.assertEqual((got["status"], got["residual"]), ("OK", "0.0000"), got)
+        self.assertTrue(seen and all("\\inkpitch" in t for t in seen), seen)
 
 
 class RectsMacros(unittest.TestCase):

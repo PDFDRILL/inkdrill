@@ -537,6 +537,11 @@ thin-stroke miss, and an expected-failure test holds it open.
   - **changed 2026-12-13 (held-out 1411.5002 p52): a combining mark stands where the page draws it** (\vec's arrow,
     \not's stroke). mutool's stext puts it at the end of the glyph before it, which can be another line
     (judge.marks_home, both sides). Where stext and trace count a mark differently, it stays.
+  - **changed 2026-12-13 (eqlists): `exclude`, the 15th column of a --rects row:** boxes "x0,y0,x1,y1;..." in pt, each
+    may end in ":paired": page glyphs with their centre in a box are in no count and no denominator (a printed equation
+    number the reading leaves out). The reading's own \tag goes too only where it says the same. Any other text: ERROR.
+    - judge.out: `X L<i> A <char> <box>` and `X L<i> B <\tag{..}>`; JUDGE1 `excluded`.
+    - rects.out.tsv: `excluded`, after `drawn` and before tex_errors. No box, nothing left out.
   - **changed 2026-11-28 (coordinator, pdfdrill-51's held-out run, 96 born pages): faces with no twin, URW Gothic,
     and the setter's `\textsf`.**
     - On each page below, every glyph finding pairs the same letter, so these findings are shape differences

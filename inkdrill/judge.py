@@ -34,6 +34,8 @@ After a G line whose finding is excused (`excused`, 2026-12-06): `E L<i> <char> 
 is right by text there and not by ink. The G line and JUDGE1's glyph and style counts stay as they were, so "formulas
 exact" (ink) is unchanged; a formula line is "right by text" where each of its findings is a G line with an E line and
 it has no U, R or N line. JUDGE1 counts them as delimiter and maths_text (subsets of glyph and style).
+`X L<i> A <char> <x0 y0 x1 y1>`: a page glyph the caller's `exclude` boxes took out of the line, in no count but
+JUDGE1's `excluded`; `X L<i> B <\\tag{..}>`: the reading's own tag, left out because it says what those glyphs say.
 Then `U L<i> A|B <char> <x0 y0 x1 y1>` for unpaired glyphs. The box is the glyph's quad box in the R lines' frame (the
 page at 400 dpi, px): the page glyph's on G and side-A U lines, the rendered glyph's carried into the page by its line's
 median pair offset on side-B U lines (fields appended 2026-11-21, so a parser by index from the front still reads), `N L<i> NOT_COMPILED <LaTeX error> <x0 y0 x1 y1>` (the line's region box, same frame: read it as the last four
@@ -2470,6 +2472,17 @@ def ink_xs(row: bytes):
     while i >= 0:
         yield i
         i = t.find(1, i + 1)
+
+
+TAG = re.compile(r"\\tag(\*?)\s*\{((?:[^{}]|\{[^{}]*\})*)\}")
+TAG_FACE = re.compile(r"\\(?:text(?:rm|bf|it|normal|up)?|math(?:rm|bf|it)|rm|bf|it|normalfont|[,;:! ])(?![A-Za-z])|[\s{}$~]")
+
+
+def same_tag(m, cs: list) -> bool:
+    """a reading's \\tag (a TAG match) says what the page glyphs `cs` say, read from left to right"""
+    plain = lambda u: re.sub("[\\u2010-\\u2015\\u2212]", "-", unicodedata.normalize("NFKC", u))
+    said = TAG_FACE.sub("", m[2])
+    return plain(said if m[1] else "(%s)" % said) == plain("".join(html.unescape(c[0]) for c in sorted(cs, key=lambda c: c[1])))
 
 
 def leaves(page: dict, placed: bool = True) -> list[dict]:
@@ -4930,6 +4943,20 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     def inside(c, b):
         return b[0] <= (c[3] + c[5]) / 2 * S < b[2] and b[1] <= (c[4] + c[6]) / 2 * S < b[3]
 
+    def shut_out(c, ln):
+        """whether the glyph stands in a box the line's `exclude` names (its centre does): [[x0, y0, x1, y1], ...] in
+        the region's pixels, given by the caller for this one line (rects.py's cell: a printed equation number the
+        reading leaves out, eqlists and the coordinator 2026-12-12). The judge never draws such a box itself"""
+        x, y = (c[3] + c[5]) / 2 * S, (c[4] + c[6]) / 2 * S
+        return any(q[0] * k <= x < q[2] * k and q[1] * k <= y < q[3] * k for q in ln.get("exclude") or ())
+
+    no_tag = {}                                    # line -> the reading's \\tag left out with the page's
+    for i, ln in enumerate(lv):
+        m = TAG.search(ln["text"]) if ln.get("exclude") else None
+        if m and same_tag(m, [c for c in ac if inside(c, box(ln)) and shut_out(c, ln)]):
+            no_tag[i] = m[0]                       # only the same number: another one is the reading's error, and stays
+            lv[i] = dict(ln, text=ln["text"][:m.start()] + ln["text"][m.end():])
+
     lglyphs = []                                                   # per line: the page's glyphs in its region
     sizes, lfams, lpairs, lletters = [], [], [], []              # per line: its size, its glyphs' font names, its f pairs
     cgrid = collections.defaultdict(list)          # glyphs by the cell of their centre, in page order
@@ -5175,6 +5202,15 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 best = (gap, owner[bi])
         if best is not None:
             owner[ci] = best[1]
+    for ci, li in sorted(owner.items()):             # what the caller's boxes take out of a line, one X line each
+        if lv[li].get("exclude") and shut_out(ac[ci], lv[li]):
+            del owner[ci]
+            res["excluded"] += 1
+            c = ac[ci]
+            print("X L%d A %s %d %d %d %d" % (li, c[0], math.floor(c[3] * S), math.floor(c[4] * S),
+                                              math.ceil(c[5] * S), math.ceil(c[6] * S)), file=out)
+    for li, t in sorted(no_tag.items()):
+        print("X L%d B %s" % (li, t), file=out)
     of_line = collections.defaultdict(list)          # the page's glyphs per line, in page order
     for ci, c in enumerate(ac):
         if ci in owner:
