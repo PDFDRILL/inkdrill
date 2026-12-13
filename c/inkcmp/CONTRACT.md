@@ -534,6 +534,9 @@ thin-stroke miss, and an expected-failure test holds it open.
   - **changed 2026-12-13 (eqlists, arxiv.2002.06055 p124): a formula whose base letters are nameless Type 3.** Such a
     font states no size, so the line took its scripts' size. Where no smaller glyph stands on a nameless glyph's
     baseline and one directly follows it, raised or lowered, the line takes the page's commonest size (judge.line_size).
+  - **changed 2026-12-13 (held-out 1411.5002 p52): a combining mark stands where the page draws it** (\vec's arrow,
+    \not's stroke). mutool's stext puts it at the end of the glyph before it, which can be another line
+    (judge.marks_home, both sides). Where stext and trace count a mark differently, it stays.
   - **changed 2026-11-28 (coordinator, pdfdrill-51's held-out run, 96 born pages): faces with no twin, URW Gothic,
     and the setter's `\textsf`.**
     - On each page below, every glyph finding pairs the same letter, so these findings are shape differences

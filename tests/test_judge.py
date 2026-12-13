@@ -2623,6 +2623,70 @@ class JudgeBiolinumLine(unittest.TestCase):
                                                                     if ln.startswith("G ") and ln.split()[8] == "1"])
 
 
+@unittest.skipUnless(all(map(shutil.which, ("pdflatex", "mutool"))), "needs pdflatex and mutool")
+class JudgeMarksHome(unittest.TestCase):
+    """a \\vec arrow that opens a line: mutool's stext hangs it, with no width, on the end of the line before
+    (held-out 1411.5002 p52, 7 of 42 arrows a side unpaired); marks_home puts it where the page draws it"""
+
+    def test_a_drawn_mark_is_no_ligature_letter(self):
+        """arxiv.2211.06384 p3: i \\neq \\ell, the \\not at the end of the i; an fi's i there moves into its glyph"""
+        i = ("i", 56.843, 25.931, 56.843, 21.0, 59.6618, 26.0, "CMMI7", 6.974)
+        bar = ("&#x338;", 59.6618, 25.931, 59.6618, 21.0, 59.6618, 27.4, "CMSY7", 6.974)
+        m = (6.974, 0.0, 0.0, -6.974)
+        ti, tbar = ("i", "i", 56.843, 25.931, "CMMI7", m), ("̸", "negationslash", 59.6618, 25.931, "CMSY7", m)
+        self.assertEqual(judge.spelled([i, bar], [ti, tbar]), [i, bar])
+        self.assertLess(judge.spelled([i, bar], [ti])[1][1], 59.0)       # drawn by no glyph of its own: as before
+        f = ("f",) + i[1:]
+        second = ("i", 59.6618, 25.931, 59.6618, 21.0, 59.6618, 26.0, "CMR7", 6.974)
+        self.assertLess(judge.spelled([f, second], [("f", "fi", 56.843, 25.931, "CMR7", m),
+                                                    ("i", "", 59.6618, 25.931, "CMR7", m)])[1][1], 59.0)
+
+    def page(self, d, before="fields of the frame $\\vec{B}$ here, (5.4)\\par\\vskip20pt "):
+        with open(os.path.join(d, "v.tex"), "w") as fh:
+            fh.write("\\documentclass{article}\\pagestyle{empty}\\parindent0pt\\begin{document}\\hsize200pt\n"
+                     + before + "$\\vec{E}+c=\\vec{F}$\\end{document}\n")
+        subprocess.run(["pdflatex", "-interaction=batchmode", "v.tex"], cwd=d, capture_output=True, check=True)
+        pdf = os.path.join(d, "v.pdf")
+        text = judge.trace_text(pdf, 1, 1)
+        return judge.chars(pdf, 1, 1)[0], judge.trace(pdf, 1, 1, text)[1], setter.advances(text)
+
+    def test_an_arrow_opening_a_line(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-marks-", dir=os.environ.get("TMPDIR")) as d:
+            cs, traced, adv = self.page(d)
+        at = lambda out, ch: next(c for c in out if c[0] == ch)
+        arrows = [i for i, c in enumerate(cs) if c[0] == "&#x20d7;"]
+        self.assertEqual(len(arrows), 3)
+        e = at(cs, "E")
+        self.assertLess(cs[arrows[1]][2], e[2] - 15, "stext no longer misplaces it: the fixture shows nothing")
+        home = judge.marks_home(cs, traced, adv)
+        self.assertEqual([c for i, c in enumerate(home) if i not in arrows],
+                         [c for i, c in enumerate(cs) if i not in arrows])
+        for i, ch in zip(arrows, "BEF"):
+            c, base = home[i], at(home, ch)
+            self.assertLess(abs(c[2] - base[2]), 4, ch)                    # over its own letter, in its line
+            self.assertTrue(base[3] - 1 < (c[3] + c[5]) / 2 < base[5] + 1, (ch, c, base))
+            self.assertAlmostEqual(c[5] - c[3], 0.5 * 9.963, delta=0.05)   # cmmi10's arrow: 0.5 em
+            self.assertEqual(c[7:], cs[i][7:])
+            self.assertAlmostEqual(c[6] - c[2], cs[i][6] - cs[i][2], places=3)   # the quad goes with its origin
+        # a mark that is the page's first glyph keeps its width in stext: it counts too (a snippet's display)
+        with tempfile.TemporaryDirectory(prefix="test-judge-marks-", dir=os.environ.get("TMPDIR")) as d:
+            first, tr1, adv1 = self.page(d, "")
+        self.assertEqual(first[0][0], "&#x20d7;")
+        self.assertGreater(first[0][5] - first[0][3], 1)
+        f, letter = [c for c in judge.marks_home(first, tr1, adv1) if c[0] == "&#x20d7;"][1], at(first, "F")
+        self.assertTrue(letter[3] < (f[3] + f[5]) / 2 < letter[5] + 1, (f, letter))
+        self.assertGreater(f[5] - f[3], 1)
+        # no advance: the mark's ink is not at its origin, and it stays; but TeX's \\not draws from its origin
+        none = {k: 0.0 for k in adv}
+        self.assertEqual(judge.marks_home(cs, traced, none), cs)
+        slash = lambda ch, x: [(ch,) + tuple(c[1:]) if c[0] == x else c for c in (cs if ch[0] == "&" else traced)]
+        got = judge.marks_home(slash("&#x338;", "&#x20d7;"), slash("\u0338", "\u20d7"), none)
+        self.assertEqual([c[1:3] for c in got], [c[1:3] for c in home])
+        # marks the two lists do not count the same stay where stext has them
+        self.assertEqual(judge.marks_home(cs, [g for g in traced if g[0] != "\u20d7"] + [g for g in traced if g[0] == "\u20d7"][1:],
+                                          adv), cs)
+
+
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and shutil.which("kpsewhich"), "needs " + ", ".join(TOOLS))
 class JudgeNewtxLibertine(unittest.TestCase):
     """a page set with newtxmath[libertine] (maths letters in LinLibertineI, board 1805.01788 p3) is judged with that

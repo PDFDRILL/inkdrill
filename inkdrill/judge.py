@@ -874,13 +874,18 @@ def spelled(cs: list, traced: list) -> list:
     of, the next letter, whose origin is there. Each carries its glyph's name as a tenth field, so its face is the
     composite's (q.sc_u.sc's u is a small capital). The letters mutool gives at the right edge are moved inside the
     advance too: 0.02 pt past the next letter's origin, an fi's i sorted after the n of "find" and was unpaired in
-    every reading (board35 lib:c57ac038ae5f p293, two)."""
-    cs = list(cs)
+    every reading (board35 lib:c57ac038ae5f p293, two). A \\not drawn where its = begins, at the end of the glyph before
+    it, is no such letter (arxiv.2211.06384 p3, i \\neq \\ell: moved into the i on one side only)."""
+    cs, TA = list(cs), Origins(traced)
+
+    def drawn_mark(q):                          # a combining mark drawn as a glyph of its own (marks_home)
+        g = TA.get(q[1], q[2], html.unescape(q[0])) if MARK.fullmatch(html.unescape(q[0])) else None
+        return g is not None and g[0] == html.unescape(q[0]) and bool(g[1])
     j = 0
     while j < len(cs):
         c, k = cs[j], j + 1
         while (k < len(cs) and cs[k][3] == cs[k][5] and abs(cs[k][1] - c[5]) < 0.05 and abs(cs[k][2] - c[2]) < 0.05
-               and c[5] - c[1] > 0.1):
+               and c[5] - c[1] > 0.1 and not drawn_mark(cs[k])):
             k += 1                                       # zero-width letters at this glyph's right edge
         n = k - j - 1
         for m in range(n):
@@ -888,7 +893,6 @@ def spelled(cs: list, traced: list) -> list:
             x = c[1] + (c[5] - c[1]) * (m + 1) / (n + 1)
             cs[j + 1 + m] = (q[0], x, q[2], x, q[4], x, q[6]) + tuple(q[7:])
         j = k
-    TA = Origins(traced)
     out = []
     for j, c in enumerate(cs):
         out.append(c)
@@ -1717,6 +1721,41 @@ def trace(pdf: str, first: int, last, text: str | None = None) -> dict:
             cur.append((html.unescape(m[5]), m[6], gx * M[0] + gy * M[2] + M[4], gx * M[1] + gy * M[3] + M[5], font, A))
         else:
             live = False
+    return out
+
+
+#: a combining mark's text (U+0300-036F, U+20D0-20FF: TeX's \\vec is U+20D7)
+MARK = re.compile("[\u0300-\u036f\u20d0-\u20ff]")
+
+
+def marks_home(cs: list, traced: list, adv: dict) -> list:
+    """a page's characters with each combining mark at the origin the page draws it at. mutool's stext puts a mark, with
+    no width, at the end of the glyph drawn before it: at a line's start that is the end of the line before, so a
+    \\vec opening a display stood in another line on one side and was unpaired on both (held-out 1411.5002 p52: 7 of 42
+    arrows a side). stext and trace give a page's glyphs in one order, so the k-th mark of a character and font is the
+    k-th traced one; where the two do not count the same, those marks stay. So does a mark with no advance, whose ink
+    stands left of its origin (STIX Two's U+0303), but for TeX's \\not (U+0338), which draws to the right. `adv`: (font, glyph) -> advance in em"""
+    at, want = collections.defaultdict(list), collections.defaultdict(list)
+    for i, c in enumerate(cs):
+        u = html.unescape(c[0])
+        if MARK.fullmatch(u):                         # with its width or none: a page's first glyph keeps it
+            at[(u, c[7].split("+")[-1])].append(i)
+    if not at:
+        return cs
+    for g in traced:
+        if MARK.fullmatch(g[0]):
+            want[(g[0], g[4].split("+")[-1])].append(g)
+    out = list(cs)
+    for key, ids in at.items():
+        if len(want[key]) != len(ids):
+            continue
+        for i, g in zip(ids, want[key]):
+            c, w = cs[i], adv.get((g[4], g[1]), 0.0)
+            if not w and key[0] != "\u0338":          # an OpenType mark: its ink stands left of its origin
+                continue
+            dy = g[3] - c[2]
+            xs = (g[2], g[2] + w * g[5][0])
+            out[i] = (c[0], g[2], g[3], min(xs), c[4] + dy, max(xs), c[6] + dy) + tuple(c[7:])
     return out
 
 
@@ -4829,7 +4868,9 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     lv = leaves(pg)
     fam, pre = memo(("pre", a_pdf, pno), font_preamble, a_pdf, pno)
     spec_a = memo(("spec", a_pdf, pno), Spec, a_pdf, pno, pno, os.path.join(wd, "specA"), os.path.join(wd, "fontsA"))
-    ac = spec_a.chars(pno, memo(("chars", a_pdf, pno), chars, a_pdf, pno, pno)[0])   # origins as the PDF places
+    ac = marks_home(memo(("chars", a_pdf, pno), chars, a_pdf, pno, pno)[0],
+                    trace(a_pdf, pno, pno, spec_a.trace_text).get(pno, []), setter_mod.advances(spec_a.trace_text))
+    ac = spec_a.chars(pno, ac)                       # origins as the PDF places
     tr_a = spec_a.traced(pno, trace(a_pdf, pno, pno, spec_a.trace_text).get(pno, []))
     ac = spelled(variant_letters(identified(inkless(ac, tr_a), tr_a), tr_a), tr_a)
     ac = by_outline(ac)
@@ -5049,6 +5090,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                   trace(bpdf, bo + 1, bo + len(lv), spec_b.trace_text))
     if spec_b:
         tr_b = side_b[1] if side_b else trace(bpdf, bo + 1, bo + len(lv), spec_b.trace_text)
+        adv_b = setter_mod.advances(spec_b.trace_text)
+        bc = [marks_home(cs, tr_b.get(bo + n + 1, []), adv_b) for n, cs in enumerate(bc)]
         for m in re.finditer(r'<page number="(\d+)".*?</page>', spec_b.trace_text, re.S):
             drawn_b[int(m[1]) - bo - 1], other_b[int(m[1]) - bo - 1] = drawn_arrows(m[0])
         bc = [by_outline(spelled(identified(spec_b.chars(bo + n + 1, cs), t), t))
