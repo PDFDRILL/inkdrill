@@ -267,7 +267,7 @@ class SweepResult:
         where the node's component sorted -- the last component on a
         page cost ~80x the first. `emit.component_topology` calls this
         once per event. Measured on a dense 400-dpi page (p41 of
-        kolbe2018hubbard: V=143,965, C=2,950, 14,640 events) the
+        example-paper: V=143,965, C=2,950, 14,640 events) the
         attribution loop cost 11.8 s against a 0.83 s sweep for the same
         page.
 

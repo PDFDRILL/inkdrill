@@ -5,10 +5,11 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
 import admit_unmapped as A  # noqa: E402
-from inkdrill import judge  # noqa: E402
+from inkdrill import judge, private  # noqa: E402
 
 OUT = """# page 1: family unmapped, 3 lines, A chars 9
 G L0 a a 1 0 0 0 0 - - F 1 2 3 4 0.000 -
@@ -25,6 +26,14 @@ def rec(rate=0.01, planted=None, shared=(0, 1000)):
     planted = planted or {"swap": [20, 20], "text-face": [10, 10]}
     return {"columns": {"mathpix": {"rate": rate, "planted": planted}, "ours": {"rate": rate, "planted": planted}},
             "shared_unpaired": list(shared)}
+
+
+def setUpModule():
+    """these tests read only what is in the repository or made here: the local list (inkdrill.private) is not asked for"""
+    ids = os.path.join(os.path.dirname(os.path.abspath(__file__)), "no-listed-documents.txt")
+    p = mock.patch.dict(os.environ, {"INKDRILL_PRIVATE_IDS": ids})
+    p.start()
+    unittest.addModuleCleanup(p.stop)
 
 
 class Measures(unittest.TestCase):
@@ -77,7 +86,13 @@ class CommittedList(unittest.TestCase):
         self.assertTrue(doc["pages"])
         for p in doc["pages"]:
             self.assertEqual(A.decide(p, ref), (p["admitted"], p["why_not"]), p["key"])
-            self.assertFalse(any(x in p["key"] for x in A.PRIVATE))
+
+    @unittest.skipUnless(private.LIST.exists(), "no local list")
+    def test_no_listed_document_is_in_it(self):
+        with mock.patch.dict(os.environ, {"INKDRILL_PRIVATE_IDS": str(private.LIST)}):
+            with open(judge.ADMITTED, encoding="utf-8") as fh:
+                keys = [p["key"] for p in json.load(fh)["pages"]]
+            self.assertEqual([k for k in keys if private.holds_private(k)], [])
 
     def test_the_judge_reads_a_list(self):
         keep = judge.ADMITTED

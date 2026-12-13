@@ -2,7 +2,7 @@
 ==============================================================
 
 Three numbers, `tools/b1_measure.py`. Population: the 42 DISTINCT
-pages of kolbe2018hubbard/inspect/pages, 649.6 Mpx, 63,520
+pages of example-paper/inspect/pages, 649.6 Mpx, 63,520
 components. Best of 3, gc.collect() between runs, 1 and 2 timed in
 both orders. Baseline 0796014, the commit before step 0, checked out
 into a temp directory as a second importable package so both versions

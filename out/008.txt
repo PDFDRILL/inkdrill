@@ -35,7 +35,7 @@ one the caller asks.
 
 Measured -- attribution loop (one component_of per event)
 ----------------------------------------------------------
-Real 400-dpi pages from kolbe2018hubbard/inspect/pages:
+Real 400-dpi pages from example-paper/inspect/pages:
 
         V         C      events    linear scan   index     factor
 p4     24,097     473     2,364      0.24 s      0.001 s     195x

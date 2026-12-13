@@ -59,7 +59,7 @@ Mutants killed, by name:
 THE MEASUREMENT REPRODUCES ON THE MERGE
 
 Same harness, same population -- the 42 DISTINCT pages of
-kolbe2018hubbard/inspect/pages, 649.6 Mpx. Best of 3, gc.collect()
+example-paper/inspect/pages, 649.6 Mpx. Best of 3, gc.collect()
 between runs, both implementations timed in both orders.
 
     capture  order          reference     sweep    change

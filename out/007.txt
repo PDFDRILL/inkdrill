@@ -6,13 +6,13 @@ caveat from out/006.txt.
 
 Corpus
 ------
-kolbe2018hubbard.tar.gz, a pdfdrill 0.4.0 `inspect` artefact:
+example-a, a pdfdrill 0.4.0 `inspect` artefact:
   inspect/pages/p1..p42.png   42 pages, 3307 x 4677, PNG colour type 2
                               (truecolour = png16m), A4 at 400 dpi
   page-00NN.png are byte-identical duplicates of pN.png (md5 match),
   a second naming scheme, not a second rendition -- 84 files, 42 pages.
-Provenance read from kolbe2018hubbard.drill.json: model_source mathpix,
-601 pdf geometry lines, 61 equations, latex_source AKolbe-BA.tex.
+Provenance read from example-paper.drill.json: model_source mathpix,
+601 pdf geometry lines, 61 equations, latex_source example-b.tex.
 
 Everything below is measured on the 42 real pages with the mask the
 package itself produces (pngio.load_mask), not on a synthetic fixture.

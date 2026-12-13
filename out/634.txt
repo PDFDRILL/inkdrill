@@ -163,7 +163,7 @@ unexpected success, and therefore a suite failure, when step 2 lands.
 REAL PAGES, BOTH ORACLES
 
 The fixture set is 27 small hand-drawn masks. Five real pages of
-kolbe2018hubbard, both axes, checking two things at once:
+example-paper, both axes, checking two things at once:
 
   (a) the UNTOUCHED path -- `sweep` at moments=False against
       `_sweep_reference`, nodes and components including `root`

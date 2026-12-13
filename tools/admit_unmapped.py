@@ -32,8 +32,8 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from inkdrill import judge as J  # noqa: E402
+from inkdrill import private  # noqa: E402  (documents that are never read)
 
-PRIVATE = ("9027b2a8b957", "scan-20260723-1130", "scan_20260530_213608")   # the owner's private documents: never read
 COLUMNS = ("mathpix", "ours", "gemma4", "hybrid")
 PLANT_KINDS = ("face", "text-face", "swap")
 PLANT_MIN = 0.90
@@ -135,7 +135,7 @@ def main(argv=None) -> int:
             continue
         for d in sorted(glob.glob(os.path.join(setdir, "*/"))):
             key = os.path.basename(d.rstrip("/"))
-            if any(x in key for x in PRIVATE):
+            if private.holds_private(key):
                 continue
             outs = {c: os.path.join(runs, key + "-" + c, "judge.out") for c in COLUMNS}
             outs = {c: f for c, f in outs.items() if os.path.exists(f)}

@@ -39,8 +39,8 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from inkdrill import judge as J  # noqa: E402
+from inkdrill import private  # noqa: E402  (documents that are never read)
 
-PRIVATE = ("9027b2a8b957", "scan-20260723-1130", "scan_20260530_213608")   # the owner's private documents: never read
 COMMAND = re.compile(r"\\[A-Za-z]+|\\.")
 MATHS = re.compile(r"\\\(.*?\\\)|\\\[.*?\\\]|\$\$.*?\$\$|\$[^$]*\$", re.S)
 SIMILAR = [("rn", "m"), ("l", "1"), ("1", "l"), ("O", "0"), ("0", "O"), ("e", "c"), ("I", "l"), ("m", "rn")]
@@ -166,7 +166,7 @@ def main(argv=None) -> int:
         for d in sorted(glob.glob(os.path.join(setdir, "*/"))):
             d = d.rstrip("/")
             n = os.path.basename(d)
-            if any(x in n for x in PRIVATE):
+            if private.holds_private(n):
                 continue
             cols = [c for c in ("mathpix", "ours", "gemma4", "hybrid") if os.path.exists(os.path.join(d, c + ".lines.json"))]
             for c in cols:

@@ -32,8 +32,8 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from inkdrill import judge as J  # noqa: E402
+from inkdrill import private  # noqa: E402  (documents that are never read)
 
-PRIVATE = ("9027b2a8b957", "scan-20260723-1130", "scan_20260530_213608")   # the owner's private documents: never read
 PIECE = re.compile(r"&#x23[9a][0-9a-f];")
 OVER = {"&#x20d7;", "&#x338;", "&#x302;", "&#x303;", "&#x304;", "&#x307;", "&#x308;", "&#x20d1;"}
 TEXFONT = re.compile(r"^(CM|LM|SF|EC|TC|MSAM|MSBM|EU[FSRE]|rsfs|LASY|txs|txex|txtt|txbtt|rtx|rntx|ntx|NewTX|zpl|pxsy|"
@@ -102,7 +102,7 @@ def main(argv=None) -> int:
         sname = os.path.basename(setdir.rstrip("/"))
         for d in sorted(glob.glob(os.path.join(setdir, "*/"))):
             page = os.path.basename(d.rstrip("/"))
-            if any(x in page for x in PRIVATE):
+            if private.holds_private(page):
                 continue
             key = page + "-" + a.column
             f, lj = out_path(a.runs, sname, key), os.path.join(d, a.column + ".lines.json")

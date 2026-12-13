@@ -636,7 +636,7 @@ numpy; deferred until U8 shows whether it matters.
 
 Six clarity steps against a retained `_sweep_reference`, gated on
 field-by-field equality including `Component.root`. Population: the 42
-DISTINCT pages of `kolbe2018hubbard/inspect/pages`, 649.6 Mpx. Split
+DISTINCT pages of `example-paper/inspect/pages`, 649.6 Mpx. Split
 rule: none — every page is measured, none held out, because this is a
 timing comparison of two implementations on identical input rather than
 a fit. Best of 3, `gc.collect()` between runs, both implementations

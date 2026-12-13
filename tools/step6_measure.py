@@ -1,7 +1,7 @@
 """CR step 6 -- the branch's cumulative figure, in one place.
 
 `sweep` against `_sweep_reference` over the 42 pages of
-kolbe2018hubbard/inspect/pages, at Capture.NONE and Capture.GRAPH.
+example-paper/inspect/pages, at Capture.NONE and Capture.GRAPH.
 
 Best-of-N with `gc.collect()` between runs, and the two
 implementations timed in BOTH ORDERS, because a single order lets the
@@ -32,9 +32,8 @@ def best(fn, n):
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--pages", type=pathlib.Path,
-                    default=pathlib.Path.home()
-                    / "pdfdrill-library/kolbe2018hubbard/inspect/pages")
+    ap.add_argument("--pages", type=pathlib.Path, required=True,
+                    help="a folder of rendered pages, p1.png, p2.png, ...")
     ap.add_argument("--reps", type=int, default=3)
     ap.add_argument("--limit", type=int, default=0)
     args = ap.parse_args()

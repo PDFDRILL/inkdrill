@@ -61,8 +61,6 @@ and six are `smile-<sha1>.png`:
     latex2-script                     image-not-found.png       254
     loce9b3a217aa5_slides             image-not-found.png       131
     morphisms                         image-not-found.png         1
-    scan_20260527_204203              image-not-found.png       156
-    scan_20260530_210015              image-not-found.png        72
     Mathematics, Physics Chemistry    smile-01f51f48...png   11,430
     Mathematics, Physics Chemistry    smile-1ebfcf97...png   11,430
     Mathematics, Physics Chemistry    smile-15f77f51...png   11,430

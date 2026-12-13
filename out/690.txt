@@ -54,12 +54,7 @@ documents carrying renders.
 The last line is the result. For each candidate, grey density inside
 the band against grey density over the whole page:
 
-    scan_20260530_213818   band 0.14  page 0.18   ratio 0.78
-    scan_20260530_211129   band 0.11  page 0.17   ratio 0.61
-    scan_20260527_202821   band 0.04  page 0.07   ratio 0.54
     Bruderus_Regelgeraet   band 0.04  page 0.03   ratio 1.23
-    scan_20260530_231215   band 0.01  page 0.06   ratio 0.10
-    scan_20260531_124851   band 0.00  page 0.01   ratio 0.02
     FIAS_GaugeGravity_05   band 0.00  page 0.02   ratio 0.06
 
 A ratio near 1 means the band is as grey as everything around it —

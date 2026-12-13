@@ -13,7 +13,7 @@ THE PREMISE, RE-MEASURED BEFORE ANY CODE
 
 The CR rests on `aggregate.moments_per_component` being a second full
 pass worth 47-64% of a `Capture.NONE` sweep. Confirmed, and the range
-has MOVED UP. Five named pages of kolbe2018hubbard/inspect/pages,
+has MOVED UP. Five named pages of example-paper/inspect/pages,
 best of 5, gc between runs:
 
     page   Mpx   comps     runs   sweep NONE   moments   ratio

@@ -7,7 +7,7 @@ answer opposite questions.
 --------------------------------------------------------------------
 PART 1 - CR STEP 6: THE sweep-fastpath BRANCH
 
-42 distinct pages of kolbe2018hubbard/inspect/pages, 649.6 Mpx, best
+42 distinct pages of example-paper/inspect/pages, 649.6 Mpx, best
 of 3, gc.collect() between runs, BOTH ORDERS.
 
     capture  order          reference     sweep    change

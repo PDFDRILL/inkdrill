@@ -4072,20 +4072,6 @@
    "encoding": "Builtin"
   },
   {
-   "doc": "AKolbe-BA",
-   "font": "LZJYTW+CMEX10",
-   "base": "CMEX10",
-   "type": "Type 1",
-   "encoding": "Builtin"
-  },
-  {
-   "doc": "AKolbe-BA",
-   "font": "CRPSRL+CMEX8",
-   "base": "CMEX8",
-   "type": "Type 1",
-   "encoding": "Builtin"
-  },
-  {
    "doc": "AM-20HS-Problems",
    "font": "YYTFBA+CMEX10",
    "base": "CMEX10",
@@ -9264,20 +9250,6 @@
    "base": "CMEX7",
    "type": "Type 1C",
    "encoding": "Custom"
-  },
-  {
-   "doc": "kolbe2018hubbard",
-   "font": "LZJYTW+CMEX10",
-   "base": "CMEX10",
-   "type": "Type 1",
-   "encoding": "Builtin"
-  },
-  {
-   "doc": "kolbe2018hubbard",
-   "font": "CRPSRL+CMEX8",
-   "base": "CMEX8",
-   "type": "Type 1",
-   "encoding": "Builtin"
   },
   {
    "doc": "kyoto",

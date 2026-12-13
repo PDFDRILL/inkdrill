@@ -1,6 +1,6 @@
 """b1_measure.py -- CR B1 step 5. Three numbers, one harness.
 
-    python3 tools/b1_measure.py
+    python3 tools/b1_measure.py --pages <folder>
 
 1. THE GATE. `sweep(moments=False)` on this checkout against the same
    call on the PRE-B1 baseline, which is checked out into a temporary
@@ -20,7 +20,7 @@ between runs, and 1 and 2 are timed in BOTH ORDERS, because a single
 order lets the second implementation profit from whatever the first
 left warm.
 
-The page set is the 42 DISTINCT pages of kolbe2018hubbard: the
+The page set is the 42 DISTINCT pages of example-paper: the
 directory holds 84 files because `p1.png` and `page-0001.png` are
 byte-identical, so a naive `*.png` glob times every page twice.
 """
@@ -79,9 +79,8 @@ def peak(fn):
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--pages", type=pathlib.Path,
-                    default=pathlib.Path.home()
-                    / "pdfdrill-library/kolbe2018hubbard/inspect/pages")
+    ap.add_argument("--pages", type=pathlib.Path, required=True,
+                    help="a folder of rendered pages, p1.png, p2.png, ...")
     ap.add_argument("--reps", type=int, default=3)
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--baseline", default=BASELINE)

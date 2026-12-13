@@ -78,7 +78,7 @@ All thirteen killed; M1, M4-M10 unchanged and still killed.
 
 Measured, Capture.NONE, five real pages
 ---------------------------------------
-p4, p1, p12, p6, p41 of ~/pdfdrill-library/kolbe2018hubbard/inspect/
+p4, p1, p12, p6, p41 of ~/pdfdrill-library/example-paper/inspect/
 pages (400 dpi, 3307x4677), CPython 3.14.7, single core. Best-of-8 per
 implementation, gc.collect() before each timing, ABBA order within every
 repetition so drift cannot be attributed to one side.

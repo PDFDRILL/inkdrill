@@ -1,6 +1,7 @@
-"""inkdrill.private: the owner's private documents are dropped by folder name before anything inside them is opened"""
+"""inkdrill.private: listed documents are dropped by folder name before anything inside them is opened"""
 import ast
 import builtins
+import hashlib
 import os
 import pathlib
 import re
@@ -11,35 +12,101 @@ from unittest import mock
 from inkdrill import private
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-#: the invoice: its folder name is known only by its id, so the tests name a stand-in folder and give it that role
+#: a made-up folder name, listed by its id
 INVOICE = "Rechnung 2026-07 Kunde (privat) – Scan"
 
 
-class PrivateIds(unittest.TestCase):
-    def test_the_list_is_drillgroups(self):
-        self.assertEqual(private.PRIVATE_DOCS,
-                         {"lib:9027b2a8b957", "scan-20260723-1130", "scan_20260530_213608"})
+#: made-up folder names; tests never read the local list
+DATED = ("scan-19990101-0101", "scan_19990101_010101")
+IDS = ("lib:" + hashlib.sha256(INVOICE.encode()).hexdigest()[:12], *DATED)
 
+
+class WithList(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR"))
+        self.addCleanup(self.dir.cleanup)
+        self.path = os.path.join(self.dir.name, "ids.txt")
+        p = mock.patch.dict(os.environ, {"INKDRILL_PRIVATE_IDS": self.path})
+        p.start()
+        self.addCleanup(p.stop)
+        self.write("# a comment", "", *IDS)
+
+    def write(self, *lines):
+        with open(self.path, "w") as fh:
+            fh.write("\n".join(lines) + "\n")
+
+
+class PrivateIds(WithList):
     def test_doc_id_is_of_the_name_as_board_draw_makes_it(self):
         self.assertEqual(private.doc_id("2004.05631v1"), "2004.05631v1")
         self.assertEqual(private.doc_id("arxiv.2002.06055"), "arxiv.2002.06055")
         long = "Infineon-motorcontrol_handbook-v01"
-        self.assertEqual(private.doc_id(long), "lib:" + __import__("hashlib").sha256(long.encode()).hexdigest()[:12],
+        self.assertEqual(private.doc_id(long), "lib:" + hashlib.sha256(long.encode()).hexdigest()[:12],
                          "over 20 characters: the hash of the NAME")
-        self.assertEqual(private.doc_id("kolbe2018hubbard"), private.doc_id("kolbe2018hubbard"))
         self.assertTrue(private.doc_id("no digits here").startswith("lib:"))
 
     def test_private_by_name(self):
-        for n in ("scan-20260723-1130", "scan_20260530_213608", "x scan_20260530_213608 y",
-                  "lib_9027b2a8b957-p0003", "lib:9027b2a8b957"):
+        self.assertEqual(private.listed(), set(IDS))
+        sha = IDS[0][4:]
+        for n in (INVOICE, INVOICE + "-p0003", INVOICE + "-p0003-ours", *DATED, "x %s y" % DATED[1], DATED[0] + "-p0003", DATED[0] + "99",
+                  "lib_%s-p0003" % sha, "lib_%s-p0003-ours" % sha, IDS[0]):
             self.assertTrue(private.is_private(n), n)
-        for n in ("arxiv.2002.06055", "scan-20260723-1131", "lib_9027b2a8b958-p0003", "2004.05631v1"):
+        for n in ("a/%s/b.pdf" % DATED[0], "lib_%s-p0003" % sha):
+            self.assertTrue(private.holds_private(n), n)
+        for n in ("arxiv.2002.06055", "scan-19990101-0102", "lib_9999b2a8b958-p0003", "2004.05631v1"):
             self.assertFalse(private.is_private(n), n)
-        with mock.patch.object(private, "PRIVATE_DOCS", private.PRIVATE_DOCS | {private.doc_id(INVOICE)}):
-            self.assertTrue(private.is_private(INVOICE))
+            self.assertFalse(private.holds_private(n), n)
+
+    def test_an_id_matches_a_short_name_with_a_digit_too(self):      # doc_id gives such a name as itself
+        self.write("lib:" + hashlib.sha256(b"letter2").hexdigest()[:12])
+        self.assertTrue(private.is_private("letter2"))
+
+    def test_the_list_is_read_again_when_it_changes(self):
+        self.assertFalse(private.is_private("another-name-1"))
+        self.write("another-name-1", "and-one-more")
+        self.assertTrue(private.is_private("another-name-1"))
 
 
-class NeverOpened(unittest.TestCase):
+class NoListNoWalk(WithList):
+    """without a usable list nothing is walked"""
+
+    def every_function_stops(self):
+        lib = os.path.join(self.dir.name, "library")
+        os.makedirs(os.path.join(lib, "arxiv.2002.06055"), exist_ok=True)
+        for f in (lambda: private.library_names(lib), lambda: private.library_dirs(lib),
+                  lambda: private.library_glob(lib, "*.json"), lambda: private.is_private("arxiv.2002.06055"),
+                  lambda: private.holds_private("arxiv.2002.06055")):
+            with self.assertRaises(private.ListMissing) as c:
+                f()
+            self.assertIn(self.path, str(c.exception))
+
+    def test_no_file(self):
+        os.remove(self.path)
+        self.every_function_stops()
+
+    def test_no_entry_or_a_wrong_one(self):
+        for lines in (("",), ("# nothing yet",), ("lib:12",), ("none", "a-name")):
+            self.write(*lines)
+            self.every_function_stops()
+
+    def test_an_empty_library_stops_too(self):
+        os.remove(self.path)
+        empty = os.path.join(self.dir.name, "empty")
+        os.makedirs(empty)
+        with self.assertRaises(private.ListMissing):
+            private.library_dirs(empty)
+
+    def test_none_is_a_list(self):
+        self.write("none")
+        self.assertEqual(private.listed(), frozenset())
+        self.assertFalse(private.is_private(INVOICE))
+
+    def test_the_usual_place_is_ignored_by_git(self):
+        self.assertEqual(private.LIST, ROOT / "work" / "private-ids.txt")
+        self.assertIn("/work/", (ROOT / ".gitignore").read_text().split("\n"))
+
+
+class NeverOpened(WithList):
     """a library with the invoice's folder in it: the walk lists the library and never lists, stats or opens the
     invoice's folder or anything under it"""
 
@@ -58,8 +125,7 @@ class NeverOpened(unittest.TestCase):
                         touched.append((real.__name__, os.fspath(p)))
                     return real(p, *a, **k)
                 return f
-            with mock.patch.object(private, "PRIVATE_DOCS", private.PRIVATE_DOCS | {private.doc_id(INVOICE)}), \
-                    mock.patch.object(builtins, "open", guard(builtins.open)), \
+            with mock.patch.object(builtins, "open", guard(builtins.open)), \
                     mock.patch.object(os, "stat", guard(os.stat)), \
                     mock.patch.object(os, "scandir", guard(os.scandir)), \
                     mock.patch.object(os, "listdir", guard(os.listdir)):
@@ -71,6 +137,7 @@ class NeverOpened(unittest.TestCase):
             self.assertEqual([f.parent.name for f in files], names)
             self.assertEqual(touched, [])
             # the other side: unguarded, the same walk does reach it
+            self.write("none")
             self.assertIn(INVOICE, [d.name for d in private.library_dirs(lib)])
 
 

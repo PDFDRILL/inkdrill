@@ -9,12 +9,14 @@ carried counts from an emission three weeks earlier.
 So each class below has a fixture that reaches it. A check whose
 failure branch no test enters is a check that first runs on real data.
 """
+import os
 import importlib.util
 import json
 import pathlib
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 
 def _tool():
@@ -46,6 +48,14 @@ def marks_doc(marked=3, inkdrill="aaaaaaaaaaaa", extra=None):
     if extra:
         d.update(extra)
     return d
+
+
+def setUpModule():
+    """these tests read only what is in the repository or made here: the local list (inkdrill.private) is not asked for"""
+    ids = os.path.join(os.path.dirname(os.path.abspath(__file__)), "no-listed-documents.txt")
+    p = mock.patch.dict(os.environ, {"INKDRILL_PRIVATE_IDS": ids})
+    p.start()
+    unittest.addModuleCleanup(p.stop)
 
 
 class TM_1_Verify(unittest.TestCase):

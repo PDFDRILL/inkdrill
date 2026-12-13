@@ -21,3 +21,6 @@ results/
 # C build output (make, D-6)
 /build/
 /models/
+
+# local work folder: run files, the local document list
+/work/

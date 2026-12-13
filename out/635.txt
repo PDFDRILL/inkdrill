@@ -122,7 +122,7 @@ an equivalent mutant for output and a 2.76x memory leak.
 --------------------------------------------------------------------
 REAL PAGES, ALL TEN FIELDS
 
-Five pages of kolbe2018hubbard, both axes:
+Five pages of example-paper, both axes:
 
     p1     421 components   all ten exact; whole-mask axis-invariant
     p4     473             ditto

@@ -1408,7 +1408,7 @@ one to one; my numbers equal gemma4-ee's and the coordinator's):
 | scan | 0.177 / 0.196 | 0.394 / 0.452 | passes |
 | all | 0.479 / 0.528 | 0.619 / 0.743 | ahead |
 
-- The page reported apart, lib:c8284ecd923d p1 (no source PDF; both routes read the inspect render), matched lines:
+- The page reported apart, page A (no source PDF; both routes read the inspect render), matched lines:
   YOLO 46/84, blob v3 28/84 (1/84 as first measured, from report.pdf).
 - Without that page, german is YOLO 0.496/0.534 against blob 0.905/0.973, and all is YOLO 0.476/0.524 against blob
   0.628/0.755.
@@ -1444,7 +1444,7 @@ rescored one to one; equal to gemma4-ee's and the coordinator's numbers):
 | scan | 0.485 / 0.446 | 0.564 / 0.468 | passes |
 | all | 0.599 / 0.623 | 0.712 / 0.753 | ahead |
 
-- The page reported apart, lib:f96282ec0392 p1 (inspect render for both routes), matched lines: YOLO 21/24, blob 18/24.
+- The page reported apart, page B (inspect render for both routes), matched lines: YOLO 21/24, blob 18/24.
 - Without that page: german YOLO 0.588/0.699 against blob 0.706/0.816; all 0.598/0.624 against 0.712/0.754.
 - **v4 is closed.** The gate fails on two-column only.
 - Line tuning stops here (the coordinator). Line IoU is a regression measure, and the board decides.
@@ -1452,7 +1452,7 @@ rescored one to one; equal to gemma4-ee's and the coordinator's numbers):
 **Input correction for held-out 3 and 4 (2026-11-17).** In each set, one German page's folder has no source
 PDF. The measurement runner took the folder's only other PDF, pdfdrill's `report.pdf`, and so measured a different
 document.
-- Pages: held-out 3 `lib:c8284ecd923d` p1, read by v3; held-out 4 `lib:f96282ec0392` p1, read by v4.
+- Pages: held-out 3 page A, read by v3; held-out 4 page B, read by v4.
 - The runner no longer falls back to another PDF. Without `<folder>.pdf` it reads `inspect/pages/page-NNNN.png`,
   grey and resized to the MathPix page size, which is the image gemma4-ee's YOLO route used.
 - The two pages were rerun with the frozen binaries (built from 5245a31 and 0f26ea3); the code did not change.
@@ -1516,7 +1516,7 @@ and took the other column's offset baseline (29 of 87 lines matched).
   - step 6 also takes the gutters as join separators.
 - Widths: 0.75 lh sits between a table's word gap (0.5 lh, dev2 2307.03122) and the narrowest real gutter
   (0.93 lh). With 1 lh the 2110 gutter is lost (52 matched instead of 72).
-- The 10 lh column width keeps out a scanner bed's noise strip (dev1 scan_20260530_205842: 87 -> 162 boxes, 40
+- The 10 lh column width keeps out a scanner bed's noise strip (dev1 a scan: 87 -> 162 boxes, 40
   matched either way) and the narrow columns of tables. Without it: dev1 all 0.784/0.748, dev2 0.743/0.789.
   Table cells are the table step's work (pdfdrill-a2), not this one's.
 - **Tried and not taken:**
@@ -1534,7 +1534,7 @@ and took the other column's offset baseline (29 of 87 lines matched).
 | v6 | held-out 4 (86) | 0.927 / 0.823 | 0.722 / 0.807 | 0.856 / 0.862 | 0.590 / 0.708 | 0.564 / 0.466 | 0.732 / 0.750 |
 
 - Held-out 4 was measured before (v4, and YOLO). v5 was rerun on it from HEAD 5600508 so the column step's own
-  share shows: it is the v5 -> v6 row. The lib:f96282ec0392 p1 inspect-render page is unchanged (18/24).
+  share shows: it is the v5 -> v6 row. The page B inspect-render page is unchanged (18/24).
 - **Against YOLO on held-out 4, two-column** (0.852 / 0.918): recall now passes (+0.4), precision still fails (-5.6).
   Every other stratum keeps v4's result against YOLO.
 - Single-column documents: Killing 0.930/0.894 and Penev 0.860/0.817, unchanged; Hilbert 0.873/0.853 ->
