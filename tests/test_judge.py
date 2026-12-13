@@ -372,6 +372,231 @@ class JudgeDrawnArrow(unittest.TestCase):
         pairs, ub = self.line(("&#xfffd;", 88.0, 8.3), ("&#x2192;", 94.4, 8.3))     # nameless and not flat
         self.assertEqual(judge.on_drawn(pairs, ub, self.ARROW), (ub[:1], 1, [0]))
 
+
+class JudgeStrokes(unittest.TestCase):
+    """the drawn strokes of a formula, page against reading (CONTRACT "drawn strokes"): each difference once"""
+
+    PAIRS = [(("x", 10.0 + 10 * k, 100.0, 10.0 + 10 * k, 95.0, 15.0 + 10 * k, 100.0, "CMMI10", 10.0),) * 2 for k in range(10)]
+
+    @staticmethod
+    def bar(x0, x1, y):
+        return (float(x0), float(y), float(x1), float(y))
+
+    @staticmethod
+    def up(x, y0, y1):
+        return (float(x), float(y0), float(x), float(y1))
+
+    def frame(self, x0, y0, x1, y1):
+        return [self.up(x0, y0, y1), self.up(x1, y0, y1), self.bar(x0, x1, y0), self.bar(x0, x1, y1)]
+
+    def words(self, page, read, **k):
+        return [w for w, _ in judge.stroke_findings(page, read, self.PAIRS, **k)]
+
+    def test_a_bar_is_there_or_not(self):
+        b = self.bar(10, 30, 90)
+        self.assertEqual(self.words([b], [b]), [])
+        self.assertEqual(self.words([b], []), ["missing"])
+        self.assertEqual(self.words([], [b]), ["invented"])
+
+    def test_pieces_are_one_bar(self):
+        six = [self.up(50, 60 + 10 * k, 70 + 10 * k) for k in range(6)]
+        self.assertEqual(self.words(six, [self.up(50, 60, 120)]), [])
+        self.assertEqual(self.words(six[:2] + six[3:], [self.up(50, 60, 120)]), ["invented"])
+
+    def test_an_upright_stands_at_its_place(self):
+        self.assertEqual(self.words([self.up(52, 80, 110)], [self.up(53, 80, 110)]), [])
+        self.assertIn("missing", self.words([self.up(52, 80, 110)], [self.up(55, 80, 110)]))
+
+    def test_a_bar_both_comparisons_know_is_asked_for_its_length(self):
+        known = lambda *bs: [(b[0], b[1] - 0.2, b[2], b[3] + 0.2) for b in bs]
+        page, low, short = self.bar(10, 60, 90), self.bar(10, 60, 92), self.bar(10, 30, 90)
+        self.assertEqual(self.words([page], [low], ruled=(known(page), known(low))), [])
+        self.assertEqual(self.words([page], [low]), ["missing"])
+        self.assertEqual(self.words([page], [short], ruled=(known(page), known(short))), ["missing"])
+
+    def test_a_short_overline(self):                     # \overline over f for one over fg: 4 pt
+        self.assertEqual(self.words([self.bar(10, 18.5, 90)], [self.bar(10, 14, 90)]), ["missing"])
+
+    def test_what_is_told_already(self):
+        page, big = self.bar(20, 40, 90), self.bar(14, 46, 86)
+        self.assertEqual(self.words([page], [], on_ink=[(22.0, 89.0, 38.0, 91.0)]), [])          # \bar for \overline
+        self.assertEqual(self.words([page], [], told=[(20.0, 89.5, 40.0, 90.5)]), [])
+        glyph = [(25.0, 82.0, 30.0, 88.0)]
+        self.assertEqual(self.words([page], [big], flagged=glyph), [])                          # \frac for \tfrac
+        self.assertEqual(self.words([page], [], flagged=glyph), ["missing"])                    # no bar at all
+
+    def test_a_frame_is_one_object(self):
+        f = self.frame(0, 80, 120, 110)
+        self.assertEqual(self.words(f, f), [])
+        self.assertEqual(self.words(f, self.frame(6, 80, 114, 110)), [])
+        self.assertEqual(self.words(f, []), ["missing"])
+        self.assertEqual(self.words([], f), ["invented"])
+        self.assertEqual(self.words(f, f[1:]), ["missing"])
+        self.assertEqual(self.words(f, self.frame(9, 80, 129, 110)), ["missing"])
+        self.assertEqual(self.words(f, [], told=[(0.0, 79.0, 120.0, 81.0)]), [])
+
+    def test_which_paths_are_strokes(self):
+        line = lambda kind, *p: (kind, False, [tuple(map(float, q)) for q in p], False)
+        bar, ground = line("white", (50, 50), (70, 50)), line("fill", (0, 0), (200, 0), (200, 200), (0, 200))
+        self.assertEqual(judge.straight_strokes([bar]), [])
+        self.assertEqual(judge.straight_strokes([ground, bar]), [(50.0, 50.0, 70.0, 50.0)])       # a slide, white on black
+        self.assertEqual(judge.straight_strokes([line("stroke", (0, 50), (70, 50))], [20, 40, 70, 60]), [])   # a table's
+        self.assertEqual(judge.straight_strokes([line("stroke", (50, 50), (70, 50))], None, [(1, 50, 72, 50, "")]), [])
+
+    def test_a_short_one_counts_for_the_other_side(self):  # arxiv.2103.01507 p211: \\_ is 3.12 pt there, 2.99 set
+        page, read = self.bar(20, 23.12, 100), self.bar(20, 22.99, 100)
+        self.assertEqual(self.words([page], []), ["missing"])
+        self.assertEqual(self.words([page], [], small=((), (read,))), [])
+        self.assertEqual(self.words([], [page], small=((read,), ())), [])
+        self.assertEqual(self.words([], [], small=((read,), (page,))), [], "neither is asked for")
+        self.assertEqual(self.words([page], [], small=((), (self.bar(20, 22.99, 96),))), ["missing"], "elsewhere")
+        line = ("stroke", False, [(20.0, 100.0), (22.99, 100.0)], False)
+        self.assertEqual((judge.straight_strokes([line]), len(judge.straight_strokes([line], least=2.0))), ([], 1))
+
+    def test_another_lines_stroke_is_on_the_page(self):  # held-out lib:4333fb33b38b p51: two lines over one formula
+        b, f = self.bar(20, 40, 90), self.frame(0, 80, 120, 110)
+        self.assertEqual(self.words([], [b], around=[b]), [])
+        self.assertEqual(self.words([], [], around=[b]), [], "nor is it missing here")
+        self.assertEqual(self.words([], [b], around=[self.bar(20, 40, 96)]), ["invented"])
+        self.assertEqual(self.words([], f, around=f), [])
+        self.assertEqual(self.words([], [b], around=[b], on_ink=[(22.0, 89.0, 38.0, 91.0)]), ["invented"], "an accent's ink")
+
+    def test_an_arrows_head_is_the_arrows(self):          # sigma26-082 p22: a head in the middle of a line
+        line = lambda *p: ("stroke", False, [tuple(map(float, q)) for q in p], False)
+        arrow, head, far = (1, 50.0, 60.0, 100.0, ""), line((59, 98), (60, 100), (59, 102)), line((59, 108), (59, 112))
+        self.assertEqual(judge.straight_strokes([head], None, [arrow]), [])
+        self.assertEqual(len(judge.straight_strokes([head])), 1, "no arrow, a stroke")
+        self.assertEqual(len(judge.straight_strokes([far], None, [arrow])), 1)
+        self.assertEqual(len(judge.straight_strokes([line((59, 80), (59, 120))], None, [arrow])), 1, "a bar it runs into")
+        self.assertEqual(judge.straight_strokes([line((50, 98), (50, 102))], None, [arrow]), [], "a bar at its tail")
+
+    def test_a_stroke_is_one_lines(self):
+        own, other = (0, 0, 1000, 100), (0, 120, 1000, 200)
+        at = lambda y: self.bar(10, 60, y / judge.S)
+        self.assertTrue(judge.stroke_line(at(50), own, [own, other]))
+        self.assertTrue(judge.stroke_line(at(110), own, [own, other]))
+        self.assertFalse(judge.stroke_line(at(150), own, [own, other]))
+
+    def test_the_ends_of_a_stroke(self):
+        page = [self.up(50, 60, 120)]                     # an arrow's shaft ends somewhere in its tip: 2.5 pt, then 2
+        self.assertEqual(self.words(page, [self.up(50, 60, 116.5)]), [])
+        self.assertEqual(self.words(page, [self.up(50, 60, 110)]), ["missing"])
+        self.assertEqual(self.words([self.up(50, 90, 93.5)], []), ["missing"])                  # half of a short one
+
+    def test_a_crossing_stroke_covers_nothing(self):
+        self.assertEqual(self.words([(40.0, 90.0, 60.0, 110.0)], [(40.0, 110.0, 60.0, 90.0)]), ["missing", "invented"])
+        self.assertGreater(judge.uncovered((50.0, 90.0, 50.0, 93.0), [(47.0, 91.5, 53.0, 91.5)]), 1)
+
+    def test_where_a_rendered_stroke_stands(self):
+        at = lambda x, y, dx, dy: (("x", x + dx, y + dy, x + dx, y - 5 + dy, x + 5 + dx, y + dy, "F", 10.0),
+                                   ("x", x, y, x, y - 5, x + 5, y, "F", 10.0))
+        pairs = [at(20, 100, 0, 3), at(30, 100, 0, 3), at(40, 100, 0, 3), at(52, 100, 4, 3)]
+        places = judge.stroke_places(self.up(50, 90, 110), pairs)
+        self.assertEqual({(p[0], p[1]) for p in places}, {(50.0, 93.0), (54.0, 93.0)}, "as the left and as the right one")
+        pairs = [at(20, 100, 4, 3), at(52, 100, 0, 3), at(62, 100, 0, 3), at(72, 100, 0, 3)]
+        self.assertIn(54.0, {p[0] for p in judge.stroke_places(self.up(50, 90, 110), pairs)})
+        wide = [at(10, 100, 0, 0), at(20, 100, 3, 0), at(30, 100, 6, 0)]                        # a wider face on the page
+        self.assertIn((10.0, 92.0, 41.0, 92.0), judge.stroke_places(self.bar(10, 35, 92), wide))
+
+    def test_a_bar_between_two_rows(self):               # arxiv.2103.01507 p122: the rows of a display, shifted apart
+        g = lambda x, y, dx: (("M", x + dx, y, x + dx, y - 5, x + 8 + dx, y, "F", 10.0), ("M", x, y, x, y - 5, x + 8, y, "F", 10.0))
+        pairs = [g(20, 91, 50), g(31, 91, 50), g(20, 108.5, 0), g(31, 108.5, 0)]          # two of each row are nearest
+        bar = self.bar(20, 29, 100)
+        self.assertIn(bar, judge.stroke_places(bar, pairs), "an overline goes with the letter under it")
+        self.assertIn((70.0, 100.0, 79.0, 100.0), judge.stroke_places(bar, pairs), "an underline with the one over it")
+        self.assertEqual(judge.stroke_findings([bar], [bar], pairs), [])
+        self.assertEqual([w for w, _ in judge.stroke_findings([self.bar(95, 104, 100)], [bar], pairs)], ["missing", "invented"])
+
+    def test_the_glyph_at_the_bar_alone(self):           # the outermost ones at it are the other row's
+        g = lambda x, y, dx: (("M", x + dx, y, x + dx, y - 5, x + 8 + dx, y, "F", 10.0), ("M", x, y, x, y - 5, x + 8, y, "F", 10.0))
+        bar = self.bar(20, 29, 100)
+        under = [g(17, 91, 50), g(25, 91, 50), g(20, 108.5, 0), g(31, 108.5, 0)]
+        over = [g(17, 109, 50), g(25, 109, 50), g(20, 91.5, 0), g(31, 91.5, 0)]
+        for pairs in (under, over):
+            self.assertIn(bar, judge.stroke_places(bar, pairs))
+        far = judge.stroke_places(bar, [*under, g(21, 114, -15)])
+        self.assertIn(bar, far)
+        self.assertNotIn((5.0, 100.0, 14.0, 100.0), far, "the nearest one only")
+
+    def test_one_bar_covers_one_bar(self):               # coordinator 2026-12-13: two shifted rows, one overline missing
+        g = lambda x, y, dx: (("M", x + dx, y, x + dx, y - 5, x + 8 + dx, y, "F", 10.0), ("M", x, y, x, y - 5, x + 8, y, "F", 10.0))
+        pairs = [g(20, 91, 50), g(31, 91, 50), g(20, 108.5, 0), g(31, 108.5, 0)]
+        own, next_, find = self.bar(20, 29, 100), self.bar(70, 79, 100), lambda p, r: judge.stroke_findings(p, r, pairs)
+        self.assertEqual(find([own, next_], [own]), [("missing", next_)])
+        self.assertEqual(find([next_, own], [own]), [("missing", next_)], "in either order")
+        self.assertEqual([w for w, _ in find([next_], [own, self.bar(20, 29, 82)])], ["invented"])
+        self.assertEqual(find([own], [own, own]), [], "drawn twice")
+
+    def test_the_bars_are_matched_as_many_as_go(self):   # a takes its only place though b, asked first, could have it
+        a, b, p, q = self.bar(0, 10, 50), self.bar(20, 30, 50), self.bar(40, 50, 50), self.bar(60, 70, 50)
+        placed, _ = judge.settled([(a, [p, q]), (b, [p])], [p, q])
+        self.assertEqual([x[1] for x in placed], [[q], [p]])
+
+    def test_a_taken_bar_covers_no_other(self):
+        a, below, beside, p = self.bar(0, 10, 50), self.bar(0, 10, 70), self.bar(10, 14, 50), self.bar(40, 50, 50)
+        self.assertEqual(judge.settled([(a, [p]), (below, [p])], [p])[1], [[p], []])
+        self.assertEqual(judge.settled([(a, [p]), (beside, [p])], [p])[1], [[p], [p]], "a rest of the same bar")
+
+    def test_a_piece_stands_where_it_is_covered(self):
+        long_, on, off = self.bar(0, 60, 50), self.bar(20, 30, 50), self.bar(20, 30, 80)
+        for places in ([on, off], [off, on]):
+            self.assertEqual(judge.settled([(on, places)], [long_])[0], [(on, [on])])
+
+    def test_pieces_of_a_bar_need_no_partner(self):
+        six, whole = [self.bar(10 + 10 * k, 20 + 10 * k, 90) for k in range(6)], self.bar(10, 70, 90)
+        self.assertEqual(self.words(six, [whole]), [])
+        self.assertEqual(self.words([whole], six), [])
+        self.assertEqual(self.words([whole], six[:2] + six[3:]), ["missing"])
+        self.assertEqual(self.words([self.bar(10, 67, 90)], [self.bar(10, 66, 90), self.bar(66, 70, 90)]), [], "a rest of one")
+
+    def test_a_frame_moves_as_a_whole(self):
+        moved = [(tuple([a[0], a[1] + 12, *a[2:]]), b) for a, b in self.PAIRS]
+        page, read = self.frame(12, 80, 132, 110), self.frame(0, 80, 120, 110)
+        self.assertEqual(judge.stroke_findings(page, read, moved), [])
+
+    def test_which_strokes_a_path_has(self):
+        path = lambda curved, *p: ("stroke", False, [tuple(map(float, q)) for q in p], curved)
+        tri = path(False, (10, 10), (40, 10), (40, 40))
+        self.assertEqual(len(judge.straight_strokes([tri])), 3)
+        self.assertEqual(judge.straight_strokes([path(True, (10, 10), (30, 5), (40, 40))]), [(10.0, 10.0, 40.0, 40.0)])
+        self.assertEqual(judge.straight_strokes([path(False, (10, 10), (12, 10))]), [])
+        self.assertEqual(judge.straight_strokes([("fill", *tri[1:])]), [])
+
+    def test_the_strokes_of_a_line(self):
+        S, path = judge.S, lambda *p: ("stroke", False, [tuple(map(float, q)) for q in p], False)
+        own, next_ = tuple(v * S for v in (10, 80, 60, 100)), tuple(v * S for v in (10, 70, 60, 95))
+        bar = path((20, 90), (40, 90))
+        got = lambda paths, boxes=(own,), others=(): judge.page_strokes(paths, own, list(boxes), [], list(others))
+        self.assertEqual(got([bar]), [(20.0, 90.0, 40.0, 90.0)])
+        self.assertEqual(got([bar], (own, next_)), [(20.0, 90.0, 40.0, 90.0)], "in two boxes: its own line asks for it")
+        self.assertEqual(got([bar], others=[(20, 89.8, 40, 90.2)]), [], "a rule the raster comparison gave another line")
+        frame = lambda x0, y0, x1, y1: path((x0, y0), (x1, y0), (x1, y1), (x0, y1))
+        self.assertEqual(len(got([frame(3, 73, 67, 107)])), 4, "7 pt round the formula")
+        self.assertEqual(got([frame(3, 73, 30, 107)]), [], "not round it")
+
+    def test_strokes_a_holds_what_no_other_count_holds(self):
+        f, b = self.frame(0, 80, 120, 110), self.bar(20, 40, 90)
+        self.assertEqual(judge.strokes_asked(f + [b, self.up(60, 85, 105)]), 3, "a frame is one")
+        self.assertEqual(judge.strokes_asked([b], [(20.0, 89.8, 40.0, 90.2)]), 0, "in rules_a already")
+        self.assertEqual(judge.strokes_asked([b], (), [(22.0, 89.0, 38.0, 91.0)]), 0, "an accent's ink")
+        self.assertEqual(len(self.words(f + [b], [])), judge.strokes_asked(f + [b]), "above the line as below it")
+
+    def test_strokes_count_on_both_sides_of_the_line(self):
+        c = dict(glyphs=2, rules_a=1, strokes_a=1, strokes_missing=1)
+        self.assertEqual(rects.residual(c, "OK"), ("OK", "0.2500"))
+        self.assertEqual(rects.residual(dict(c, strokes_missing=0, strokes_invented=2), "OK"), ("OK", "0.5000"))
+        self.assertEqual(rects.residual(dict(c, strokes_missing=0), "OK"), ("OK", "0.0000"))
+
+    def test_what_a_clip_cuts_off_is_not_drawn(self):
+        box = lambda x0, y0, x1, y1: (f'<moveto x="{x0}" y="{y0}"/><lineto x="{x1}" y="{y0}"/><lineto x="{x1}" y="{y1}"/>'
+                                      f'<lineto x="{x0}" y="{y1}"/><closepath/>')
+        path = lambda *b: f'<fill_path winding="nonzero" colorspace="DeviceGray" color="0" transform="1 0 0 1 0 0">{box(*b)}</fill_path>'
+        text = (f'<clip_path winding="nonzero" transform="1 0 0 1 0 0">{box(0, 0, 50, 50)}</clip_path>'
+                + path(10, 10, 20, 11) + path(80, 10, 90, 11) + "<pop_clip/>" + path(80, 30, 90, 31))
+        left = [p[2][0] for p in judge.drawn_paths(judge.visible(text))]
+        self.assertEqual(left, [(10.0, 10.0), (80.0, 30.0)])
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -7061,6 +7286,7 @@ class RightByText(unittest.TestCase):
                "JUDGE1 glyph 1\n")
         self.assertEqual(judge.line_verdicts(out), {1: "text", 2: "ink", 3: "ink"},
                          "L0 exact; L1 right by text; L2 another character; L3 an unpaired glyph")
+        self.assertEqual(judge.line_verdicts("K L4 missing 1 2 3 4\n" + out)[4], "ink", "a stroke alone")
 
     """findings on a reading right by text, not by ink (coordinator, 2026-12-06): a delimiter's face, maths italic
     against text italic. The G line and the glyph/style counts stay; an E line marks them (eqlists final-clean: 357

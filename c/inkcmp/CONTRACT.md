@@ -566,6 +566,39 @@ thin-stroke miss, and an expected-failure test holds it open.
     "= 1/4 [2 1; 1 2]" the two brackets outvoted the =: a right bar stood 17 px high, missing and invented. Now the
     longest row whose baseline lies a quarter of its em under the bar (6 % room, no script); without one the
     commonest. A row of big fences alone, whose origin is no baseline, counts only where nothing else does.
+  - **changed 2026-12-13 (coordinator): the drawn strokes of a formula line are compared** (`stroke_findings`), page
+    against reading: boxes, array bars, vertical and bent arrows, and the bars the raster comparison never took for
+    rules. Before, a formula read exact without them. JUDGE1 gains `strokes_missing`, `strokes_invented` and `strokes_a`,
+    judge.out the lines `K L<i> missing|invented x0 y0 x1 y1` (400 grid, a frame's box); `line_verdicts` says ink.
+    - strokes_a: the page strokes asked for that no other count holds, so without bars in rules_a, without accents and
+      bars on ink, a frame as one. residual = (... + strokes_missing + strokes_invented) / (page glyphs + rules_a +
+      strokes_a). rects.out.tsv has the three after `excluded`, before tex_errors.
+    - From the drawing commands (`mutool trace`), not from ink. Not a stroke: a white path that lies on no dark filled
+      area, a filled shape, less than 3 pt (2 to 3 pt: not asked for, but there
+      when the other side asks: a \_ is 2.99 pt set, 3.12 on a page), what its clip cuts off (`visible`), a horizontal arrow's shaft
+      and what stands at its ends up to 7 pt (its head, a \mapsto's bar). An arrow reported as one adds no stroke.
+    - Whose: the formula line's whose box it lies in or within 4 pt of, and the frame round it (8 pt). Not a table's
+      rule or a figure's axis that runs on beyond, nor a rule of another line.
+      Those are not missing here, but a reading's stroke that stands on one is not invented either.
+    - By covered length, both ways, not by number: 2 pt of a stroke (half of a short one) that no stroke of the other
+      side runs along within 1.3 pt is a finding. 2.5 pt at each end are not asked (an arrow's tip), of a horizontal
+      bar 1 pt. The 84 right T1 readings with such strokes (10 documents) all stay within it.
+    - Placed by the nearest paired glyphs: 4 of them, the one left or the one right of it; a bar's ends by the outermost
+      glyphs over and under it, a whole bar also by the nearest glyph over and the nearest under it. It has one of
+      these places and covers one bar of the page: bars are matched, as many as go (`settled`); pieces of one need none.
+    - One difference is one finding: a bar paired with a \bar accent is left out; one the raster rules know on that line
+      is asked for its length alone; one whose glyphs are findings (\frac for \tfrac) adds nothing; a frame is one
+      object with 8 pt of room a side (\fboxsep, \arraycolsep).
+    - Let through: a stroke shifted less than 1.3 pt, a frame less than 8; a short end, 2.5 pt at an upright plus 2; a
+      bar up to 3.5 pt shorter at one end or 5 pt in all (2.5 pt in the middle of 5.8 reads exact); a
+      bar at a wrong height that the raster rules accept; strokes of text lines; the shape of a tip or a bend between
+      its ends; line width, dashes, colour; a frame more than 8 pt outside its formula; a
+      stroke typed in one line that the page has in another line over the same place.
+    - Parts of a figure that a reading calls a formula are findings like any other.
+    - Known to be false: on a line with many wrongly paired glyphs a bar is looked for in the wrong place (held-out
+      lib:a9647f8e368f p267, lib:53c1befd6df2 p231, lib:b5bb54d3f554 p163). Such a line has other findings anyway.
+    - Evidence: the 84 right readings the limits were set on and the plants. Of the right T1 readings from documents
+      not used for the rules only 30 (24 documents) have a page stroke that the strokes alone ask for.
   - **changed 2026-11-28 (coordinator, pdfdrill-51's held-out run, 96 born pages): faces with no twin, URW Gothic,
     and the setter's `\textsf`.**
     - On each page below, every glyph finding pairs the same letter, so these findings are shape differences

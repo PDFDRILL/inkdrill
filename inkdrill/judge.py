@@ -633,6 +633,39 @@ def drawn_paths(text: str) -> list:
     return out
 
 
+CLIPPED = re.compile(r'<clip_path\b[^>]*transform="([^"]+)"[^>]*>(.*?)</clip_path>|<(clip_(?!path)\w+|begin_mask)\b|<(pop_clip)\b|'
+                     r'<(?:stroke|fill)_path\b[^>]*>.*?</(?:stroke|fill)_path>|<fill_image(?:_mask)?\b[^>]*>', re.S)
+
+
+def visible(text: str) -> str:
+    """one page of `mutool trace` without the paths and images that lie wholly outside the clip they are drawn in: a
+    figure's parts cut off at its frame (arxiv.1407.4737 p20 has two in a formula below the figure). A clip is taken
+    by its box, which shows too much and never too little; one that is no path (text, a mask) cuts nothing"""
+    stack, out, last = [(-1e9, -1e9, 1e9, 1e9)], [], 0
+    for m in CLIPPED.finditer(text):
+        if m[1]:
+            a, b, c, d, e, f = (float(v) for v in m[1].split())
+            at = [{k: float(v) for k, v in re.findall(r'(\w+)="([^"]+)"', q)} for _, q in STEP.findall(m[2])]
+            xy = [(v["x" + n], v["y" + n]) for v in at for n in ("", "1", "2", "3") if "x" + n in v]
+            xs, ys = [x * a + y * c + e for x, y in xy], [x * b + y * d + f for x, y in xy]
+            o = stack[-1]
+            stack.append((max(o[0], min(xs)), max(o[1], min(ys)), min(o[2], max(xs)), min(o[3], max(ys))) if xy
+                         else (0.0, 0.0, -1.0, -1.0))
+        elif m[3]:
+            stack.append(stack[-1])
+        elif m[4]:
+            if len(stack) > 1:
+                stack.pop()
+        else:
+            o = stack[-1]
+            pts = [p for _, _, q, _ in drawn_paths(m[0]) for p in q]
+            if pts and (max(p[0] for p in pts) < o[0] - 0.5 or min(p[0] for p in pts) > o[2] + 0.5
+                        or max(p[1] for p in pts) < o[1] - 0.5 or min(p[1] for p in pts) > o[3] + 0.5):
+                out.append(text[last:m.start()])
+                last = m.end()
+    return "".join(out) + text[last:]
+
+
 def drawn_arrows(text: str) -> tuple:
     """(arrows, the boxes of the page's other paths) of one page of `mutool trace`. A horizontal arrow is (direction,
     tail x, tip x, y, kind) in pt: a stroked straight line, and at one end of it a tip, filled or stroked -- two
@@ -714,6 +747,283 @@ def uncompared(others: list, region: tuple, rules: list) -> int:
             continue
         n += 1
     return n
+
+
+STROKE_SIDE, STROKE_END, STROKE_LEAST = 1.3, 2.5, 2.0     # pt: CONTRACT "drawn strokes"
+BAR_END = 1.0                                            # a horizontal bar's: it has no tip
+
+
+def straight_strokes(paths: list, region=None, arrows=(), least: float = 3.0) -> list:
+    """the straight strokes (x0, y0, x1, y1 in pt) of drawn paths: a bar however it is drawn, the sides of a stroked
+    frame, a bend by its ends. Left out: white paths, unless they lie on a filled area that is not white (slides:
+    Uebung12 p2's fraction bars are white on black), filled shapes (an arrow's tip, a highlight), what is under `least` pt, a path that leaves `region` by more than 4 pt (a table's rule, a figure's axis: not the formula's), and the
+    shafts and heads of `arrows`, which are compared as arrows"""
+    out, grounds = [], []                             # the filled areas drawn so far
+    for kind, _, pts, curved in paths:
+        if len(pts) < 2:
+            continue
+        x0, x1 = min(p[0] for p in pts), max(p[0] for p in pts)
+        y0, y1 = min(p[1] for p in pts), max(p[1] for p in pts)
+        if kind == "white":
+            under = [k for k, q in grounds if q[0] <= x0 and x1 <= q[2] and q[1] <= y0 - 3 and y1 + 3 <= q[3]]
+            if not under or under[-1] == "white":
+                if min(x1 - x0, y1 - y0) > 6:
+                    grounds.append((kind, (x0, y0, x1, y1)))
+                continue
+        elif kind in ("fill", "image") and min(x1 - x0, y1 - y0) > 6:
+            grounds.append((kind, (x0, y0, x1, y1)))
+        if region and (x0 < region[0] - 4 or x1 > region[2] + 4 or y0 < region[1] - 4 or y1 > region[3] + 4):
+            continue
+        if max(x1 - x0, y1 - y0) <= 7 and any(abs((x0 + x1) / 2 - t) <= 3 and abs((y0 + y1) / 2 - a[3]) <= 1.5
+                                              for a in arrows for t in a[1:3]):
+            continue                                      # its head, or the bar of a \\mapsto
+        if min(x1 - x0, y1 - y0) <= 1.5:
+            cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+            if y1 - y0 <= 1.5 and any(abs(a[3] - cy) <= 0.5 and min(a[1], a[2]) - 1 <= x0 and x1 <= max(a[1], a[2]) + 1
+                                      for a in arrows):
+                continue
+            new = [(cx, y0, cx, y1)] if y1 - y0 > x1 - x0 else [(x0, cy, x1, cy)]
+        elif kind != "stroke" or max(x1 - x0, y1 - y0) <= 8:
+            continue
+        elif curved:
+            new = [(*pts[0], *pts[-1])]
+        else:
+            new = [(*p, *q) for p, q in zip(pts, pts[1:] + (pts[:1] if len(pts) > 2 else []))]
+        out += [s if s[:2] <= s[2:] else s[2:] + s[:2] for s in new if math.dist(s[:2], s[2:]) >= least]   # left to right
+    return out
+
+
+def stroke_places(stroke: tuple, pairs: list) -> list:
+    """a rendered stroke where the page may have it: moved as the 4 nearest paired glyphs are (their median), as the
+    nearest one left of it in its rows, and as the nearest one right of it. Two columns of an array stand up to 1.25 pt
+    differently on page and rendering (arxiv.1511.08771 p97), and the bar between them may follow either"""
+    x0, y0, x1, y1 = stroke
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    near = sorted(pairs, key=lambda p: abs(p[1][1] - cx) + abs(p[1][2] - cy))
+    row = [p for p in near if min(y0, y1) - 2 <= p[1][2] <= max(y0, y1) + 2]
+    dy = statistics.median(a[2] - b[2] for a, b in near[:4])
+    dxs = [statistics.median(a[1] - b[1] for a, b in near[:4])]
+    for side in ([p for p in row if p[1][1] < cx][:1], [p for p in row if p[1][1] >= cx][:1]):
+        dxs += [a[1] - b[1] for a, b in side]
+    out = [(x0 + dx, y0 + dy, x1 + dx, y1 + dy) for dx in dxs]
+    if abs(y0 - y1) < 0.01:                           # a bar is as long as what it covers, in the faces at hand: each
+        at = [p for p in near if abs(p[1][2] - cy) <= 15 and x0 - 2 <= (p[1][3] + p[1][5]) / 2 <= x1 + 2]     # end goes
+        if at:                                        # with the outermost glyph over or under it (lib:58b03e9a7cdb p263)
+            left, right = min(at, key=lambda p: p[1][3]), max(at, key=lambda p: p[1][5])
+            q = (x0 + left[0][3] - left[1][3], y0 + dy, x1 + right[0][5] - right[1][5], y1 + dy)
+            out += [q] if q[2] - q[0] > 1 else []
+        # and as the nearest glyph over it and the nearest one under it are: of the 4 nearest two may be the next row's,
+        # and the median between two rows is no place at all (arxiv.2103.01507 p122: 286 px off)
+        for side in ([p for p in at if p[1][2] < cy], [p for p in at if p[1][2] >= cy]):
+            for a, b in sorted(side, key=lambda p: abs(p[1][2] - cy))[:1]:
+                dx, dy = a[1] - b[1], a[2] - b[2]
+                out.append((x0 + dx, y0 + dy, x1 + dx, y1 + dy))
+    return out
+
+
+def uncovered(stroke: tuple, others: list, side: float = STROKE_SIDE) -> float:
+    """the length (pt) of a stroke that no stroke of `others` runs along within `side`. Covered length and not a
+    number of strokes: a bar over six rows is six paths on one side and two on the other. STROKE_END (a quarter of a
+    short one) at each end is not asked: an arrow's shaft ends somewhere inside its tip. Of a horizontal bar BAR_END:
+    horizontal arrows are not among these strokes, and an \\overline over f for one over fg is 4 pt short"""
+    x0, y0, x1, y1 = stroke
+    length = math.dist((x0, y0), (x1, y1))
+    ux, uy = (x1 - x0) / length, (y1 - y0) / length
+    end = min(BAR_END if abs(uy) < 0.01 else STROKE_END, length / 4)
+    n, bare = max(2, int((length - 2 * end) / 0.5) + 1), 0
+    for k in range(n):
+        d = end + (length - 2 * end) * k / (n - 1)
+        px, py = x0 + ux * d, y0 + uy * d
+        for a, b, c, e in others:
+            m = math.dist((a, b), (c, e))
+            vx, vy = (c - a) / m, (e - b) / m
+            if (abs(vx * ux + vy * uy) >= 0.97 and -0.5 <= (px - a) * vx + (py - b) * vy <= m + 0.5
+                    and abs((px - a) * vy - (py - b) * vx) <= side):
+                break
+        else:
+            bare += 1
+    return (length - 2 * end) * bare / n
+
+
+FRAME_ROOM = 8.0      # pt: \\fboxsep, \\arraycolsep and the like are the setter's, a frame's place round its formula is not asked
+
+
+def frames(found: list) -> list:
+    """[(box, its four strokes)]: two uprights and two horizontal strokes whose ends meet within 1 pt"""
+    flat = [s for s in found if abs(s[1] - s[3]) < 0.01]
+    tall = [(s[0], min(s[1], s[3]), s[2], max(s[1], s[3])) for s in found if abs(s[0] - s[2]) < 0.01]
+    raw = {(q[0], min(q[1], q[3]), q[2], max(q[1], q[3])): q for q in found}
+    out = []
+    for u in tall:
+        for v in tall:
+            if v[0] - u[0] < 3 or abs(u[1] - v[1]) > 1 or abs(u[3] - v[3]) > 1:
+                continue
+            ends = [[f for f in flat if abs(f[1] - y) <= 1 and abs(f[0] - u[0]) <= 1 and abs(f[2] - v[0]) <= 1]
+                    for y in (u[1], u[3])]
+            if all(ends) and ends[0][0] is not ends[1][0]:
+                out.append(((u[0], u[1], v[0], u[3]), [raw[u], raw[v], ends[0][0], ends[1][0]]))
+    return out
+
+
+def stroke_line(stroke: tuple, own: tuple, boxes: list) -> bool:
+    """whether a page stroke (pt) is the line's with the box `own` (px): its middle lies in it, or in no other line's"""
+    x, y = (stroke[0] + stroke[2]) / 2 * S, (stroke[1] + stroke[3]) / 2 * S
+    inside = lambda q: q[0] <= x <= q[2] and q[1] <= y <= q[3]
+    return inside(own) or not any(inside(q) for q in boxes if tuple(q) != tuple(own))
+
+
+def page_strokes(paths: list, own: tuple, boxes: list, arrows: list, others: list) -> list:
+    """the drawn strokes (pt) of the page that are the line's with the box `own` (px): within 4 pt of it, no other line's
+    (stroke_line), no rule the raster comparison gave to another line (`others`, pt), and the frame round it, which may
+    stand 3 + 5 pt and the line's own thickness away (\\fboxsep, \\arraycolsep: lib:c57ac038ae5f p293)"""
+    box = [v / S for v in own]
+    out = [q for q in straight_strokes(paths, box, arrows) if stroke_line(q, own, boxes)
+           and not (abs(q[1] - q[3]) < 0.01 and any(abs((r[1] + r[3]) / 2 - q[1]) <= 1.5 and r[0] < q[2] and r[2] > q[0]
+                                                    for r in others))]
+    wide = straight_strokes(paths, [box[0] - 8, box[1] - 8, box[2] + 8, box[3] + 8], arrows)
+    for edge, sides in frames(wide):
+        if edge[0] <= box[0] + 1 and edge[1] <= box[1] + 1 and edge[2] >= box[2] - 1 and edge[3] >= box[3] - 1:
+            out += [q for q in sides if q not in out]
+    return out
+
+
+def level(s: tuple) -> bool:
+    return abs(s[1] - s[3]) < 0.01
+
+
+def lies(s: tuple, q: tuple, pad: float) -> bool:
+    """whether the box of a stroke and the box `q` meet within `pad` pt"""
+    return (min(s[0], s[2]) <= q[2] + pad and max(s[0], s[2]) >= q[0] - pad
+            and min(s[1], s[3]) <= q[3] + pad and max(s[1], s[3]) >= q[1] - pad)
+
+
+def shared(s: tuple, q: tuple) -> float:
+    return min(s[2], q[2]) - max(s[0], q[0])
+
+
+def off_ink(page: list, on_ink: list) -> list:
+    """the page strokes that are no accent's and no bar's ink (`on_ink`, stroke_findings): those are compared as glyphs"""
+    return [s for s in page if not any(
+        lies(s, q, 2) and (shared(s, q) >= 0.5 * min(s[2] - s[0], q[2] - q[0]) if level(s) else q[3] - q[1] > q[2] - q[0])
+        for q in on_ink)]
+
+
+def strokes_asked(page: list, ruled=(), on_ink=()) -> int:
+    """the page strokes stroke_findings asks for that no other count holds (JUDGE1 strokes_a, below the line of the
+    residual): without accents and bars on ink, without the bars already in rules_a (`ruled`), a frame as one"""
+    page, n = off_ink(page, on_ink), 0
+    for _, sides in frames(page):
+        n += 1
+        page = [s for s in page if not any(s is q for q in sides)]
+    return n + sum(not (level(s) and any(abs((q[1] + q[3]) / 2 - s[1]) <= 1.5 and shared(s, q) > 0.5 * (s[2] - s[0]) for q in ruled))
+                   for s in page)
+
+
+def settled(placed: list, page: list) -> tuple:
+    """(the reading's strokes, each horizontal one with the one place it has; for each the page strokes that may cover
+    it). A bar with several places (stroke_places) could else cover two bars of the page, its own and the next row's
+    that the reading lacks. The bars are matched, page to reading, as many as go (augmenting paths), so a right reading
+    keeps every bar; a bar that matches none, a piece of one, stands where most of it is covered. What another bar is
+    matched to covers it only if the two lie on one line of the rendering, pieces of one bar or one drawn twice"""
+    room = lambda s: min(STROKE_LEAST, 0.5 * math.dist(s[:2], s[2:]))
+    flat = [k for k, (s, _) in enumerate(placed) if level(s)]
+    bars = [j for j, s in enumerate(page) if level(s)]
+    edges = {k: [(j, q) for q in placed[k][1] for j in bars
+                 if abs(page[j][1] - q[1]) <= STROKE_SIDE and shared(page[j], q) > 0
+                 and uncovered(page[j], [q]) < room(page[j]) and uncovered(q, [page[j]]) < room(q)] for k in flat}
+    partner = {}                                          # page bar: (reading bar, its place)
+
+    def match(k, tried):
+        for j, q in edges[k]:
+            if j not in tried:
+                tried.add(j)
+                if j not in partner or match(partner[j][0], tried):
+                    partner[j] = (k, q)
+                    return True
+        return False
+    for k in flat:
+        match(k, set())
+    at = {k: (j, q) for j, (k, q) in partner.items()}
+    beside = lambda a, b: abs(a[1] - b[1]) <= STROKE_SIDE and shared(a, b) >= -1
+    out, free = [], []
+    for k, (s, places) in enumerate(placed):
+        mine = page
+        if k in edges:
+            mine = [t for j, t in enumerate(page) if j not in partner or partner[j][0] == k
+                    or beside(s, placed[partner[j][0]][0])]
+            places = [at[k][1]] if k in at else [min(places, key=lambda q: uncovered(q, mine))]
+        out.append((s, places))
+        free.append(mine)
+    return out, free
+
+
+def stroke_findings(page: list, read: list, pairs: list, ruled: tuple = ((), ()), on_ink=(), told=(), flagged=(),
+                    around=(), small: tuple = ((), ())) -> list:
+    """[(word, stroke)] of one formula, pt on the page: its drawn strokes against the reading's, each difference once.
+    ruled: the rules the raster comparison took on the page, and in the reading at the place it gave them; on_ink: the
+    quads of reading accents and bars paired with the page's ink; told: the boxes it reported; flagged: the quads of
+    glyphs with a finding. A frame is one object. A bar both comparisons know is asked for its length alone (\\overline
+    over f for one over fg): its place has been judged by its row. Where a bar has a partner of another length or
+    height and the glyphs at it are findings already (\\frac for \\tfrac), the bar adds nothing. around: all strokes of
+    the page here, other lines' too: they are not missing in this line, and what stands on them is not invented (two
+    lines of a reading over one formula: held-out lib:4333fb33b38b p51). small: the strokes of 2 to 3 pt, page's and
+    reading's: not asked for, but there where the other side asks (a \\_ is 2.99 pt set and 3.12 on arxiv.2103.01507
+    p211, a right reading)"""
+    page, around = off_ink(page, on_ink), off_ink(around, on_ink)
+    placed = [(s, stroke_places(s, pairs)) for s in read]
+    out = []
+    ours, theirs = frames(page), []
+    for box, sides in frames(read):                   # a frame moves as a whole, with the glyphs in it
+        within = [p for p in pairs if box[0] <= p[1][1] <= box[2] and box[1] <= p[1][2] <= box[3]] or pairs
+        dx, dy = (statistics.median(a[k] - b[k] for a, b in within) for k in (1, 2))
+        theirs.append(((box[0] + dx, box[1] + dy, box[2] + dx, box[3] + dy), sides))
+    for mine, other, word in ((ours, theirs, "missing"), (theirs, ours + frames(around), "invented")):
+        for box, sides in mine:
+            gone = sides
+            if not any(max(abs(u - v) for u, v in zip(box, q)) <= FRAME_ROOM for q, _ in other):
+                again = word == "invented" and any(w == "missing" and lies(q, box, 0) for w, q in out)    # it stands elsewhere
+                if not again and not any(lies(s, q, 1) for s in sides for q in told):
+                    out.append((word, (box[0], box[1], box[2], box[3])))
+                line = [(box[0], box[1], box[2], box[1]), (box[0], box[3], box[2], box[3]),
+                        (box[0], box[1], box[0], box[3]), (box[2], box[1], box[2], box[3])]
+                near = lambda s: uncovered(s, line, FRAME_ROOM) < 1      # what is left of it on the other side
+                if word == "missing":
+                    placed = [x for x in placed if not near(x[1][0])]
+                else:
+                    page = [s for s in page if not near(s)]
+            if word == "missing":
+                page = [s for s in page if not any(s is q for q in gone)]
+            else:
+                placed = [x for x in placed if not any(x[0] is q for q in gone)]
+    known = [qs for _, qs in placed]                      # the raster comparison has its own place for each
+    placed, free = settled(placed, page + [q for q in around if q not in page])
+    every = [q for _, qs in placed for q in qs]
+    little = [q for s in small[1] for q in stroke_places(s, pairs)]
+    by_raster = [(q[0], (q[1] + q[3]) / 2, q[2], (q[1] + q[3]) / 2) for q in ruled[1]]
+
+    def lone(s, places, others, known, raster, at=()):
+        size = math.dist(s[:2], s[2:])
+        if min(uncovered(q, others) for q in places) < min(STROKE_LEAST, 0.5 * size):
+            return False
+        if level(s) and any(abs((q[1] + q[3]) / 2 - t[1]) <= 1.5 and shared(t, q) > 0.5 * size
+                            for t in at or places for q in known):
+            return min(uncovered(q, others + raster, 4.0) for q in places) >= max(min(STROKE_LEAST, 0.5 * size), 0.05 * size)
+        return True
+    by_page = [(q[0], (q[1] + q[3]) / 2, q[2], (q[1] + q[3]) / 2) for q in ruled[0]]
+    lost = [s for s in page if lone(s, [s], every + little, ruled[0], by_raster)]
+    extra = [qs[0] for (s, qs), mine, at in zip(placed, free, known)
+             if lone(s, qs, mine + list(small[0]), ruled[1], by_page, at)]
+    partner = lambda s, q: level(s) and level(q) and abs(s[1] - q[1]) <= 10 and shared(s, q) >= 0.5 * min(s[2] - s[0], q[2] - q[0])
+    for word, some, other in (("missing", lost, every), ("invented", extra, page)):
+        for s in some:
+            if any(lies(s, q, 4 if level(s) else 1) for q in told):
+                continue
+            if word == "invented" and any(partner(s, q) for q in lost):
+                continue                                  # the same bar as a missing one, elsewhere
+            if any(partner(s, q) for q in other) and any(lies((s[0], s[1] - 10, s[2], s[1] + 10), q, 0) for q in flagged):
+                continue
+            out.append((word, s))
+    return out
 
 
 def same_place(pairs: list, x0, x1, y, arrow: tuple, tol: float) -> bool:
@@ -4094,7 +4404,7 @@ def level_row(rows: list, yb: float) -> list:
 
 def rule_ink(i, b, ca, cb, pairs, acrop, bpage, res, out, pad=1, tol=2, boxes=None, glyphs=None, display=False,
              up=UP, stage=None, inside_only=False, a_page=None, a_owner=None, tables=None, a_seen=None,
-             shafts=(), kept_boxes=None):
+             shafts=(), kept_boxes=None, known=None):
     """Non-glyph ink of a formula line (rules, fraction bars, radical vincula), page against rendering.
     - page rules: the page's ink in the line box (+4 px) that none of the page's own glyph quads covers;
     - rendered rules: the snippet page's ink that no glyph covers, where a paired glyph's cover is its PARTNER's page
@@ -4252,6 +4562,11 @@ def rule_ink(i, b, ca, cb, pairs, acrop, bpage, res, out, pad=1, tol=2, boxes=No
     a_rules = ([c for c, touch in a_comps if touch <= 0.3 * len(c) and over_maths(c, mx_a)] if a_page is None
                else a_page)                          # a_page: the page's rules, found once from the page (J9)
     a_map = {p for comp in a_rules for p in comp}
+    if known is not None:                         # for the drawn strokes: the rules of both sides, on the page
+        for k, c in enumerate(a_rules):                  # this line's, and the other lines'
+            mine = boxes is None or (rule_owner(c, boxes or [b], glyphs, inside_only) if a_owner is None else a_owner[k]) == i
+            known[0 if mine else 3].append(comp_box(c))
+        known[1].extend(comp_box(c) for c in b_rules)
     owner = lambda comp: rule_owner(comp, boxes or [b], glyphs, inside_only)
     for k, comp in enumerate(a_rules):
         if boxes is not None and (owner(comp) if a_owner is None else a_owner[k]) != i:
@@ -4272,12 +4587,16 @@ def rule_ink(i, b, ca, cb, pairs, acrop, bpage, res, out, pad=1, tol=2, boxes=No
             res["rules_missing"] += 1
             xs, ys = [p[0] for p in comp], [p[1] for p in comp]
             print(f"R L{i} missing {min(xs)} {min(ys)} {max(xs) + 1} {max(ys) + 1} {len(comp)}", file=out)
+            if known is not None:
+                known[2].append(comp_box(comp))
     for comp in b_rules:
         if (sum(1 for x, y in comp if near(a_map, x, y)) < 0.5 * len(comp)
                 and not any(same_stroke(comp_box(comp), q) for q in a_seen)):
             res["rules_invented"] += 1
             xs, ys = [p[0] for p in comp], [p[1] for p in comp]
             print(f"R L{i} invented {min(xs)} {min(ys)} {max(xs) + 1} {max(ys) + 1} {len(comp)}", file=out)
+            if known is not None:
+                known[2].append(comp_box(comp))
 
 def same_letter(t: str, tb: str, sa: str, sb: str) -> bool:
     """two characters the faces can tell apart only by style: one unknown (U+FFFD, a glyph without a character map: the
@@ -4875,17 +5194,17 @@ def one_character(t: str, tb: str) -> bool:
 
 def line_verdicts(text: str) -> dict:
     """a judge output's lines that carry a finding, by line number: "text" where every finding on it is a G line
-    (kind g or s) with an E line right after it and it has no U, R or N line (right by text, not by ink), "ink" for
+    (kind g or s) with an E line right after it and it has no U, R, K or N line (right by text, not by ink), "ink" for
     any other finding. A line not in the dict has no finding: ink-exact. The one reading of the E lines that
     board_run's formulas_text and eqlists' T1 match classes share (2026-12-06)"""
     out = {}
     rows = text.splitlines()
     for k, ln in enumerate(rows):
         p = ln.split()
-        if len(p) < 2 or not p[1].startswith("L") or p[0] not in ("G", "U", "R", "N"):
+        if len(p) < 2 or not p[1].startswith("L") or p[0] not in ("G", "U", "R", "K", "N"):
             continue
         i = int(p[1][1:])
-        if p[0] in ("U", "R", "N"):
+        if p[0] in ("U", "R", "K", "N"):
             out[i] = "ink"
         elif p[-1] in ("g", "s"):
             nxt = rows[k + 1].split() if k + 1 < len(rows) else []
@@ -5109,6 +5428,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     ac = by_outline(ac)
     drawn, other_a = drawn_arrows(spec_a.trace_text)
     drawn_taken, drawn_b, other_b, arrow_lines = set(), {}, {}, {}
+    flagged = set()                                # (line, pair) of each glyph finding
+    seen_a, seen_b = [], {}                         # the visible drawn paths: the page's (read once), each line's
     ms = math_sizes(ac)                              # the page's maths sizes, after its packages' own
     if ms and fam != "unmapped":
         pre = pre + "\n" + ms if pre else ms
@@ -5340,11 +5661,12 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         bc = [marks_home(cs, tr_b.get(bo + n + 1, []), adv_b) for n, cs in enumerate(bc)]
         for m in re.finditer(r'<page number="(\d+)".*?</page>', spec_b.trace_text, re.S):
             drawn_b[int(m[1]) - bo - 1], other_b[int(m[1]) - bo - 1] = drawn_arrows(m[0])
+            seen_b[int(m[1]) - bo - 1] = drawn_paths(visible(m[0]))
         bc = [by_outline(spelled(identified(spec_b.chars(bo + n + 1, cs), t), t))
               for n, cs in enumerate(bc) for t in (spec_b.traced(bo + n + 1, tr_b.get(bo + n + 1, [])),)]
     res = collections.Counter(lines=0, glyphs=0, flagged=0, style=0, glyph=0, not_compiled=0, unpaired_A=0,
                               unpaired_B=0, arrows_drawn=0, arrows_a=0, arrows_b=0, drawn_other_a=0, drawn_other_b=0, accents_on_ink=0, bars_on_ink=0, accents_folded=0, lines_flat=0, misplaced=0, misspaced=0, maths_style=0, wildcard=0, wildcard_flagged=0, unmappable=0, unmeasurable=0, letters_unnamed=0, rules_a=0,
-                              rules_missing=0, rules_invented=0, own_faces=len(own_fams), delimiter=0, maths_text=0)
+                              rules_missing=0, rules_invented=0, strokes_a=0, strokes_missing=0, strokes_invented=0, own_faces=len(own_fams), delimiter=0, maths_text=0)
     b_total = 0                                     # rendered glyphs of the lines that typeset
     # the faces set in the page's own programs: the header read the same whether the own-font route acted or not
     # (state 151: lib:840d3e7b6fef p242 "family palatino" with no own face, and nothing showed it)
@@ -5574,6 +5896,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 stand = set_by == "setter" and setter_mod.stand_in(fa, fb)
                 kind = count(res, t, tb, sa, sb, fa, flag, pl, stand, maths_face(t, sa, sb, fa, fb), shape, trusted,
                              own, hpl=hpl, unmapped=unmapped_face(fa))
+                if flag or abs(pl) > PLACE or abs(hpl) > HPLACE:
+                    flagged.add((i, k))
                 print(f"G L{i} {t} {tb} {int(t == tb)} {xo} {so} {pc} "
                       f"{int(flag or abs(pl) > PLACE or abs(hpl) > HPLACE)} {sa} {sb} {fa} "
                       f"{pbox((t, ax, ay, qx0, qy0, qx1, qy1))} {round(pl, 3) + 0.0:.3f} {kind}", file=out)
@@ -5585,11 +5909,31 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                     print(f"E L{i} {t} {why}", file=out)
             if is_formula(ln) and pairs:
                 aw, ah, ab, _ = page400.get()
-                kept_b = []
+                kept_b, known = [], ([], [], [], [])
                 rule_ink(i, b, ca, cb, pairs, (aw, ah, ab, 0, 0), bpages[i][:3], res, out, boxes=boxes,
                          glyphs=glyph_owners, display=ln.get("type") in ("math", "equation"), up=1, stage=stages[i],
                          inside_only=rules_inside, a_page=a_page, a_owner=a_owner, tables=mt, a_seen=a_seen,
-                         shafts=drawn_b.get(i, []), kept_boxes=kept_b)
+                         shafts=drawn_b.get(i, []), kept_boxes=kept_b, known=known)
+                if ln.get("type") in ("math", "equation"):
+                    if not seen_a:
+                        seen_a.append(drawn_paths(visible(spec_a.trace_text)))
+                    pt = lambda qs: [tuple(v / S for v in q) for q in qs]
+                    held = page_strokes(seen_a[0], b, boxes, drawn, pt(known[3]))
+                    marks = accent_pairs | bar_pairs
+                    on_ink = [p[0][3:7] for p in pairs if id(p[0]) in marks]
+                    res["strokes_a"] += strokes_asked(held, pt(known[0]), on_ink)
+                    found = stroke_findings(
+                        held,
+                        straight_strokes(seen_b.get(i, []), None, drawn_b.get(i, [])),
+                        [p for p in pairs if id(p[0]) not in marks] or pairs, (pt(known[0]), pt(known[1])),
+                        on_ink, pt(known[2] + [tuple(map(float, q.split()[3:7])) for q in arrow_lines.get(i, [])]),
+                        [p[0][3:7] for k, p in enumerate(pairs) if (i, k) in flagged],
+                        straight_strokes(seen_a[0], [v / S for v in b], drawn),
+                        tuple([s for s in straight_strokes(*q, least=2.0) if math.dist(s[:2], s[2:]) < 3] for q in
+                              ((seen_a[0], [v / S for v in b], drawn), (seen_b.get(i, []), None, drawn_b.get(i, [])))))
+                    for word, q in found:
+                        res["strokes_" + word] += 1
+                        print(f"K L{i} {word} " + " ".join(f"{v * S:.0f}" for v in q), file=out)
                 res["drawn_other_a"] += uncompared(other_a, b, [comp_box(c) for c in a_page])
                 res["drawn_other_b"] += uncompared(other_b.get(i, []), (0, 0) + bpages[i][:2], kept_b)
             continue

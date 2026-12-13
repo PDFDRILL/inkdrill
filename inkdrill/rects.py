@@ -103,7 +103,7 @@ ALPHABET = re.compile(r"\\DeclareMathAlphabet\{\\[A-Za-z]+\}(?:\{[A-Za-z0-9]+\})
 OUT_COLS = ("source", "doc", "page", "obj_id", "x0", "y0", "x1", "y1", "status", "residual", "glyph", "unpaired_A",
             "unpaired_B", "rules_missing", "rules_invented", "a_glyphs", "rules_a", "unmeasurable", "style", "crop",
             "judge_out", "class_used", "letters_unnamed", "drawn", "excluded",
-            "tex_errors")
+            "strokes_missing", "strokes_invented", "strokes_a", "tex_errors")
 DELIMITED = re.compile(r"^\s*(?:\$|\\\[|\\\(|\\begin\{(?:equation|align|gather|multline|eqnarray|displaymath)\*?\})")
 CROP_DPI = 200
 
@@ -272,11 +272,12 @@ def residual(c: dict, status: str) -> tuple[str, str]:
     if c.get("not_compiled"):
         return "NOT_COMPILED", ""
     page = rect_glyphs(c)
-    den = page + c.get("rules_a", 0)               # unmeasurable glyphs stay: their presence is measured
+    den = page + c.get("rules_a", 0) + c.get("strokes_a", 0)               # unmeasurable glyphs stay: their presence is measured
     if not page or den <= 0:
         return "NO_TEXT", ""
     num = (c.get("glyph", 0) + page - c.get("glyphs", 0) + c.get("unpaired_B", 0)
-           + c.get("rules_missing", 0) + c.get("rules_invented", 0))
+           + c.get("rules_missing", 0) + c.get("rules_invented", 0)
+           + c.get("strokes_missing", 0) + c.get("strokes_invented", 0))
     return status or "OK", "%.4f" % (num / den)
 
 
@@ -372,6 +373,7 @@ def judge_rects(rects: str, wd: str) -> list[dict]:
                         unmeasurable=c.get("unmeasurable", ""), style=c.get("style", ""), crop=cp, judge_out=jo,
                         class_used=class_used(used.get(os.path.join(wd, "r%d" % n), "")),
                         letters_unnamed=c.get("letters_unnamed", ""), drawn=drawn(c) if c else "",
+                        **{k: c.get(k, "") for k in ("strokes_missing", "strokes_invented", "strokes_a")},
                         tex_errors=tex_errors(jo),
                         excluded="" if n in bad or not os.path.exists(jo) else excluded(jo, exclusions(r))))
     with open(os.path.join(wd, "rects.out.tsv"), "w", encoding="utf-8") as fh:
