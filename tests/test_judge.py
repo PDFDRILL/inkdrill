@@ -426,6 +426,38 @@ class JudgeStrokes(unittest.TestCase):
         self.assertEqual(self.words([page], [], flagged=glyph), ["missing"])                    # no bar at all
 
 
+    def test_where_the_glyphs_contradict_each_other_a_bar_has_no_place(self):  # held-out lib:a9647f8e368f p267 and two more
+        def glyph(x, y, dx, dy=0.0):                      # (page glyph, reading glyph)
+            return (("M", x + dx, y + dy, x + dx, y + dy - 5, x + dx + 8, y + dy, "F", 10.0), ("M", x, y, x, y - 5, x + 8, y, "F", 10.0))
+        mixed = [glyph(20, 108, 0), glyph(31, 108, 18), glyph(20, 91, -15), glyph(31, 91, 30), glyph(80, 108, 5)]
+        alike = [glyph(x, y, 40) for x, y in ((20, 108), (31, 108), (20, 91), (31, 91), (80, 108))]
+        page, read = self.bar(150, 170, 100), self.bar(20, 39, 100)
+        quads = lambda pairs, n: [a[3:7] for a, _ in pairs[:n]]
+        find = lambda pairs, n, p=(), r=(): [w for w, _ in judge.stroke_findings(list(p), list(r), pairs, flagged=quads(pairs, 1), off=n)]
+        self.assertEqual(find(mixed, 3, r=[read]), [])
+        self.assertEqual(find(mixed, 2, r=[read]), ["invented"], "most of the line is right: the bar is judged")
+        self.assertEqual([w for w, _ in judge.stroke_findings([], [read], mixed, off=5)], ["invented"], "no finding that counts")
+        self.assertEqual(find(alike, 5, r=[read]), ["invented"], "another face: every glyph a finding, all in place")
+        at = self.bar(20, 39, 100)                       # on the page, between glyphs that came from everywhere
+        self.assertEqual(find(mixed, 3, p=[at]), [])
+        self.assertEqual(find(mixed, 2, p=[at]), ["missing"])
+        self.assertEqual(find(alike, 5, p=[page]), ["missing"])
+        small = lambda d: [glyph(20, 108, 0), glyph(31, 108, d), glyph(20, 91, 0), glyph(31, 91, 0)]
+        self.assertEqual(find(small(1.2), 4, r=[self.bar(20, 39, 100)]), ["invented"], "within the tolerance of a stroke")
+        self.assertEqual(find(small(1.4), 4, r=[self.bar(20, 39, 100)]), [])
+        self.assertEqual(find([glyph(20, 108, 0, d) for d in (0, 0, 0, 1.4)], 4, r=[self.bar(20, 39, 100)]), [], "up and down too")
+        here = [glyph(x, y, 0) for x, y in ((20, 108), (31, 108), (20, 91), (31, 91))]
+        self.assertEqual(find(here + [glyph(300, 108, 9), glyph(320, 108, -9)], 6, r=[read]), ["invented"], "the nearest 4 only")
+        low = [glyph(x, y, 0, 400 - y + d) for (x, y), d in zip(((20, 808), (31, 808), (20, 791), (31, 791)), (0, 25, -9, 14))]
+        self.assertTrue(judge.adrift(self.bar(20, 39, 400), 0, here + low, 8), "by height as well")
+        self.assertTrue(judge.adrift(self.bar(20, 39, 400), 0, here + low, len(here + low) // 2 + 1))
+        self.assertFalse(judge.adrift(self.bar(20, 39, 400), 0, here + low, len(here + low) // 2), "half is not more than half")
+        # the same 4 glyphs in place, and 4 the page has at 200: near the bar on the side it is drawn on
+        away = [glyph(x, y, 200 - x + d, 0) for (x, y), d in zip(((320, 108), (331, 108), (320, 91), (331, 91)), (0, 25, -9, 14))]
+        self.assertTrue(judge.adrift(self.bar(200, 219, 100), 0, here + away, 8))
+        self.assertFalse(judge.adrift(self.bar(200, 219, 100), 1, here + [glyph(x, y, 0) for x, y in ((190, 108), (201, 108), (190, 91), (201, 91))]
+                                      + away, 8))
+
     def found(self, preamble, page, read):
         """the K lines of a one-line page read as `read`, and the kinds of its flagged G lines"""
         with tempfile.TemporaryDirectory(prefix="test-judge-strokes-") as d:
@@ -446,6 +478,16 @@ class JudgeStrokes(unittest.TestCase):
         self.assertEqual(self.found(bookman, page, long), (["invented"], {"-"}))
         # the known limit: Fourier's + are findings that count, and the bar beside them adds nothing
         self.assertEqual(self.found("\\usepackage{fourier}\n", page, long), ([], {"g", "s"}))
+
+    @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+    def test_the_bar_between_columns_set_apart(self):
+        """`adrift` on a page: every glyph differs, most without counting, and the reading sets the columns 12 mm apart"""
+        text = "x = \\left(\\begin{array}{%s} MNK & rst\\\\ KMN & tsr\\end{array}\\right)"
+        wide = "c@{\\hspace{6mm}}|@{\\hspace{6mm}}c"
+        find = lambda spec: self.found("\\usepackage{fourier}\n", text % "c|c", text % spec)[0]
+        self.assertEqual(find("c|c"), [])
+        self.assertEqual(find("cc"), ["missing"] * 2, "the glyphs agree where the bar belongs: it is missing")
+        self.assertNotIn("missing", find(wide), "no place to look for it")
 
     def test_the_bar_of_a_larger_root_is_one_finding_with_its_sign(self):    # arxiv.2107.03771 p9
         page, read = self.bar(20, 90, 87.4), self.bar(20, 90, 90)

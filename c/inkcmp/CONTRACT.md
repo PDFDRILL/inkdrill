@@ -600,10 +600,11 @@ thin-stroke miss, and an expected-failure test holds it open.
       its ends; line width, dashes, colour; a frame more than 8 pt outside its formula; a
       stroke typed in one line that the page has in another line over the same place.
     - Parts of a figure that a reading calls a formula are findings like any other.
-    - Known to be false: on a line with many wrongly paired glyphs a bar is looked for in the wrong place (held-out
-      lib:a9647f8e368f p267, lib:53c1befd6df2 p231, lib:b5bb54d3f554 p163). Such a line has other findings anyway.
-    - Evidence: the 84 right readings the limits were set on and the plants. Of the right T1 readings from documents
-      not used for the rules only 30 (24 documents) have a page stroke that the strokes alone ask for.
+    - Not judged: a stroke in a line where more than half of the paired glyphs are findings, if the 4 paired glyphs
+      nearest to it are moved differently, by more than 1.3 pt (`adrift`). Nothing says where it belongs. Such a line has
+      its glyph findings (held-out lib:a9647f8e368f p267, lib:53c1befd6df2 p231, lib:b5bb54d3f554 p163: 6 false findings).
+    - Evidence: the 84 right readings the limits were set on and the plants. Of the 1,791 right T1 readings from 215
+      documents not used for the rules, all exact, only 37 (28 documents) have a page stroke that the strokes alone ask for.
   - **changed 2026-11-28 (coordinator, pdfdrill-51's held-out run, 96 born pages): faces with no twin, URW Gothic,
     and the setter's `\textsf`.**
     - On each page below, every glyph finding pairs the same letter, so these findings are shape differences

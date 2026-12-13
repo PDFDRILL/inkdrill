@@ -957,8 +957,20 @@ def settled(placed: list, page: list) -> tuple:
     return out, free
 
 
+def adrift(stroke: tuple, k: int, pairs: list, off: int) -> bool:
+    """whether a stroke (k 0: the page's, 1: the reading's) has no place to be looked for: more than half of the line's
+    paired glyphs (`off` of them) do not match and the 4 nearest, which would place it, contradict each other by more than a stroke's
+    tolerance. Either alone is not enough: a right reading has two columns or rows apart, or another face in place"""
+    if 2 * off <= len(pairs):
+        return False
+    cx, cy = (stroke[0] + stroke[2]) / 2, (stroke[1] + stroke[3]) / 2
+    near = sorted(pairs, key=lambda p: abs(p[k][1] - cx) + abs(p[k][2] - cy))[:4]
+    way = [[a[c] - b[c] for a, b in near] for c in (1, 2)]
+    return any(max(w) - min(w) > STROKE_SIDE for w in way)
+
+
 def stroke_findings(page: list, read: list, pairs: list, ruled: tuple = ((), ()), on_ink=(), told=(), flagged=(),
-                    around=(), small: tuple = ((), ())) -> list:
+                    around=(), small: tuple = ((), ()), off: int = 0) -> list:
     """[(word, stroke)] of one formula, pt on the page: its drawn strokes against the reading's, each difference once.
     ruled: the rules the raster comparison took on the page, and in the reading at the place it gave them; on_ink: the
     quads of reading accents and bars paired with the page's ink; told: the boxes it reported; flagged: the quads of
@@ -969,7 +981,7 @@ def stroke_findings(page: list, read: list, pairs: list, ruled: tuple = ((), ())
     the page here, other lines' too: they are not missing in this line, and what stands on them is not invented (two
     lines of a reading over one formula: held-out lib:4333fb33b38b p51). small: the strokes of 2 to 3 pt, page's and
     reading's: not asked for, but there where the other side asks (a \\_ is 2.99 pt set and 3.12 on arxiv.2103.01507
-    p211, a right reading)"""
+    p211, a right reading). off: how many paired glyphs of the line do not match, counted or not (`adrift`)"""
     page, around = off_ink(page, on_ink), off_ink(around, on_ink)
     placed = [(s, stroke_places(s, pairs)) for s in read]
     out = []
@@ -1012,8 +1024,10 @@ def stroke_findings(page: list, read: list, pairs: list, ruled: tuple = ((), ())
         return True
     by_page = [(q[0], (q[1] + q[3]) / 2, q[2], (q[1] + q[3]) / 2) for q in ruled[0]]
     lost = [s for s in page if lone(s, [s], every + little, ruled[0], by_raster)]
+    off = off if flagged else 0                           # without a finding that counts the line could read exact
+    lost = [s for s in lost if not adrift(s, 0, pairs, off)]
     extra = [qs[0] for (s, qs), mine, at in zip(placed, free, known)
-             if lone(s, qs, mine + list(small[0]), ruled[1], by_page, at)]
+             if lone(s, qs, mine + list(small[0]), ruled[1], by_page, at) and not adrift(s, 1, pairs, off)]
     partner = lambda s, q: level(s) and level(q) and abs(s[1] - q[1]) <= 10 and shared(s, q) >= 0.5 * min(s[2] - s[0], q[2] - q[0])
     for word, some, other in (("missing", lost, every), ("invented", extra, page)):
         for s in some:
@@ -5933,7 +5947,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                         [p[0][3:7] for k, p in enumerate(pairs) if (i, k) in counted],
                         straight_strokes(seen_a[0], [v / S for v in b], drawn),
                         tuple([s for s in straight_strokes(*q, least=2.0) if math.dist(s[:2], s[2:]) < 3] for q in
-                              ((seen_a[0], [v / S for v in b], drawn), (seen_b.get(i, []), None, drawn_b.get(i, [])))))
+                              ((seen_a[0], [v / S for v in b], drawn), (seen_b.get(i, []), None, drawn_b.get(i, [])))),
+                        sum((i, k) in flagged for k in range(len(pairs))))
                     for word, q in found:
                         res["strokes_" + word] += 1
                         print(f"K L{i} {word} " + " ".join(f"{v * S:.0f}" for v in q), file=out)
