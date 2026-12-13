@@ -4077,6 +4077,21 @@ def snippet_rows(boxes: list, bars: list) -> tuple:
     return [of[k] for k in range(len(boxes))], [find(at[j]) for j in range(len(bars))]
 
 
+def level_row(rows: list, yb: float) -> list:
+    """the row of paired glyphs (lists of (page glyph, reading glyph)) a top-level bar at the height `yb` (px, rendered)
+    goes with. A fraction bar stands on the maths axis, a quarter of an em over its row's baseline: the longest row that
+    lies so, be it an = alone, but no script (a * of 6 pt beside 9 pt: held-out fncom p3). Else the commonest (an
+    overline's superscript neighbours are not its row: 2103.01507). A row of fences alone counts only where nothing
+    else does (hung): the two brackets of a matrix outvoted the = of its line, and a right 1/4 stood 17 px high
+    (arxiv.2004.05631v1 p89, eqlists 2026-12-13)"""
+    rows = [r for r in rows if not all(hung(pb) for _, pb in r)] or rows
+    em = lambda r: statistics.median(pb[8] for _, pb in r) * S
+    full = 0.9 * max(map(em, rows))
+    axis = [r for r in rows if em(r) >= full
+            and abs(statistics.median(pb[2] * S for _, pb in r) - yb - 0.25 * em(r)) <= 0.06 * em(r)]
+    return max(axis or rows, key=len)
+
+
 def rule_ink(i, b, ca, cb, pairs, acrop, bpage, res, out, pad=1, tol=2, boxes=None, glyphs=None, display=False,
              up=UP, stage=None, inside_only=False, a_page=None, a_owner=None, tables=None, a_seen=None,
              shafts=(), kept_boxes=None):
@@ -4149,8 +4164,8 @@ def rule_ink(i, b, ca, cb, pairs, acrop, bpage, res, out, pad=1, tol=2, boxes=No
                     rows[round(pa[2], 1)].append((pa, pb))
             big = [r for r in rows.values() if len(r) >= 2] or list(rows.values())
             row = min(big, key=lambda r: abs(statistics.median(pb[2] * S for _, pb in r) - yb))
-        else:                                        # top level: the line's commonest row outside every bar (an
-            row = max(rows.values(), key=len)        # overline's superscript neighbours are not its row: 2103.01507)
+        else:
+            row = level_row(list(rows.values()), yb)
         return statistics.median(pa[2] * S - pb[2] * S for pa, pb in row)
 
     def offset_at(xb, bar=None, bars=()):

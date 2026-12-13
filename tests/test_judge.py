@@ -609,6 +609,44 @@ class JudgeMathSymbols(unittest.TestCase):
 
 
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+
+class JudgeLevelRow(unittest.TestCase):
+    """the row a top-level bar goes with (eqlists 2026-12-13: arxiv.2004.05631v1 p89, "= 1/4 [2 1; 1 2]"). The heights
+    are the rendering's: baselines 14.2, -19.6 and 46.8 px under the bar, the brackets' origins 63.9 over it"""
+
+    @staticmethod
+    def row(text, under, size=10.0, font="CMR10"):
+        g = lambda t: (t, 0.0, (500 + under) / judge.S, 0.0, 0.0, 5.0, 5.0, font, size)
+        return [(g(t), g(t)) for t in text]
+
+    def test_a_fraction_bar_goes_with_its_axis(self):
+        eq, fences = self.row("=", 14.2), self.row("[]", -63.9, font="CMEX10")
+        self.assertIs(judge.level_row([fences, eq, self.row("21", -19.6), self.row("12", 46.8)], 500)[0], eq[0])
+
+    def test_without_one_the_commonest_row(self):
+        a, b = self.row("abc", 40), self.row("xy", 22, 7.0)
+        self.assertEqual(judge.level_row([b, a], 500), a)
+        fences = self.row("[]()", -63.9, font="CMEX10")
+        self.assertEqual(judge.level_row([fences, a], 500), a, "fences are no row")
+        self.assertEqual(judge.level_row([fences], 500), fences, "unless there is nothing else")
+
+    def test_the_longest_of_two_on_the_axis(self):
+        one, two = self.row("=", 14), self.row("a+b", 13)
+        self.assertEqual(judge.level_row([one, two], 500), two)
+
+    def test_the_axis_is_of_the_rows_own_size(self):
+        small = self.row("=", 8.3, 6.0)
+        self.assertEqual(judge.level_row([self.row("ab", 40, 6.0), small], 500), small)
+
+    def test_a_script_is_no_baseline(self):              # held-out fncom p3: its * stood 8.3 px under the bar
+        line = self.row("x=-1x", 32.2, 9.0)
+        self.assertEqual(judge.level_row([self.row("*", 8.3, 6.0), line], 500), line)
+
+    def test_fences_count_in_a_row_with_others(self):    # held-out lib:a5bfafbb1e44 p8: 3 letters and 4 fences
+        line, scripts = self.row("(\u03b8)=(\u03b8)", 29.9, 8.2), self.row("sosi", 35.6, 5.8)
+        self.assertEqual(judge.level_row([scripts, line], 500), line)
+
+
 class JudgeMarkOwners(unittest.TestCase):
     """a mark belongs to the line its base belongs to, also where no line judged holds the base (eqlists 2026-12-13:
     t-498aaef25ecbb8d5, a right reading 0.0323 from 9bb11e3 on)"""

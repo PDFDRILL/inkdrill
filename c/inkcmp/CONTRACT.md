@@ -561,6 +561,11 @@ thin-stroke miss, and an expected-failure test holds it open.
     stroke of a \not (U+0338) belongs to the line of the sign it strikes, not to the glyph under it. An accent's base is
     looked for among all glyphs of the page: if the base is in no judged line, neither is the accent, also where its own
     centre is in the box. The stroke of "i \neq j" in the text over a display was an unpaired glyph of the display.
+  - **changed 2026-12-13 (eqlists, arxiv.2004.05631v1 p89): a fraction bar goes with the row it is the axis of**
+    (`level_row`). Within its row of the display a top-level bar took the offset of the commonest glyph height, and in
+    "= 1/4 [2 1; 1 2]" the two brackets outvoted the =: a right bar stood 17 px high, missing and invented. Now the
+    longest row whose baseline lies a quarter of its em under the bar (6 % room, no script); without one the
+    commonest. A row of big fences alone, whose origin is no baseline, counts only where nothing else does.
   - **changed 2026-11-28 (coordinator, pdfdrill-51's held-out run, 96 born pages): faces with no twin, URW Gothic,
     and the setter's `\textsf`.**
     - On each page below, every glyph finding pairs the same letter, so these findings are shape differences
