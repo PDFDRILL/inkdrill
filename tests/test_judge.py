@@ -2458,6 +2458,29 @@ class MathSizesUnit(unittest.TestCase):
         self.assertEqual(judge.vote_size([], True), 10.0)
         self.assertEqual(judge.vote_size([8.903] * 26 + [8.966] * 11 + [5.978] * 2, True), 8.903)  # two families
 
+    def test_scripts_of_a_nameless_type3_base_are_not_the_size(self):
+        """arxiv.2002.06055 p124: bbm's C^{a_{ij}}, the C in a Type 3 font that states no size (its own glyphs)"""
+        T3, PA = "Type3 (469 0 R)", "URWPalladioL-Ital"
+        C = ("C", 272.71, 441.1, 272.71, 434.04, 280.87, 441.36, T3, 0.12)
+        a = ("a", 281.11, 436.67, 281.11, 433.02, 284.47, 436.75, PA, 7.57)
+        i = ("i", 284.71, 438.35, 284.71, 434.09, 286.37, 438.4, PA, 5.98)
+        j = ("j", 286.87, 438.35, 286.87, 434.09, 288.53, 440.0, PA, 5.98)
+        size = lambda cs, formula=True: judge.line_size(cs, [c[7] != T3 for c in cs], formula, 9.963)
+        self.assertEqual(size([C, a, i, j]), 9.963)
+        self.assertEqual(size([C, a, i, j], False), 5.98)                # a text line: the commonest
+        low = a[:2] + (443.0,) + a[3:]                                  # a subscript
+        self.assertEqual(size([C, low]), 9.963)
+        x = ("x", 300.0, 441.1, 300.0, 436.0, 304.0, 441.2, PA, 7.57)
+        self.assertEqual(size([C, a, x]), 7.57)                         # a small formula: its x is on the baseline
+        under = a[:1] + (274.0, 448.0, 274.0, 444.4, 277.4, 448.1) + a[7:]
+        self.assertEqual(size([C, under]), 7.57)                        # a small fraction, C over a: no script
+        far = a[:1] + (290.0, 436.67, 290.0, 433.02, 293.4, 436.75) + a[7:]
+        self.assertEqual(size([C, far]), 7.57)                          # not next to the C
+        big = a[:8] + (9.963,)
+        self.assertEqual(size([C, big]), 9.963)
+        named = C[:7] + (PA, 7.57)                                      # no nameless glyph: the vote
+        self.assertEqual(size([named, a]), 7.57)
+
     def test_a_lone_maths_base_holds_its_size(self):
         """held-out lib:2023a78eb00d p262: \\(B_{\\{1,3\\}}\\), one CMMI10 base over five 7 pt script glyphs"""
         cs = [9.963] + [6.974] * 5

@@ -531,6 +531,9 @@ thin-stroke miss, and an expected-failure test holds it open.
   - **changed 2026-12-13 (1059e10's gate): one glyph for two macros.** mathptmx draws \epsilon and \varepsilon with one
     glyph, \rho and \varrho with another. Where the page prints U+03F5 (or U+03F1) and the reading's line holds \epsilon
     (or \varrho), that pair keeps THRESHOLD (judge.one_symbol). A line that holds both macros cannot show a swap.
+  - **changed 2026-12-13 (eqlists, arxiv.2002.06055 p124): a formula whose base letters are nameless Type 3.** Such a
+    font states no size, so the line took its scripts' size. Where no smaller glyph stands on a nameless glyph's
+    baseline and one directly follows it, raised or lowered, the line takes the page's commonest size (judge.line_size).
   - **changed 2026-11-28 (coordinator, pdfdrill-51's held-out run, 96 born pages): faces with no twin, URW Gothic,
     and the setter's `\textsf`.**
     - On each page below, every glyph finding pairs the same letter, so these findings are shape differences

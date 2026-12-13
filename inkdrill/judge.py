@@ -3206,6 +3206,24 @@ def vote_size(cs: list, formula: bool, default: float = 10.0, bases: tuple = ())
     return mode
 
 
+def line_size(cs: list, votes: list, formula: bool, default: float, bases: tuple = ()) -> float:
+    """`vote_size` of a line's glyphs `cs` (`votes`: which of them vote), but the page's size `default` where the voted
+    size is the line's scripts': its base letters are in a nameless Type 3 font, which states no size (arxiv.2002.06055
+    p124: bbm's C^{a_{ij}} \\to C^{a'_{ij}}, its row set at its scripts' 7.57 bp, each script 24% small and flagged).
+    So: no glyph smaller than the page's text stands on a nameless glyph's baseline, and one directly follows such a
+    glyph, raised or lowered as a script is. A formula small as a whole has small letters on the baseline"""
+    size = vote_size([c[8] for c, v in zip(cs, votes) if v], formula, default, bases)
+    if not formula or not 0.35 * default <= size < 0.95 * default:
+        return size
+    t3 = [c for c in cs if TYPE3_NAMELESS.fullmatch(c[7])]
+    of = [c for c, v in zip(cs, votes) if v and c[8] < 0.95 * default]
+    if any(abs(c[2] - b[2]) <= 0.1 * default for b in t3 for c in of):
+        return size
+    script = any(-0.1 * default <= c[3] - b[5] <= 0.35 * default and abs(c[2] - b[2]) <= 0.7 * default
+                 for b in t3 for c in of)
+    return default if script else size
+
+
 def set_size(sz: float) -> float:
     """a line's size (bp, as mutool reports it) as the size the judge sets it at (pt)"""
     pt = sz * 72.27 / 72
@@ -4882,9 +4900,9 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         b = box(ln)
         near = sorted(ci for gx in range(int(b[0] // 256), int(b[2] // 256) + 1)
                       for gy in range(int(b[1] // 256), int(b[3] // 256) + 1) for ci in cgrid.get((gx, gy), ()))
-        cs = [ac[ci][8] for ci in near if nomath[ci] and inside(ac[ci], b)]
-        mb = tuple(ac[ci][8] for ci in near if nomath[ci] and inside(ac[ci], b) and re.search(MATHBASE, ac[ci][7]))
-        sizes.append(vote_size(cs, is_formula(ln), page_size_pt, mb))
+        on = [ci for ci in near if inside(ac[ci], b)]
+        mb = tuple(ac[ci][8] for ci in on if nomath[ci] and re.search(MATHBASE, ac[ci][7]))
+        sizes.append(line_size([ac[ci] for ci in on], [nomath[ci] for ci in on], is_formula(ln), page_size_pt, mb))
         if mo and abs(sizes[-1] / mo[1] - 1) < 0.005:   # a line at the maths size above the text's is set at the text
             sizes[-1] = round(mo[0], 4)                 # size, its maths at the maths size (`maths_over_text`)
         lglyphs.append([ac[ci] for ci in near if inside(ac[ci], b)])
@@ -4931,9 +4949,9 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                (x["region"]["top_left_y"] + x["region"]["height"]) * k2) for x in l2]
         s2 = []
         for x, b in zip(l2, b2):
-            cs = [c for c, v in zip(ac, nomath) if v and inside(c, b)]
-            s2.append(vote_size([c[8] for c in cs], is_formula(x), page_size_pt,
-                                tuple(c[8] for c in cs if re.search(MATHBASE, c[7]))))
+            on = [(c, v) for c, v in zip(ac, nomath) if inside(c, b)]
+            s2.append(line_size([c for c, _ in on], [v for _, v in on], is_formula(x), page_size_pt,
+                                tuple(c[8] for c, v in on if v and re.search(MATHBASE, c[7]))))
         return l2, b2, s2
 
     def try_set(l2, b2, s2, d2):
