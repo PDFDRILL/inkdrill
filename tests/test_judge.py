@@ -425,6 +425,37 @@ class JudgeStrokes(unittest.TestCase):
         self.assertEqual(self.words([page], [big], flagged=glyph), [])                          # \frac for \tfrac
         self.assertEqual(self.words([page], [], flagged=glyph), ["missing"])                    # no bar at all
 
+
+    def found(self, preamble, page, read):
+        """the K lines of a one-line page read as `read`, and the kinds of its flagged G lines"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-strokes-") as d:
+            res, out = _accent_case(d, "c", "We have $\\displaystyle " + page + "$ there.",
+                                    "We have \\(\\displaystyle " + read + "\\) there.", preamble, route="glyph", typ="math")
+        self.assertEqual((res["lines"], res["not_compiled"], res["a_unpaired"], res["b_unpaired"]), (1, 0, 0, 0), res)
+        return [ln.split()[2] for ln in out if ln.startswith("K ")], \
+            {ln.split()[-1] for ln in out if ln.startswith("G ") and ln.split()[8] == "1"}
+
+    @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+    def test_a_glyph_that_does_not_count_excuses_no_bar(self):
+        """a fraction bar 10 pt too long beside letters in a face TeX cannot set read exact (arxiv.2006.07859 p1)"""
+        page = "E = \\frac{M+N+K}{r+s+t+u} + dxdy"
+        long = "E = \\frac{M+N+K\\hspace{10pt}}{r+s+t+u\\hspace{10pt}}\\hspace{-10pt} + dxdy"
+        bookman = ("\\usepackage{bookman}\\usepackage{mathptmx}\\renewcommand{\\rmdefault}{pbk}"
+                   "\\DeclareSymbolFont{letters}{OT1}{pbk}{m}{it}\n")
+        self.assertEqual(self.found(bookman, page, page), ([], {"-"}), "flagged, and none of them counts")
+        self.assertEqual(self.found(bookman, page, long), (["invented"], {"-"}))
+        # the known limit: Fourier's + are findings that count, and the bar beside them adds nothing
+        self.assertEqual(self.found("\\usepackage{fourier}\n", page, long), ([], {"g", "s"}))
+
+    def test_the_bar_of_a_larger_root_is_one_finding_with_its_sign(self):    # arxiv.2107.03771 p9
+        page, read = self.bar(20, 90, 87.4), self.bar(20, 90, 90)
+        sign = lambda x1: [(12.6, 87, x1, 103)]           # its box ends where the bar starts, but for rounding
+        for x1 in (20.0, 19.99):
+            self.assertEqual(self.words([page], [read], flagged=sign(x1)), [])
+        self.assertEqual(self.words([page], [read]), ["missing"], "a sign without a finding")
+        self.assertEqual(self.words([page], [read], flagged=sign(19)), ["missing"], "a glyph beside it is not its sign")
+        self.assertEqual(self.words([page], [], flagged=sign(19.99)), ["missing"], "no bar at all")
+
     def test_a_frame_is_one_object(self):
         f = self.frame(0, 80, 120, 110)
         self.assertEqual(self.words(f, f), [])

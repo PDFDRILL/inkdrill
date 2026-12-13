@@ -962,9 +962,10 @@ def stroke_findings(page: list, read: list, pairs: list, ruled: tuple = ((), ())
     """[(word, stroke)] of one formula, pt on the page: its drawn strokes against the reading's, each difference once.
     ruled: the rules the raster comparison took on the page, and in the reading at the place it gave them; on_ink: the
     quads of reading accents and bars paired with the page's ink; told: the boxes it reported; flagged: the quads of
-    glyphs with a finding. A frame is one object. A bar both comparisons know is asked for its length alone (\\overline
+    glyphs with a finding that counts in the residual (not those in a face TeX cannot set: the line could read exact). A frame is one object. A bar both comparisons know is asked for its length alone (\\overline
     over f for one over fg): its place has been judged by its row. Where a bar has a partner of another length or
-    height and the glyphs at it are findings already (\\frac for \\tfrac), the bar adds nothing. around: all strokes of
+    height and the glyphs at it are findings already (\\frac for \\tfrac; a root's sign, whose box ends where the bar
+    starts: 0.5 pt of room), the bar adds nothing. around: all strokes of
     the page here, other lines' too: they are not missing in this line, and what stands on them is not invented (two
     lines of a reading over one formula: held-out lib:4333fb33b38b p51). small: the strokes of 2 to 3 pt, page's and
     reading's: not asked for, but there where the other side asks (a \\_ is 2.99 pt set and 3.12 on arxiv.2103.01507
@@ -1020,7 +1021,7 @@ def stroke_findings(page: list, read: list, pairs: list, ruled: tuple = ((), ())
                 continue
             if word == "invented" and any(partner(s, q) for q in lost):
                 continue                                  # the same bar as a missing one, elsewhere
-            if any(partner(s, q) for q in other) and any(lies((s[0], s[1] - 10, s[2], s[1] + 10), q, 0) for q in flagged):
+            if any(partner(s, q) for q in other) and any(lies((s[0], s[1] - 10, s[2], s[1] + 10), q, 0.5) for q in flagged):
                 continue
             out.append((word, s))
     return out
@@ -5428,7 +5429,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     ac = by_outline(ac)
     drawn, other_a = drawn_arrows(spec_a.trace_text)
     drawn_taken, drawn_b, other_b, arrow_lines = set(), {}, {}, {}
-    flagged = set()                                # (line, pair) of each glyph finding
+    flagged, counted = set(), set()                # (line, pair) of each pair that does not match; that is a finding
     seen_a, seen_b = [], {}                         # the visible drawn paths: the page's (read once), each line's
     ms = math_sizes(ac)                              # the page's maths sizes, after its packages' own
     if ms and fam != "unmapped":
@@ -5898,6 +5899,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                              own, hpl=hpl, unmapped=unmapped_face(fa))
                 if flag or abs(pl) > PLACE or abs(hpl) > HPLACE:
                     flagged.add((i, k))
+                if kind == "g":
+                    counted.add((i, k))
                 print(f"G L{i} {t} {tb} {int(t == tb)} {xo} {so} {pc} "
                       f"{int(flag or abs(pl) > PLACE or abs(hpl) > HPLACE)} {sa} {sb} {fa} "
                       f"{pbox((t, ax, ay, qx0, qy0, qx1, qy1))} {round(pl, 3) + 0.0:.3f} {kind}", file=out)
@@ -5927,7 +5930,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                         straight_strokes(seen_b.get(i, []), None, drawn_b.get(i, [])),
                         [p for p in pairs if id(p[0]) not in marks] or pairs, (pt(known[0]), pt(known[1])),
                         on_ink, pt(known[2] + [tuple(map(float, q.split()[3:7])) for q in arrow_lines.get(i, [])]),
-                        [p[0][3:7] for k, p in enumerate(pairs) if (i, k) in flagged],
+                        [p[0][3:7] for k, p in enumerate(pairs) if (i, k) in counted],
                         straight_strokes(seen_a[0], [v / S for v in b], drawn),
                         tuple([s for s in straight_strokes(*q, least=2.0) if math.dist(s[:2], s[2:]) < 3] for q in
                               ((seen_a[0], [v / S for v in b], drawn), (seen_b.get(i, []), None, drawn_b.get(i, [])))))
