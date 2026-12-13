@@ -5439,8 +5439,8 @@ class JudgeRuleOverPageMaths(unittest.TestCase):
         ink_b = [num] if not taller else [(160, 39, 175, 90), (175, 40, 190, 90), (168, 36, 182, 39)]
         def ch(cid, q, font):
             return (cid, q[0] / S, q[3] / S, q[0] / S, q[1] / S, q[2] / S, q[3] / S, font, 9.96)
-        ca = [ch(0, num, font_a), ch(1, den, font_a)]
-        cb = [ch(0, num_b, font_b), ch(1, den, font_b)]
+        ca = [ch("a", num, font_a), ch("b", den, font_a)]
+        cb = [ch("a", num_b, font_b), ch("b", den, font_b)]
         acrop = (self.W, self.H, self.draw([num, den, bar_a]), 0, 0)
         bpage = (self.W, self.H, self.draw(ink_b + [den, bar_b]))
         res, out = collections.Counter(), io.StringIO()
@@ -5464,6 +5464,138 @@ class JudgeRuleOverPageMaths(unittest.TestCase):
         self.assertEqual((res["rules_a"], res["rules_missing"], res["rules_invented"]), (1, 0, 0))
 
 
+class JudgeRuleRow(unittest.TestCase):
+    """a rendered bar moves with the row it belongs to: a display's rows stand apart on the page as the page set them,
+    not as the reading's snippet does"""
+    W, H = 400, 260
+    draw = JudgeRuleOverPageMaths.draw
+
+    def glyphs(self, rows):
+        """(text, x, baseline) in px, each letter 20 px wide and high"""
+        S = judge.S
+        return [(t, (x + 22 * k) / S, y / S, (x + 22 * k) / S, (y - 20) / S, (x + 22 * k + 20) / S, y / S, "CMMI10", 9.96)
+                for text, x, y in rows for k, t in enumerate(text)]
+
+    def rules(self, ca, cb, rects_a, rects_b):
+        res, out = collections.Counter(), io.StringIO()
+        judge.rule_ink(0, (10, 10, 390, 250), ca, cb, list(zip(ca, cb)), (self.W, self.H, self.draw(rects_a), 0, 0),
+                       (self.W, self.H, self.draw(rects_b)), res, out, up=1, display=True)
+        return res["rules_a"], res["rules_missing"], res["rules_invented"]
+
+    def test_an_overline_moves_with_the_row_its_letters_stand_on(self):
+        # board 1511.08771 p2709: 55 glyphs beside the bar in its row, 56 in the next, the page's rows 16 px closer
+        # the second row's bar stands over tall letters, nearer the first row's baseline than its own
+        bar1, bar2 = (40, 52, 82, 55), lambda d: (40, 118 - d, 82, 121 - d)
+        page = lambda a, b: self.glyphs([("ab", 40, 80), (a, 120, 80), ("cd", 40, 156), (b, 120, 156)])
+        read = lambda a, b: self.glyphs([("ab", 40, 80), (a, 120, 80), ("cd", 40, 172), (b, 120, 172)])
+        for a, b in (("efg", "hijk"), ("efgh", "ijk")):                 # the bar's row the shorter one, and the longer
+            self.assertEqual(self.rules(page(a, b), read(a, b), [bar1], [bar1]), (1, 0, 0), (a, b))
+            self.assertEqual(self.rules(page(a, b), read(a, b), [bar2(16)], [bar2(0)]), (1, 0, 0), (a, b))
+            # a bar the page draws 12 px from its row's place stays a finding
+            self.assertEqual(self.rules(page(a, b), read(a, b), [bar2(28)], [bar2(0)]), (1, 1, 1), (a, b))
+
+    def test_tall_fences_are_no_row_of_letters(self):
+        # held-out lib:b5bb54d3f554 p163, -2(\\frac{1}{2})+1(\\frac{1}{4})+..: the fences' origins level with the
+        # denominators, and paired 30 px off; the bars moved with them
+        text = lambda d: [("M=x", 20, 100 + d), ("+1", 160, 100 + d), ("1", 100, 78 + d), ("2", 100, 132 + d)]
+        page = self.glyphs(text(0) + [(t, x, 162) for t, x in (("(", 350), ("(", 300), (")", 325))])
+        read = self.glyphs(text(0) + [(t, x, 132) for t, x in (("(", 350), ("(", 300), (")", 325))])
+        bar = (98, 88, 124, 91)
+        self.assertEqual(self.rules(page, read, [bar], [bar]), (1, 0, 0))
+        # nor is one letter a row: a subscript alone, level with the denominator and paired 8 px off
+        one = lambda y: self.glyphs([("i", 350, y)])
+        self.assertEqual(self.rules(self.glyphs(text(0)) + one(140), self.glyphs(text(0)) + one(132), [bar], [bar]), (1, 0, 0))
+        # a fence under the bar itself is no letter either
+        under = lambda y: [("(", 102, y)]
+        self.assertEqual(self.rules(page + self.glyphs(under(162)), read + self.glyphs(under(131)), [bar], [bar]), (1, 0, 0))
+
+    def test_no_hung_glyph_is_a_letter_beside_a_fraction(self):
+        # the whole class, not only ( and ): three of one kind beside \\frac{1}{2}, level with the denominator and
+        # paired 30 px off. mutool writes some as entities; a piece with no character is told by its extension font
+        text = [("M=x", 20, 100), ("+1", 160, 100), ("1", 100, 78), ("2", 100, 132)]
+        bar = (98, 88, 124, 91)
+
+        def three(ch, font, y):
+            return [g[:7] + (font, g[8]) for x in (300, 325, 350) for g in self.glyphs([([ch], x, y)])]
+        for ch, font in (("[", "CMR10"), ("]", "CMR10"), ("{", "CMSY10"), ("}", "CMSY10"), ("|", "CMSY10"),
+                         ("&#x2016;", "CMSY10"), ("&#x27e8;", "CMSY10"), ("&#x230a;", "CMSY10"),
+                         ("&#x2309;", "CMSY10"), ("&#x221a;", "CMSY10"), ("&#x2211;", "STIXGeneral"),
+                         ("\u2211", "CMEX10"), ("&#x220f;", "MTSY"), ("&#x222b;", "KaTeX_Size2"),
+                         ("&#x239b;", "STIXSizeOneSym"), ("\ufffd", "ABCDEF+CMEX10")):
+            with self.subTest(ch=ch, font=font):
+                page, read = self.glyphs(text) + three(ch, font, 162), self.glyphs(text) + three(ch, font, 132)
+                self.assertEqual(self.rules(page, read, [bar], [bar]), (1, 0, 0))
+        # more of them in the line than letters, level with nothing under the bar: the letters' row still carries it
+        page = self.glyphs(text) + three("[", "CMR10", 182) + three("]", "CMR10", 182)
+        read = self.glyphs(text) + three("[", "CMR10", 152) + three("]", "CMR10", 152)
+        self.assertEqual(self.rules(page, read, [bar], [bar]), (1, 0, 0))
+
+    def test_a_fence_among_letters_counts_for_their_row(self):
+        # held-out lib:a5bfafbb1e44 p8, \\psi_{so}(\\theta)=\\psi_{si}(\\theta)\\rho^{\\frac{L\\tan\\theta}{D}}: 7 glyphs on the line, 3 of
+        # them letters, and 4 letters in the subscripts, which the page sets 8 px lower than the reading
+        line = [("(t)=(t)", 20, 100), ("L", 300, 60), ("D", 300, 92)]
+        bar = (298, 68, 324, 71)
+        page, read = self.glyphs(line + [("sosi", 200, 118)]), self.glyphs(line + [("sosi", 200, 110)])
+        self.assertEqual(self.rules(page, read, [bar], [bar]), (1, 0, 0))
+        # nested, \\frac{f(\\frac{a}{b})}{xyz}: the numerator's row is f( ), one letter and two fences; the denominator's moves by 8
+        outer, inner = (36, 120, 190, 123), (84, 92, 108, 95)
+        num, den = lambda y: [("f(", 40, y), (")", 112, y)], lambda y: [("xy", 38, y), ("z", 130, y)]
+        main = [("=uvw", 220, 128)]
+        page, read = self.glyphs(main + num(100) + den(152)), self.glyphs(main + num(100) + den(144))
+        self.assertEqual(self.rules(page, read, [outer, inner], [outer, inner]), (2, 0, 0))
+
+    def test_a_bar_of_one_row_encloses_none_of_another(self):
+        # T1 arxiv.1812.09961 p21: \\sqrt[n]{..} in the first row, 2^{-\\frac{1}{n}..} in the second, which the page sets
+        # 10 px lower. Told by x alone the root's bar enclosed the exponent's fraction
+        one, two = lambda y: [("PP=", 20, y), ("abcdef", 120, y)], lambda y: [("=2", 64, y), ("--", 120, y - 30), ("gh", 220, y - 30)]
+        num, den = lambda y: [("1", 172, y - 48)], lambda y: [("n", 172, y - 22)]
+        page = self.glyphs(one(80) + two(210) + num(210) + den(210))
+        read = self.glyphs(one(80) + two(200) + num(200) + den(200))
+        root, small = (116, 50, 260, 53), lambda d: (170, 154 + d, 194, 156 + d)
+        self.assertEqual(self.rules(page, read, [root, small(10)], [root, small(0)]), (2, 0, 0))
+        self.assertEqual(self.rules(page, read, [root], [root, small(0)]), (1, 0, 1))      # one the page lacks
+        # top level in its own row: it goes with the commonest row there, not with the nearest, a script 6 px lower
+        st = lambda y: self.glyphs([("st", 196, y)])
+        self.assertEqual(self.rules(page + st(182), read + st(166), [root, small(10)], [root, small(0)]), (2, 0, 0))
+
+    def test_the_rows_of_a_snippet(self):
+        box = lambda x, y, w=20, h=20: (x, y - h, x + w, y)
+        # two rows, an overline of the second and an underline of the first
+        rows, at = judge.snippet_rows([box(40, 60), box(90, 60), box(40, 106), box(90, 106)],
+                                      [(88, 112, 74), (38, 62, 66)])
+        self.assertEqual((rows[0] == rows[1], rows[2] == rows[3], rows[0] == rows[2]), (True, True, False))
+        self.assertEqual(at, [rows[2], rows[0]])
+        # one letter alone in the row above, over the bar, is no numerator where the row below reaches past the bar
+        rows, at = judge.snippet_rows([box(40, 60), box(40, 106), box(90, 106)], [(38, 62, 80)])
+        self.assertEqual((rows[0] == rows[1], at), (False, [rows[1]]))
+        # \\frac{a}{b}+\\frac{c}{d}: three heights, one row, though no numerator touches the sign's height
+        rows, at = judge.snippet_rows([box(40, 40), box(140, 40), box(40, 110), box(140, 110), box(90, 72, 20, 4)],
+                                      [(38, 62, 68), (138, 162, 69)])
+        self.assertEqual((len(set(rows)), set(at)), (1, set(rows)))
+        # a row above that reaches past the bar is no numerator
+        rows, at = judge.snippet_rows([box(40, 40), box(200, 40), box(40, 110)], [(38, 62, 80)])
+        self.assertEqual((rows[0] == rows[1], rows[0] == rows[2], at), (True, False, [rows[2]]))
+        # nor is one farther off than a numerator stands
+        rows, at = judge.snippet_rows([box(40, 40), box(40, 180)], [(38, 62, 150)])
+        self.assertEqual((rows[0] == rows[1], at), (False, [rows[1]]))
+        self.assertEqual(judge.snippet_rows([box(40, 40)], []), ([0], []))
+
+    def test_a_lone_fence_is_no_row(self):
+        # held-out lib:f0f0b38843de p2: \\frac{\\Gamma(\\frac{n+1}{2})}{..}, the one glyph beside the inner bar a ) that
+        # was paired with the denominator's
+        outer, inner = (40, 120, 150, 123), (62, 72, 104, 75)
+        row = [("=xyz", 200, 130)]
+        ca = self.glyphs(row + [(")", 110, 150)])
+        cb = self.glyphs(row + [(")", 110, 82)])
+        self.assertEqual(self.rules(ca, cb, [outer, inner], [outer, inner]), (2, 0, 0))
+        # nor are two of them
+        two = lambda y: self.glyphs(row + [(")", 110, y), ("]", 128, y)])
+        self.assertEqual(self.rules(two(150), two(82), [outer, inner], [outer, inner]), (2, 0, 0))
+        # a letter there is the numerator's own row, and the bar goes with it
+        ca, cb = self.glyphs(row + [("n", 110, 98)]), self.glyphs(row + [("n", 110, 82)])
+        self.assertEqual(self.rules(ca, cb, [outer, (62, 88, 104, 91)], [outer, inner]), (2, 0, 0))
+
+
 class JudgeRulePhase(unittest.TestCase):
     """a limit that falls on the two sides of a part of a pixel is no finding (eqlists, 2026-12-12: two T1 records,
     exact on 5adaad0, red on 88d0722, whose snippet stood 0.6 px elsewhere on the raster). What neither side has at that
@@ -5481,11 +5613,16 @@ class JudgeRulePhase(unittest.TestCase):
     def test_an_underbraces_arm_six_rows_on_one_side_and_seven_on_the_other(self):
         # arxiv.2605.30882v1 p8: the arm 282 px long, 1053..1059 rendered, a row more on the page
         S = judge.S
-        c = [(0, 60 / S, 90 / S, 60 / S, 50 / S, 90 / S, 90 / S, "CMMI10", 9.96)]
+        c = [("a", 60 / S, 90 / S, 60 / S, 50 / S, 90 / S, 90 / S, "CMMI10", 9.96)]
         six, seven, thick = (50, 120, 332, 126), (50, 120, 332, 127), (50, 117, 332, 129)
         self.assertEqual(self.rules(c, c, [seven], [six]), (0, 0, 0))
         self.assertEqual(self.rules(c, c, [six], [seven]), (1, 0, 0))
         self.assertEqual(self.rules(c, c, [six], [six]), (1, 0, 0))
+        # beside a bar both sides take for one: the stroke is in no list of bars, and still has a row (held-out
+        # lib:a9db7ec66ffd p2, where the judge broke off)
+        other = (50, 40, 110, 43)
+        self.assertEqual(self.rules(c, c, [six, other], [seven, other]), (2, 0, 0))
+        self.assertEqual(self.rules(c, c, [six, other], [other]), (2, 1, 0))
         self.assertEqual(self.rules(c, c, [], [six]), (0, 0, 1))                    # nothing there: invented, missing
         self.assertEqual(self.rules(c, c, [six], []), (1, 1, 0))
         self.assertEqual(self.rules(c, c, [thick], [six]), (0, 0, 1))               # a 12 px beam is no rule's stroke
@@ -5534,21 +5671,27 @@ class JudgeRulePhase(unittest.TestCase):
             self.assertEqual((res["rules_a"], res["rules_missing"], res["rules_invented"]), (1, 1, 0), sign)
 
     def test_a_rendered_rule_has_one_place(self):
-        # held-out lib:f0f0b38843de p2, \\frac{\\Gamma(\\frac{n+1}{2})}{..}: the inner bar goes with its numerator's row,
-        # the two parentheses, 15 px low. Seen a second time as a mere stroke it went with its own n+1, to the page's
+        # after held-out lib:f0f0b38843de p2, \\frac{\\Gamma(\\frac{n+1}{2})}{..}: the inner bar goes with its numerator's row,
+        # here two letters, 15 px low. Seen a second time as a mere stroke it went with its own n+1, to the page's
         # bar: there it explained that one too, and stayed invented 15 px below
         S = judge.S
         g = lambda t, x0, y0, y1, d, f="CMMI10": (t, x0 / S, (y1 + d) / S, x0 / S, (y0 + d) / S, (x0 + 20) / S, (y1 + d) / S, f, 9.96)
-        page = lambda d: [g("(", 60, 40, 80, d, "CMR10"), g(")", 260, 40, 80, d, "CMR10"), g("n", 110, 30, 55, 0),
-                          g("1", 160, 30, 55, 0, "CMR7"), g("x", 100, 110, 140, 0), g("y", 150, 110, 140, 0),
-                          g("z", 200, 110, 140, 0)]
+        row = lambda d, a, b: [g(a, 60, 40, 80, d, "CMR10"), g(b, 260, 40, 80, d, "CMR10"), g("n", 110, 30, 55, 0),
+                               g("1", 160, 30, 55, 0, "CMR7"), g("x", 100, 110, 140, 0), g("y", 150, 110, 140, 0),
+                               g("z", 200, 110, 140, 0)]
+        page = lambda d: row(d, "a", "b")
         ca, cb = page(15), page(0)
         outer, inner = (50, 100, 300, 103), (100, 60, 200, 63)
         self.assertEqual(self.rules(ca, cb, [outer, inner], [outer, inner]), (2, 1, 1))
         self.assertEqual(self.rules(page(0), cb, [outer, inner], [outer, inner]), (2, 0, 0))
         # two bars of the page, equally long, 15 px apart, and one in the reading: one of the two is missing. Each was
         # explained by the same rendered bar, once in each of its places, and the reading came out exact (eqlists)
-        self.assertEqual(self.rules(ca, cb, [outer, inner, (100, 75, 200, 78)], [outer, inner]), (3, 1, 0))
+        two = [outer, inner, (100, 75, 200, 78)]
+        self.assertEqual(self.rules(ca, cb, two, [outer, inner]), (3, 1, 0))
+        # p2 itself: parentheses alone are no row (`hung`). The bar stands over its n+1 on both sides, and only the
+        # parentheses are 15 px off; until 2026-12-13 the bar moved with them and was two false findings
+        self.assertEqual(self.rules(row(15, "(", ")"), row(0, "(", ")"), [outer, inner], [outer, inner]), (2, 0, 0))
+        self.assertEqual(self.rules(row(15, "(", ")"), row(0, "(", ")"), two, [outer, inner]), (3, 1, 0))
 
 
 class JudgeMathTimeWildcards(unittest.TestCase):

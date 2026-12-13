@@ -549,6 +549,10 @@ thin-stroke miss, and an expected-failure test holds it open.
     - \Rightarrow and \Longrightarrow answer a drawn double arrow, \twoheadrightarrow a two-headed one. A hook or
       \mapsto set as glyphs does not answer a drawn one: both sides are findings (known gap).
     - The path of a "tail" also counts in drawn_other_a/_b: one such end is not told from another.
+  - **changed 2026-12-13 (board 1511.08771 p2709, held-out lib:f0f0b38843de p2): a rendered bar moves with its own row.**
+    The rows of a rendered display are told apart first (`snippet_rows`), and the bar's baseline is looked for in its own
+    row only. Told by x alone, an overline took the offset of the row with the most glyphs and came out 16 px high.
+    Where fences are the only glyphs beside a nested bar, they are no row: it goes with the glyphs outside every bar.
   - **changed 2026-12-13: a dead tool is no answer.** Where an external tool is killed by a signal or does not start,
     the page's judge.out is `ERROR <tool> <cause>` and `STATUS NOT_JUDGED <tool> <cause>`, with no JUDGE1; --batch counts
     `not_judged`, a --rects row is ERROR, a single run exits 3. An exit code a tool chose itself stays an answer.

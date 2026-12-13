@@ -4023,6 +4023,60 @@ BARS = frozenset("|\u2223\u2225\u2016") | {"&#x2223;", "&#x2225;", "&#x2016;"}
 DASHES = frozenset("-\u2010\u2011\u2012\u2013\u2014\u2212_") | {"&#x2010;", "&#x2013;", "&#x2014;", "&#x2212;"}
 
 
+#: glyphs whose origin is no baseline: an extension font hangs them from where they are cut (cmex's fences, radicals and
+#: big operators), and a pairing can give one fence another's place. By character too: STIX, MathTime and KaTeX keep
+#: theirs in fonts of other names
+HUNG = frozenset("()[]{}|/\\\u2016\u2223\u2225\u27e6\u27e7\u27e8\u27e9\u2329\u232a\u2308\u2309\u230a\u230b\u221a\u2210\u220f"
+                 "\u2211\u222b\u222c\u222d\u222e\u222f\u2230\u22c0\u22c1\u22c2\u22c3\u2a00\u2a01\u2a02\u2a04\u2a06"
+                 + "".join(map(chr, range(0x239b, 0x23b4))))                     # 239B..23B3: the pieces of tall ones
+
+
+def hung(g) -> bool:
+    """g's origin says nothing of the row it stands in (HUNG)"""
+    return html.unescape(g[0]) in HUNG or bool(EXT_FONT.search(g[7] or ""))
+
+
+#: how far a fraction's numerator and denominator stand from its bar, at most: 1.3 em of 10 pt, in px of the 400 grid
+FRACTION_GAP = 72
+
+
+def snippet_rows(boxes: list, bars: list) -> tuple:
+    """(row of each box, row of each bar) of a rendered formula: the rows of a display stand apart, so boxes that share
+    a height are one row. boxes (x0, y0, x1, y1), bars (x0, x1, y), px. A numerator or denominator shares none with the
+    rest: what stands over or under the bars of one height alone, within FRACTION_GAP, is theirs. Any other bar goes
+    with the nearest box it stands over or under: an overline with its letters, not with the row above"""
+    spans = []                                           # [top, bottom, {boxes}, {bars}]
+    for k in sorted(range(len(boxes)), key=lambda k: boxes[k][1]):
+        if spans and boxes[k][1] <= spans[-1][1]:
+            spans[-1][1] = max(spans[-1][1], boxes[k][3])
+            spans[-1][2].add(k)
+        else:
+            spans.append([boxes[k][1], boxes[k][3], {k}, set()])
+    root = list(range(len(spans)))
+
+    def find(n):
+        while root[n] != n:
+            n = root[n]
+        return n
+    at = {}
+    for j, (x0, x1, y) in enumerate(bars):
+        level = [q for q in bars if abs(q[2] - y) <= 3]
+        theirs = lambda n: all(any(boxes[k][0] < q[1] and boxes[k][2] > q[0] for q in level) for k in spans[n][2])
+        through = [n for n, v in enumerate(spans) if v[0] <= y <= v[1]]
+        up = [n for n, v in enumerate(spans) if v[1] < y and y - v[1] <= FRACTION_GAP][-1:]
+        down = [n for n, v in enumerate(spans) if v[0] > y and v[0] - y <= FRACTION_GAP][:1]
+        join = through + [n for n in up + down if theirs(n)]
+        if not through and len(join) < 2:                # no fraction: an overline or underline
+            over = [k for k, q in enumerate(boxes) if q[0] < x1 and q[2] > x0] or range(len(boxes))
+            near = min(over, key=lambda k: max(boxes[k][1] - y, y - boxes[k][3], 0))
+            join = [n for n, v in enumerate(spans) if near in v[2]]
+        for n in join[1:]:
+            root[find(n)] = find(join[0])
+        at[j] = join[0]
+    of = {k: find(n) for n, v in enumerate(spans) for k in v[2]}
+    return [of[k] for k in range(len(boxes))], [find(at[j]) for j in range(len(bars))]
+
+
 def rule_ink(i, b, ca, cb, pairs, acrop, bpage, res, out, pad=1, tol=2, boxes=None, glyphs=None, display=False,
              up=UP, stage=None, inside_only=False, a_page=None, a_owner=None, tables=None, a_seen=None,
              shafts=(), kept_boxes=None):
@@ -4051,14 +4105,34 @@ def rule_ink(i, b, ca, cb, pairs, acrop, bpage, res, out, pad=1, tol=2, boxes=No
     # line's baseline (the page's commonest origin y): a fraction bar sits on the maths axis, while its nearest glyph
     # is its own numerator or denominator, which a reading of the wrong style moves (board34 lib:6d90e8d27b8b p174
     # L14: the page's \tfrac read as \frac, its four bars set 17 px above or 14 px below the page's single axis)
+    split = {}
+
+    def own_row(bar, bars):
+        """(the paired glyphs, the bars) of the display row a rendered bar stands in. `bar` may be a stroke that is no
+        rule (same_stroke's): it is in no list of bars, and gets its row beside them"""
+        if not bars or bar is None:
+            return real, bars
+        every = bars if any(q is bar for q in bars) else [*bars, bar]
+        key = None if every is bars else bar
+        if key not in split:
+            split[key] = snippet_rows([tuple(v * S for v in pb[3:7]) for _, pb in real], every)
+        of, at = split[key]
+        n = at[next(k for k, q in enumerate(every) if q is bar)]
+        return [x for x, m in zip(real, of) if m == n] or real, [q for q, m in zip(every, at) if m == n]
+
     def baseline_dy(bar, bars):
         """the y offset of the row a rendered bar sits over: the glyphs under no other bar than the ones enclosing
         it, grouped by page origin y, and of their rows (two glyphs at least, where any has two) the one nearest the
         bar on the rendered side when it is nested, its commonest row when it is not. A numerator or denominator
         is never a top-level bar's baseline (board
         lib:3fe71b4ef018 p328 L20: its big numerator is the commonest row, and its offset put the main bar 14 px
-        low), and a fraction nested in a numerator takes the numerator's row (the same line's 1/4)."""
+        low), and a fraction nested in a numerator takes the numerator's row (the same line's 1/4).
+
+        All of it within the bar's own row of the display (snippet_rows): the page may set the rows closer than the
+        reading does. Told by x alone, a bar of one row enclosed another row's, and an overline took the offset of the
+        row with the most glyphs (board 1511.08771 p2709: 8 false findings, 16 px)."""
         x0, x1, yb = bar
+        real, bars = own_row(bar, bars)
         inside = lambda pb, q: pb[3] * S < q[1] and pb[5] * S > q[0]
         enclosing = [q for q in bars if q is not bar and q[0] <= x0 and q[1] >= x1]
         others = [q for q in bars if q is not bar and q not in enclosing]
@@ -4068,6 +4142,11 @@ def rule_ink(i, b, ca, cb, pairs, acrop, bpage, res, out, pad=1, tol=2, boxes=No
         for pa, pb in free:
             rows[round(pa[2], 1)].append((pa, pb))
         if enclosing:                                # nested: the enclosing numerator's (or denominator's) row
+            beside = [pb for _, pb in free if all((pb[2] * S > q[2]) == (yb > q[2]) for q in enclosing)]
+            if all(hung(pb) for pb in beside):       # fences alone are no row, and the pairing may have given one
+                rows = collections.defaultdict(list)     # another's place (held-out lib:f0f0b38843de p2: the inner
+                for pa, pb in [x for x in real if not any(inside(x[1], q) for q in bars)] or real:   # bars 48 px low)
+                    rows[round(pa[2], 1)].append((pa, pb))
             big = [r for r in rows.values() if len(r) >= 2] or list(rows.values())
             row = min(big, key=lambda r: abs(statistics.median(pb[2] * S for _, pb in r) - yb))
         else:                                        # top level: the line's commonest row outside every bar (an
