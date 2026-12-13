@@ -542,6 +542,13 @@ thin-stroke miss, and an expected-failure test holds it open.
     number the reading leaves out). The reading's own \tag goes too only where it says the same. Any other text: ERROR.
     - judge.out: `X L<i> A <char> <box>` and `X L<i> B <\tag{..}>`; JUDGE1 `excluded`.
     - rects.out.tsv: `excluded`, after `drawn` and before tex_errors. No box, nothing left out.
+  - **changed 2026-12-13 (held-out lib:45f88c7592a6 p159): the kinds of a drawn arrow.** Double, two-headed and plain
+    arrows were one kind, a hook and a \mapsto bar another, so one read for the other was exact. The kind now joins with
+    "+": dashed, double (a white line drawn over the black one), heads (a second tip), both (a tip at each end), and at
+    the tail bar, hook, hook' or tail (any other). Two arrows are alike only where all of it is the same.
+    - \Rightarrow and \Longrightarrow answer a drawn double arrow, \twoheadrightarrow a two-headed one. A hook or
+      \mapsto set as glyphs does not answer a drawn one: both sides are findings (known gap).
+    - The path of a "tail" also counts in drawn_other_a/_b: one such end is not told from another.
   - **changed 2026-11-28 (coordinator, pdfdrill-51's held-out run, 96 born pages): faces with no twin, URW Gothic,
     and the setter's `\textsf`.**
     - On each page below, every glyph finding pairs the same letter, so these findings are shape differences

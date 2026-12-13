@@ -279,10 +279,10 @@ class JudgeDrawnArrow(unittest.TestCase):
             self.assertEqual((arrows, len(other)), ([], 2))             # and named as not compared
         back = ((2905.33, 6405.6), (2938.4, 6422.14), (2926.0, 6405.6), (2938.4, 6389.07))
         both = self.page() + self.page(tip=back).split("\n")[1]
-        self.assertEqual([a[4] for a in judge.drawn_arrows(both)[0]], ["two"])           # a tip at both ends
+        self.assertEqual([a[4] for a in judge.drawn_arrows(both)[0]], ["both"])           # a tip at both ends
         self.assertEqual(judge.drawn_arrows(self.page().split("\n")[0])[0], [])          # a bare line
         bar = self.page() + '<stroke_path' + self.T + '<moveto x="2926" y="6390"/><lineto x="2926" y="6421.2"/></stroke_path>'
-        self.assertEqual([a[4] for a in judge.drawn_arrows(bar)[0]], ["tail"])           # a drawn \\mapsto
+        self.assertEqual([a[4] for a in judge.drawn_arrows(bar)[0]], ["bar"])           # a drawn \\mapsto
         dashed = self.page().replace('linewidth="4.4807"', 'linewidth="4.4807" dash_phase="0" dash="2.99 2.99"')
         self.assertEqual([a[4] for a in judge.drawn_arrows(dashed)[0]], ["dashed"])
 
@@ -381,6 +381,55 @@ UNI = [
     "while this line has a macro no package defines: \\nosuchmacro here,",
     "and this last line reads 70% of the plain text as written.",
 ]
+
+
+@unittest.skipUnless(all(map(shutil.which, ("pdflatex", "mutool"))), "needs pdflatex and mutool")
+class JudgeArrowKinds(unittest.TestCase):
+    """a drawn \\Rightarrow and \\twoheadrightarrow were plain arrows to drawn_arrows (held-out lib:45f88c7592a6 p159): a
+    reading's plain arrow for one read exact"""
+    WANT = (("r", ""), ("r,Rightarrow", "double"), ("r,two heads", "heads"), ("r,hook", "hook"), ("r,hook'", "hook'"),
+            ("r,mapsto", "bar"), ("r,tail", "tail"), ("r,leftrightarrow", "both"), ("r,dashed", "dashed"),
+            ("r,dashed,hook", "dashed+hook"), ("r,tail,two heads", "heads+tail"))
+
+    def test_kinds_of_tikz_cd(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-kinds-") as d:
+            with open(os.path.join(d, "k.tex"), "w", encoding="utf-8") as fh:
+                fh.write("\\documentclass{article}\\usepackage{tikz-cd}\\pagestyle{empty}\\begin{document}\n%s\n"
+                         "\\end{document}\n" % "\n\n".join("\\begin{tikzcd}A\\ar[%s]&B\\end{tikzcd}" % o for o, _ in self.WANT))
+            run = subprocess.run(["pdflatex", "-interaction=batchmode", "k.tex"], cwd=d, capture_output=True)
+            if run.returncode:
+                self.skipTest("needs tikz-cd")
+            arrows, other = judge.drawn_arrows(judge.trace_text(os.path.join(d, "k.pdf"), 1, 1))
+        self.assertEqual([(a[0], a[4]) for a in sorted(arrows, key=lambda a: a[3])], [(1, k) for _, k in self.WANT])
+        self.assertEqual(len(other), 2)          # the two tails, which are not told from other ones; no white line
+
+    def test_only_a_white_line_drawn_after_makes_two(self):
+        """tikz-cd's `crossing over` draws its white line first"""
+        line = ('<stroke_path linewidth="%s" colorspace="DeviceGray" color="%d" transform="1 0 0 1 0 0"><moveto x="10" '
+                'y="50"/><lineto x="%d" y="50"/></stroke_path>\n')
+        tip = ('<stroke_path linewidth=".4" colorspace="DeviceGray" color="0" transform="1 0 0 1 0 0"><moveto x="28" y="48"/>'
+               '<lineto x="31" y="50"/><lineto x="28" y="52"/></stroke_path>\n')
+        black = line % ("2.3", 0, 30)
+        kinds = lambda t: [a[4] for a in judge.drawn_arrows(t)[0]]
+        self.assertEqual(kinds(black + line % ("1.5", 1, 30) + tip), ["double"])
+        self.assertEqual(kinds(line % ("1.5", 1, 30) + black + tip), [""])
+        self.assertEqual(kinds(black + line % ("1.5", 1, 20) + tip), [""])     # another white line
+        self.assertEqual(kinds(black + tip + tip.replace("stroke", "fill")), [""])   # one tip, stroked and filled
+
+    def test_a_glyph_answers_its_own_kind(self):
+        F = "CMMI10"
+        a = ("A", 10.0, 50.0, 10.0, 43.0, 17.0, 50.0, F, 10.0)
+        b = ("B", 50.0, 50.0, 50.0, 43.0, 57.0, 50.0, F, 10.0)
+        page = lambda kind: [(1, 20.0, 47.0, 47.5, kind)]
+        glyph = lambda c: (c, 20.0, 50.0, 20.0, 44.0, 47.0, 51.0, "CMSY10", 10.0)
+        for c, kind in (("&#x2192;", ""), ("&#x21d2;", "double"), ("&#x27f9;", "double"), ("&#x21a0;", "heads")):
+            for k in ("", "double", "heads", "hook", "bar", "both"):
+                want = ([], 1, [0]) if k == kind else ([glyph(c)], 0, [])
+                self.assertEqual(judge.on_drawn([(a, a), (b, b)], [glyph(c)], page(k)), want, (c, k))
+        eq = ("=", 18.0, 50.0, 18.0, 44.0, 26.0, 51.0, "CMR10", 10.0)             # \\Longrightarrow: = and \\Rightarrow
+        long = ("&#x21d2;", 24.0, 50.0, 24.0, 44.0, 47.0, 51.0, "CMSY10", 10.0)
+        self.assertEqual(judge.on_drawn([(a, a), (b, b)], [eq, long], page("double")), ([], 2, [0]))
+        self.assertEqual(judge.on_drawn([(a, a), (b, b)], [eq, glyph("&#x2192;")], page(""))[0], [eq])
 
 
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))

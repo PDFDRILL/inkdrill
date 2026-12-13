@@ -591,22 +591,27 @@ STACKED = ("|", "&#x2016;")
 
 #: an arrow a page draws as a path (Xy-pic, TikZ), not as a glyph: the text of the arrow glyph of each direction, and the
 #: shaft pieces TeX joins to a long one (\\relbar: \\longrightarrow is a minus overlapping an arrow)
-ARROWS = {"\u2192": 1, "\u27f6": 1, "\u2190": -1, "\u27f5": -1}
-SHAFT = ("-", "\u2212")
+ARROWS = {"\u2192": (1, ""), "\u27f6": (1, ""), "\u2190": (-1, ""), "\u27f5": (-1, ""),
+          "\u21d2": (1, "double"), "\u27f9": (1, "double"), "\u21d0": (-1, "double"), "\u27f8": (-1, "double"),
+          "\u21a0": (1, "heads"), "\u219e": (-1, "heads")}                    # (direction, drawn_arrows' kind)
+SHAFT = {"": ("-", "\u2212"), "double": ("=",), "heads": ()}
 PATH = re.compile(r'<(stroke|fill)_path\b([^>]*)>(.*?)</\1_path>', re.S)
 IMAGE = re.compile(r'<fill_image(?:_mask)?\b[^>]*transform="([^"]+)"')
 STEP = re.compile(r'<(moveto|lineto|curveto|closepath)\b([^>]*)/>')
 
 
 def drawn_paths(text: str) -> list:
-    """[(kind, dashed, points in pt, curved)] of the paths of one page of `mutool trace`, white ones left out, and
-    of its images' corners: the points the pen goes through, a curve's end and not its controls"""
+    """[(kind, dashed, points in pt, curved)] of the paths of one page of `mutool trace`, in their order, and of its
+    images' corners: the points the pen goes through, a curve's end and not its controls. A white path's kind is
+    "white": it shows nothing itself, but over a thicker black line it leaves two (drawn_arrows)"""
     out = []
     for kind, attr, body in PATH.findall(text):
         m, ink = re.search(r'transform="([^"]+)"', attr), re.search(r' color="([^"]*)"', attr)
         space = re.search(r'colorspace="([^"]*)"', attr)
-        if not m or (ink and space and "CMYK" not in space[1] and all(float(v) >= 1 for v in ink[1].split())):
+        if not m:
             continue
+        if ink and space and "CMYK" not in space[1] and all(float(v) >= 1 for v in ink[1].split()):
+            kind = "white"
         a, b, c, d, e, f = (float(v) for v in m[1].split())
         pts, curved = [], False
         for n, at in STEP.findall(body):
@@ -632,9 +637,12 @@ def drawn_arrows(text: str) -> tuple:
     corners as far above the line as below it, every other point on the line, the foremost beyond the line's end. The
     page alone decides; no reading is looked at. A tip's design is not compared: 2002.06055 p42 prints a filled one of
     4 corners, and its author's source sets a stroked one of two curves with today's tikz-cd. `kind`: "" a plain arrow,
-    else what makes it another one: "dashed", "tail" (a path at its other end: a drawn \\mapsto, a hook), "two" (a tip
-    at both ends, or two at one)"""
+    else what makes it another one, joined with "+": "dashed"; "double" (a white line over the black one, as TikZ draws
+    a \\Rightarrow: held-out lib:45f88c7592a6 p159); "heads" (a second tip behind the first, a \\twoheadrightarrow);
+    "both" (a tip at both ends); at the other end "bar" (a straight path: \\mapsto), "hook" or "hook'" (one above or
+    below the line), "tail" (any other; its path is among the others too, as one tail is not told from another)"""
     paths = drawn_paths(text)
+    white, unread = [(n, p[2]) for n, p in enumerate(paths) if p[0] == "white"], set()
     box = lambda pts: (min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts))
     boxes = [box(p[2]) for p in paths]
     lines = [k for k, (kind, _, pts, curved) in enumerate(paths) if kind == "stroke" and len(pts) == 2 and not curved
@@ -642,10 +650,11 @@ def drawn_arrows(text: str) -> tuple:
     out, used = [], set()
     for n in lines:
         x0, x1, y = boxes[n][0], boxes[n][2], paths[n][2][0][1]
-        tips, at = [], {1: set(), -1: set()}
+        tips, behind, at = [], [], {1: set(), -1: set()}
         for k, (_, _, pts, _) in enumerate(paths):
             bx = boxes[k]
-            if k == n or bx[3] < y - 0.5 or bx[1] > y + 0.5 or bx[3] - bx[1] > 12 or bx[2] - bx[0] > 12:
+            if (k == n or paths[k][0] == "white" or bx[3] < y - 0.5 or bx[1] > y + 0.5 or bx[3] - bx[1] > 12
+                    or bx[2] - bx[0] > 12):
                 continue
             for way, end in ((1, x1), (-1, x0)):
                 if bx[0] - 1 <= end <= bx[2] + 1:
@@ -657,18 +666,35 @@ def drawn_arrows(text: str) -> tuple:
                 continue
             wing = off[0][0]
             for way, end, apex in ((1, x1, on[-1]), (-1, x0, on[0])):
+                if not 0 < (apex - wing) * way <= 8:
+                    continue
                 # the line ends inside the tip: between its wings and its corner
-                if 0 < (apex - wing) * way <= 8 and (apex - end) * way >= -0.1 and (end - wing) * way >= -0.1:
+                if (apex - end) * way >= -0.1 and (end - wing) * way >= -0.1:
                     tips.append((way, apex, k))
+                elif 0 < (end - apex) * way <= 6:             # on the line, just behind its end
+                    behind.append((way, apex, k))
         if not tips:
             continue
-        way, apex, _ = tips[0]
-        two = len(tips) > 1
-        tail = at[-way] - {t[2] for t in tips}
-        out.append((way, x0 if way > 0 else x1, apex, y, "two" if two else "tail" if tail else
-                    "dashed" if paths[n][1] else ""))
-        used |= {n} | {t[2] for t in tips} | tail
-    return out, [b for k, b in enumerate(boxes) if k not in used]
+        way = max(t[0] for t in tips)                 # a tip at both ends points right, whichever is drawn first
+        apex = max((t[1] for t in tips if t[0] == way), key=lambda v: v * way)
+        same = [t for t in tips + behind if t[0] == way]
+        heads = {t[2] for t in same}
+        back = {t[2] for t in tips if t[0] != way}
+        tail = at[-way] - heads - back
+        kind = ["dashed"] * paths[n][1] + ["double"] * any(
+            m > n and len(p) == 2 and all(abs(u - v) <= 0.1 for a, b in zip(sorted(p), sorted(paths[n][2]))
+                                          for u, v in zip(a, b)) for m, p in white)
+        # one tip filled and stroked is two paths with one corner
+        kind += ["heads"] * any(abs(t[1] - apex) > 0.5 for t in same) + ["both"] * bool(back)
+        for k in sorted(tail):
+            up, down = y - boxes[k][1], boxes[k][3] - y
+            kind.append("bar" if len(paths[k][2]) == 2 and not paths[k][3] else
+                        "hook" if up > 4 * max(down, 0.1) else "hook'" if down > 4 * max(up, 0.1) else "tail")
+            if kind[-1] == "tail":                    # which one is not told: it stays a path nothing compares
+                unread.add(k)
+        out.append((way, x0 if way > 0 else x1, apex, y, "+".join(sorted(kind))))
+        used |= {n} | heads | back | tail
+    return out, [b for k, b in enumerate(boxes) if (k not in used or k in unread) and paths[k][0] != "white"]
 
 
 def uncompared(others: list, region: tuple, rules: list) -> int:
@@ -741,13 +767,14 @@ def same_place(pairs: list, x0, x1, y, arrow: tuple, tol: float) -> bool:
 
 def on_drawn(pairs: list, ub: list, drawn: list) -> tuple:
     """(unpaired B without the arrows the page draws, the number of those glyphs, the drawn arrows they took). An unpaired
-    arrow glyph of the reading is the page's drawn arrow where it points the same way and stands at the same place
+    arrow glyph of the reading is the page's drawn arrow where it points the same way, is of its kind (ARROWS: plain,
+    double, two heads; a drawn hook or \\mapsto is no glyph's) and stands at the same place
     (same_place, within a quarter of its size in height). One drawn arrow answers for one arrow. Its length is not
     compared: a drawn arrow has the length its author gave it. A minus TeX joined to the glyph (\\longrightarrow)
     goes with it"""
     left, gone, took = list(ub), 0, []
     for g in ub:
-        way = ARROWS.get(html.unescape(g[0]))
+        way, kind = ARROWS.get(html.unescape(g[0]), (None, ""))
         if way is None:
             continue
         size = g[8] or 10.0
@@ -756,14 +783,14 @@ def on_drawn(pairs: list, ub: list, drawn: list) -> tuple:
             grown = False
             for q in left:
                 # MnSymbol's shaft has no character: a nameless glyph as flat as a line
-                if ((html.unescape(q[0]) in SHAFT or q[0] == "&#xfffd;" and q[6] - q[4] <= 0.1 * size) and not
+                if ((html.unescape(q[0]) in SHAFT[kind] or q[0] == "&#xfffd;" and q[6] - q[4] <= 0.1 * size) and not
                         any(q is w for w in whole) and abs(q[2] - g[2]) <= 0.05
                         and any(q[3] < w[5] - 0.1 and q[5] > w[3] + 0.1 for w in whole)):
                     whole.append(q)
                     grown = True
         x0, x1 = min(q[3] for q in whole), max(q[5] for q in whole)
         for k, d in enumerate(drawn):                 # an arrow glyph is centred on TeX's maths axis
-            if d[0] == way and not d[4] and k not in took and same_place(pairs, x0, x1, g[2] - 0.25 * size, d, 0.25 * size):
+            if d[0] == way and d[4] == kind and k not in took and same_place(pairs, x0, x1, g[2] - 0.25 * size, d, 0.25 * size):
                 took.append(k)
                 left = [q for q in left if not any(q is w for w in whole)]
                 gone += len(whole)
