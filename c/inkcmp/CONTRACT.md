@@ -616,6 +616,13 @@ thin-stroke miss, and an expected-failure test holds it open.
     the first letter after each space of a display's \text was a spacing finding. The width comes from TeX Live's AFM of
     the same font. Where it has none: a typewriter's commonest width, else 0.278 em (sans), 0.333 (Computer Modern by name) or 0.25, and a line
     `# word space of <font> guessed: <em> em, <why>` follows the `# page` header. A font's own space is kept.
+  - **changed 2026-12-14 (coordinator): `u`, undecided, in the G line's last field.** A flagged pair of two different
+    characters in a face TeX does not have, whose glyph name does not confirm the page's character, was counted as
+    nothing (since bb2b867): a planted 8 for the printed 5 stayed unreported (held-out lib:2e7715ad935a p202). Now: `-` where
+    the shape clearly favours the reading (the page's text layer is wrong: D for =) or both are one drawing spelled two
+    ways (`judge.one_drawing`: one list, a test per pair); `g` where it clearly favours the page's character, and on
+    MathTime Pro 2 where shape and text layer agree against the reading; else `u`: neither right nor wrong. JUDGE1 has
+    `undecided <n>` where n > 0. Outside MathTime Pro 2 such a pair is in `unmeasurable` too, as before. A `u` is not in the residual and no glyph finding; a reader of the G lines counts it apart.
   - **changed 2026-12-14 (coordinator): a page set in its own programs because no TeX family has its face takes its maths
     sizes from the page.** They were worked out and not declared, so its scripts had LaTeX's sizes (held-out
     fncom-16-1078150 p3, MinionPro: subscripts at 6 pt for 7.6). And where maths letters and digits are fewer than three

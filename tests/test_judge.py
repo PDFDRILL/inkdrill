@@ -3478,7 +3478,11 @@ class FindingKind(unittest.TestCase):
     def test_kinds(self):
         self.assertEqual(judge.finding("a", "b", "i", "xi", 0), "glyph")
         self.assertEqual(judge.finding("a", "b", "i", "i", 0), "glyph")
-        self.assertEqual(judge.finding("a", "b", "i", "xi", 1), "")         # a face TeX cannot set: unmeasurable
+        self.assertEqual(judge.finding("a", "b", "i", "xi", 1), "undecided")   # a face TeX cannot set, no name says a
+        self.assertEqual(judge.finding("a", "b", "i", "xi", 1, trusted=True), "glyph")
+        self.assertEqual(judge.finding("D", "=", "i", "xi", 1, right=True), "", "the shape says =, the text layer errs")
+        self.assertEqual(judge.finding("&#xfffd;", "b", "i", "i", 1), "undecided", "an unnamed sign there")
+        self.assertEqual(judge.finding("&#x3bc;", "&#xb5;", "i", "xi", 1), "", "two spellings")
         self.assertEqual(judge.finding("a", "a", "b", "-", 0), "style")     # bold lost
         self.assertEqual(judge.finding("a", "a", "b", "-", 1), "style")
         self.assertEqual(judge.finding("a", "a", "-", "-", 0), "glyph")
@@ -5769,11 +5773,11 @@ class JudgeStandInTells(unittest.TestCase):
     def test_a_misread_1_counts(self):
         self.assertEqual(self.kinds(True), [("1", "l", "g")] * 4)
 
-    def test_without_the_rule_it_counted_as_nothing(self):
+    def test_without_the_rule_it_is_undecided(self):
         real = judge.stand_in_tells
         judge.stand_in_tells = lambda *a: False
         try:
-            self.assertEqual(self.kinds(True), [("1", "l", "-")] * 4)
+            self.assertEqual(self.kinds(True), [("1", "l", "u")] * 4)
         finally:
             judge.stand_in_tells = real
 
@@ -5959,7 +5963,10 @@ class StandInTellsUnit(unittest.TestCase):
     below it; never for one character, a face TeX can set, or a case pair (`same_letter`)"""
 
     def test_nearer_tells(self):
-        self.assertTrue(judge.stand_in_tells((287, 166, 287), [("stand", 0)], "1", "l", "TimesNewRomanPSMT"))
+        self.assertEqual(judge.stand_in_tells((287, 166, 287), [("stand", 0)], "1", "l", "TimesNewRomanPSMT"), 1)
+        # and the other way round: the page's layer says D where its ink is the reading's =
+        self.assertEqual(judge.stand_in_tells((90, 20, 60), [("stand", 400)], "D", "=", "MT2SYT"), -1)
+        self.assertEqual(judge.stand_in_tells((90, 60, 60), [("stand", 100)], "5", "8", "MT2MIT"), 0, "not clear")
 
     def test_not_nearer_by_half(self):
         self.assertFalse(judge.stand_in_tells((287, 166, 287), [("stand", 84)], "1", "l", "TimesNewRomanPSMT"))
@@ -6410,6 +6417,22 @@ class JudgeMathTimeWildcards(unittest.TestCase):
         self.assertEqual(judge.wild_shape(r(483), [("S", 376), ("s", 480), ("a", 600)], "s"), 0)
         self.assertGreater(judge.wild_shape(r(483), [("S", 376), ("a", 200)], "s"), judge.MARGIN)
         self.assertEqual(judge.wild_shape(r(-1), [], "("), 0, "nothing to compare: not flagged")
+        # below MARGIN the page's text layer is the second witness (lib:2e7715ad935a p202, a planted 8 for the page's 5)
+        near = [("3", 528), ("5", 405), ("6", 513), ("8", 528)]
+        self.assertLess(judge.wild_shape(r(528), near, "8"), judge.MARGIN)
+        self.assertEqual(judge.wild_word(r(528), near, "5", "8"), "glyph", "layer and shape both say 5")
+        self.assertEqual(judge.wild_word(r(528), near, "D", "8"), "undecided", "a third character is nearest")
+        self.assertEqual(judge.wild_word(r(405), near, "D", "5"), "", "the partner is nearest: the layer errs")
+        self.assertEqual(judge.wild_word(r(300), [("g", 360), ("q", 300)], "g", "q"), "undecided", "nearest by a hair")
+        self.assertEqual(judge.wild_word(r(289), [("(", 289), (".", 850)], ".", "("), "", "nearest by far")
+        self.assertEqual(judge.wild_word(r(-1), [], "5", "8"), "", "no candidates")
+        self.assertEqual(judge.wild_word(r(-1), [("5", 405)], "5", "8"), "", "the partner has no shape")
+        self.assertEqual(judge.wild_word(r(528), near, "8", "8"), "", "one character")
+        self.assertEqual(judge.wild_word(r(440), [("\u03b1", 520), ("a", 400)], "&#x3bc;", "&#xb5;"), "", "two spellings")
+        res = collections.Counter()
+        args = ("5", "8", "xi", "-", "MT2MIT", False, 0.0)
+        self.assertEqual([judge.count(res, *args, shape=123, word=w) for w in ("glyph", "undecided", "")], ["g", "u", "-"])
+        self.assertEqual((res["glyph"], res["undecided"], res["wildcard_flagged"], res["flagged"]), (1, 1, 1, 2))
 
     def test_a_wildcard_pair_is_measured_by_its_shape(self):
         mt = "AIFOKJ+MT2SYT"
@@ -6420,7 +6443,7 @@ class JudgeMathTimeWildcards(unittest.TestCase):
         self.assertEqual((res["wildcard"], res["wildcard_flagged"], res["glyph"], res["misplaced"], res["unmeasurable"]),
                          (3, 1, 2, 1, 0))
         res = collections.Counter()                     # without a shape: a face TeX cannot set, as before
-        self.assertEqual(judge.count(res, "D", "+", "x", "-", mt, True, 0.0), "-")
+        self.assertEqual(judge.count(res, "D", "+", "x", "-", mt, True, 0.0), "u", "without a shape: undecided")
         self.assertEqual(res["unmeasurable"], 1)
         self.assertTrue(judge.wild("AIFOKJ+MT2MIT") and judge.wild("MT2EXA") and not judge.wild("MTMI"))
 
@@ -7917,6 +7940,26 @@ class OneCharacter(unittest.TestCase):
         self.assertEqual(judge.page_character("a", "", "CMMI12"), "a", "no name: the ToUnicode's")
         self.assertEqual(judge.page_character("&#x3b8;", "theta", "CMMI12"), "&#x3b8;")
 
+    #: every pair `one_drawing` lets pass, by hand: a pair added to the lists without a line here fails the test below
+    DRAWINGS = ("\u00b5\u03bc \u2126\u03a9 \u0394\u2206 \u00b0\u2218 \u00b0\u25e6 \u2218\u25e6 *\u2217 |\u2223 ~\u223c ~\u02dc \u223c\u02dc \u00b7\u22c5 \u00b7\u2219 \u22c5\u2219 "
+                "\u2225\u2016 -\u2010 -\u2011 \u2010\u2011 \"\u201c \"\u201d \"\u2033 \u201c\u201d \u201c\u2033 \u201d\u2033 '\u2019 '\u2018 '` '\u00b4 '\u2032 "
+                "\u2019\u2018 \u2019` \u2019\u00b4 \u2019\u2032 \u2018` \u2018\u00b4 \u2018\u2032 `\u00b4 `\u2032 \u00b4\u2032 "
+                "a\u0430 c\u0441 e\u0435 o\u043e p\u0440 x\u0445 y\u0443").split()
+
+    def test_one_drawing_pair_by_pair(self):
+        ent = lambda c: c if ord(c) < 128 else "&#x%x;" % ord(c)
+        for a, b in self.DRAWINGS:
+            for x, y in ((a, b), (b, a)):
+                self.assertTrue(judge.one_drawing(ent(x), ent(y)), (x, y))
+                self.assertEqual(judge.finding(ent(x), ent(y), "-", "-", 1), "", (x, y))
+                self.assertEqual(judge.finding(ent(x), ent(y), "-", "-", 0), "glyph", "a face TeX has: the ink decides")
+        listed = {frozenset(p) for s in judge.SPELLINGS + judge.SAME_DRAWING for p in itertools.combinations(sorted(s), 2)}
+        passed = {p for p in listed if judge.one_drawing(*map(ent, sorted(p)))}
+        self.assertEqual(passed, {frozenset(p) for p in self.DRAWINGS}, "a pair without a line above")
+        for a, b in ("-\u2013", "-\u2212", "\u2013\u2014", "\u03c6\u03d5", "\u03b5\u03f5", "58", "gq", "FE", "([", "+\u00b1", "lI", "o0", "\u0442m"):
+            self.assertFalse(judge.one_drawing(ent(a), ent(b)), (a, b))
+            self.assertEqual(judge.finding(ent(a), ent(b), "-", "-", 1), "undecided", (a, b))
+
     def test_other_letters_differ(self):
         for a, b in (("a", "b"), ("&#x3c9;", "&#x3b8;"), ("&#x2202;", "&#x3b4;"), ("l", "1")):
             self.assertFalse(judge.one_character(a, b), (a, b))
@@ -8126,8 +8169,10 @@ class OwnFaceIsMeasured(unittest.TestCase):
 
     def test_both_sides(self):
         res = collections.Counter()
-        self.assertEqual(judge.count(res, "a", "k", "-", "-", "ABCDEF+TimesNewRomanPSMT", True, 0.0), "-")
-        self.assertEqual(res["unmeasurable"], 1)
+        self.assertEqual(judge.count(res, "a", "k", "-", "-", "ABCDEF+TimesNewRomanPSMT", True, 0.0), "u")
+        self.assertEqual((res["undecided"], res["unmeasurable"], res["glyph"]), (1, 1, 0))
+        self.assertEqual(judge.count(res, "a", "a", "-", "-", "ABCDEF+TimesNewRomanPSMT", True, 0.0), "-")
+        self.assertEqual((res["undecided"], res["unmeasurable"], res["glyph"]), (1, 2, 0))
         res = collections.Counter()
         self.assertEqual(judge.count(res, "a", "k", "-", "-", "ABCDEF+TimesNewRomanPSMT", True, 0.0, own=True), "g")
         self.assertEqual((res["unmeasurable"], res["glyph"]), (0, 1))
@@ -8376,7 +8421,7 @@ class JudgeTwins(unittest.TestCase):
 
     def test_an_unsettable_face_counts_a_trusted_other_character(self):
         self.assertEqual(judge.finding("e", "c", "b", "b", 1, trusted=True), "glyph")
-        self.assertEqual(judge.finding("e", "c", "b", "b", 1, trusted=False), "")
+        self.assertEqual(judge.finding("e", "c", "b", "b", 1, trusted=False), "undecided")
 
 
 class JudgeFreeFaces(unittest.TestCase):

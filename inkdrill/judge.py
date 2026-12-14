@@ -3285,18 +3285,35 @@ def wild_shape(r: tuple, near, tb: str) -> int:
     return max(0, min(right) - min(wrong)) if right and wrong else 0
 
 
-def stand_in_tells(r: tuple, near, t: str, tb: str, fa: str) -> bool:
+def wild_word(r: tuple, near, t: str, tb: str) -> str:
+    """what the shape says of a wildcard pair of two characters below MARGIN, where the page's text layer is the second
+    witness: "glyph" where the candidate nearest to the page glyph, nearer than the partner, is the page's own character
+    (lib:2e7715ad935a p202: a planted 8 for the page's 5, 528 from it against the 5's 405, MARGIN 150 not reached, was no
+    finding); "undecided" where it is a third character; "" where the partner is nearest (the layer's D over a =)"""
+    if one_drawing(t, tb) or not near:
+        return ""
+    own = [d for ch, d in near if alike(ch, aligned(t))]
+    if not wild_shape(r, near, tb):              # the partner is nearest: by MARGIN over the page's own character, or not
+        mine = [d for ch, d in near if alike(ch, aligned(tb))] + ([r[5]] if len(r) >= 6 and r[5] >= 0 else [])
+        return "undecided" if own and mine and min(own) - min(mine) < MARGIN else ""
+    return "glyph" if own and min(own) == min(d for _, d in near) else "undecided"
+
+
+def stand_in_tells(r: tuple, near, t: str, tb: str, fa: str) -> int:
     """in a face TeX cannot set, a pair of two characters whose page character its glyph name does not confirm: the
-    stand-in's glyph of the PAGE's character, drawn where the reading's was (("stand", its solid) in `near`), meets
-    the page's ink with at most half the reading glyph's solid, and THRESHOLD fewer. Then the page's character is
-    the page's and the reading's another (lib_1d64dbbf9e45 p4: a planted 1422 -> l422 in TimesNewRomanPSMT, solid
-    166, counted as nothing: the stand-in's ink says nothing by itself, its same-character pairs reach solid 291 at
-    p99 on the 157 sets, but its 1 against its l does)"""
+    stand-in's glyph of the PAGE's character, drawn where the reading's was (("stand", its solid) in `near`), against
+    the reading's, both on the page's ink. 1 where it meets the ink with at most half the reading glyph's solid, and
+    THRESHOLD fewer: the page's character is the page's and the reading's another (lib_1d64dbbf9e45 p4: a planted
+    1422 -> l422 in TimesNewRomanPSMT, solid 166, counted as nothing: the stand-in's ink says nothing by itself, its
+    same-character pairs reach solid 291 at p99 on the 157 sets, but its 1 against its l does). -1 the other way round:
+    the reading's glyph is the page's and the page's text layer is wrong (lib:2e7715ad935a p202 says D for its =). 0: the
+    shape does not tell"""
     a, b = html.unescape(t), html.unescape(tb)
     if a == b or not unsettable(fa) or same_letter(t, tb, "", ""):
-        return False
-    alt = [d for ch, d in near if ch == "stand"]
-    return bool(alt) and alt[0] * 2 <= r[1] and r[1] - alt[0] >= THRESHOLD
+        return 0
+    alt = min((d for ch, d in near if ch == "stand"), default=None)
+    clear = lambda x, y: x * 2 <= y and y - x >= THRESHOLD
+    return 0 if alt is None else 1 if clear(alt, r[1]) else -1 if clear(r[1], alt) else 0
 
 
 class CandidateFonts:
@@ -4829,16 +4846,20 @@ def same_letter(t: str, tb: str, sa: str, sb: str) -> bool:
     return "c" in sa + sb and len(t) == len(tb) == 1 and t.lower() == tb.lower()
 
 
-def finding(t: str, tb: str, sa: str, sb: str, um: int, trusted: bool = False) -> str:
-    """what a flagged pair counts as: "glyph", "style" or nothing. Another character is a glyph finding whatever the two
+def finding(t: str, tb: str, sa: str, sb: str, um: int, trusted: bool = False, right: bool = False) -> str:
+    """what a flagged pair counts as: "glyph", "style", "undecided" or nothing. Another character is a glyph finding whatever the two
     faces (T-0158 gate: a reading's b for the page's a, the page in LinLibertineI and the snippet in LibertineMathMI,
     read as style and left the residual 0); the same character in another face is style (bold or italic lost); the
-    same character in the same face is a glyph finding unless the face cannot be set (unmeasurable)."""
+    same character in the same face is a glyph finding unless the face cannot be set (unmeasurable).
+    In such a face the ink is the stand-in's. Another character there is a glyph finding where the page's glyph name
+    confirms the page's (`trusted`: planted e -> c in MyriadPro, Optima, TimesNewRomanPSMT were counted as nothing), and
+    nothing where it is the same drawing spelled otherwise (`one_drawing`) or the shape says the reading is `right`
+    (`stand_in_tells`). Else nobody can tell a misreading from a wrong text layer: "undecided", neither right nor wrong
+    (coordinator, 2026-12-14: a planted 8 for the 5 of lib:2e7715ad935a p202, MathTime Pro, counted as nothing)"""
+    if um and not trusted and t != tb and ("&#xfffd;" in (t, tb) and sa == sb or not same_letter(t, tb, sa, sb)):
+        return "" if right or one_drawing(t, tb) else "undecided"
     if t != tb and not same_letter(t, tb, sa, sb):
-        # in a face TeX cannot set the ink is the stand-in's and says nothing, but a character the page's glyph name
-        # confirms still does (`twin_strict`): planted e -> c in MyriadPro, Optima, TimesNewRomanPSMT were flagged and
-        # counted as nothing
-        return "" if um and not trusted else "glyph"
+        return "glyph"
     # in a face TeX cannot set, the stand-in's fonts are not named as maths (mathptmx's Nimbus italic and
     # StandardSymL for MathTime's MTMI and MTSY), so x alone is the judge's, not the reading's: held-out
     # lib:a30b60dd1ebb p16, 145 MTMI letters xi against i and 49 MTSY symbols x against -, in both columns
@@ -5077,7 +5098,7 @@ def maths_face(t: str, sa: str, sb: str, fa: str, fb: str) -> bool:
 
 def count(res, t: str, tb: str, sa: str, sb: str, fa: str, flag: bool, pl: float, stand: bool = False,
           maths: bool = False, shape: int | None = None, trusted: bool = False, own: bool = False,
-          hpl: float = 0.0, unmapped: bool = False) -> str:
+          hpl: float = 0.0, unmapped: bool = False, right: bool = False, word: str = "") -> str:
     """one judged pair into the page's counts: flagged by its ink, a glyph or style finding by `finding`; a pair
     whose ink agrees but which sits more than PLACE of its size off its place (`placed`) is a glyph finding and
     `misplaced`, in an unmeasurable face too: its place is read from the page's text, not from a font program; one
@@ -5088,19 +5109,26 @@ def count(res, t: str, tb: str, sa: str, sb: str, fa: str, flag: bool, pl: float
     style findings.
     A MathTime Pro 2 page glyph (`shape` given: `wild_shape`, WILD) is judged by its shape alone, whatever the two
     characters and faces: from MARGIN on it is another symbol, a glyph finding (counted also as `wildcard_flagged`
-    among the page's `wildcard` pairs); it is measured, not unmeasurable.
+    among the page's `wildcard` pairs); it is measured, not unmeasurable. Below it two different characters are still
+    a finding, or undecided, where the shape and the page's text layer say so (`word`: `wild_word`).
     `unmapped`: a stand-in page's glyph in a face no family sets (STATUS OK_STANDIN): counted as `unmapped`, judged
     as an unmeasurable face's (a wrong character only where trusted, no shape; its place as any glyph's); it stays
     in the residual's denominator (coordinator, 2026-12-11)
     `own`: the face is set in the page's own program (ownfont), so it is measured even where TeX has no copy of it
     (held-out lib:434944130896 p5: Times New Roman's own program set every line, and 70 of 227 planted wrong
     letters went uncharged as "unmeasurable").
-    Returns what was counted for the pair, the G line's last field: g (glyph finding), s (style finding), - (none;
-    so a flagged pair in a face TeX cannot set, J4)"""
+    `right`: the shape says the reading is right and the page's text layer wrong (`stand_in_tells`).
+    Returns what was counted for the pair, the G line's last field: g (glyph finding), s (style finding), u (undecided:
+    `finding`; JUDGE1 carries its count where there is one), - (none; so a flagged pair of one character in a face TeX
+    cannot set, J4)"""
     res["glyphs"] += 1
     if shape is not None:
         res["wildcard"] += 1
-        if shape >= MARGIN:
+        if word == "undecided" and shape < MARGIN:
+            res["flagged"] += 1
+            res["undecided"] += 1
+            return "u"
+        if shape >= MARGIN or word:
             res["flagged"] += 1
             res["wildcard_flagged"] += 1
             res["glyph"] += 1
@@ -5115,13 +5143,13 @@ def count(res, t: str, tb: str, sa: str, sb: str, fa: str, flag: bool, pl: float
         res["unmapped"] += 1
     if flag:
         res["flagged"] += 1
-        kind = finding(t, tb, sa, sb, um or unmapped, trusted)
+        kind = finding(t, tb, sa, sb, um or unmapped, trusted, right)
         if kind == "style" and maths:
             res["maths_style"] += 1
             kind = "glyph"
         if kind:
             res[kind] += 1
-        return {"glyph": "g", "style": "s"}.get(kind, "-")
+        return {"glyph": "g", "style": "s", "undecided": "u"}.get(kind, "-")
     if abs(pl) > PLACE:
         res["flagged"] += 1
         res["misplaced"] += 1
@@ -5424,6 +5452,11 @@ ALIGNED = {c: min(s) for s in SPELLINGS for c in s}
 #: same for epsilon1), and the alignment and the ink never do: \phi against \varphi is a reader's choice the ink
 #: must still flag (coordinator, 2026-12-06; lib:477e5c4130b0 p407)
 TEXT_VARIANTS = [set("φϕ"), set("εϵ")]
+#: characters a page's font map and a reading write for one drawing, which SPELLINGS does not hold: the degree sign and
+#: \\circ, and the Cyrillic letters some producers' maps give for the Latin ones of the same shape (heldout164
+#: 1001850 p219). Only for a pair whose ink cannot decide (`finding`, a face TeX cannot set): one list, a test per pair
+SAME_DRAWING = [{"\u00b0", "\u2218", "\u25e6"}] + [set(p) for p in ("a\u0430", "c\u0441", "e\u0435", "o\u043e", "p\u0440", "x\u0445",
+                                                                    "y\u0443")]
 TEXT_KEY = {c: min(s) for s in TEXT_VARIANTS for c in s}
 
 
@@ -5435,6 +5468,16 @@ def one_character(t: str, tb: str) -> bool:
     census, 2026-12-06: Omega, Delta, mu, cdot, ast, prime pairs took whole lines out)"""
     a, b = aligned(t), aligned(tb)
     return TEXT_KEY.get(a, a) == TEXT_KEY.get(b, b)
+
+
+def one_drawing(t: str, tb: str) -> bool:
+    """two characters (as G lines write them) no ink could tell apart: SPELLINGS' of one character, but not its dashes of
+    two lengths nor the letter variants of `one_character` (\\phi and \\varphi are two drawings), and SAME_DRAWING's"""
+    a, b = aligned(t), aligned(tb)
+    if a == b:
+        da, db = html.unescape(t), html.unescape(tb)
+        return not (da in DASHES_SPELLED and db in DASHES_SPELLED) or DASH_LENGTH.get(da, da) == DASH_LENGTH.get(db, db)
+    return any(a in s and b in s for s in SAME_DRAWING)
 
 
 def line_verdicts(text: str) -> dict:
@@ -6128,8 +6171,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 trusted = twin_strict(t, tb, ga) and not (
                     "\\textsc" in ln.get("text", "") and html.unescape(t) == html.unescape(tb).upper()) and not (
                     one_symbol(t, tb, fb, ln.get("text", "")))
-                if not trusted and shape is None and stand_in_tells(r, near.get((i, k), ()), t, tb, fa):
-                    trusted = True
+                told = 0 if trusted or shape is not None else stand_in_tells(r, near.get((i, k), ()), t, tb, fa)
+                trusted = trusted or told > 0
                 res["letters_unnamed"] += letter_unnamed(t, ga)
                 flag = glyph_flag(so, holes, t, tb, trusted, pc) if shape is None else shape >= MARGIN
                 # measured where the page's own program drew BOTH sides: a face in own_fams that the reading set in
@@ -6151,7 +6194,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 pl, hpl = places[i][k], hplaces[i][k]
                 stand = set_by == "setter" and setter_mod.stand_in(fa, fb)
                 kind = count(res, t, tb, sa, sb, fa, flag, pl, stand, maths_face(t, sa, sb, fa, fb), shape, trusted,
-                             own, hpl=hpl, unmapped=unmapped_face(fa))
+                             own, hpl=hpl, unmapped=unmapped_face(fa), right=told < 0,
+                             word=wild_word(r, near.get((i, k), ()), t, tb) if shape is not None else "")
                 if flag or abs(pl) > PLACE or abs(hpl) > HPLACE:
                     flagged.add((i, k))
                 if kind == "g":
