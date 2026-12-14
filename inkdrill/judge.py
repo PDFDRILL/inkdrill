@@ -4238,6 +4238,90 @@ def not_page_glyphs(comps: list, ac: list) -> list:
     return [(comp, touch) for comp, touch in comps if not (touch > 0 and inside_quads(comp, own, OWN_PAD_A))]
 
 
+#: how far a letter's ink may reach over or under its box where the page does not embed its font, in em
+SUBSTITUTE_PAD = 0.15
+
+
+def not_embedded(pdf: str, page: int) -> set:
+    """the page's fonts whose program the PDF does not hold, by name without the subset prefix (a name some other font
+    of the page also carries is left out). mutool and poppler each draw such a font in a substitute of their own, so a
+    letter's box (mutool's) is not the box of its ink (poppler's)"""
+    out = tool.run(["pdffonts", "-f", str(page), "-l", str(page), pdf], capture_output=True, text=True).stdout
+    emb = collections.defaultdict(set)
+    for ln in out.splitlines()[2:]:
+        m = re.match(r"(\S.*?)\s+(?:Type|TrueType|CID)\b.*\s(yes|no)\s+(?:yes|no)\s+(?:yes|no)\s+\d+\s+\d+\s*$", ln)
+        if m:
+            emb[m[1].split("+")[-1]].add(m[2])
+    return {n for n, e in emb.items() if e == {"no"}}
+
+
+def ink_commands(text: str):
+    """the boxes (x0, y0, x1, y1), 400 grid, where a drawing command of one page of `mutool trace` may leave ink: a
+    fill's, part by part; a stroke's, segment by segment, half its width wider; an image's. Not a fill or stroke too
+    light to be ink at INK (the grey ground of a box). A command that is not read counts as everywhere, and so does a
+    shading or a pattern, whose place the trace does not give: None then, and where there is no page at all"""
+    if "<page" not in text or re.search(r"<(?:fill_shade|tile|begin_tile)\b", text):
+        return None
+    out = []
+    try:
+        for kind, attr, body in PATH.findall(text):
+            a, b, c, d, e, f = (float(v) for v in re.search(r'transform="([^"]+)"', attr)[1].split())
+            space, ink = re.search(r'colorspace="([^"]*)"', attr), re.search(r' color="([^"]*)"', attr)
+            if space and ink and space[1] in ("DeviceGray", "DeviceRGB") and 255 * min(map(float, ink[1].split())) >= INK + 1:
+                continue
+            w = re.search(r'linewidth="([^"]+)"', attr)
+            pad = float(w[1]) / 2 * max(math.hypot(a, b), math.hypot(c, d)) if w else 0.0
+            parts = []                                       # per subpath its steps, each the points it goes by
+            for n, at in STEP.findall(body):
+                v = {k: float(q) for k, q in re.findall(r'(\w+)="([^"]+)"', at)}
+                pts = [(v["x" + k] * a + v["y" + k] * c + e, v["x" + k] * b + v["y" + k] * d + f)
+                       for k in ("", "1", "2", "3") if "x" + k in v]
+                if n == "moveto" or not parts:
+                    parts.append([])
+                if n == "closepath":
+                    pts = [parts[-1][0][0]]
+                parts[-1].append(pts)
+            for steps in parts:
+                if kind == "fill" or len(steps) == 1:
+                    groups = [[q for pts in steps for q in pts]]
+                else:
+                    groups = [[p[-1]] + q for p, q in zip(steps, steps[1:])]
+                for q in groups:
+                    xs, ys = [x for x, _ in q], [y for _, y in q]
+                    out.append(tuple(v * S for v in (min(xs) - pad, min(ys) - pad, max(xs) + pad, max(ys) + pad)))
+        for t in IMAGE.findall(text):
+            a, b, c, d, e, f = (float(v) for v in t.split())
+            xs, ys = [e, a + e, a + c + e, c + e], [f, b + f, b + d + f, d + f]
+            out.append(tuple(v * S for v in (min(xs), min(ys), max(xs), max(ys))))
+    except (TypeError, ValueError, KeyError, IndexError):
+        return None
+    return out
+
+
+def letter_ink(comps: list, ac: list, fonts: set, drawn) -> tuple:
+    """(the page's rule-like components [(pixels, touch)] that are no letter's own ink, Counter of font -> those that
+    are). A letter's own ink, all three: it is joined to covered ink; every column of it lies over letters in `fonts`
+    (not_embedded) whose box it leaves by SUBSTITUTE_PAD em at most, up or down; no drawing command is there (`drawn`,
+    ink_commands; None: not known, so each stays a bar). Held-out lib:482886358b85 p1, whose 6 fonts are not embedded:
+    the tops of 559 small letters, 5 to 7.4 px over their boxes, were 559 missing bars in every column"""
+    took = collections.Counter()
+    if not fonts or drawn is None:
+        return comps, took
+    own = [(c[3] * S, c[4] * S, c[5] * S, c[6] * S, SUBSTITUTE_PAD * c[8] * S, c[7].split("+")[-1]) for c in ac
+           if c[7].split("+")[-1] in fonts]
+    out = []
+    for comp, touch in comps:
+        x0, y0, x1, y1 = comp_box(comp)
+        over = [q for q in own if q[0] - OWN_PAD_A < x1 and q[2] + OWN_PAD_A > x0 and q[1] - q[4] <= y0 and y1 <= q[3] + q[4]]
+        if (touch > 0 and over
+                and all(any(q[0] - OWN_PAD_A <= x and x + 1 <= q[2] + OWN_PAD_A for q in over) for x in range(x0, x1))
+                and not any(q[0] - 2 < x1 and q[2] + 2 > x0 and q[1] - 2 < y1 and q[3] + 2 > y0 for q in drawn)):
+            took[max(over, key=lambda q: min(q[2], x1) - max(q[0], x0))[5]] += 1
+        else:
+            out.append((comp, touch))
+    return out, took
+
+
 def page_rules(comps: list, ac: list, page=None, pair_table=None) -> list:
     """the page's rules, from the page alone (J9): of the rule-like components of the ink no page glyph quad covers
     ([(pixels, touch)] over the whole page), those free of glyph ink (touch <= 30 %) that are maths -- a maths-font glyph
@@ -5857,6 +5941,11 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         got = rules_job(reqs, wd)
         mt = mathpix_tables([lines_json] + list(peers or []), pno, pw_pt)
         strokes = not_shafts(not_page_glyphs(got[0], ac), drawn)
+        if any(rule_like(comp) for comp, _ in strokes):
+            strokes, took = letter_ink(strokes, ac, memo(("not_embedded", a_pdf, pno), not_embedded, a_pdf, pno),
+                                       memo(("ink_commands", a_pdf, pno), ink_commands, spec_a.trace_text))
+            for font, n in sorted(took.items()):
+                print(f"# letter ink, no bar: {n} marks over letters in {font}, which the page does not embed", file=out)
         a_seen = [comp_box(comp) for comp, touch in strokes if touch <= 0.3 * len(comp)]
         a_page = page_rules([(c, t) for c, t in strokes if rule_like(c)], ac, (aw, ah, ab),
                             None if mt is None else (lambda ra, rb: in_tables(mt, *comp_centre(ra))

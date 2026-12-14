@@ -5612,6 +5612,155 @@ class JudgeStandInTells(unittest.TestCase):
         self.assertEqual(self.kinds(False), [])
 
 
+class LetterInkUnit(unittest.TestCase):
+    """a mark over letters in a font the page does not embed is the letters' own ink, and no bar, only where all three
+    of `letter_ink`'s conditions hold (held-out lib:482886358b85 p1: 559 tops of letters were 559 missing bars)"""
+    S = judge.S
+
+    def setUp(self):
+        S = self.S
+        # as measured at 400 dpi: the first e of "Lieber", its top 15 x 4 px, 5 px over its box's
+        self.top = [(x, y) for y in range(763, 767) for x in range(453, 469)]
+        g = lambda ch, x0, x1: (ch, 0, 0, x0 / S, 768.2 / S, x1 / S, 800.5 / S, "Garamond", 12.0)
+        self.ac = [g("e", 449.5, 474.9), g("b", 474.9, 506.0)]
+
+    def left(self, comp=None, touch=5, ac=None, fonts=("Garamond",), drawn=()):
+        out, took = judge.letter_ink([(comp or self.top, touch)], ac or self.ac, set(fonts), drawn)
+        self.assertEqual(len(out) + sum(took.values()), 1, "every mark is kept or counted")
+        return len(out)
+
+    def test_the_top_of_a_letter_is_its_ink(self):
+        self.assertEqual(self.left(), 0)
+        self.assertEqual(judge.letter_ink([(self.top, 5)], self.ac, {"Garamond"}, [])[1], {"Garamond": 1})
+
+    def test_an_embedded_font_keeps_its_marks(self):
+        self.assertEqual(self.left(fonts=()), 1)
+        self.assertEqual(self.left(fonts=("Arial",)), 1)
+
+    def test_a_mark_free_of_the_letter_is_a_bar(self):
+        self.assertEqual(self.left(touch=0), 1)
+
+    def test_a_mark_wider_than_its_letters_is_a_bar(self):
+        self.assertEqual(self.left([(x, y) for y in range(763, 767) for x in range(453, 540)]), 1)
+        self.assertEqual(self.left([(x, y) for y in range(763, 767) for x in range(430, 469)]), 1)
+
+    def test_the_reach_is_in_em(self):
+        pad = judge.SUBSTITUTE_PAD * 12 * self.S                       # 10 px at 12 pt
+        up = lambda n: [(x, y - n) for x, y in self.top]
+        self.assertEqual(self.left(up(int(763 - 768.2 + pad))), 0)
+        self.assertEqual(self.left(up(int(763 - 768.2 + pad) + 1)), 1)
+        small = [c[:8] + (6.0,) for c in self.ac]
+        self.assertEqual(self.left(ac=small), 1, "5 px are too many at 6 pt")
+
+    def test_a_drawn_mark_is_a_bar(self):
+        self.assertEqual(self.left(drawn=[(440, 763, 480, 766)]), 1)
+        self.assertEqual(self.left(drawn=[(440, 720, 480, 730)]), 0, "drawn elsewhere")
+        self.assertEqual(self.left(drawn=None), 1, "the commands are not known")
+
+    def test_ink_commands(self):
+        f = judge.ink_commands
+        page = lambda body: '<page number="1">' + body + "</page>"
+        at = 'transform="1 0 0 -1 0 842"'
+        box = '<moveto x="72" y="770"/><lineto x="144" y="770"/><lineto x="144" y="771"/><lineto x="72" y="771"/><closepath/>'
+        fill = lambda c, sp="DeviceRGB", b=box: f'<fill_path winding="nonzero" colorspace="{sp}" color="{c}" {at}>{b}</fill_path>'
+        self.assertEqual([tuple(round(v) for v in q) for q in f(page(fill("0 0 0")))], [(400, 394, 800, 400)])
+        self.assertEqual(f(page(fill(".898 .898 .898"))), [], "a light ground leaves no ink")
+        self.assertEqual(len(f(page(fill(".5 .5 .5")))), 1)
+        self.assertEqual(len(f(page(fill("1 1 1 1", "DeviceCMYK")))), 1, "no grey that is read: ink")
+        self.assertEqual(len(f(page(fill("0 0 0", b=box + box)))), 2, "part by part")
+        stroke = f'<stroke_path linewidth="2" colorspace="DeviceGray" color="0" {at}>{box}</stroke_path>'
+        got = f(page(stroke))                                       # a frame: its sides, not what it stands round
+        self.assertEqual(len(got), 4)
+        self.assertEqual([round(v / self.S, 3) for v in got[0]], [71, 71, 145, 73])
+        image = '<fill_image alpha="1" transform="72 0 0 1 72 100" width="1" height="1"/>'
+        self.assertEqual([tuple(round(v) for v in q) for q in f(page(image))], [(400, 556, 800, 561)])
+        for unknown in ("", page('<fill_shade alpha="1"/>'), page('<tile id="1"></tile>'),
+                        page(f'<fill_path color="0" {at}><moveto x="1"/></fill_path>'), page("<fill_path></fill_path>")):
+            self.assertIsNone(f(unknown), unknown)
+
+    def test_not_embedded(self):
+        self.assertEqual(judge.not_embedded(FIXTURE_NE, 1), {"Times-Italic", "Times-Roman"})
+        self.assertEqual(judge.not_embedded(FIXTURE_T3, 1), set())
+
+
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and os.path.exists(judge.INKCMP),
+                     "needs " + ", ".join(TOOLS) + " and build/inkcmp")
+class JudgeBarOverUnembeddedLetter(unittest.TestCase):
+    """bars drawn on the tops of letters in a font the page does not embed stay bars (coordinator, 2026-12-14): a
+    fraction bar directly above its denominator's letter, and an overline on a word, both missing in the reading. Not
+    here: a bar that touches a single letter and is no wider has been that letter's ink in any font since 2026-11-28
+    (OWN_PAD_A)"""
+
+    def page(self, d, name, bars):
+        """one page in Times-Roman, not embedded: a word, a u over an n, body lines, and `bars` (x, y, width) in pt"""
+        ops = ["BT /F1 %d Tf %s Td (%s) Tj ET" % q for q in
+               [(24, "100 600", "uuvun"), (12, "200 608", "u"), (12, "200 596", "n")]
+               + [(12, "60 %d" % (500 - 14 * k), "The body of this page is set in a Times face") for k in range(8)]]
+        content = "\n".join(ops + ["%.3f %.3f %.3f 0.5 re f" % b for b in bars]).encode()
+        objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+                b"<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>",
+                b"<< /Length %d >>\nstream\n" % len(content) + content + b"\nendstream"]
+        out, offs = b"%PDF-1.4\n", []
+        for k, o in enumerate(objs, 1):
+            offs.append(len(out))
+            out += b"%d 0 obj\n" % k + o + b"\nendobj\n"
+        x = len(out)
+        out += b"xref\n0 6\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % o for o in offs)
+        out += b"trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % x
+        with open(os.path.join(d, name), "wb") as fh:
+            fh.write(out)
+        return os.path.join(d, name)
+
+    def chars(self, pdf):
+        return [(c, [float(v) for v in q.split()]) for c, q in
+                re.findall(r'<char c="(.)" quad="([^"]+)"', judge.stext(pdf, "1"))]
+
+    def judged(self, over, gap=0.0):
+        """(rules_a, rules_missing, whether marks were taken for letters) with a bar `gap` pt over the tallest of the
+        letters `over` picks, as wide as they are"""
+        d = tempfile.mkdtemp(prefix="test-judge-bar-", dir=os.environ.get("TMPDIR"))
+        try:
+            cs = self.chars(self.page(d, "plain.pdf", []))
+            under = [q for c, q in cs if over(c, q)]
+            x0, x1, top = min(q[0] for q in under), max(q[2] for q in under), min(q[1] for q in under)
+            pdf = self.page(d, "bar.pdf", [(x0, 792 - top + gap, x1 - x0)])
+            k, lines = 200 / 72, []
+            for text, pick in [("uuvun", lambda q: 99 < q[0] < 190 and q[5] < 250), ("u n", lambda q: 199 < q[0] < 210 and q[5] < 250)]:
+                b = [q for _, q in cs if pick(q)]
+                box = [min(q[0] for q in b), min(q[1] for q in b), max(q[2] for q in b), max(q[5] for q in b)]
+                lines.append({"type": "text", "text": text, "region": {
+                    "top_left_x": int(box[0] * k) - 2, "top_left_y": int(box[1] * k) - 4,
+                    "width": int((box[2] - box[0]) * k) + 5, "height": int((box[3] - box[1]) * k) + 7}})
+            with open(os.path.join(d, "r.lines.json"), "w") as fh:
+                json.dump({"pages": [{"page": 1, "page_width": 1700, "page_height": 2200, "lines": lines}]}, fh)
+            out = io.StringIO()
+            res = judge.judge(pdf, 1, os.path.join(d, "r.lines.json"), os.path.join(d, "w"), out=out, route="glyph",
+                              setter=False)
+            return res["rules_a"], res["rules_missing"], out.getvalue().count("# letter ink")
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    WORD = staticmethod(lambda c, q: 99 < q[0] < 190 and q[5] < 250)
+    BELOW = staticmethod(lambda c, q: c == "n" and 199 < q[0] < 210 and q[5] < 250)
+
+    def test_an_overline_on_a_word(self):
+        """it rests on the n, 1 px taller than the others, which are near enough to be letters whose tops it could be"""
+        self.assertEqual(self.judged(self.WORD), (1, 1, 0))
+
+    def test_a_fraction_bar_over_its_denominator(self):
+        self.assertEqual(self.judged(self.BELOW, 0.5), (1, 1, 0))
+
+    def test_only_the_drawing_command_tells(self):
+        """the overline with the page's commands not looked at: it would be taken for the letters' tops"""
+        real = judge.ink_commands
+        judge.ink_commands = lambda text: []
+        try:
+            self.assertEqual(self.judged(self.WORD), (0, 0, 1))
+        finally:
+            judge.ink_commands = real
+
+
 class LegacyItalicUnit(unittest.TestCase):
     """an older newtxmath[libertine]'s maths letters (LinLibertineI, 5, 7) against today's LibertineMathMI: one letter
     in faces that differ only by the maths mark, at one size, is no finding; a wrong letter in that face is

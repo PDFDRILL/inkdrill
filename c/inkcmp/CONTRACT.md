@@ -607,6 +607,17 @@ thin-stroke miss, and an expected-failure test holds it open.
       its glyph findings (held-out lib:a9647f8e368f p267, lib:53c1befd6df2 p231, lib:b5bb54d3f554 p163: 6 false findings).
     - Evidence: the 84 right readings the limits were set on and the plants. Of the 1,791 right T1 readings from 215
       documents not used for the rules, all exact, only 37 (28 documents) have a page stroke that the strokes alone ask for.
+  - **changed 2026-12-14 (held-out lib:482886358b85 p1): the top of a letter in a font the page does not embed is no
+    page rule** (`letter_ink`). mutool and poppler each draw such a font in a substitute of their own; the letter boxes
+    are mutool's, the ink is poppler's. Its small letters stood 5 to 7.4 px over their boxes, more than OWN_PAD_A, and
+    559 tops of letters were 559 missing bars in every column. A mark is the letter's own ink only where all three hold:
+    - it is joined to the ink of a letter in a font the PDF does not embed (`not_embedded`: pdffonts);
+    - every column of it lies over such letters, and it leaves their boxes by 0.15 em at most (SUBSTITUTE_PAD);
+    - no drawing command may leave ink there (`ink_commands`: fills, strokes, images, from `mutool trace`). A fill too
+      light to be ink is none: the grey ground of a box. A page with a shading or a pattern, or whose commands are
+      not read, excuses nothing.
+    - Each excused mark is told: "# letter ink, no bar: <n> marks over letters in <font>, ..." in judge.out.
+    - Not new, for any font: a bar that touches a single letter and is no wider is that letter's ink (OWN_PAD_A).
   - **changed 2026-11-28 (coordinator, pdfdrill-51's held-out run, 96 born pages): faces with no twin, URW Gothic,
     and the setter's `\textsf`.**
     - On each page below, every glyph finding pairs the same letter, so these findings are shape differences
