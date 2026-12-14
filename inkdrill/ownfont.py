@@ -434,6 +434,24 @@ def preamble(counts: collections.Counter, program, style, mathfont: str, sans: b
     return "\n".join(pre), families
 
 
+#: the characters of a formula the judge may set in the page's text face, by glyph name (`drawn`)
+OPERATORS = dict(zip("0123456789()", ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+                                      "parenleft", "parenright")))
+
+
+def drawn(pre: str, fam: str) -> str:
+    """those of OPERATORS that the regular face of `fam`, a family of `preamble`'s lines `pre`, has a glyph for. A PDF
+    embeds what its page prints: a page whose 3 is bold only has no upright 3, and TeX sets nothing for a character its
+    font lacks ("Missing character"), so the reading's 3 was gone from the render"""
+    m = re.search(r"\\DeclareFontShape\{T1\}\{%s\}\{m\}\{n\}\{<-> ([^\s}]+)\}" % re.escape(fam), pre)
+    path = m and re.search(r"\\pdfmapline\{\+%s .*<(\S+)\.pfb\}" % re.escape(m[1]), pre)
+    if not path or not os.path.exists(path[1] + ".afm"):
+        return ""
+    with open(path[1] + ".afm", encoding="latin-1") as fh:
+        have = set(re.findall(r"^C\b.*?\bN (\S+) ;", fh.read(), re.M))
+    return "".join(c for c, n in OPERATORS.items() if n in have)
+
+
 def group(name: str) -> str:
     """a text font's family: its name without subset tag, obfuscation prefix, face suffix and MT/PS (ArialMT and
     Arial-BoldMT, TimesNewRomanPSMT and TimesNewRomanPS-BoldMT are one family)"""

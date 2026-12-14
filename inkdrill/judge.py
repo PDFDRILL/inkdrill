@@ -1943,6 +1943,53 @@ def maths_copy(tag: str) -> str | None:
     return mtag
 
 
+#: the symbol font that draws a formula's digits or parentheses in the page's own text face (`own_maths`)
+OWN_OPS = "inkownops"
+
+
+def own_maths(cs: list, own_fams: dict) -> tuple:
+    """(family, characters): the own NFSS family (ownfont.preamble's) whose upright regular face draws the digits on this
+    line of the page, and which of "digits" and "parens" it draws, else (None, ()). Asked of the page's line alone
+    (cs, its glyphs), so every reading gets the same: never of one paired character, whose wrong partner would choose its
+    own face, nor of the page, which may print some formulas with Computer Modern's digits. The face that has more than
+    half of the line's digits (or parentheses) decides; a bold or italic one changes nothing, and neither does a tie. One
+    digit in a font that is none of the page's own faces (CMR7 in "In 1998, x_1") and the line keeps its maths fonts:
+    the text's digits are more, and not the formula's. An extension font's large parentheses say nothing.
+    (Held-out fncom-16-1078150 p3: digits of formulas in MinionPro, drawn in newtxmath's: 70 findings of ours and of
+    MathPix; lib:a5bfafbb1e44 p8 in Charis)"""
+    got = {}
+    for what, chars in (("digits", "0123456789"), ("parens", "()")):
+        faces = collections.Counter(c[7].split("+")[-1] for c in cs if c[0] and c[0] in chars)
+        faces = {f: n for f, n in faces.items() if not re.search(r"EX\d*(?:$|-)|^TeX_CM_Maths_Extension", f)}
+        if not faces or any(own_fams.get(f) is None for f in faces):
+            continue
+        face = max(sorted(faces), key=faces.get)
+        if 2 * faces[face] > sum(faces.values()) and own_fams[face] != ownfont.MONO and not style(face):
+            got[what] = own_fams[face]
+    fam = got.get("digits") or got.get("parens")
+    return (fam, tuple(w for w in ("digits", "parens") if got.get(w) == fam)) if fam else (None, ())
+
+
+def own_maths_tex(fam: str, what: tuple) -> str:
+    """the macros of `own_maths_pre` that set a group's maths digits and plain ( and ) from `fam`"""
+    k = "abcdefgh"[int(re.sub(r"\D", "", fam) or 1) - 1]
+    return "".join("\\ink%s%s " % (w, k) for w in what)
+
+
+def own_maths_pre(fams, pre: str) -> str:
+    """per own family in use its symbol font and the two macros: digits of class 7, so \\mathbf and \\mathit still reach
+    them, and the plain ( and ); a \\left( takes its size from the maths extension font, as before. A character the
+    page's program lacks stays the maths font's (`ownfont.drawn`; pre: the preamble that declares the families)"""
+    out = []
+    for fam in sorted(fams):
+        k, have = "abcdefgh"[int(re.sub(r"\D", "", fam) or 1) - 1], ownfont.drawn(pre, fam)
+        code = lambda c, kind: "\\mathcode`%s=\\numexpr\"%d000+\\sym%s%s*256+%d\\relax" % (c, kind, OWN_OPS, k, ord(c))
+        out.append("\\DeclareSymbolFont{%s%s}{T1}{%s}{m}{n}" % (OWN_OPS, k, fam))
+        out.append("\\newcommand\\inkdigits%s{%s}" % (k, "".join(code(c, 7) for c in have if c.isdigit())))
+        out.append("\\newcommand\\inkparens%s{%s}" % (k, code("(", 4) + code(")", 5) if "(" in have and ")" in have else ""))
+    return "\n".join(out)
+
+
 def mathtime_italic(ac: list, program, cache: str) -> str:
     """on a MathTime page, the maths letters a-z A-Z from the page's own Times-Italic program (the own-font route's
     make), declared as \\mathalpha symbols. MathTime sets its Latin letters in Times-Italic, and mathptmx, standing
@@ -3516,14 +3563,21 @@ def maths_over_text(ac: list):
     return exact.most_common(1)[0][0], hi.most_common(1)[0][0]
 
 
-def math_sizes(ac: list) -> str:
+#: a word processor's superscript is smaller than TeX's: 9.0 bp under 15 (held-out lib:a66626da9d06 p197, Times New Roman,
+#: its footnote marks 20, 21, 22). LaTeX set them at 10.5, and drawn by the page's own program each was a glyph finding.
+#: Only there: in another face the size decides nothing (the digits are unmeasurable), and 0.5 is a mark's, no script's
+OWN_LEAST = 0.55
+
+
+def math_sizes(ac: list, least: float = 0.62) -> str:
     """the page's own maths sizes, as \\DeclareMathSizes for its body size: the commonest maths-letter size between 0.62
     and 0.95 of the body size is its script size, the one below 0.9 of that its scriptscript size (or half the body
     size where the page has none: 5.5 pt under 9 pt is 0.61 of it). A package's sizes change between versions: newtxmath sets 9 pt scripts at 6.6 pt
     today and set them at 7.3 pt in 2018 (board 1805.01788 p3: 25 maths italics in LibertineMathMI7 at 6.575 bp
     against the page's LinLibertineI7 at 7.273, flagged as glyph findings). On a MathTime page (which mathptmx stands
     in for, always at 7.4 and 6 pt under 10) the script glyphs beside its maths fonts vote too (`mathtime_scripts`).
-    "" when the page has too few to tell.
+    "" when the page has too few to tell. `least`: the smallest script the digits' vote takes, as a share of the body
+    size (OWN_LEAST on a page set in its own programs).
 
     The size is written as `compile_lines` writes a line's (%.4f): LaTeX finds a \\DeclareMathSizes by the size's
     name, and `{10}` is not the size of a line set at `\\fontsize{10.0004}` (every 10 pt page whose size does not snap:
@@ -3651,7 +3705,7 @@ def math_sizes(ac: list) -> str:
         if len(top) > 1 and top[1][1] >= 5 and 2 * top[1][1] >= top[0][1]:
             return ""
         own_face = collections.Counter({z: n for z, n in face.items() if digits[z] and n >= 5})
-        s1 = [(n, z) for z, n in (ms + digits + own_face).items() if 0.62 * T <= z < 0.95 * T and n > text[z]]
+        s1 = [(n, z) for z, n in (ms + digits + own_face).items() if least * T <= z < 0.95 * T and n > text[z]]
         if s1 and max(s1)[0] >= 5 and top and top[0][1] >= 5 and top[0][0] != max(s1)[1]:
             return ""
     if not s1 or max(s1)[0] < 5:
@@ -5755,6 +5809,9 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
             # fncom-16-1078150 p3, MinionPro: subscripts at 7.6 pt, drawn at LaTeX's 6 under 9). Not its line spacing:
             # `cases` there has rows 12.5 pt apart, its text's distance, and LaTeX's 1.2 of that takes a larger brace
             pre += "\n" + ms
+        small = math_sizes(ac, OWN_LEAST) if own_fams and not ms else ""
+        if small:
+            pre += "\n" + small
         # a font TeX also has by name, with the page's outlines where they differ (`ownfont.same_name_maps`)
         same = memo(("same", a_pdf, pno), ownfont.same_name_maps,
                     tuple(sorted({PREFIX.sub("", c[7].split("+")[-1]) for c in ac if c[7]})), program,
@@ -5816,7 +5873,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         lpairs.append(f_pairs([ac[ci] for ci in near if inside(ac[ci], b) and not re.search(MATHFONT, ac[ci][7])]))
     set_by = "pdflatex"
     own_group = {v: ownfont.group(k) for k, v in own_fams.items()}    # inkown2 -> FormataOTF
-    texts = []
+    texts, ops = [], set()
     for ln, fs, fp, fl, cs, sz in zip(lv, lfams, lpairs, lletters, lglyphs, sizes):
         t, lf = line_tex(ln), line_family(fs, fam, fl)
         if ln.get("type") in ("math", "equation"):
@@ -5834,6 +5891,12 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         dflt = ("sfdefault" if ownfont.is_sans(own_group.get(lf, "")) else "rmdefault") if own2 else "sfdefault"
         texts.append(t if lf is None else "{%s\\fontfamily{%s}\\selectfont %s}"
                      % ("\\renewcommand{\\%s}{%s}" % (dflt, lf) if lf in SANS_NFSS or own2 else "", lf, t))
+        ofam, what = own_maths(cs, own_fams) if own_fams and is_formula(ln) else (None, ())
+        if ofam:                                     # the page's digits and parentheses of this line's formulas
+            ops.add(ofam)
+            texts[-1] = "{%s%s}" % (own_maths_tex(ofam, what), texts[-1])
+    if ops:
+        pre = (pre + "\n" if pre else "") + own_maths_pre(ops, pre or "")
 
     def reading_of(path):
         """a peer reading of this page: its leaf lines, their boxes (400 grid) and sizes, as for the own reading"""

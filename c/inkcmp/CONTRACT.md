@@ -616,6 +616,12 @@ thin-stroke miss, and an expected-failure test holds it open.
     the first letter after each space of a display's \text was a spacing finding. The width comes from TeX Live's AFM of
     the same font. Where it has none: a typewriter's commonest width, else 0.278 em (sans), 0.333 (Computer Modern by name) or 0.25, and a line
     `# word space of <font> guessed: <em> em, <why>` follows the `# page` header. A font's own space is kept.
+  - **changed 2026-12-14 (coordinator): a formula's digits and plain parentheses are set in the page's text face where the
+    page prints them in it.** They came from the maths font, and each right one was a glyph finding (held-out
+    fncom-16-1078150 p3, MinionPro: 70 digits of ours and of MathPix). The page's line decides, for every reading alike:
+    more than half of its digits in one upright regular own face, and none in a font that is not the page's own. Only
+    characters that face has in the PDF; \left( and \mathbf, \mathit digits are as before. A wrong digit stays a glyph
+    finding, a bold or italic one on either side a style finding.
   - **changed 2026-12-14: two inner bars of one width are no frame to each other.** A fraction over a fraction in a third
     has two inner bars; each was taken for the other's enclosing bar, so no glyph was left beside them and their offset
     came from another row (held-out lib:7e9f02b4f39f p287: 4 px low). An enclosing bar is now more than 4 px wider.

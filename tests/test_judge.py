@@ -1489,6 +1489,82 @@ class JudgeSetter(unittest.TestCase):
             finally:
                 judge.ADMIT_ALL = keep
 
+    #: a page whose formulas take digits, ( and ) from its text face, as a publisher's page in MinionPro does
+    OWN_DIGITS = ("\\usepackage[T1]{fontenc}\\renewcommand{\\rmdefault}{bch}\\DeclareSymbolFont{pd}{T1}{bch}{m}{n}"
+                  + "".join("\\DeclareMathSymbol{%d}{\\mathalpha}{pd}{`%d}" % (d, d) for d in range(10))
+                  + "\\DeclareMathSymbol{(}{\\mathopen}{pd}{40}\\DeclareMathSymbol{)}{\\mathclose}{pd}{41}"
+                  "\\DeclareMathAlphabet{\\mathbf}{T1}{bch}{b}{n}\\DeclareMathAlphabet{\\mathit}{T1}{bch}{m}{it}\n")
+
+    def test_a_word_processors_superscripts_keep_their_size(self):
+        """held-out lib:a66626da9d06 p197: footnote marks at 0.6 of the text, set at LaTeX's 0.7 in the page's own face"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-marks-") as d:
+            page = "Hilbert$^{20}$ wrote about rings$^{21}$ and fields$^{23}$ with Emmy Noether and others there."
+            pre = self.OWN_DIGITS + "\\DeclareMathSizes{10}{10}{6}{5}\n"
+            res, got = self.own_digits(d, "right", page, page, pre)
+            self.assertEqual((res["glyph"], [g for g in got if g[-1] == "g"]), (0, []))
+            res, got = self.own_digits(d, "wrong", page, page.replace("23", "28"), pre)
+            self.assertEqual(res["glyph"], 1)
+
+    def own_digits(self, d, name, page, read, pre=None, font=""):
+        """(res, the last field of each digit's G line, as "page>read:field")"""
+        keep = judge.ADMIT_ALL
+        judge.ADMIT_ALL = True
+        try:
+            res, out = _accent_case(d, name, page, re.sub(r"\$(.*?)\$", r"\\(\1\\)", read), pre or self.OWN_DIGITS, "glyph",
+                                    setter=False)
+        finally:
+            judge.ADMIT_ALL = keep
+        g = [ln.split() for ln in out if ln.startswith("G ")]
+        return res, ["%s>%s:%s" % (f[2], f[3], f[-1]) for f in g if f[2].isdigit() or f[2] in "()"]
+
+    def test_a_formulas_digits_are_set_in_the_pages_own_face(self):
+        """held-out fncom-16-1078150 p3 (MinionPro), lib:a5bfafbb1e44 p8 (Charis): the print takes a formula's digits and
+        parentheses from its text face, the judge set them in the maths font, and each right one was a glyph finding (70
+        of ours, 70 of MathPix's on the first). What the reading gets wrong there is still a finding"""
+        right = "Hilbert wrote $x_1 + 2y(4 + z) = 35$ and $\\hat{a} + 68 = 79$ about rings and fields there."
+        with tempfile.TemporaryDirectory(prefix="test-judge-digits-") as d:
+            res, got = self.own_digits(d, "right", right, right)
+            self.assertEqual(got, ["1>1:-", "2>2:-", "(>(:-", "4>4:-", ")>):-", "3>3:-", "5>5:-", "6>6:-", "8>8:-", "7>7:-",
+                                   "9>9:-"])
+            self.assertEqual([res[k] for k in ("glyph", "style", "a_unpaired", "b_unpaired")], [0] * 4)
+            with mock.patch.object(judge, "own_maths", lambda cs, fams: (None, ())):
+                res, got = self.own_digits(d, "before", right, right)
+            self.assertGreaterEqual(sum(g.endswith(":g") for g in got), 8, "the fixture has the fault")
+            for k, (x, y) in enumerate((("2y", "3y"), ("35", "36"), ("68", "63"), ("x_1", "x_7"), ("79", "19"))):
+                res, got = self.own_digits(d, "wrong%d" % k, right, right.replace(x, y))
+                self.assertGreaterEqual(res["glyph"] + res["a_unpaired"], 1, (x, y, got))
+                self.assertFalse([g for g in got if g[0] != g[2] and not g.endswith(":g")], (x, y))
+            res, _ = self.own_digits(d, "accent", right, right.replace("\\hat{a}", "a"))
+            self.assertGreaterEqual(res["a_unpaired"] + res["glyph"], 1, "a lost accent")
+            # a digit the page prints bold or italic, read upright, and the other way round
+            for alph in ("mathbf", "mathit"):
+                odd = right.replace("35", "\\%s{35}" % alph)
+                for name, page, read in (("print", odd, right), ("read", right, odd)):
+                    res, got = self.own_digits(d, alph + name, page, read)
+                    self.assertEqual([g[-1] for g in got if g[0] in "35"], ["s", "s"], (alph, name, got))
+                    self.assertEqual(sum(g[-1] != "-" for g in got), 2, "and no other digit")
+            # the page's formula digits are Computer Modern's, its text's Charter: the text's do not decide for them
+            cm = "\\usepackage[T1]{fontenc}\\renewcommand{\\rmdefault}{bch}\n"
+            line = "In 1998 and 2003 we had $x_1 + 4y = 35$ for rings there."
+            res, got = self.own_digits(d, "cm", line, line, pre=cm)
+            self.assertEqual([res[k] for k in ("glyph", "style")], [0, 0], got)
+
+    def test_which_lines_take_the_pages_own_digits(self):
+        fams = {"MinionPro-Regular": ownfont.FAMILY, "MinionPro-It": ownfont.FAMILY, "Formata-Regular": ownfont.FAMILY + "2",
+                "Courier-Std": ownfont.MONO}
+        of = lambda *runs: judge.own_maths([(ch, 0, 0, 0, 0, 0, 0, "ABCDEF+" + f, 9) for t, f in runs for ch in t], fams)
+        own, both = ownfont.FAMILY, ("digits", "parens")
+        self.assertEqual(of(("x1(2)", "MinionPro-Regular")), (own, both))
+        self.assertEqual(of(("12", "MinionPro-Regular"), ("()", "MTSY")), (own, ("digits",)))
+        self.assertEqual(of(("12", "MinionPro-Regular"), ("()", "MTEX"), ("()", "MinionPro-Regular")), (own, both))
+        self.assertEqual(of(("123", "MinionPro-Regular"), ("4", "MinionPro-It")), (own, ("digits",)), "one italic digit")
+        self.assertEqual(of(("1998", "MinionPro-Regular"), ("1", "CMR7")), (None, ()), "a maths font's digit")
+        self.assertEqual(of(("12", "MinionPro-Regular"), ("34", "MinionPro-It")), (None, ()), "a tie")
+        self.assertEqual(of(("12", "MinionPro-It")), (None, ()), "italic digits are no default")
+        self.assertEqual(of(("12", "Courier-Std")), (None, ()), "a typewriter's")
+        self.assertEqual(of(("12", "Formata-Regular"), ("()", "MinionPro-Regular")), (own + "2", ("digits",)))
+        self.assertEqual(of(("abc", "MinionPro-Regular")), (None, ()), "no digit")
+
     def test_a_stand_in_page_is_set_with_the_readings_packages(self):
         """the stand-in preamble keeps the reading's own packages (`extra_pre`): 855e33c dropped them, and every pair
         with a package's command was NOT_COMPILED, Undefined control sequence (eqlists 2026-12-12: physics' \\expval on
@@ -7290,6 +7366,11 @@ class JudgeMathSizes(unittest.TestCase):
         base = [G("a", "LinLibertineT", 8.966)] * 400 + [G("x", "LibertineMathMI", 8.966)] * 60
         self.assertIn("{9.0000}{9.0000}{7.3}", judge.math_sizes(base + S("1", "LinLibertineT", 7.273, 30)))
         self.assertEqual(judge.math_sizes(base + S("1", "LinLibertineT", 7.273, 3)), "", "too few digits")
+        # a word processor's superscripts, 0.6 of the text, count on a page set in its own programs only
+        marks = base + S("1", "LinLibertineT", 5.38, 6)
+        self.assertEqual(judge.math_sizes(marks), "")
+        self.assertIn("{9.0000}{9.0000}{5.4}", judge.math_sizes(marks, judge.OWN_LEAST))
+        self.assertEqual(judge.math_sizes(base + S("1", "LinLibertineT", 4.5, 6), judge.OWN_LEAST), "", "half: a mark's")
         # a table's digits share their neighbour's size and baseline: they are no scripts (held-out
         # lib:4035298a0439 p6, 70 Times digits at 9.33 bp declared 9.37 pt scripts), nor is a line's first glyph
         # below a larger line (lib:4333fb33b38b p51), or in another column a little off its baseline
