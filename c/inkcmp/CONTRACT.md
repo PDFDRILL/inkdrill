@@ -616,6 +616,10 @@ thin-stroke miss, and an expected-failure test holds it open.
     the first letter after each space of a display's \text was a spacing finding. The width comes from TeX Live's AFM of
     the same font. Where it has none: a typewriter's commonest width, else 0.278 em (sans), 0.333 (Computer Modern by name) or 0.25, and a line
     `# word space of <font> guessed: <em> em, <why>` follows the `# page` header. A font's own space is kept.
+  - **changed 2026-12-14 (coordinator): a page set in its own programs because no TeX family has its face takes its maths
+    sizes from the page.** They were worked out and not declared, so its scripts had LaTeX's sizes (held-out
+    fncom-16-1078150 p3, MinionPro: subscripts at 6 pt for 7.6). And where maths letters and digits are fewer than three
+    at the second script level, a text face's letters there vote too (the same page: 6 pt, not half of 9).
   - **changed 2026-12-14: two equal characters side by side are never paired crosswise.** `))` in a line that had drifted by
     more than a parenthesis's width read as two spacing findings (held-out lib:8ca48a6a4709 p130, MathPix L26).
   - **changed 2026-12-14 (eqlists): six more author packages in `--rects`, each only where used.** accents, array,

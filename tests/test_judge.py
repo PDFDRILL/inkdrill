@@ -1468,6 +1468,27 @@ class JudgeSetter(unittest.TestCase):
             self.assertIn("STATUS OK_STANDIN", out)
             self.assertGreaterEqual(res["glyph"], 1, "the planted q is a finding in the unmapped face too")
 
+    def test_an_admitted_page_is_set_at_its_own_maths_sizes(self):
+        """a page no family sets, set in its own programs (`admitted`), takes its maths sizes as any page does: they were
+        worked out and not declared (held-out fncom-16-1078150 p3: subscripts at 7.6 pt drawn at LaTeX's 6). A page
+        set in a stand-in family had them, and has them once"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-admitted-") as d:
+            line = "Hilbert wrote $a_n + b_m + c_k + x_i + y_j + z_l + u_s$ about rings and fields there."
+            pre = "\\usepackage[T1]{fontenc}\\renewcommand{\\rmdefault}{bch}\\DeclareMathSizes{10}{10}{8}{6}\n"   # Charter
+            read = re.sub(r"\$(.*?)\$", r"\\(\1\\)", line)
+            keep = judge.ADMIT_ALL
+            try:
+                for judge.ADMIT_ALL, name in ((True, "own"), (False, "standin")):
+                    res, _ = _accent_case(d, name, line, read, pre, "glyph", setter=False)
+                    with open([f for f in glob.glob(os.path.join(d, name, "**", "lines.tex"), recursive=True)][0]) as fh:
+                        tex = fh.read()
+                    self.assertEqual("\\pdfmapline{+O" in tex, judge.ADMIT_ALL)
+                    self.assertEqual(len(re.findall(r"\\DeclareMathSizes\{[\d.]+\}\{[\d.]+\}\{8(?:\.\d*)?\}", tex)), 1, name)
+                    if judge.ADMIT_ALL:
+                        self.assertEqual((res["glyph"], res["a_unpaired"], res["b_unpaired"]), (0, 0, 0))
+            finally:
+                judge.ADMIT_ALL = keep
+
     def test_a_stand_in_page_is_set_with_the_readings_packages(self):
         """the stand-in preamble keeps the reading's own packages (`extra_pre`): 855e33c dropped them, and every pair
         with a package's command was NOT_COMPILED, Undefined control sequence (eqlists 2026-12-12: physics' \\expval on
@@ -7284,6 +7305,27 @@ class JudgeMathSizes(unittest.TestCase):
         # a footnote's digits stay out by its letters
         self.assertEqual(judge.math_sizes(base + S("1", "LinLibertineT", 7.273, 30)
                                           + [G("e", "LinLibertineT", 7.273)] * 200), "", "footnote")
+
+    def test_a_text_faces_letters_vote_the_scriptscript_size(self):
+        # held-out fncom-16-1078150 p3, maths set in MinionPro: the second level is the 1 of a_{r_1}, the r of e_{a_r} and
+        # the n of 2^{2^n}, at 5.98 bp. No maths letter, one digit: half the body size was declared, 4.5 pt for 6
+        G, S = self.glyph, self.scripted
+        page = [G("a", "MinionPro-Regular", 8.966)] * 400 + S("1", "MinionPro-Regular", 7.572, 30,
+                                                               base=("e", "MinionPro-It", 8.966))
+        def nested(ch, face, x):
+            return [("e", x, 900, 0, 0, 0, 0, "MinionPro-It", 8.966), ("a", x + 4, 902, 0, 0, 0, 0, "MinionPro-It", 7.572),
+                    (ch, x + 8, 903, 0, 0, 0, 0, face, 5.978)]
+        second = nested("1", "MinionPro-Regular", 100) + nested("r", "MinionPro-It", 200) + nested("n", "MinionPro-It", 300)
+        self.assertIn("{7.6}{6}", judge.math_sizes(page + second))
+        self.assertIn("{7.6}{4.5}", judge.math_sizes(page + second[:6]), "two are too few")
+        # straight off the body they are its scripts, and say nothing of the second level
+        first = [g for i in range(4) for g in nested("r", "MinionPro-It", 100 + 50 * i) if g[8] != 7.572]
+        self.assertIn("{7.6}{4.5}", judge.math_sizes(page + first))
+        # beside a MathTime glyph a digit is in `mathtime_scripts`, not in the digits' vote: it counts here
+        mt = lambda g: (*g[:3], g[1], g[2] - 5, g[1] + 3, g[2], *g[7:])
+        near = [mt(g) for g in second] + [mt(("=", 106, 900, 0, 0, 0, 0, "ABCDEF+MTSY", 8.966))]
+        self.assertEqual([c[0] for c in judge.mathtime_scripts(near, 8.966)].count("1"), 1, "the fixture has one")
+        self.assertIn("{7.6}{6}", judge.math_sizes(page + near))
 
     def test_a_text_faces_raised_letters_are_scripts_not_text(self):
         # held-out lib:5eaca668d00e p12: E^{Cliff}_{min} and E^{GW}_{min}, 21 Times-Roman script letters and 5 script

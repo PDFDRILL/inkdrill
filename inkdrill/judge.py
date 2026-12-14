@@ -3647,6 +3647,15 @@ def math_sizes(ac: list) -> str:
     ms2 = collections.Counter(round(c[8], 3) for c in letters if keep(c) and id(c) in base
                               and (raised[id(c)] > 1 or abs(base[id(c)][8] / s1 - 1) < 0.05))
     s2 = [(n, z) for z, n in (ms2 + digits2).items() if 0.35 * T <= z < 0.9 * s1]
+    if not s2 or max(s2)[0] < 3:
+        # a text face's letters of the second level vote where the maths letters and digits are too few: a page whose
+        # maths is set in its text face has no others (held-out fncom-16-1078150 p3, MinionPro: the 1 of a_1, the r of
+        # a_r and the n of 2^n, each in a script, at 5.98 bp; half of 9 pt set them and the fractions of its exponents at 4.5). A
+        # MathTime page's digits are among its scripts, not in the digits' vote
+        face2 = collections.Counter(round(c[8], 3) for c in ac if raised.get(id(c), 0) > 1
+                                    and (c[0].isalpha() or c[0].isdigit() and id(c) in sid)
+                                    and not re.search(MATHFONT + "|" + MATHLETTER, c[7].split("+")[-1]))
+        s2 = [(n, z) for z, n in (ms2 + digits2 + face2).items() if 0.35 * T <= z < 0.9 * s1]
     if s2 and max(s2)[0] >= 3:
         s2 = max(s2)[1]
     else:
@@ -5695,6 +5704,10 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                                  "cmtt", trace_gids(spec_a.trace_text, pno).get, subsets_of(FO.wd))
         if own_pre:
             pre = pre + "\n" + own_pre if pre else own_pre
+        if own_fams and fam == "unmapped" and ms:    # set after all: at the page's own maths sizes (held-out
+            # fncom-16-1078150 p3, MinionPro: subscripts at 7.6 pt, drawn at LaTeX's 6 under 9). Not its line spacing:
+            # `cases` there has rows 12.5 pt apart, its text's distance, and LaTeX's 1.2 of that takes a larger brace
+            pre += "\n" + ms
         # a font TeX also has by name, with the page's outlines where they differ (`ownfont.same_name_maps`)
         same = memo(("same", a_pdf, pno), ownfont.same_name_maps,
                     tuple(sorted({PREFIX.sub("", c[7].split("+")[-1]) for c in ac if c[7]})), program,
