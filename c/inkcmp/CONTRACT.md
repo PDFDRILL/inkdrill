@@ -616,6 +616,8 @@ thin-stroke miss, and an expected-failure test holds it open.
     the first letter after each space of a display's \text was a spacing finding. The width comes from TeX Live's AFM of
     the same font. Where it has none: a typewriter's commonest width, else 0.278 em (sans), 0.333 (Computer Modern by name) or 0.25, and a line
     `# word space of <font> guessed: <em> em, <why>` follows the `# page` header. A font's own space is kept.
+  - **changed 2026-12-14: two equal characters side by side are never paired crosswise.** `))` in a line that had drifted by
+    more than a parenthesis's width read as two spacing findings (held-out lib:8ca48a6a4709 p130, MathPix L26).
   - **changed 2026-12-14 (eqlists): six more author packages in `--rects`, each only where used.** accents, array,
     ifthen, relsize, bigstrut and nicefrac were refused (status ERROR). Some of them set anew what LaTeX has itself,
     so a named one is loaded only for a formula that uses one of its commands, itself or through its `macros`

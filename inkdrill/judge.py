@@ -4839,6 +4839,27 @@ def finding(t: str, tb: str, sa: str, sb: str, um: int, trusted: bool = False) -
     return "" if um else "glyph"
 
 
+def in_order(to: list, A: list, B: list, cand) -> list:
+    """the matching `to` (index pairs into the page's A and the rendered B, one character) with no two pairs crossed
+    along a row, as far as the pairs `twins` allows (cand) have it: of two page glyphs on one baseline (0.1 em) whose
+    partners stand on one baseline too, the left one takes the left partner. `))` is two glyphs 0.35 em apart, one column to `twins`; where the line has drifted by
+    more than that, both pairings are equally long and the last thousandth of a point in y chose (held-out
+    lib:8ca48a6a4709 p130, MathPix's \\left( ... \\right): a step of 0.399 em at `)` and 0.600 at the stop, both false)"""
+    to = list(to)
+    row = lambda p, q: abs(p[2] - q[2]) <= 0.1 * max(min(p[8], q[8]), 1.0)
+    swapped = True
+    while swapped:                                   # each swap raises the sum of x times partner's x: it ends
+        swapped = False
+        for m in range(len(to)):
+            for n in range(m + 1, len(to)):
+                (i, j), (k, o) = to[m], to[n]
+                if row(A[i], A[k]) and row(B[j], B[o]) and (A[i][1] - A[k][1]) * (B[j][1] - B[o][1]) < 0 \
+                        and (i, o) in cand and (k, j) in cand:
+                    to[m], to[n] = (i, o), (k, j)
+                    swapped = True
+    return to
+
+
 def twins(pairs: list, ua: list, ub: list) -> tuple:
     """pairs of one character re-paired by place. The sequence pairing reads a line in x order, so the same character
     in two rows at one x (a fraction's numerator and denominator, a sum's upper and lower limit, a matrix's rows)
@@ -4848,7 +4869,8 @@ def twins(pairs: list, ua: list, ub: list) -> tuple:
     above it). Per character, over its paired and unpaired glyphs, the nearest page and rendered glyphs pair first,
     the rendered ones carried into the page by the line's median offset, as many pairs as the character had, each
     rendered glyph only with a page glyph in its partner's column (half the glyph's size in x); kept only where that
-    shortens the character's total distance. Glyphs it leaves out are unpaired."""
+    shortens the character's total distance. Glyphs it leaves out are unpaired. Two of one row on both sides keep
+    their order (`in_order`)."""
     if not pairs:
         return pairs, ua, ub
     dx, dy = (statistics.median(a[1] - b[1] for a, b in pairs), statistics.median(a[2] - b[2] for a, b in pairs))
@@ -4878,6 +4900,7 @@ def twins(pairs: list, ua: list, ub: list) -> tuple:
                 if abs(a[1] - col[j]) <= 0.5 * max(a[8], 1.0)}
         top = max(cand.values(), default=0.0) + 1.0
         to = best_matching(len(A), len(B), {e: 1.0 - d / top for e, d in cand.items()}, limit=len(ks))
+        to = in_order(to, A, B, cand)
         if len(to) < len(ks) or sum(dist(A[i], B[j]) for i, j in to) >= sum(dist(pairs[k][0], pairs[k][1]) for k in ks) - 1e-6:
             continue
         for k, (i, j) in zip(ks, to):

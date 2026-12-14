@@ -4504,6 +4504,17 @@ class JudgeScriptPlace(unittest.TestCase):
         b = [g(c, 20 * n, 10) for n, c in enumerate("rstuw")] + [g("v", 125, 10)]
         pairs, ua, ub = judge.twins(list(zip(a, b)), [g("v", 124, 10)], [])
         self.assertEqual(pairs, list(zip(a, b)))
+        # two equal glyphs side by side keep their order: `))` is 3.5 pt apart, the line has drifted by 6 pt, and
+        # y is 0.02 pt off in one of them (held-out lib:8ca48a6a4709 p130, MathPix L26: both steps false)
+        a = [g("a", 0, 10), g("b", 10, 10), g("c", 20, 10), g(")", 40, 10.02), g(")", 43.5, 10)]
+        b = [g("a", 0, 30), g("b", 10, 30), g("c", 20, 30), g(")", 46, 30), g(")", 49.5, 30.02)]
+        pairs, ua, ub = judge.twins(list(zip(a, b)), [], [])
+        self.assertEqual(pairs, list(zip(a, b)))
+        # but a row over a row still trades, each row in its own order
+        a = [g("a", 0, 10), g("l", 5, 4), g("l", 9, 4), g("l", 5, 16), g("l", 9, 16), g("b", 20, 10)]
+        b = [g("a", 0, 30), g("l", 5, 36), g("l", 9, 36), g("l", 5, 24), g("l", 9, 24), g("b", 20, 30)]
+        pairs, ua, ub = judge.twins(list(zip(a, b)), [], [])
+        self.assertEqual([(q[1] - p[1], q[2] - p[2]) for p, q in pairs], [(0, 20)] * 6)
         # pairs that are already right are left alone
         a = [g("l", 5, 4), g("l", 5, 16), g("b", 10, 10)]
         b = [g("l", 5, 4), g("l", 5, 16), g("b", 10, 10)]
