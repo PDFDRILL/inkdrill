@@ -387,7 +387,20 @@ A frame \fbox{\rule{0pt}{1cm}boxed words} (J5: its top and bottom edges, in C an
             cases += 1
             if k == 0:
                 assert len(ref_a) >= 8, len(ref_a)          # the page's rules are found, the frame's two edges too
-    return cases
+    # strokes at the limits of what counts (judge.rule_components: width, height, their ratio), each size once
+    w, h, sizes = 900, 400, [(a, b) for b in range(1, 11) for a in (4, 5, 6, 7, 8, 9, 12, 15, 16, 17, 20, 24, 27, 30)]
+    g = bytearray(b"\xff" * (w * h))
+    for n, (a, b) in enumerate(sizes):
+        x, y = 20 + 60 * (n % 14), 20 + 36 * (n // 14)
+        for k in range(b):
+            g[(y + k) * w + x:(y + k) * w + x + a] = bytes(a)
+    judge.pgm_write(f"{tmp}/s.pgm", w, h, bytes(g))
+    region = (0, 0, w - 1, h - 1)
+    ref_a, _ = judge.rule_pixels((w, h, bytes(g), 0, 0), (8, 8, b"\xff" * 64), 1, [], [], region)
+    got = judge.rules_job([((f"{tmp}/s.pgm", judge.INK, 1, 0, 0), [], region)], tmp)[0]
+    assert got == ref_a, ("limits", len(got), len(ref_a))
+    assert 20 < len(ref_a) < len(sizes) - 20, len(ref_a)    # some sizes count and some do not
+    return cases + 1
 
 
 if __name__ == "__main__":

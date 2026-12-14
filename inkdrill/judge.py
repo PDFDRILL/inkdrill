@@ -3538,10 +3538,13 @@ def math_sizes(ac: list) -> str:
     for p, c in zip(seq, seq[1:]):
         if not 0 < c[1] - p[1] < 1.5 * p[8]:      # just right of it: the next line's first glyph is not its script
             continue
+        near = abs(c[8] / p[8] - 1) < 0.05        # one size: a script only after a script (9.240 bp is 1.052 times
+        if near and id(p) not in raised:          # 8.780, which is 4.98 % under it: lib:025faeafae2f p153)
+            continue
         if (p[8] > 1.05 * c[8] and 0.1 * p[8] < abs(c[2] - p[2]) < 0.6 * p[8]) or \
-                (id(p) in raised and abs(c[8] / p[8] - 1) < 0.05 and abs(c[2] - p[2]) < 0.1 * c[8]):
-            raised[id(c)] = raised[id(p)] if abs(c[8] / p[8] - 1) < 0.05 else raised.get(id(p), 0) + 1
-            base[id(c)] = base[id(p)] if abs(c[8] / p[8] - 1) < 0.05 else p     # the glyph it is a script of
+                (near and abs(c[2] - p[2]) < 0.1 * c[8]):
+            raised[id(c)] = raised[id(p)] if near else raised.get(id(p), 0) + 1
+            base[id(c)] = base[id(p)] if near else p     # the glyph it is a script of
     # (a raised glyph is a script, not a block's text: held-out lib:5eaca668d00e p12's E^{Cliff}_{min}, 21 Times letters
     # at 6.97 bp, counted as text and vetoed its 5 Times script digits; mathptmx's 7.4 pt set them, 21 more findings)
     text = collections.Counter(round(c[8], 3) for c in ac if id(c) not in sid and id(c) not in raised

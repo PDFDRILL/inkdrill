@@ -2897,6 +2897,14 @@ class MathSizesUnit(unittest.TestCase):
                     out.append(("x", 0, 0, 0, 0, 1, 1, font, size))
         return out
 
+    def test_a_glyph_a_twentieth_smaller_is_no_script(self):
+        """lib:025faeafae2f p153, Courier at 9.2396 and 8.7798 bp off each other's baseline: over 1.05 times and under 5 %
+        smaller, it was looked up as a raised glyph's run and stopped the judge (KeyError)"""
+        def line(size, font):
+            return [("(", 100.0, 50.0, 0, 0, 1, 1, "BASE", 9.239564), ("2", 105.5, 51.68, 0, 0, 1, 1, font, size)] * 20
+        page = self.glyphs(("CMR10", 9.963, 300), ("CMMI7", 6.974, 26, 9.963))
+        self.assertEqual(judge.math_sizes(page + line(8.779801, "Courier")), judge.math_sizes(page))
+
     def test_script_size_measured_from_the_maths_letters(self):
         ac = self.glyphs(("ABCDEF+LinLibertineT", 8.966, 200), ("GMLQBI+LinLibertineI", 8.966, 35),
                          ("IVFFFD+LinLibertineI7", 7.273, 49, 8.966), ("XYZ+LinLibertineT", 7.273, 30))
