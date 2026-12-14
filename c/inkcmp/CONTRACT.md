@@ -616,6 +616,13 @@ thin-stroke miss, and an expected-failure test holds it open.
     the first letter after each space of a display's \text was a spacing finding. The width comes from TeX Live's AFM of
     the same font. Where it has none: a typewriter's commonest width, else 0.278 em (sans), 0.333 (Computer Modern by name) or 0.25, and a line
     `# word space of <font> guessed: <em> em, <why>` follows the `# page` header. A font's own space is kept.
+  - **changed 2026-12-14: two inner bars of one width are no frame to each other.** A fraction over a fraction in a third
+    has two inner bars; each was taken for the other's enclosing bar, so no glyph was left beside them and their offset
+    came from another row (held-out lib:7e9f02b4f39f p287: 4 px low). An enclosing bar is now more than 4 px wider.
+    - Gate: 112 columns on 52 pages, 0 failed; rule boxes move on 3 of them, no count changes.
+    - **Known limit, older than this change: a bar 3 px (400 dpi, 0.54 pt) off its height can pass.** A rule counts as
+      explained when half its pixels lie within 2 px of the other side's, and bars are 2 to 3 px thick. One bar moved in a
+      copy of the page: 4 px up or down is always a finding, 3 px on some pages only.
   - **changed 2026-12-14 (coordinator): `u`, undecided, in the G line's last field.** A flagged pair of two different
     characters in a face TeX does not have, whose glyph name does not confirm the page's character, was counted as
     nothing (since bb2b867): a planted 8 for the printed 5 stayed unreported (held-out lib:2e7715ad935a p202). Now: `-` where

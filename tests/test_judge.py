@@ -3127,6 +3127,20 @@ class JudgeFractionBarOnTheAxis(unittest.TestCase):
     numerals are glyph findings, the bars lie on the same maths axis and match; a bar placed by its own numeral's
     offset was a missing and an invented rule per fraction"""
 
+    def test_two_nested_bars_of_one_width_are_no_frame_to_each_other(self):
+        """held-out lib:7e9f02b4f39f p287: (1 - b/c) / (1 + b/c), the inner bars of one width. Each was the other's frame, no
+        glyph was left in it, and the bars took the offset of the brackets elsewhere on the line"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-nested-") as d:
+            tail = r"=\frac{1-\dfrac{a+b+c}{2bc}}{1+\dfrac{a+b+c}{2bc}}"
+            page = r"$\displaystyle \tan^{2}\raisebox{2pt}{$\displaystyle\Bigl(\frac{x}{2}\Bigr)$}" + tail + "$"
+            read = r"\(\displaystyle \tan^{2}\Bigl(\frac{x}{2}\Bigr)" + tail + r"\)"
+            res, out = _accent_case(d, "x", page, read, "\\usepackage{amsmath}\n", "glyph", setter=False)
+            mid = lambda l: (float(l.split()[3]) + float(l.split()[5])) / 2
+            rules = [l for l in out if l.startswith("R ")]
+            right = max(float(l.split()[14]) for l in out if l.startswith("G "))
+            self.assertEqual([l for l in rules if mid(l) > 0.6 * right], [], "the nested fraction is the page's")
+            self.assertEqual(res["rules_a"], 4)
+
     def test_style_of_a_fraction_moves_glyphs_not_its_bar(self):
         with tempfile.TemporaryDirectory(prefix="test-judge-axis-") as d:
             tail = ", \\mathrm{also} \\ln |x| = c + \\ln |t + 1| - t + \\ln |t + 1|"     # p174's baseline, as there

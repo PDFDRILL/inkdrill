@@ -4698,7 +4698,11 @@ def rule_ink(i, b, ca, cb, pairs, acrop, bpage, res, out, pad=1, tol=2, boxes=No
         x0, x1, yb = bar
         real, bars = own_row(bar, bars)
         inside = lambda pb, q: pb[3] * S < q[1] and pb[5] * S > q[0]
-        enclosing = [q for q in bars if q is not bar and q[0] <= x0 and q[1] >= x1]
+        # wider than it by more than a pixel or two: TeX sets a nested fraction 1.2 pt in at each end, and two bars of
+        # one width are a numerator's and a denominator's, each taken for the other's frame before. No glyph was left
+        # beside them then, and the nearest row of the line stood in (held-out lib:7e9f02b4f39f p287: the brackets of
+        # tan^2(a/2) for the row of "1 -", the bar 4 px low, a formula lost in ours and in MathPix)
+        enclosing = [q for q in bars if q is not bar and q[0] <= x0 and q[1] >= x1 and q[1] - q[0] > x1 - x0 + 4]
         others = [q for q in bars if q is not bar and q not in enclosing]
         free = [(pa, pb) for pa, pb in real if not inside(pb, bar) and not any(inside(pb, q) for q in others)
                 and all(inside(pb, q) for q in enclosing)] or real
