@@ -31,6 +31,18 @@ $(B):
 	mkdir -p $(B)
 # order-only: runs before every build, does not force a rebuild by itself
 $(PROGRAMS): | pin $(B)
+# the checksum of the C sources and of gd3.pin. inkcmp carries it (`inkcmp sources`) and the judge refuses one that is
+# not its tree's. The marker is named by it: a build/ copied from another tree lacks the name and is built again, however
+# new the copy's dates are (2026-12-14: a program of 12-01 judged two commits' gates)
+SOURCES := $(shell cat $(sort $(wildcard c/*/*.[ch])) gd3.pin | sha256sum | cut -c1-16)
+# a program that says another checksum (copied in alone, beside a right marker) takes the marker with it
+ifneq ($(shell $(B)/inkcmp sources 2>/dev/null),$(SOURCES))
+$(shell rm -f $(B)/sources-*)
+endif
+$(PROGRAMS): $(B)/sources-$(SOURCES)
+$(B)/sources-$(SOURCES): | $(B)
+	@rm -f $(B)/sources-*
+	@touch $@
 pin:
 	@cd $(GD3) && grep -v '^#' $(abspath $(PIN)) | LC_ALL=C sha256sum -c --quiet - || \
 	  { echo "make: GLYPHDRILL3 sources in $(GD3) differ from $(PIN) (files above). Take a new version in with 'make repin' and a commit naming the GLYPHDRILL3 commit." >&2; exit 1; }
@@ -52,7 +64,7 @@ INKCMP = c/inkcmp/inkcmp.c $(GD3INK)/page.c $(GD3INK)/white.c $(GD3INK)/lines.c 
          c/inkcmp/rules.c $(GD3)/src/layout/blocks.c
 INKCMP_H = $(GD3INK)/page.h $(GD3INK)/white.h $(GD3INK)/lines.h c/inkcmp/glyphs.h c/inkcmp/glyphtab.h $(GD3)/src/layout/blocks.h
 $(B)/inkcmp: $(INKCMP) $(INKCMP_H)
-	$(CC) $(CFLAGS) $(OPT) -I$(GD3)/src -I$(GD3INK) -Ic/inkcmp -o $@ $(INKCMP) $(LDFLAGS) -lm
+	$(CC) $(CFLAGS) $(OPT) -DINKCMP_SOURCES='"$(SOURCES)"' -I$(GD3)/src -I$(GD3INK) -Ic/inkcmp -o $@ $(INKCMP) $(LDFLAGS) -lm
 # inkcmp-formula: a formula's readings against its image, by ink (T-0179; inkdrill/formulaink.py is its oracle)
 $(B)/inkcmp-formula: c/formula/formula.c
 	$(CC) $(CFLAGS) $(OPT) -o $@ $< $(LDFLAGS) -lm
@@ -76,6 +88,7 @@ test-c: all
 	python3 tests-c/test_inkcmp_stamp.py
 	python3 tests-c/test_inkcmp_hint.py
 	sh tests-c/test_pin.sh
+	sh tests-c/test_sources.sh
 test-py:
 	python3 -m unittest discover -s tests -t .
 # the C tests with AddressSanitizer/UBSan builds, then a normal rebuild

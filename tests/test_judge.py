@@ -7,6 +7,7 @@ holding the source text of that line. Needs pdflatex, mutool, pdftoppm, pdfinfo 
 any of them is missing.
 """
 import collections
+import contextlib
 import copy
 import glob
 import io
@@ -6716,6 +6717,39 @@ class JudgeTrueTypeLigature(JudgeSetterTrueType):
         for name, text in (("second", "f{}lndet"), ("first", "tindet"), ("one", "fmdet")):
             g, u = self.found(name, self.BODY[0].replace("fl", "f{}l"), self.BODY[1].replace("findet", text))
             self.assertGreaterEqual(len(g) + u, 1, name)
+
+
+class JudgeOwnProgram(unittest.TestCase):
+    """the judge runs only the program built from its own tree's C sources (2026-12-14: a copied build/ held a program of
+    12-01, and two commits' gates ran with it)"""
+
+    def with_program(self, text):
+        real = judge.INKCMP
+        self.addCleanup(setattr, judge, "INKCMP", real)
+        d = tempfile.mkdtemp(prefix="test-judge-program-")
+        self.addCleanup(shutil.rmtree, d)
+        judge.INKCMP = os.path.join(d, "inkcmp")
+        if text is not None:
+            with open(judge.INKCMP, "w") as fh:
+                fh.write("#!/bin/sh\n" + text)
+            os.chmod(judge.INKCMP, 0o755)
+
+    def test_the_trees_own_program_is_taken(self):
+        judge.own_program()
+        self.with_program("echo " + judge._PROGRAM_OF[judge.INKCMP][1])
+        judge.own_program()
+
+    def test_another_is_refused_before_any_page(self):
+        for text in ("echo 0123456789abcdef", "echo usage >&2; exit 2", None):      # other sources, an old one, none
+            self.with_program(text)
+            with self.assertRaises(judge.OldProgram):
+                judge.glyph_job([], [], None)
+            with self.assertRaises(judge.OldProgram):
+                judge.own_program()
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(judge.main(["none.pdf", "1", "none.json"]), 4)
+            self.assertIn("run make", err.getvalue())
 
 
 class JudgeCommandRoute(unittest.TestCase):

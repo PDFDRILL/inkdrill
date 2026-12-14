@@ -132,9 +132,14 @@ static int lines_main(int argc, char **argv) {
   return 0;
 }
 
+#ifndef INKCMP_SOURCES               /* the checksum of the sources, given by the Makefile */
+#define INKCMP_SOURCES "unknown"
+#endif
+
 int main(int argc, char **argv) {
   if (argc < 2) return usage();
   const char *cmd = argv[1];
+  if (!strcmp(cmd, "sources") && argc == 2) return puts(INKCMP_SOURCES) < 0 ? 3 : 0;
   if (!strcmp(cmd, "lines")) return lines_main(argc, argv);
   if (!strcmp(cmd, "glyphs") || !strcmp(cmd, "rules")) {
     if (argc != 2) return usage();

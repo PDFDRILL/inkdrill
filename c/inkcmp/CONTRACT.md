@@ -607,6 +607,10 @@ thin-stroke miss, and an expected-failure test holds it open.
       its glyph findings (held-out lib:a9647f8e368f p267, lib:53c1befd6df2 p231, lib:b5bb54d3f554 p163: 6 false findings).
     - Evidence: the 84 right readings the limits were set on and the plants. Of the 1,791 right T1 readings from 215
       documents not used for the rules, all exact, only 37 (28 documents) have a page stroke that the strokes alone ask for.
+  - **changed 2026-12-14 (coordinator): the judge runs only its own tree's program.** `inkcmp sources` prints the checksum
+    of c/*/*.c, c/*/*.h and gd3.pin it was built from. `inkcmp-judge` compares it with its tree before any page: exit 4 and
+    no output on a mismatch; a library caller gets `judge.OldProgram`. `make` builds again where the checksum differs,
+    whatever the file dates say. Cause: a copied build/ kept a program of 12-01 whose rule strokes began at 8 px, not 6.
   - **changed 2026-12-14 (eqlists): six more author packages in `--rects`, each only where used.** accents, array,
     ifthen, relsize, bigstrut and nicefrac were refused (status ERROR). Some of them set anew what LaTeX has itself,
     so a named one is loaded only for a formula that uses one of its commands, itself or through its `macros`

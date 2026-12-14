@@ -77,6 +77,7 @@ from __future__ import annotations
 
 import collections
 import functools
+import glob
 import concurrent.futures
 import difflib
 import hashlib
@@ -1819,6 +1820,31 @@ HOLE_MIN = 3                                    # inkcmp glyphs: a white region 
 # (board, 89131 pairs of one glyph name on the glyph route: at 1 px 77 pairs differ in holes without a flag -- raster
 # pinholes where an arm meets a stem; from 3 px none does)
 INKCMP = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "build", "inkcmp")
+_PROGRAM_OF = {}
+
+
+class OldProgram(RuntimeError):
+    """build/inkcmp was not built from this tree's C sources"""
+
+
+def own_program() -> None:
+    """raises OldProgram unless INKCMP was built from the C sources and the gd3.pin of this tree (the Makefile's
+    SOURCES; `inkcmp sources` prints it). Asked once per program and process"""
+    if INKCMP not in _PROGRAM_OF:
+        root = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+        h = hashlib.sha256()
+        for f in sorted(os.path.relpath(f, root) for f in glob.glob(os.path.join(root, "c", "*", "*.[ch]"))) + ["gd3.pin"]:
+            with open(os.path.join(root, f), "rb") as fh:
+                h.update(fh.read())
+        try:
+            p = tool.run([INKCMP, "sources"], capture_output=True, text=True)
+            said = p.stdout.strip() if p.returncode == 0 else "none"
+        except OSError as e:
+            raise OldProgram(f"{INKCMP} cannot be run ({e.strerror}): run make") from e
+        _PROGRAM_OF[INKCMP] = (said, h.hexdigest()[:16])
+    said, want = _PROGRAM_OF[INKCMP]
+    if said != want:
+        raise OldProgram(f"{INKCMP} was built from other C sources (it says {said}, this tree is {want}): run make")
 TR = re.compile(r'<page number="(\d+)"|<fill_text [^>]*transform="([^"]+)"|<span font="([^"]+)"[^>]*trm="([^"]+)"|'
                 r'<g unicode="([^"]*)" glyph="([^"]*)" x="([^"]+)" y="([^"]+)"|</fill_text>|'
                 r'<(?:stroke_text|clip_text|clip_stroke_text|ignore_text)\b')
@@ -2853,6 +2879,7 @@ def glyph_job(fonts: list, pairs: list, page_pgm: str | None, pagebs: list = (),
         for ad in (more[0] if more else ()):
             job.append(f"add {ad[0]} {place(ad[1:])}")
     job.append("end")
+    own_program()
     p = tool.run([INKCMP, "glyphs"], input="\n".join(job) + "\n", capture_output=True, text=True)
     if p.returncode:
         raise RuntimeError("inkcmp glyphs: " + p.stderr.strip())
@@ -4187,6 +4214,7 @@ def rules_job(requests: list, wd: str) -> list:
         job.append("job %d %d %d %d" % reg)
         job += ["quad %r %r %r %r" % tuple(q) for q in quads]
     job.append("end")
+    own_program()
     p = tool.run([INKCMP, "rules"], input="\n".join(job) + "\n", capture_output=True, text=True)
     if p.returncode:
         raise RuntimeError("inkcmp rules: " + p.stderr.strip())
@@ -6355,6 +6383,11 @@ def main(argv=None) -> int:
     if route not in ("glyph", "render", "scan"):
         print("inkcmp-judge: --route glyph|render|scan", file=sys.stderr)
         return 2
+    try:
+        own_program()
+    except OldProgram as e:                     # before any page: no number comes from another tree's program
+        print(f"inkcmp-judge: {e}", file=sys.stderr)
+        return 4
     if opt["--rects"] is not None:              # one residual per rectangle (T-0158, inkdrill/rects.py)
         if argv or not wd:
             print("inkcmp-judge --rects RECTS.tsv --work DIR: one row per rectangle, source doc page obj_id x0 y0 x1 y1"
