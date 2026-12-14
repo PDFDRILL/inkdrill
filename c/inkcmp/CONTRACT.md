@@ -622,6 +622,14 @@ thin-stroke miss, and an expected-failure test holds it open.
     more than half of its digits in one upright regular own face, and none in a font that is not the page's own. Only
     characters that face has in the PDF; \left( and \mathbf, \mathit digits are as before. A wrong digit stays a glyph
     finding, a bold or italic one on either side a style finding.
+  - **changed 2026-12-14 (coordinator): MathTime Pro 2's codes are read by a table** (`judge.MT2_CODES`, font kind and
+    glyph name -> symbol, 16 entries, a test each). The page's text layer has the code as a letter (`!` for an arrow, `.` for
+    a parenthesis); a G line now has the symbol. A known glyph is no wildcard: the same symbol is right, another one a
+    glyph finding, and neither counts in `wildcard`. Only codes proven by shape and by a formula on a page are listed;
+    the others stay wildcards, `u` where they cannot be told. A sign has no slant there (MathTime keeps `( ) . , /` in
+    its italic).
+    - A pair whose rendered glyph has neither a character nor a shape to compare (the foot of TeX's \mapsto) has no
+      witness and is `u`. It passed before: 9 times in 715 stored outputs, all in MathTime Pro 2.
   - **changed 2026-12-14: two inner bars of one width are no frame to each other.** A fraction over a fraction in a third
     has two inner bars; each was taken for the other's enclosing bar, so no glyph was left beside them and their offset
     came from another row (held-out lib:7e9f02b4f39f p287: 4 px low). An enclosing bar is now more than 4 px wider.

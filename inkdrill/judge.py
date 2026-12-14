@@ -3271,6 +3271,48 @@ MATHTIME = r"MTMI|MT2MI|MTSY|MTEX|MT2SY|MT2EX"
 WILD = r"MT2(?:MI|SY|EX|MS)"
 
 
+#: MathTime Pro 2's codes: (font kind, the glyph's name in its program, which is its code's name) -> the symbol. Each entry
+#: is proven twice, by the glyph's shape and by a formula it stands in (held-out lib:2e7715ad935a p202; the arrow and the
+#: bullet on board lib:3c16fac66fdd p370), and where a comment says so by TeX's own encoding, which has the symbol at that
+#: code. Read by eye in nine more books with these fonts as well (2026-12-14): every code in one of them at least, most in
+#: five or more, none otherwise. A code without both proofs is not here and stays undecided: Scaron is a congruence sign there, read as ~ over =
+MT2_CODES = {
+    ("SY", "NUL"): "\u2212",        # q - 1; cmsy10 code 0
+    ("SY", "SOH"): "\u22c5",        # alpha . (s + 1); cmsy10 code 1
+    ("SY", "ETX"): "\u2217",        # F_q^*; cmsy10 code 3
+    ("SY", "SI"): "\u2022",         # a list's bullet; cmsy10 code 15
+    ("SY", "exclam"): "\u2192",     # an arrow before a word, and after a bar (F_s |-> F_{alpha s}); cmsy10 code 33
+    ("SY", "C"): "+",               # q + 1
+    ("SY", "D"): "=",               # q = 5
+    ("MI", "ogonek"): "\u03b1",     # alpha = 5
+    ("MI", "period"): "(",          # f(S_g)
+    ("MI", "slash"): ")",           # f(S_g)
+    ("MI", "colon"): ".",           # a sentence's end; cmmi10 code 58
+    ("MI", "semicolon"): ",",       # (q, 2gq, q); cmmi10 code 59
+    ("MI", "equal"): "/",           # S_g / Z_q; cmmi10 code 61
+    ("EX", "NUL"): "(",             # a binomial's; cmex10 code 0
+    ("EX", "SOH"): ")",             # a binomial's; cmex10 code 1
+    ("EX", "e"): "\u02dc",          # a wide tilde over S; cmex10 code 101
+}
+
+
+def mt2_symbol(font: str, name: str) -> str:
+    """the symbol a MathTime Pro 2 glyph draws, by MT2_CODES, as a G line writes it; "" where the table does not say"""
+    # the fonts by their whole names: MT2SYAT is another symbol font, MT2EXE a larger extension font, MT2BSYT a bold one
+    m = re.fullmatch(r"R?MT2(?:(SY|MI)[TSF]|(EX)A)", PREFIX.sub("", font.split("+")[-1]))
+    c = MT2_CODES.get((m[1] or m[2], name), "") if m else ""
+    return c if c.isascii() else "&#x%x;" % ord(c)
+
+
+def known_code(name: str, font: str, sa: str, sb: str) -> tuple:
+    """(the symbol of a MathTime Pro 2 glyph or "", the two faces' styles to compare). MathTime keeps ( ) . , and / in its
+    italic, and a sign has no slant to lose; a letter keeps its own"""
+    c = mt2_symbol(font, name)
+    if c and not html.unescape(c).isalpha():
+        sa, sb = (v.replace("i", "") or "-" for v in (sa, sb))
+    return c, sa, sb
+
+
 def wild(font: str) -> bool:
     """a PDF font name in MathTime Pro 2 (WILD)"""
     return bool(re.search(WILD, font.split("+")[-1]))
@@ -3342,7 +3384,9 @@ def wild_word(r: tuple, near, t: str, tb: str) -> str:
     own = [d for ch, d in near if alike(ch, aligned(t))]
     if not wild_shape(r, near, tb):              # the partner is nearest: by MARGIN over the page's own character, or not
         mine = [d for ch, d in near if alike(ch, aligned(tb))] + ([r[5]] if len(r) >= 6 and r[5] >= 0 else [])
-        return "undecided" if own and mine and min(own) - min(mine) < MARGIN else ""
+        # a partner with neither a character nor a shape of its own (the foot of TeX's \\mapsto): no witness at all
+        # (lib:2e7715ad935a p202: two such feet passed as right)
+        return "undecided" if not mine or own and min(own) - min(mine) < MARGIN else ""
     return "glyph" if own and min(own) == min(d for _, d in near) else "undecided"
 
 
@@ -6232,15 +6276,19 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 # is the page's character (coordinator, 2026-12-06; wkolbe-81: lib:8fb4c29480b2 p4's CMMI12 code 18
                 # is "theta" in the program and cmmi12.afm, its ToUnicode says omega; code 14 "delta", ToUnicode d)
                 t = page_character(t, ga, fa)
+                coded = mt2_symbol(fa, ga)          # a MathTime Pro 2 code the table knows: the page's character is
+                if coded:                           # certain, and its shape against another design no longer asked
+                    t, shape = coded, None
                 # under \\textsc a lowercase letter IS the small capital: a case-only difference on such a line is the
                 # page's faked small caps (held-out lib:2e7715ad935a p202, FIGURE: a full F, smaller IGURE), not a
                 # reading error; MathPix's plain lowercase Figure stays strict
                 trusted = twin_strict(t, tb, ga) and not (
                     "\\textsc" in ln.get("text", "") and html.unescape(t) == html.unescape(tb).upper()) and not (
                     one_symbol(t, tb, fb, ln.get("text", "")))
+                trusted = trusted or bool(coded) and not one_drawing(t, tb)
                 told = 0 if trusted or shape is not None else stand_in_tells(r, near.get((i, k), ()), t, tb, fa)
                 trusted = trusted or told > 0
-                res["letters_unnamed"] += letter_unnamed(t, ga)
+                res["letters_unnamed"] += not coded and letter_unnamed(t, ga)
                 flag = glyph_flag(so, holes, t, tb, trusted, pc) if shape is None else shape >= MARGIN
                 # measured where the page's own program drew BOTH sides: a face in own_fams that the reading set in
                 # maths (\\mathrm{K}: TeX's maths roman, not the page's Times Ten) is two designs again (held-out
@@ -6253,6 +6301,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 if id(pairs[k][0]) in accent_pairs:  # an accent on ink where the page has none is the reading's own
                     flag = flag or not accent_on_ink(page400.get(), pairs[k][0], xo)
                 sa, sb = face(fa, ga), face(fb, gb)
+                if coded:
+                    _, sa, sb = known_code(ga, fa, sa, sb)
                 if maths_digit(t, tb, fa, fb, fam) and "x" not in sa:
                     sa = "x" if sa == "-" else sa + "x"  # a digit the page set as maths, the reading as text
                 if flag and legacy_italic(t, tb, sa, sb, fa, pairs[k][0][8], pairs[k][1][8]):

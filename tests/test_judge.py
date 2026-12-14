@@ -6448,7 +6448,8 @@ class JudgeRulePhase(unittest.TestCase):
 class JudgeMathTimeWildcards(unittest.TestCase):
     """MathTime Pro 2: the page's text is a glyph's code as a letter (D for =, . for (, ; for ,), so its glyphs are
     wildcards for identity: aligned with the reading's glyphs whatever their character, and judged by shape against
-    the judge's own candidate symbols (Computer Modern), never by a reader's code table. Sizes: a 10 pt line at
+    the judge's own candidate symbols (Computer Modern). A code proven by shape and by a formula on a page is read by
+    MT2_CODES instead (2026-12-14), never by what a reader made of it. Sizes: a 10 pt line at
     400 dpi (an em of 55.6 px); the shapes are inkcmp glyphs' own numbers."""
 
     @staticmethod
@@ -6516,13 +6517,48 @@ class JudgeMathTimeWildcards(unittest.TestCase):
         self.assertEqual(judge.wild_word(r(300), [("g", 360), ("q", 300)], "g", "q"), "undecided", "nearest by a hair")
         self.assertEqual(judge.wild_word(r(289), [("(", 289), (".", 850)], ".", "("), "", "nearest by far")
         self.assertEqual(judge.wild_word(r(-1), [], "5", "8"), "", "no candidates")
-        self.assertEqual(judge.wild_word(r(-1), [("5", 405)], "5", "8"), "", "the partner has no shape")
+        self.assertEqual(judge.wild_word(r(-1), [("5", 405)], "5", "8"), "undecided", "no shape, no character: no witness")
         self.assertEqual(judge.wild_word(r(528), near, "8", "8"), "", "one character")
         self.assertEqual(judge.wild_word(r(440), [("\u03b1", 520), ("a", 400)], "&#x3bc;", "&#xb5;"), "", "two spellings")
         res = collections.Counter()
         args = ("5", "8", "xi", "-", "MT2MIT", False, 0.0)
         self.assertEqual([judge.count(res, *args, shape=123, word=w) for w in ("glyph", "undecided", "")], ["g", "u", "-"])
         self.assertEqual((res["glyph"], res["undecided"], res["wildcard_flagged"], res["flagged"]), (1, 1, 1, 2))
+
+    def test_a_known_code_is_compared_as_its_symbol(self):
+        """the loop's rule for a known code: the symbol is trusted, its shape no longer asked, and a sign has no slant"""
+        mt = "AIFOKJ+MT2MIT"
+        self.assertEqual(judge.known_code("period", mt, "xi", "-"), ("(", "x", "-"), "( is upright in both")
+        self.assertEqual(judge.known_code("ogonek", mt, "xi", "xi"), ("&#x3b1;", "xi", "xi"), "a letter keeps its slant")
+        self.assertEqual(judge.known_code("Scaron", "MT2SYT", "x", "-"), ("", "x", "-"))
+        res = collections.Counter()
+        t, sa, sb = judge.known_code("period", mt, "xi", "-")
+        self.assertEqual([judge.count(res, t, tb, sa, sb, mt, True, 0.0, trusted=t != tb) for tb in "([,"], ["-", "g", "g"])
+        self.assertEqual((res["glyph"], res["style"], res["undecided"], res["wildcard"]), (2, 0, 0, 0))
+
+    #: every code the judge may trust, by hand: the font, the glyph's name, the symbol, and what TeX's own font of that
+    #: kind has at the code (None: MathTime's own place). An entry added to the table without a line here fails
+    CODES = [("MT2SYT", "NUL", "\u2212", ("cmsy10", 0, "minus")), ("MT2SYT", "SOH", "\u22c5", ("cmsy10", 1, "periodcentered")),
+             ("MT2SYS", "ETX", "\u2217", ("cmsy10", 3, "asteriskmath")), ("MT2SYT", "SI", "\u2022", ("cmsy10", 15, "bullet")),
+             ("MT2SYT", "exclam", "\u2192", ("cmsy10", 33, "arrowright")), ("MT2SYT", "C", "+", None),
+             ("MT2SYT", "D", "=", None), ("MT2MIT", "ogonek", "\u03b1", None), ("MT2MIT", "period", "(", None),
+             ("MT2MIT", "slash", ")", None), ("MT2MIT", "colon", ".", ("cmmi10", 58, "period")),
+             ("MT2MIT", "semicolon", ",", ("cmmi10", 59, "comma")), ("MT2MIT", "equal", "/", ("cmmi10", 61, "slash")),
+             ("MT2EXA", "NUL", "(", ("cmex10", 0, "parenleftbig")), ("MT2EXA", "SOH", ")", ("cmex10", 1, "parenrightbig")),
+             ("MT2EXA", "e", "\u02dc", ("cmex10", 101, "tildewide"))]
+
+    def test_the_codes_of_mathtime_pro_2_one_by_one(self):
+        for font, name, symbol, tex in self.CODES:
+            with self.subTest(font=font, name=name):
+                self.assertEqual(judge.html.unescape(judge.mt2_symbol("ABCDEF+" + font, name)), symbol)
+                if tex:
+                    pfb = subprocess.run(["kpsewhich", tex[0] + ".pfb"], capture_output=True, text=True).stdout.strip()
+                    with open(pfb, "rb") as f:
+                        self.assertTrue(re.search(b"dup %d */%s put" % (tex[1], tex[2].encode()), f.read(9000)), tex)
+        self.assertEqual({(re.match("MT2(..)", f)[1], n): s for f, n, s, _ in self.CODES}, judge.MT2_CODES)
+        for font, name in (("MT2SYT", "Scaron"), ("MT2SYT", "seven"), ("MT2MIT", "C"), ("MT2MIT", "q"), ("MT2HRBT", "E"),
+                           ("MT2SYAT", "C"), ("MT2EXE", "NUL"), ("MT2BSYT", "C"), ("MT2BMIT", "period"), ("MTSYN", "C"), ("CMSY10", "C"), ("MT2SYT", "")):
+            self.assertEqual(judge.mt2_symbol(font, name), "", (font, name))
 
     def test_a_wildcard_pair_is_measured_by_its_shape(self):
         mt = "AIFOKJ+MT2SYT"
