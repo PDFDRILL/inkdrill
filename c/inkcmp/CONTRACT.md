@@ -617,6 +617,15 @@ thin-stroke miss, and an expected-failure test holds it open.
   - **changed 2026-12-14 (coordinator): NOT_COMPILED names the undefined command.** `N L<i> NOT_COMPILED`, `TEXERR` and
     the rects column `tex_errors` read "Undefined control sequence. \foo": the command TeX's log breaks its context line
     after, also inside a macro. Other errors are as TeX writes them (a missing array.sty: "Illegal character in array arg.").
+  - **changed 2026-12-14 (held-out lib:a66626da9d06 p197): a text row in two sizes.** A table row prints its numbers at
+    20.2 pt beside words at 15; every letter was right, and 23 (ours), 20 (pdfbench) were glyph findings.
+    - With maths in it the row was set at 20.2: its words, 0.74 of that, were taken for scripts. The smaller glyphs of a
+      line are scripts only where one stands more than 0.1 em off the larger ones' baseline (`line_size`).
+    - A whole word the page prints up to 1.5 times larger than its line (SIZE_UP) is compared at its own size, as a step
+      of 10 % is (`resized`, `whole_words`): one size, one baseline, on text lines, also beside inline maths but not for
+      the maths' own glyphs. Never a smaller word: small capitals the reading lost stay findings. Nor a word of two sizes.
+    - p197 with both 2026-12-14 changes, glyph findings: ours 299 -> 0, pdfbench 234 -> 0, MathPix 216 -> 2, both a
+      hyphen read for an en dash.
   - **changed 2026-12-14 (held-out lib:a66626da9d06 p197): a TrueType letter is drawn from its outline too.** Without
     one it was cut out of the rendered page, with its neighbours' ink in the window; the page spaces its letters up to
     5 px otherwise than the reading, and 274 of the 299 letters counted wrong in our column were right. From the

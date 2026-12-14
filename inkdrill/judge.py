@@ -2304,17 +2304,40 @@ def expanded(ma, mb):
 #: a faked small capital (0.6-0.85 of the size) is outside it, and stays the reading's to state
 SIZE_STEP = 0.10
 SIZE_MIN = 0.02
+#: a whole word the page prints larger than its line may be this many times larger (`whole_words`): a table row's
+#: numbers at 20.2 pt beside words at 15 (lib:a66626da9d06 p197)
+SIZE_UP = 1.5
 
 
-def resized(za: float, zb: float, body: float) -> bool:
+def whole_words(cs: list) -> set:
+    """ids of the page glyphs `cs` whose word is of one size on one baseline. A word ends at a gap of 0.2 em of the
+    smaller neighbour (the space may be of either size). Faked small capitals are none (a large T, small HE), nor is a
+    word with its script"""
+    out, word = set(), []
+
+    def close():
+        if word and max(c[8] for c in word) <= 1.005 * min(c[8] for c in word) \
+                and max(c[2] for c in word) - min(c[2] for c in word) <= 0.02 * word[0][8]:
+            out.update(id(c) for c in word)
+        word.clear()
+    for c in sorted((c for c in cs if c[8] > 0 and html.unescape(c[0]).strip()), key=lambda c: c[3]):
+        if word and c[3] - max(q[5] for q in word) > 0.2 * min(c[8], word[-1][8]):
+            close()
+        word.append(c)
+    close()
+    return out
+
+
+def resized(za: float, zb: float, body: float, word: bool = False) -> bool:
     """whether a pair on a TEXT line is compared at the page glyph's size `za`: the rendered glyph is at the size the
     judge set its line at (`body`, the commonest rendered size: the reading stated no other), and the page glyph a
     size step from it, as no reading line can say (lib:69bc5c71b881 p16 L90: the folio "16" at 8.5 pt in a footer at
     8 pt, its 6 a glyph finding at solid 119 in the page's own CircularStd-Bold). Never the size alone: a pair at a
-    script's size still differs."""
+    script's size still differs. `word`: the page glyph's whole word is of its size, on one baseline: then it may be
+    up to SIZE_UP times larger, never smaller by more than a step (small capitals the reading lost)"""
     if not za or not zb or abs(zb / body - 1) > 0.005:
         return False
-    return SIZE_MIN < abs(za / zb - 1) <= SIZE_STEP
+    return SIZE_MIN < abs(za / zb - 1) <= SIZE_STEP or (word and 1 + SIZE_MIN < za / zb <= SIZE_UP)
 
 
 def glyph_flag(solid: int, holes: tuple | None, t: str, tb: str, strict: bool = False, piece: int = 0) -> bool:
@@ -2513,6 +2536,7 @@ def glyph_scores(side_a: tuple, side_b, spec_b, bpdf: str, ac: list, work: list,
         zs = collections.Counter(round(q[8], 4) for q in cb if q[8])
         body = zs.most_common(1)[0][0] if zs else 0.0   # the size the judge set the line at
         bg = [(q, TB.get(q[1], q[2], html.unescape(q[0]))) for q in cb]
+        words = set() if ln.get("type") in ("math", "equation") else whole_words(ca)
         for k, (pa, pbb) in enumerate(pairs):
             X, Y = pa[1] * S + OX, pa[2] * S + OY
             win = (int(pa[3] * S) - 2, int(pa[4] * S) - 2, int(pa[5] * S) + 3, int(pa[6] * S) + 3)
@@ -2527,7 +2551,8 @@ def glyph_scores(side_a: tuple, side_b, spec_b, bpdf: str, ac: list, work: list,
                 if u:
                     mb = turned(mb[:2], u) + turned(mb[2:], u)
             mb = expanded(sa[2], mb) if sa is not None and not u else mb   # the page line's font expansion
-            if mb and not formula and body and resized(pa[8], pbb[8], body):
+            word = id(pa) in words and not re.search(MATHFONT, pbb[7])     # of a text line with maths, its text only
+            if mb and (word or not formula) and body and resized(pa[8], pbb[8], body, word):
                 r = pa[8] / pbb[8]                  # a text size step inside the line: set at the page glyph's
                 mb = tuple(v * r for v in mb)
                 res["resized"] += 1
@@ -3666,6 +3691,14 @@ def line_size(cs: list, votes: list, formula: bool, default: float, bases: tuple
     So: no glyph smaller than the page's text stands on a nameless glyph's baseline, and one directly follows such a
     glyph, raised or lowered as a script is. A formula small as a whole has small letters on the baseline"""
     size = vote_size([c[8] for c, v in zip(cs, votes) if v], formula, default, bases)
+    if formula and size >= 1.15 * vote_size([c[8] for c, v in zip(cs, votes) if v], False, default):
+        # the smaller glyphs are its scripts only where one stands off its baseline, a script's 0.15 em or more: on it
+        # they are words of another size (lib:a66626da9d06 p197: a row's numbers at 20.2 pt beside words at 15, 1.5 pt
+        # lower, and the row was set at 20.2)
+        big = [c[2] for c, v in zip(cs, votes) if v and abs(c[8] / size - 1) < 0.001]
+        if not any(0.35 * size <= c[8] < 0.95 * size and min(abs(c[2] - y) for y in big) > 0.1 * size
+                   for c, v in zip(cs, votes) if v):
+            size = vote_size([c[8] for c, v in zip(cs, votes) if v], False, default)
     if not formula or not 0.35 * default <= size < 0.95 * default:
         return size
     t3 = [c for c in cs if TYPE3_NAMELESS.fullmatch(c[7])]

@@ -1902,6 +1902,34 @@ class TextSizeStep(unittest.TestCase):
         self.assertFalse(judge.resized(8.5, 7.0, 8.0))          # the reading set this glyph at a size of its own
         self.assertFalse(judge.resized(8.5, 0.0, 8.0))
 
+    def test_a_whole_word_may_be_larger(self):
+        self.assertTrue(judge.resized(20.24, 14.99, 14.99, True))      # lib:a66626da9d06 p197's numbers
+        self.assertFalse(judge.resized(20.24, 14.99, 14.99))            # letters of a word of two sizes
+        self.assertFalse(judge.resized(8.0, 10.0, 10.0, True))          # a word of lost small capitals
+        self.assertFalse(judge.resized(16.0, 10.0, 10.0, True))         # beyond SIZE_UP
+        self.assertFalse(judge.resized(20.24, 20.24, 14.99, True))      # the reading set it at a size of its own
+        self.assertFalse(judge.resized(15.1, 14.99, 14.99, True))       # within pdflatex's snap
+
+    def test_whole_words(self):
+        def word(text, x, y=100.0, sizes=None):
+            out = []
+            for k, ch in enumerate(text):
+                z = (sizes or [10.0] * len(text))[k]
+                out.append((ch, x, y, x, y - 0.7 * z, x + 0.5 * z, y, "F", z))
+                x += 0.5 * z
+            return out
+
+        def take(cs):
+            ids = judge.whole_words(cs)
+            return "".join(c[0] for c in cs if id(c) in ids)
+        self.assertEqual(take(word("row", 0) + word("607", 30, 98.9, [13.5] * 3)), "row607")
+        self.assertEqual(take(word("row", 0) + word("607", 17.3, 98.9, [13.5] * 3)), "row607", "the smaller size's space")
+        self.assertEqual(take(word("THE", 0, sizes=[10, 8, 8]) + word("end", 40)), "end", "faked small capitals")
+        self.assertEqual(take(word("gone", 0) + word("2", 20, 96.4, [7.0])), "", "a word with its raised mark")
+        self.assertEqual(take(word("gone", 0) + word("2", 23, 96.4, [7.0])), "gone2", "a mark that stands alone")
+        self.assertEqual(take(word("go", 0) + word("ne", 10, 97.0)), "", "one size on two baselines")
+        self.assertEqual(judge.whole_words([]), set())
+
 
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
 class JudgeSmallCapsAndSizeStep(unittest.TestCase):
@@ -1930,6 +1958,31 @@ class JudgeSmallCapsAndSizeStep(unittest.TestCase):
             self.assertEqual(res["resized"], 4, "the four digits")
             self.assertEqual((res["a_unpaired"], res["b_unpaired"], res["glyph"]), (0, 0, 0),
                              [ln for ln in out if ln.startswith("G ") and ln.split()[8] == "1"])
+
+    ROW = ("{\\fontsize{10}{12}\\selectfont mehrere Werte {\\fontsize{13.5}{14}\\selectfont 60733 82396} "
+           "$a+b$ rund 66 mehr}")
+
+    def row(self, d, name, text):
+        res, out = _accent_case(d, name, self.ROW, text, "\\usepackage{times}\n", route="glyph")
+        return res, [ln.split()[2:4] for ln in out if ln.startswith("G ") and ln.split()[8] == "1" and ln.split()[-1] == "g"]
+
+    def test_a_row_in_two_sizes(self):
+        """a table row's numbers a third larger than its words, and maths in it (lib:a66626da9d06 p197)"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-row-") as d:
+            res, found = self.row(d, "right", "mehrere Werte 60733 82396 $a+b$ rund 66 mehr")
+            self.assertEqual((res["a_unpaired"], res["b_unpaired"], found, res["resized"]), (0, 0, [], 10))
+            for name, text in (("digit", "mehrere Werte 60738 82396 $a+b$ rund 66 mehr"),
+                               ("letter", "mehrcre Werte 60733 82396 $a+b$ rund 66 mehr")):
+                res, found = self.row(d, name, text)
+                self.assertEqual(res["a_unpaired"] + res["b_unpaired"] + len(found), 1, (name, found))
+
+    def test_a_larger_maths_letter_stays_a_finding(self):
+        """beside text of one size: only a text word may be larger, a formula's letter is the reading's to state"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-row-") as d:
+            page = "mehrere Werte {\\fontsize{13.5}{14}\\selectfont $b$} rund 66 mehr"
+            res, out = _accent_case(d, "maths", page, "mehrere Werte $b$ rund 66 mehr", "\\usepackage{times}\n",
+                                    route="glyph")
+            self.assertEqual((res["glyph"], res.get("resized", 0)), (1, 0), "\n".join(out)[:300])
 
 
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and shutil.which("kpsewhich"), "needs " + ", ".join(TOOLS))
@@ -2928,6 +2981,13 @@ class MathSizesUnit(unittest.TestCase):
         self.assertEqual(judge.vote_size([6.974] * 23 + [9.963] * 5, True), 9.963)     # a \tfrac numerator
         self.assertEqual(judge.vote_size([6.974] * 23 + [9.963] * 1, True), 6.974)     # one glyph is no base
         self.assertEqual(judge.vote_size([], True), 10.0)
+        # line_size: the smaller glyphs are scripts only where one stands off the baseline (lib:a66626da9d06 p197)
+        at = lambda n, z, y: [("x", 0, y, 0, 0, 0, 0, "Times-Roman", z)] * n
+        size = lambda cs: judge.line_size(cs, [True] * len(cs), True, 10.0)
+        self.assertEqual(size(at(24, 14.99, 775.9) + at(16, 20.24, 774.4)), 14.99, "words of two sizes")
+        self.assertEqual(size(at(24, 14.99, 778.0) + at(16, 20.24, 774.4)), 20.24, "subscripts")
+        self.assertEqual(size(at(23, 14.99, 775.9) + at(1, 14.99, 767.0) + at(16, 20.24, 774.4)), 20.24, "one script")
+        self.assertEqual(size(at(24, 7.0, 93.0) + at(3, 10.0, 100.0) + at(3, 10.0, 120.0)), 10.0, "two rows")
         self.assertEqual(judge.vote_size([8.903] * 26 + [8.966] * 11 + [5.978] * 2, True), 8.903)  # two families
 
     def test_scripts_of_a_nameless_type3_base_are_not_the_size(self):
@@ -3461,7 +3521,7 @@ class RectsPackagesWhereUsed(unittest.TestCase):
     needs none reads the same either way"""
     NEED = ("\\accentset{*}{x}+\\underaccent{\\bar}{y}=z", "\\hat{\\smash{\\bar{x}}}+b=c",
             "\\left(\\begin{array}{>{\\displaystyle}c|c}\\frac{a}{b}&c\\\\ d&\\frac{e}{f}\\end{array}\\right)",
-            "\\ifthenelse{\\equal{a}{a}}{a+b}{c}=d", "\\mathsmaller{x}+y=z",
+            "\\ifthenelse{\\equal{a}{a}}{a+b}{c}=d", "\\mathlarger{x}+\\mathsmaller{y}=z",
             "\\left(\\begin{array}{c|c}a\\bigstrut&c\\\\ d&e\\bigstrut\\end{array}\\right)", "\\nicefrac{1}{2}+x=y")
     NONE = "\\hat{x}+\\left(\\begin{array}{c|c}a&c\\\\ d&e\\end{array}\\right)"
 
