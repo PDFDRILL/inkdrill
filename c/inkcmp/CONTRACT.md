@@ -617,6 +617,20 @@ thin-stroke miss, and an expected-failure test holds it open.
   - **changed 2026-12-14 (coordinator): NOT_COMPILED names the undefined command.** `N L<i> NOT_COMPILED`, `TEXERR` and
     the rects column `tex_errors` read "Undefined control sequence. \foo": the command TeX's log breaks its context line
     after, also inside a macro. Other errors are as TeX writes them (a missing array.sty: "Illegal character in array arg.").
+  - **changed 2026-12-14 (held-out lib:a66626da9d06 p197): a TrueType letter is drawn from its outline too.** Without
+    one it was cut out of the rendered page, with its neighbours' ink in the window; the page spaces its letters up to
+    5 px otherwise than the reading, and 274 of the 299 letters counted wrong in our column were right. From the
+    outlines each letter is compared alone, as Type 1 letters are since 2026-12-10. Glyph findings before -> after:
+    ours 299 -> 23 (one table row in two sizes), MathPix 216 -> 2, pdfbench 234 -> 20.
+    - `inkcmp glyphs` reads glyf, loca and post (tt_load): simple and composite glyphs, no instructions. A glyph goes by
+      its number, as `mutool trace` writes it, or by its `post` name; a name two glyphs carry finds none.
+    - `Fonts` finds the program by the font's full name, and only where one program carries it: a number means another
+      glyph in another subset. Two fonts of one name, a composite placed by points, a damaged entry: the letter is
+      compared as page ink, as before.
+    - A ligature the page draws as one numbered glyph (`setter.id_ligatures`) where the reading sets its letters apart is
+      compared with the neighbours, not alone (lib:a5bfafbb1e44 p8: 19 right f's flagged at solid 85).
+    - A letter in a face TeX cannot set still meets its stand-in: Arial's 1, Noto's 7, Cambria's braces are new findings
+      at solid 7 to 35 on five pages. Their outlines equal the page's ink (solid 0 to 2); the ink had hidden the difference.
   - **changed 2026-12-14 (held-out lib:482886358b85 p1): the top of a letter in a font the page does not embed is no
     page rule** (`letter_ink`). mutool and poppler each draw such a font in a substitute of their own; the letter boxes
     are mutool's, the ink is poppler's. Its small letters stood 5 to 7.4 px over their boxes, more than OWN_PAD_A, and

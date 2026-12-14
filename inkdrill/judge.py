@@ -2118,6 +2118,7 @@ def marks_home(cs: list, traced: list, adv: dict) -> list:
 class Origins:
     """the traced glyph at a stext origin: nearest within 0.02 pt, the same character first"""
     def __init__(self, glyphs):
+        self.ligatures = {}                           # (font, glyph id) -> the ligature that number draws
         self.memo = {}                                # (x, y, char) -> glyph: 3.5 million asks on heldout150
         self.b = collections.defaultdict(list)
         for g in glyphs:
@@ -2201,8 +2202,9 @@ def glyph_side_a(a_pdf: str, pno: int, wd: str, spec: "Spec", render: bool) -> t
     """what the glyph route needs of the original alone (it runs while pdflatex sets the reading): its font programs,
     its traced glyphs (at the specification's origins), and -- when a formula line will read it -- its 400-dpi
     render"""
-    FA = Fonts(a_pdf, spec.fontdir, 0, extract=False)
+    FA = Fonts(a_pdf, spec.fontdir, 0, extract=False, truetype=True)
     TA = Origins(spec.traced(pno, trace(a_pdf, pno, pno, spec.trace_text).get(pno, [])))
+    TA.ligatures = setter_mod.id_ligatures(spec.trace_text)
     ink = PageInk(a_pdf, pno, wd)
     if render:
         ink.get()
@@ -2469,11 +2471,14 @@ def glyph_scores(side_a: tuple, side_b, spec_b, bpdf: str, ac: list, work: list,
     # reference route do (`OWN_INK`)
     G = 64
     aplace, abox, abuck = {}, {}, collections.defaultdict(list)
+    aligs, bligs = set(), None      # the page glyphs drawn as a ligature by number; the reading's such numbers
     for c in ac:
         g = TA.get(c[1], c[2], html.unescape(c[0]))
         if g is None:
             continue
         aplace[id(c)] = (FA.find(g[4]), g[1], tuple(v * S for v in g[5]), c[1] * S + OX, c[2] * S + OY)
+        if (g[4], g[1]) in TA.ligatures:
+            aligs.add(id(c))
         q = (c[3] * S - 4, c[4] * S - 4, c[5] * S + 4, c[6] * S + 4)
         abox[id(c)] = q
         for gx in range(int(q[0] // G), int(q[2] // G) + 1):
@@ -2497,6 +2502,11 @@ def glyph_scores(side_a: tuple, side_b, spec_b, bpdf: str, ac: list, work: list,
     full_adds = {}                                  # job -> its neighbours, for a pair redone on the page's ink
     t3b = type3_names(bpdf, None) if PK_MAP in os.listdir(os.path.dirname(bpdf) or ".") else set()
     inkb = {}                                       # reading page -> its index in the C job's `pageb` lines
+    tt_ink = {}                                     # job -> its ink_side, should its TrueType outline fail
+
+    def ink_side(page, dx, dy):
+        """a B side that is the reading's rendered ink, (dx, dy) from the page glyph"""
+        return f"={inkb.setdefault(page, len(inkb))}", "-", (0.0, 0.0, 0.0, 0.0), dx, dy
     for i, ln, b, ca, cb, pairs, _ in work:
         TB = Origins(spec_b.traced(bo + i + 1, tb.get(bo + i + 1, [])))
         formula = is_formula(ln)
@@ -2523,16 +2533,20 @@ def glyph_scores(side_a: tuple, side_b, spec_b, bpdf: str, ac: list, work: list,
                 res["resized"] += 1
             sb = (FB.find(gb[4]), gb[1], mb, X, Y) if gb else "none"
             ink_b = fname(gb[4] if gb else pbb[7]) in t3b     # a ligature's second letter too: its ink is there
-            # the setter's TrueType program (the page's own, set by glyph id) has no outline the C job reads: its
-            # rendered ink, as the page's own glyphs of such a font are (held-out lib:f3fa5addf076 p10, CharisSIL).
-            # By the glyph, not the name: a TeX-tree Type 1 of the same name may stand in for a letter the subset
-            # lacks (Lato-Regular twice in one snippet), and its own glyphs keep their outlines
-            ink_b = ink_b or bool(gb and gb[1].isdigit() and FB.truetype(gb[4])) \
-                or bool(gb is None and FB.truetype(pbb[7]))     # a ligature's second letter in such a font
+            # the setter's TrueType program (the page's own, set by glyph id) whose outlines cannot be told (two
+            # programs of one name): its rendered ink, as the page's own glyphs of such a font are (held-out
+            # lib:f3fa5addf076 p10, CharisSIL). By the glyph, not the name: a TeX-tree Type 1 of the same name may
+            # stand in for a letter the subset lacks (Lato-Regular twice in one snippet), and its own glyphs keep
+            # their outlines
+            tt_b = (gb[4] if gb and gb[1].isdigit() else pbb[7] if gb is None else "")
+            tt_b = tt_b if tt_b and FB.truetype(tt_b) else ""
+            ink_b = ink_b or bool(tt_b and FB.tt_id(tt_b) is None)
+            drawn_b = (bo + i + 1, math.floor(pbb[1] * S) - math.floor(pa[1] * S),
+                       math.floor(pbb[2] * S) - math.floor(pa[2] * S))
+            if tt_b and not ink_b:
+                tt_ink[len(jobs)] = drawn_b
             if ink_b:
-                k_b = inkb.setdefault(bo + i + 1, len(inkb))
-                sb = (f"={k_b}", "-", (0.0, 0.0, 0.0, 0.0), math.floor(pbb[1] * S) - math.floor(pa[1] * S),
-                      math.floor(pbb[2] * S) - math.floor(pa[2] * S))
+                sb = ink_side(*drawn_b)
             names[(i, k)] = (sa[1] if sa is not None else pa[9] if len(pa) > 9 else "",   # an added letter of a
                              gb[1] if gb else pbb[9] if len(pbb) > 9 else "")              # composite: its name
             if gb is None:
@@ -2565,7 +2579,12 @@ def glyph_scores(side_a: tuple, side_b, spec_b, bpdf: str, ac: list, work: list,
                     adds.append(("B", FB.find(g[4]), g[1], expanded(sa[2], m) if sa is not None else m,
                                  q[1] * S + dx, q[2] * S + dy))
             full_adds[len(jobs)] = adds
-            if OWN_INK and sa is not None and gb and not ink_b:     # both sides outlines: the glyph alone
+            apart = False             # the page draws fi as one numbered glyph, the reading sets f and i: with the
+            if id(pa) in aligs and gb:       # neighbours, the i is there twice or not at all (lib:a5bfafbb1e44 p8:
+                if bligs is None:            # 19 right f's of CharisSIL at solid 85)
+                    bligs = setter_mod.id_ligatures(spec_b.trace_text)
+                apart = not (setter_mod.lig_of(gb[1]) or (gb[4], gb[1]) in bligs)
+            if OWN_INK and sa is not None and gb and not ink_b and not apart:     # both sides outlines: the glyph alone
                 adds = []
                 if OWN_WINDOW and not u and (OWN_WINDOW_ONE or html.unescape(pa[0]) != html.unescape(pbb[0])):
                     # the window holds the reading's glyph too
@@ -2601,11 +2620,20 @@ def glyph_scores(side_a: tuple, side_b, spec_b, bpdf: str, ac: list, work: list,
                 origin.append((X, Y, fname(pa[7])))
                 stand[(i, k)] = len(jobs) - 1
     need = any(j[0] is None for j in jobs)        # an A side that is the page's ink from the start
-    pagebs = []
-    if inkb:                                         # the reading's pages its ink sides read, at 400 dpi
-        got = pgms(bpdf, list(inkb), DPI, wd)
-        pagebs = [(k, got[p][3]) for p, k in inkb.items()]
+
+    def reading_pages():                             # the reading's pages its ink sides read, at 400 dpi
+        got = pgms(bpdf, list(inkb), DPI, wd) if inkb else {}
+        return [(k, got[p][3]) for p, k in inkb.items()]
+    pagebs = reading_pages()
     r, _ = glyph_job([FA, FB] + ([FC] if FC else []), jobs, ink.get()[3] if need else None, pagebs, cand_jobs)
+    lost = [j for j in tt_ink if isinstance(r[j], str)]    # "A ..." hides a B side that fails too
+    if lost:                                         # a TrueType glyph whose outline is not read: its rendered ink
+        for j in lost:
+            jobs[j] = (jobs[j][0], ink_side(*tt_ink[j]), jobs[j][2], [a for a in full_adds[j] if a[0] == "A"])
+        pagebs = reading_pages()
+        r2, _ = glyph_job([FA, FB] + ([FC] if FC else []), [jobs[j] for j in lost], ink.get()[3], pagebs, set())
+        for j, v in zip(lost, r2):
+            r[j] = v
     redo = [j for j, v in enumerate(r) if isinstance(v, str) and v.startswith("A")]
     if redo:                                         # the page's ink where A's own program has no outline
         # poppler draws a Type 3 glyph from its glyph cache at the floor of the device origin (`snap`). A font's
@@ -2704,7 +2732,7 @@ class Fonts:
     """the font programs a PDF embeds (`mutool extract`), loaded once by `inkcmp glyphs`; a traced font name finds
     its file by full name, by name without the subset prefix, or by that name without trailing digits (mutool
     numbers a second instance of a name), among the files that hold the glyph"""
-    def __init__(self, pdf: str, wd: str, base: int = 0, extract: bool = True):
+    def __init__(self, pdf: str, wd: str, base: int = 0, extract: bool = True, truetype: bool = False):
         os.makedirs(wd, exist_ok=True)
         if extract:                                   # else Spec's `mutool run` wrote them
             tool.run(["mutool", "extract", os.path.abspath(pdf)], cwd=wd, capture_output=True)
@@ -2712,6 +2740,18 @@ class Fonts:
         self.base = base
         self.names = {base + i: font_name(f) for i, f in enumerate(self.files)}
         self.wd = wd
+        # `truetype` (the glyph route): the TrueType programs too, each by its full name and only where one program
+        # carries it. The trace names such a glyph by its number in its own subset ("68"), another glyph in another's
+        self.tt = {}
+        if truetype:
+            by = collections.defaultdict(list)
+            for f in sorted(os.listdir(wd)):
+                if f.endswith(".ttf"):
+                    by[re.sub(r"^font-\d+-", "", f[:-4])].append(f)
+            for name, fs in sorted(by.items()):
+                if len(fs) == 1:
+                    self.tt[name] = base + len(self.files)
+                    self.files.append(os.path.join(wd, fs[0]))
 
     def truetype(self, font: str) -> str | None:
         """the page's own TrueType program of a traced font (textpos writes it as font-<obj>-<BaseFont>.ttf), by its
@@ -2755,7 +2795,11 @@ class Fonts:
         out += [i for i in self._by.get(b, ()) if i not in out]
         b2 = re.sub(r"\d+$", "", b)
         out += [i for i in self._by.get(b2, ()) if i not in out]
-        return out
+        return out + ([self.tt_id(font)] if self.tt_id(font) is not None else [])
+
+    def tt_id(self, font: str):
+        """the id of a traced font's TrueType program, None where it has none or several of its name"""
+        return self.tt.get(re.sub(r"[^A-Za-z0-9+_.-]", "_", font))
 
 
 def glyph_job(fonts: list, pairs: list, page_pgm: str | None, pagebs: list = (), shape_only=frozenset()) -> tuple[list, dict]:
@@ -5758,7 +5802,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     if not bc:
         spec_b = None
     if route == "glyph" and spec_b is not None:
-        side_b = (Fonts(bpdf, os.path.join(wd, "fontsB"), len(side_a[0].files), extract=False),
+        side_b = (Fonts(bpdf, os.path.join(wd, "fontsB"), len(side_a[0].files), extract=False, truetype=True),
                   trace(bpdf, bo + 1, bo + len(lv), spec_b.trace_text))
     if spec_b:
         tr_b = side_b[1] if side_b else trace(bpdf, bo + 1, bo + len(lv), spec_b.trace_text)

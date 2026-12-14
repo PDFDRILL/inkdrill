@@ -3,7 +3,8 @@
    othersubr and seac behaviour included), scan.py's flatten (0.25 px, 16 splits) and rasterize (non-zero winding,
    pixel centres, int(x + 0.5) span ends). Equality with the Python on whole fonts is tests-c/test_inkcmp_glyphs.py's
    first oracle. The CFF half has no Python counterpart; its oracle is the same glyph read both ways (a TeX Type 1
-   font, and the Type 1C that Ghostscript's pdfwrite makes of it). */
+   font, and the Type 1C that Ghostscript's pdfwrite makes of it). The TrueType half (glyf, loca, post) has poppler's
+   own rendering of the same glyphs as its oracle. */
 #define _POSIX_C_SOURCE 200809L
 #include "glyphs.h"
 #include "glyphtab.h"
@@ -85,6 +86,7 @@ typedef struct { const char *name; uint32_t gid; } NameIx;
 typedef struct { const uint8_t *p; size_t n; } Bytes;
 struct IgFont {
   int cff;
+  int tt;                                /* TrueType: cs[] are the glyf entries, (NULL, 0) an empty one */
   char name[256];
   double fm[6];
   uint8_t *raw;                          /* the file (CFF), or the decrypted private part (Type 1) */
@@ -816,6 +818,186 @@ static int t2_run(T2Run *r, const uint8_t *c, size_t n, int depth) {
 }
 
 /* ---- glyph outlines, cached per font ---- */
+/* ---- TrueType (the `glyf` outlines, unhinted) ---- */
+static int outline_of(IgFont *f, long g, Outline *out, int depth, const char **why);
+static int be16(const uint8_t *p) { int v = p[0] << 8 | p[1]; return v >= 0x8000 ? v - 0x10000 : v; }
+static Bytes tt_table(const uint8_t *B, size_t n, const char *tag) {
+  Bytes none = {NULL, 0};
+  size_t k = n >= 12 ? be(B + 4, 2) : 0;
+  for (size_t i = 0; i < k && 12 + 16 * (i + 1) <= n; i++) {
+    const uint8_t *e = B + 12 + 16 * i;
+    size_t at = be(e + 8, 4), len = be(e + 12, 4);
+    if (memcmp(e, tag, 4)) continue;
+    if (at > n) return none;
+    if (len > n - at) len = n - at;             /* a table cut at the file's end: its glyphs are checked one by one */
+    return (Bytes){B + at, len};
+  }
+  return none;
+}
+static int tt_name(IgFont *f, const char *s, size_t n, uint32_t g) {
+  char *own = malloc(n + 1);
+  if (!own) return 0;
+  memcpy(own, s, n); own[n] = 0;
+  f->names[f->nnames++] = own;
+  f->ix[f->nix].name = own; f->ix[f->nix].gid = g; f->nix++;
+  return 1;
+}
+/* a glyph is found by its number ("68", as mutool's trace writes a glyph without a name) and by its name in the
+   `post` table (formats 1 and 2), as the trace writes it where there is one. A name two glyphs carry finds none */
+static int tt_load(IgFont *f, char *err, size_t errn) {
+  const uint8_t *B = f->raw; size_t n = f->nraw;
+  Bytes head = tt_table(B, n, "head"), maxp = tt_table(B, n, "maxp"), loca = tt_table(B, n, "loca"), glyf = tt_table(B, n, "glyf"), post = tt_table(B, n, "post");
+  if (head.n < 54 || maxp.n < 6 || !loca.p || !glyf.p) { say(err, errn, "TrueType without head, maxp, loca or glyf"); return 0; }
+  double em = be(head.p + 18, 2);
+  int wide = be16(head.p + 50) != 0;
+  f->ncs = be(maxp.p + 4, 2);
+  if (em <= 0 || !f->ncs) { say(err, errn, "TrueType without an em or glyphs"); return 0; }
+  f->fm[0] = f->fm[3] = 1 / em;
+  strcpy(f->name, "TrueType");
+  f->cs = calloc(f->ncs, sizeof *f->cs);
+  f->ix = calloc(2 * f->ncs, sizeof *f->ix);
+  f->names = calloc(2 * f->ncs, sizeof *f->names);
+  if (!f->cs || !f->ix || !f->names) { say(err, errn, "out of memory"); return 0; }
+  for (uint32_t g = 0; g < f->ncs; g++) {
+    size_t z = wide ? 4 : 2, a, b;
+    if ((g + 2) * z > loca.n) break;            /* a short loca: the glyphs after it are not there */
+    a = be(loca.p + g * z, (int)z) * (wide ? 1u : 2u); b = be(loca.p + (g + 1) * z, (int)z) * (wide ? 1u : 2u);
+    if (b < a || b > glyf.n) continue;          /* damaged: no such glyph, not an empty one */
+    f->cs[g] = (Bytes){b > a ? glyf.p + a : NULL, b - a};
+    char num[16]; int k = snprintf(num, sizeof num, "%u", (unsigned)g);
+    if (!tt_name(f, num, (size_t)k, g)) return 0;
+    uint32_t fmt = post.n >= 32 ? be(post.p, 4) : 0, j = g;
+    if (fmt == 0x20000 && 34 + 2 * ((size_t)g + 1) <= post.n && g < be(post.p + 32, 2)) j = be(post.p + 34 + 2 * g, 2);
+    else if (fmt != 0x10000) continue;
+    if (j < 258) { if (!tt_name(f, ig_mac_glyph_names[j], strlen(ig_mac_glyph_names[j]), g)) return 0; continue; }
+    if (fmt != 0x20000) continue;
+    size_t at = 34 + 2 * (size_t)be(post.p + 32, 2);
+    for (j -= 258; j && at < post.n; j--) at += 1 + post.p[at];
+    if (at < post.n && at + 1 + post.p[at] <= post.n && post.p[at] && !(post.p[at + 1] >= '0' && post.p[at + 1] <= '9'))
+      if (!tt_name(f, (const char *)post.p + at + 1, post.p[at], g)) return 0;
+  }
+  qsort(f->ix, f->nix, sizeof *f->ix, cmp_ix);
+  size_t k = 0;
+  for (size_t i = 0, j; i < f->nix; i = j) {
+    for (j = i + 1; j < f->nix && !strcmp(f->ix[i].name, f->ix[j].name); j++) ;
+    if (j == i + 1) f->ix[k++] = f->ix[i];
+  }
+  f->nix = k;
+  return 1;
+}
+static int append_turned(Outline *dst, const Outline *src, const double m[4], double dx, double dy) {
+  for (size_t k = 0; k < src->nc; k++) {
+    size_t a = src->start[k], z = k + 1 < src->nc ? src->start[k + 1] : src->n;
+    if (!contour_push(dst, dst->n)) return 0;
+    for (size_t i = a; i < z; i++) {
+      Seg s = src->s[i], t = s;
+#define TT(u, v, x, y) t.u = s.u * m[0] + s.v * m[2] + (x); t.v = s.u * m[1] + s.v * m[3] + (y)
+      TT(x, y, dx, dy);
+      if (s.curve) { TT(c1x, c1y, dx, dy); TT(c2x, c2y, dx, dy); }
+#undef TT
+      if (!seg_push(dst, t)) return 0;
+    }
+  }
+  return 1;
+}
+typedef struct { double x, y; int on; } TtPt;
+/* a quadratic from the pen to `e` with control `c`, as the cubic that is the same curve */
+static int tt_quad(Pen *p, TtPt c, TtPt e) {
+  double x0 = p->x, y0 = p->y, ax = x0 + 2 * (c.x - x0) / 3, ay = y0 + 2 * (c.y - y0) / 3;
+  double bx = e.x + 2 * (c.x - e.x) / 3, by = e.y + 2 * (c.y - e.y) / 3;
+  if (!pen_curve(p, ax - x0, ay - y0, bx - ax, by - ay, e.x - bx, e.y - by)) return 0;
+  p->x = p->cur[p->ncur - 1].x = e.x; p->y = p->cur[p->ncur - 1].y = e.y;     /* exactly, so that it closes */
+  return 1;
+}
+static int tt_contour(Pen *p, const TtPt *q, size_t n) {
+  size_t s = 0;
+  while (s < n && !q[s].on) s++;
+  TtPt first = s < n ? q[s] : (TtPt){(q[n - 1].x + q[0].x) / 2, (q[n - 1].y + q[0].y) / 2, 1}, ctl = {0, 0, 1};
+  size_t at = s < n ? s + 1 : 0, left = s < n ? n - 1 : n;     /* no point on the curve: it starts between two */
+  p->x = first.x; p->y = first.y;
+  if (!pen_move(p)) return 0;
+  for (size_t i = 0; i <= left; i++) {
+    TtPt v = i < left ? q[(at + i) % n] : first;
+    if (v.on) {
+      if (!(ctl.on ? pen_line(p, v.x - p->x, v.y - p->y) : tt_quad(p, ctl, v))) return 0;
+    } else if (!ctl.on) {
+      TtPt mid = {(ctl.x + v.x) / 2, (ctl.y + v.y) / 2, 1};
+      if (!tt_quad(p, ctl, mid)) return 0;
+    }
+    ctl = v;
+  }
+  return pen_close(p);
+}
+static int tt_run(IgFont *f, long g, Outline *out, int depth, const char **why) {
+  const uint8_t *p = f->cs[g].p, *e = p + f->cs[g].n;
+  if (!f->cs[g].n) return 1;                    /* a space */
+  *why = "glyf entry cut short";
+  if (e - p < 10) return 0;
+  int nc = be16(p);
+  p += 10;
+  if (nc < 0) {                                 /* composite */
+    for (int more = 1, parts = 0; more; parts++) {
+      if (e - p < 4 || parts > 64) return 0;
+      unsigned fl = be(p, 2); uint32_t c = be(p + 2, 2);
+      size_t need = (fl & 1 ? 4 : 2) + (fl & 8 ? 2 : fl & 0x40 ? 4 : fl & 0x80 ? 8 : 0);
+      p += 4;
+      if ((size_t)(e - p) < need) return 0;
+      if (!(fl & 2)) { *why = "composite placed by points"; return 0; }
+      double dx = fl & 1 ? be16(p) : (int8_t)p[0], dy = fl & 1 ? be16(p + 2) : (int8_t)p[1], m[4] = {1, 0, 0, 1};
+      const uint8_t *q = p + (fl & 1 ? 4 : 2);
+      if (fl & 8) m[0] = m[3] = be16(q) / 16384.0;
+      else if (fl & 0x40) { m[0] = be16(q) / 16384.0; m[3] = be16(q + 2) / 16384.0; }
+      else if (fl & 0x80) for (int k = 0; k < 4; k++) m[k] = be16(q + 2 * k) / 16384.0;
+      if ((fl & 0x800) && !(fl & 0x1000)) { dx *= hypot(m[0], m[1]); dy *= hypot(m[2], m[3]); }  /* scaled offset */
+      p += need;
+      Outline part;
+      if (c >= f->ncs) { *why = "composite names a glyph the font lacks"; return 0; }
+      if (!outline_of(f, (long)c, &part, depth + 1, why)) return 0;
+      if (out->n + part.n > 100000) { *why = "composite too large"; return 0; }   /* parts of parts of parts */
+      if (!append_turned(out, &part, m, dx, dy)) return 0;
+      more = (fl & 0x20) != 0;
+    }
+    return 1;
+  }
+  if (!nc) return 1;
+  if ((e - p) < 2 * nc + 2) return 0;
+  const uint8_t *ends = p;
+  size_t np = be(p + 2 * (nc - 1), 2) + 1u;
+  p += 2 * nc;
+  size_t ins = be(p, 2);
+  if ((size_t)(e - p) < 2 + ins) return 0;
+  p += 2 + ins;
+  TtPt *q = calloc(np, sizeof *q); uint8_t *fl = malloc(np);
+  Pen pen; memset(&pen, 0, sizeof pen);
+  int ok = q && fl;
+  for (size_t i = 0; ok && i < np; ) {
+    if (p >= e) { ok = 0; break; }
+    uint8_t v = *p++; size_t k = 1;
+    if (v & 8) { if (p >= e) { ok = 0; break; } k += *p++; }
+    while (k-- && i < np) fl[i++] = v;
+  }
+  for (int axis = 0; ok && axis < 2; axis++) {
+    int v = 0, sh = axis ? 4 : 2, same = axis ? 0x20 : 0x10;
+    for (size_t i = 0; ok && i < np; i++) {
+      if (fl[i] & sh) { if (p >= e) ok = 0; else v += fl[i] & same ? *p : -*p, p++; }
+      else if (!(fl[i] & same)) { if (e - p < 2) ok = 0; else v += be16(p), p += 2; }
+      if (axis) q[i].y = v; else q[i].x = v;
+      q[i].on = fl[i] & 1;
+    }
+  }
+  size_t a = 0;
+  for (int k = 0; ok && k < nc; k++) {
+    size_t z = be(ends + 2 * k, 2) + 1u;
+    if (z > np || z < a) { ok = 0; break; }
+    if (z - a > 1) ok = tt_contour(&pen, q + a, z - a);
+    a = z;
+  }
+  free(q); free(fl);
+  if (!ok) { pen_free(&pen); return 0; }
+  *out = pen.g; free(pen.cur);
+  return 1;
+}
+
 static int append_shifted(Outline *dst, const Outline *src, double dx, double dy) {
   for (size_t k = 0; k < src->nc; k++) {
     size_t a = src->start[k], z = k + 1 < src->nc ? src->start[k + 1] : src->n;
@@ -831,8 +1013,13 @@ static int append_shifted(Outline *dst, const Outline *src, double dx, double dy
 }
 static int outline_of(IgFont *f, long g, Outline *out, int depth, const char **why);
 static int run_glyph(IgFont *f, long g, Outline *out, int depth, const char **why) {
-  if (depth > 2) { *why = "seac nesting"; return 0; }
+  if (depth > (f->tt ? 8 : 2)) { *why = f->tt ? "composite nesting" : "seac nesting"; return 0; }
   memset(out, 0, sizeof *out);
+  if (f->tt) {
+    if (tt_run(f, g, out, depth, why)) return 1;
+    outline_free(out);
+    return 0;
+  }
   if (!f->cff) {
     T1Run r; memset(&r, 0, sizeof r); r.f = f;
     int rc = t1_run(&r, f->cs[g].p, f->cs[g].n, 0);
@@ -890,6 +1077,9 @@ IgFont *ig_font_load(const char *path, char *err, size_t errn) {
   if (n >= 4 && raw[0] == 1 && raw[1] == 0 && raw[2] >= 4) {   /* CFF header: major 1, minor 0, hdrSize >= 4 */
     f->cff = 1; f->raw = raw; f->nraw = n;
     ok = cff_load(f, err, errn);
+  } else if (n >= 12 && (!memcmp(raw, "\0\1\0\0", 4) || !memcmp(raw, "true", 4))) {
+    f->tt = 1; f->raw = raw; f->nraw = n;
+    ok = tt_load(f, err, errn);
   } else {
     ok = t1_load(f, raw, n, err, errn);
     free(raw);

@@ -9,7 +9,8 @@
 
 typedef struct IgFont IgFont;
 
-/* A Type 1 program (PFB, or PFA/raw with hex or binary eexec) or a bare CFF font (as `mutool extract` writes it).
+/* A Type 1 program (PFB, or PFA/raw with hex or binary eexec) a bare CFF font (as `mutool extract` writes it), or a
+   TrueType font (its glyphs by number, "68", and by `post` name; no instructions are run).
    NULL on failure with a reason in err. */
 IgFont *ig_font_load(const char *path, char *err, size_t errn);
 void ig_font_free(IgFont *f);

@@ -6470,6 +6470,7 @@ class JudgeSetterTrueType(unittest.TestCase):
     BODY = ["Die Samen keimen bereits bei Temperaturen ab drei Grad.",
             "Der optimale Bereich liegt zwischen achtzehn und zwanzig Grad."]
     HEAD = "Aufzucht und Pflege"
+    MORE = ""                                        # TeX before the page's text
 
     @classmethod
     def setUpClass(cls):
@@ -6477,7 +6478,7 @@ class JudgeSetterTrueType(unittest.TestCase):
         d = cls.tmp.name
         with open(os.path.join(d, "page.tex"), "w") as fh:
             fh.write("\\documentclass[11pt]{article}\\usepackage[margin=2.5cm]{geometry}\\usepackage{fontspec}"
-                     "\\setmainfont{Quattrocento-Regular.ttf}\\pagestyle{empty}\\begin{document}\\noindent"
+                     "\\setmainfont{Quattrocento-Regular.ttf}\\pagestyle{empty}\\begin{document}" + cls.MORE + "\\noindent"
                      "{\\fontspec{Lato-Regular.ttf}\\Large " + cls.HEAD + "}\\par\\bigskip\\noindent "
                      + "\\par\\noindent ".join(cls.BODY) + "\\end{document}\n")
         subprocess.run(["xelatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
@@ -6557,6 +6558,96 @@ class JudgeSetterTrueType(unittest.TestCase):
         self.assertEqual({setter.family(n) for n in ("ArialMT", "ABCDEF+Arial-BoldMT", "Arial,Bold")}, {"Arial"})
         self.assertEqual(setter.family("TimesNewRomanPS-ItalicMT"), setter.family("TimesNewRomanPSMT"))
         self.assertNotEqual(setter.family("Cambria"), setter.family("ArialMT"))
+
+
+class FontsTrueTypeUnit(unittest.TestCase):
+    """the glyph route reads a page's TrueType programs by their full names, and only a name one program carries: the
+    trace names a glyph by its number in its own subset"""
+
+    def test_by_full_name_and_only_once(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-fonts-") as d:
+            for f in ("font-0032-AAAAAA+Times.ttf", "font-0033-AAAAAB+Times.ttf", "font-0040-Arial.ttf",
+                      "font-0041-Arial.ttf", "font-0050-GHIJKL+Arial_Bold.ttf"):
+                open(os.path.join(d, f), "wb").close()
+            f = judge.Fonts("", d, 7, extract=False, truetype=True)
+            self.assertEqual([os.path.basename(p) for p in f.files],
+                             ["font-0032-AAAAAA+Times.ttf", "font-0033-AAAAAB+Times.ttf", "font-0050-GHIJKL+Arial_Bold.ttf"])
+            self.assertEqual((f.find("AAAAAA+Times"), f.find("AAAAAB+Times")), ([7], [8]))
+            self.assertEqual(f.ids()[9], os.path.join(d, "font-0050-GHIJKL+Arial_Bold.ttf"))
+            self.assertEqual(f.find("GHIJKL+Arial,Bold"), [9], "as textpos writes the name")
+            self.assertEqual((f.find("Times"), f.find("Arial")), ([], []), "another subset, and two of one name")
+            self.assertEqual(judge.Fonts("", d, 0, extract=False).files, [], "the setter's lists stay as they were")
+
+
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS + ("xelatex",)), "needs " + ", ".join(TOOLS + ("xelatex",)))
+class JudgeTrueTypeCloselySet(JudgeSetterTrueType):
+    """closely set TrueType text: a neighbour reaches into a letter's window, and where the letters were cut out of the
+    two rendered pages its ink made a right letter wrong (held-out lib:a66626da9d06 p197: 274 of 299 letters counted
+    wrong in our column were right). From the programs' outlines each letter is compared alone; a wrong letter and a
+    lost accent stay findings, one each (coordinator, 2026-12-14)"""
+    BODY = ["Une élève célèbre a cédé le reste de sa récente thèse.", "Elle a été rédigée entre deux siècles."]
+    HEAD = "Une thèse"
+    MORE = "\\addfontfeature{LetterSpace=-6.0}"
+
+    def glyphs(self, res):
+        return res["glyph"] + res["a_unpaired"] + res["b_unpaired"]
+
+    def test_a_wrong_letter_is_a_glyph_finding(self):
+        res, out = self.run_judge("wrong", [self.HEAD, self.BODY[0].replace("reste", "rcste"), self.BODY[1]])
+        self.assertEqual(self.glyphs(res), 1, [ln for ln in out.splitlines() if ln.startswith("G ") and ln.split()[8] == "1"])
+
+    def test_a_lost_accent_is_a_glyph_finding(self):
+        res, out = self.run_judge("accent", [self.HEAD, self.BODY[0], self.BODY[1].replace("rédigée", "redigée")])
+        self.assertEqual(self.glyphs(res), 1, [ln for ln in out.splitlines() if ln.startswith("G ") and ln.split()[8] == "1"])
+
+    def test_the_outlines_are_read(self):
+        res, _ = self.run_judge("outlines", [self.HEAD] + self.BODY)
+        self.assertEqual(res.get("a_page_ink", 0), 0)
+
+    def test_without_outlines_the_rendered_ink_is_compared(self):
+        """the way back: a program whose outlines are not read (INKCMP says so glyph by glyph) costs no letter"""
+        real = judge.glyph_job
+
+        def failing(fonts, pairs, *more):
+            r, names = real(fonts, pairs, *more)
+            tt = {i for f in fonts for i in getattr(f, "tt", {}).values()}
+            uses = lambda s: isinstance(s, tuple) and not isinstance(s[0], str) and tt & set(s[0])
+            return ["A no" if uses(p[0]) else "B no" if uses(p[1]) else v for p, v in zip(pairs, r)], names
+        judge.glyph_job = failing
+        try:
+            res, _ = self.run_judge("ink", [self.HEAD, self.BODY[0].replace("reste", "rcste"), self.BODY[1]])
+        finally:
+            judge.glyph_job = real
+        self.assertEqual(res.get("no_outline", 0), 0)
+        self.assertGreater(res["a_page_ink"], 60)
+        self.assertEqual(self.glyphs(res), 2, "the wrong letter, and the one beside it, as before the outlines")
+
+
+@unittest.skipUnless(subprocess.run(["kpsewhich", "CharisSIL-Regular.ttf"], capture_output=True).stdout.strip()
+                     if shutil.which("kpsewhich") else False, "needs CharisSIL of TeX Live")
+class JudgeTrueTypeLigature(JudgeSetterTrueType):
+    """the page draws fi as one glyph that has only a number, the reading's f and i are set apart from the same program:
+    the ligature is compared with both, not with the f alone (held-out lib:a5bfafbb1e44 p8, CharisSIL: 19 right letters
+    flagged at solid 85)"""
+    BODY = ["Der Elefant findet Pflanzen und Fische.", "Auch im Winter findet er den Fluss."]
+    HEAD = "Die Tiere"
+    MORE = "\\fontspec[Ligatures=Common]{CharisSIL-Regular.ttf}"
+
+    def found(self, name, *texts):
+        res, out = self.run_judge(name, [self.HEAD] + list(texts))
+        self.assertIn("set by setter", out)
+        return [ln for ln in out.splitlines() if ln.startswith("G ") and ln.split()[8] == "1"], \
+            res["a_unpaired"] + res["b_unpaired"]
+
+    def test_set_apart_it_is_right(self):
+        self.assertTrue(setter.id_ligatures(judge.trace_text(self.pdf, 1, 1)), "the page draws ligatures by number")
+        apart = [t.replace("fi", "f{}i").replace("fl", "f{}l") for t in self.BODY]
+        self.assertEqual(self.found("apart", *apart), ([], 0))
+
+    def test_a_wrong_letter_is_a_glyph_finding(self):
+        for name, text in (("second", "f{}lndet"), ("first", "tindet"), ("one", "fmdet")):
+            g, u = self.found(name, self.BODY[0].replace("fl", "f{}l"), self.BODY[1].replace("findet", text))
+            self.assertGreaterEqual(len(g) + u, 1, name)
 
 
 class JudgeCommandRoute(unittest.TestCase):
