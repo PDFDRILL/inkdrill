@@ -115,7 +115,7 @@ def available() -> bool:
 
 
 def make(src: str, face: str, mono: bool, cache: str, kern: str | None = None,
-         gids: dict | None = None, extra: list | None = None) -> str | None:
+         gids: dict | None = None, extra: list | None = None, name: str = "") -> str | None:
     """one program as a T1 text font: its TeX name (also its FontName, which names the face for `style`), or None
     when fontforge or afm2tfm cannot make it"""
     # absolute: board_run's batch names its work folders relative to its own, and afm2tfm runs in the cache folder,
@@ -159,6 +159,7 @@ def make(src: str, face: str, mono: bool, cache: str, kern: str | None = None,
         ligatures(afm)
         if kern:
             kerning(afm, kern)
+        space(afm, kern, mono, name)
         tool.run(["afm2tfm", afm, "-T", enc()[0], tfm], made=(tfm,), capture_output=True, text=True, cwd=cache, timeout=60)
         if os.path.exists(tfm):
             ligtable(tfm, afm)
@@ -239,6 +240,58 @@ def ligatures(afm: str) -> None:
             lines[i] = ln.rstrip() + add
     with open(afm, "w", encoding="latin-1") as fh:
         fh.write("\n".join(lines))
+
+
+#: the word space of a proportional face nothing else knows, in 1/1000 em: Times's 250, Helvetica's and Arial's 278,
+#: Computer Modern's 333 where a producer's name says it (TeX_CM_Roman, held-out lib:a5bfafbb1e44 p8)
+SPACE, SPACE_SANS, SPACE_CM = 250, 278, 333
+CM_NAME = re.compile(r"(?:^|[_-])CM(?:[_-]|$)|Computer[_ -]?Modern")
+
+
+def space(afm: str, source: str | None = None, mono: bool = False, name: str = "") -> None:
+    """a glyph `space` in the AFM of a program that has none. A PDF made by TeX embeds no space (its gaps are
+    moves), and afm2tfm then takes for the word space whatever the subset has at code 32, else half an em: held-out
+    lib:8ca48a6a4709 p130's Termes had ffi there, 0.827 em, so each word of a display's \\text stood 0.577 em too far
+    right, a finding in every column. Its width: the TeX tree's AFM of the same font (source), a typewriter's
+    common width, else SPACE, SPACE_SANS or SPACE_CM by the page font's `name`. The last three are guesses: the AFM says so in
+    a comment, and the judge prints it (`guessed`). A program's own space is kept"""
+    with open(afm, encoding="latin-1") as fh:
+        text = fh.read()
+    metric = re.compile(r"^C\b.*?\bWX ([-\d.]+) ;.*?\bN (\S+) ;", re.M)
+    have = [(n, float(w)) for w, n in metric.findall(text)]
+    if any(n == "space" and w > 0 for n, w in have) or "\nEndCharMetrics" not in text:
+        return
+    width = 0.0
+    if source:
+        with open(source, encoding="latin-1") as fh:
+            width = next((float(w) for w, n in metric.findall(fh.read()) if n == "space"), 0.0)
+    why = ""
+    if width <= 0 and mono and have:
+        width, why = collections.Counter(w for _, w in have).most_common(1)[0][0], "its commonest width"
+    if width <= 0:
+        width, why = ((SPACE_CM, "as Computer Modern's") if CM_NAME.search(name.split("+")[-1]) else
+                      (SPACE_SANS, "as Helvetica's") if is_sans(group(name)) else (SPACE, "as Times's"))
+    text = re.sub(r"^C\b.*\bN space ;.*\n", "", text, flags=re.M)          # one of no width says nothing
+    text = text.replace("\nEndCharMetrics", "\nC 32 ; WX %g ; N space ; B 0 0 0 0 ;\nEndCharMetrics" % width, 1)
+    n = len(re.findall(r"^C\b.*\bN \S+ ;", text, re.M))
+    text = re.sub(r"^StartCharMetrics \d+", "StartCharMetrics %d" % n, text, flags=re.M)
+    if why:
+        text = text.replace("\nStartCharMetrics", "\nComment guessed word space %g %s: %s\nStartCharMetrics"
+                            % (width, name.split("+")[-1] or "?", why), 1)
+    with open(afm, "w", encoding="latin-1") as fh:
+        fh.write(text)
+
+
+def guessed(pre: str) -> list:
+    """the page's fonts in a preamble of `preamble` whose word space is a guess (`space`), as text: one line each"""
+    out = []
+    for pfb in re.findall(r"^\\pdfmapline\{\+.*<(\S+)\.pfb\}$", pre, re.M):
+        if os.path.exists(pfb + ".afm"):
+            with open(pfb + ".afm", encoding="latin-1") as fh:
+                m = re.search(r"^Comment guessed word space (\S+) (\S+): (.*)$", fh.read(), re.M)
+            if m:
+                out.append("word space of %s guessed: %.3f em, %s" % (m[2], float(m[1]) / 1000, m[3]))
+    return sorted(out)
 
 
 def kerning(afm: str, source: str) -> None:
@@ -335,7 +388,8 @@ def preamble(counts: collections.Counter, program, style, mathfont: str, sans: b
         subs = subsets(name) if subsets else []
         full = next((fn for path, fn in subs if path == src), name)
         extra = [(path, gids(fn) if gids else None) for path, fn in subs if path != src]
-        tag = make(src, face, mono, cache, tex_afm(name), gids(full) if gids else None, extra) if src else None
+        tag = make(src, face, mono, cache, tex_afm(name), gids(full) if gids else None, extra,
+                   name) if src else None
         if tag:
             chosen[(g, mono, face)] = (tag, name)
     # the page's family: its largest group with a regular face on the page (DE102006022948B4 p1's bold Arial

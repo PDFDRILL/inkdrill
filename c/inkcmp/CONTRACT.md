@@ -611,6 +611,11 @@ thin-stroke miss, and an expected-failure test holds it open.
     of c/*/*.c, c/*/*.h and gd3.pin it was built from. `inkcmp-judge` compares it with its tree before any page: exit 4 and
     no output on a mismatch; a library caller gets `judge.OldProgram`. `make` builds again where the checksum differs,
     whatever the file dates say. Cause: a copied build/ kept a program of 12-01 whose rule strokes began at 8 px, not 6.
+  - **changed 2026-12-14 (coordinator): a page font without a space glyph gets a word space.** A PDF made by TeX embeds
+    none, and afm2tfm took the glyph at code 32 (held-out lib:8ca48a6a4709 p130: ffi, 0.827 em for 0.25) or half an em, so
+    the first letter after each space of a display's \text was a spacing finding. The width comes from TeX Live's AFM of
+    the same font. Where it has none: a typewriter's commonest width, else 0.278 em (sans), 0.333 (Computer Modern by name) or 0.25, and a line
+    `# word space of <font> guessed: <em> em, <why>` follows the `# page` header. A font's own space is kept.
   - **changed 2026-12-14 (eqlists): six more author packages in `--rects`, each only where used.** accents, array,
     ifthen, relsize, bigstrut and nicefrac were refused (status ERROR). Some of them set anew what LaTeX has itself,
     so a named one is loaded only for a formula that uses one of its commands, itself or through its `macros`

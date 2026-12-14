@@ -6864,6 +6864,36 @@ class JudgeOwnFonts(unittest.TestCase):
         self.assertIn("N f ; B 0 0 1 1 ; L i fi ;", text)
         self.assertNotIn("L l fl", text, "no fl glyph, no fl ligature")
 
+    def test_a_program_without_a_space_gets_one(self):
+        # a TeX PDF embeds no space glyph: afm2tfm took the subset's glyph at code 32 (ffi, 0.827 em) or half an em for
+        # the word space (held-out lib:8ca48a6a4709 p130: each word of a display's \\text a finding)
+        head = "StartFontMetrics 2.0\nStartCharMetrics 2\n"
+        two = "C 32 ; WX 827 ; N ffi ; B 0 0 1 1 ;\nC 97 ; WX 600 ; N a ; B 0 0 1 1 ;\n"
+        tail = "EndCharMetrics\nEndFontMetrics\n"
+        with tempfile.TemporaryDirectory(prefix="test-judge-space-") as d:
+            afm, src, tfm = (os.path.join(d, n) for n in ("x.afm", "src.afm", "x.tfm"))
+            with open(src, "w") as fh:
+                fh.write(head + "C 32 ; WX 333 ; N space ; B 0 0 0 0 ;\nC 97 ; WX 444 ; N a ; B 0 0 1 1 ;\n" + tail)
+            for body, kw, want in ((two, {}, 250), (two, {"name": "ABCDEF+FormataOTF-Reg"}, 278),
+                                   (two, {"name": "ABCDEF+TeX_CM_Roman"}, 333), (two, {"source": src}, 333),
+                                   (two.replace("827", "600"), {"mono": True}, 600),
+                                   (two + "C -1 ; WX 0 ; N space ; B 0 0 0 0 ;\n", {}, 250),
+                                   (two + "C -1 ; WX 310 ; N space ; B 0 0 0 0 ;\n", {"source": src}, 310)):
+                with self.subTest(kw=kw, want=want):
+                    with open(afm, "w") as fh:
+                        fh.write(head + body + tail)
+                    ownfont.space(afm, **kw)
+                    with open(afm) as fh:
+                        text = fh.read()
+                    self.assertEqual(re.findall(r"WX (\S+) ; N space ;", text), [str(want)])
+                    said = ownfont.guessed('\\pdfmapline{+x x " E " <ec.enc <%s.pfb}' % afm[:-4])
+                    self.assertEqual(len(said), int("source" not in kw), "a guess is said, and only a guess")
+                    if "Formata" in kw.get("name", ""):
+                        self.assertEqual(said, ["word space of FormataOTF-Reg guessed: 0.278 em, as Helvetica's"])
+                    subprocess.run(["afm2tfm", afm, "-T", ownfont.enc()[0], tfm], capture_output=True, cwd=d)
+                    pl = subprocess.run(["tftopl", tfm], capture_output=True, text=True).stdout
+                    self.assertAlmostEqual(float(re.search(r"\(SPACE R (\S+)\)", pl)[1]), want / 1000, places=4)
+
     def test_kerning_and_ligatures_reach_the_tfm(self):
         # afm2tfm writes neither into a raw TFM: without kerning a kerned neighbour stood elsewhere in a glyph's
         # window (heldout2 dmoi4 p471: Yo, three Y flagged; MathPix .0365 -> .0144 with it)

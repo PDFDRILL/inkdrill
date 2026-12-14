@@ -5886,6 +5886,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     own_note = (", own: " + ", ".join(sorted(own_fams))) if own_fams else ""
     print(f"# page {pno}: family {fam}, {len(lv)} lines, A chars {len(ac)}, snippet pages {len(bc)}, set by {set_by}"
           f"{own_note}", file=out)
+    for guess in ownfont.guessed(pre or "") if own_fams else ():
+        print("# " + guess, file=out)
     if set_by == "setter":
         res["setter"] = 1
     for e in getattr(failed, "log", ()):            # every LaTeX error the reading's compile met (TexErrors)
