@@ -2480,12 +2480,23 @@ class JudgeTexErrors(unittest.TestCase):
             _, got = judge.compile_group([(["one", "two"], [10.0, 10.0]), (["\\nosuchmacro x", "four"], [10.0, 10.0])],
                                          "", d)
             self.assertEqual(got[0][0].log, [], "a clean job")
-            self.assertEqual(got[1][0].log, ["L0 ! Undefined control sequence."])
+            self.assertEqual(got[1][0].log, ["L0 ! Undefined control sequence. \\nosuchmacro"])
             self.assertIn(0, got[1][0])
             _, got = judge.compile_group([(["one"], [10.0]), (["two"], [10.0])], "\\nosuchpreamble", d)
             self.assertEqual(got[0][0], {}, "set through it")
             for f, _, _ in got:
-                self.assertEqual(f.log, ["group ! Undefined control sequence."])
+                self.assertEqual(f.log, ["group ! Undefined control sequence. \\nosuchpreamble"])
+
+    def test_an_undefined_command_is_named(self):
+        """in a macro and in an argument too; a command that is defined, or an error of another kind, is not"""
+        pre = "\\newcommand{\\wrapper}[1]{a\\nosuchinner b#1}"
+        with tempfile.TemporaryDirectory(prefix="test-judge-texerr-") as d:
+            texts = ["$\\wrapper{c}$", "$\\frac{\\nosuchtop}{2}$ and more", "$a_b_c$", "$\\nosuchone+\\nosuchtwo$"]
+            _, got = judge.compile_group([(texts, [10.0] * 4)], pre, d)
+        self.assertEqual({i: e for i, e in got[0][0].items()},
+                         {0: "Undefined control sequence. \\nosuchinner", 1: "Undefined control sequence. \\nosuchtop",
+                          2: "Double subscript.", 3: "Undefined control sequence. \\nosuchone"})
+        self.assertIn("L3 ! Undefined control sequence. \\nosuchtwo", got[0][0].log)
 
     def test_rects_column(self):
         with tempfile.TemporaryDirectory(prefix="test-judge-texerr-") as d:
@@ -3444,6 +3455,34 @@ class StackedPieces(unittest.TestCase):
         self.assertEqual((ua, ub, taken), ([a2], [b1], (0, 0)))
 
 
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and shutil.which("kpsewhich"), "needs " + ", ".join(TOOLS))
+class RectsPackagesWhereUsed(unittest.TestCase):
+    """end to end: formulas that compile only with one of rects.USED_BY read exact with them named, and a formula that
+    needs none reads the same either way"""
+    NEED = ("\\accentset{*}{x}+\\underaccent{\\bar}{y}=z", "\\hat{\\smash{\\bar{x}}}+b=c",
+            "\\left(\\begin{array}{>{\\displaystyle}c|c}\\frac{a}{b}&c\\\\ d&\\frac{e}{f}\\end{array}\\right)",
+            "\\ifthenelse{\\equal{a}{a}}{a+b}{c}=d", "\\mathsmaller{x}+y=z",
+            "\\left(\\begin{array}{c|c}a\\bigstrut&c\\\\ d&e\\bigstrut\\end{array}\\right)", "\\nicefrac{1}{2}+x=y")
+    NONE = "\\hat{x}+\\left(\\begin{array}{c|c}a&c\\\\ d&e\\end{array}\\right)"
+
+    def test_exact_with_them_and_not_compiled_without(self):
+        fs, six = self.NEED + (self.NONE,), ",".join(rects.USED_BY)
+        with tempfile.TemporaryDirectory(prefix="test-rects-used-") as d:
+            with open(os.path.join(d, "p.tex"), "w") as fh:
+                fh.write("\\documentclass[10pt]{article}\n\\usepackage{amsmath,amssymb,%s}\n\\pagestyle{empty}\n"
+                         "\\begin{document}\n%s\n\\end{document}\n" % (six, "\\newpage\n".join("\\[ %s \\]\n" % f for f in fs)))
+            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "p.tex"], cwd=d, capture_output=True,
+                           check=True)
+            with open(os.path.join(d, "r.tsv"), "w") as fh:
+                for names in (six, ""):
+                    for k, f in enumerate(fs):
+                        fh.write("\t".join(("s", "d", str(k + 1), "o%d" % k, "100", "100", "500", "220", f,
+                                            os.path.join(d, "p.pdf"), names)) + "\n")
+            out = [(o["status"], o["residual"]) for o in rects.judge_rects(os.path.join(d, "r.tsv"), os.path.join(d, "w"))]
+            self.assertEqual(out[:len(fs)], [("OK", "0.0000")] * len(fs))
+            self.assertEqual(out[len(fs):], [("NOT_COMPILED", "")] * len(self.NEED) + [("OK", "0.0000")])
+
+
 class RectsUnit(unittest.TestCase):
     """inkcmp-judge --rects: the TSV, the reading it makes, and the residual's definition"""
 
@@ -3470,6 +3509,35 @@ class RectsUnit(unittest.TestCase):
             out = rects.judge_rects(p, os.path.join(d, "w"))
             self.assertEqual([(o["status"], o["residual"], o["crop"]) for o in out], [("ERROR", "", "")])
             self.assertTrue(open(out[0]["judge_out"]).read().startswith("ERROR "))
+
+    def test_packages_loaded_only_where_used(self):
+        """USED_BY: a formula that uses none of their commands gets the preamble it had without them, byte for byte"""
+        six = ",".join(rects.USED_BY)
+        use = {"accents": ("\\accentset{a}{b}", "\\underaccent{\\bar}{x}", "\\undertilde{x}", "\\hat{\\smash{\\bar x}}",
+                           "\\tilde {\\vphantom{b}\\dot{a}}"),
+               "array": ("\\begin{array}{>{\\bf}c}a\\end{array}", "\\begin{array}[t]{c<{x}}a\\end{array}",
+                         "\\begin{tabular}{c!{:}c}a\\end{tabular}", "\\begin{array}{m{1cm}}a\\end{array}",
+                         "\\begin{array}{cb{1cm}}a\\end{array}", "\\bigstrut"),
+               "ifthen": ("\\ifthenelse{\\equal{a}{b}}{c}{d}",), "bigstrut": ("x\\bigstrut[t]",),
+               "relsize": ("\\mathlarger{x}", "\\mathsmaller{x}", "\\larger", "\\smaller[2]", "\\relsize{1}"),
+               "nicefrac": ("\\nicefrac{1}{2}",)}
+        self.assertEqual(set(use), set(rects.USED_BY))
+        for name, cases in use.items():
+            for t in cases:
+                got = rects.packages({"packages": six, "latex": t})
+                self.assertIn("\\usepackage{%s}" % name, got, t)
+                others = {"array", "bigstrut"} if "bigstrut" in t else {name}
+                self.assertEqual(got, "".join("\\usepackage{%s}" % n for n in rects.USED_BY if n in others), t)
+                self.assertEqual(rects.packages({"packages": "bm", "latex": t}), "\\usepackage{bm}", "only a named one")
+        for t in ("", "\\hat{x}", "\\hat x\\smash{\\bar y}", "\\hat{\\bar{x}}", "\\hat{\\smash{x}}", "\\hat{\\smash{\\bar x}",
+                  "\\begin{array}{c|@{\\,}lp{1cm}}a>{b}\\end{array}", "\\begin{matrix}a<{b}\\end{matrix}", "\\frac{1}{2}",
+                  "\\largersum", "\\strut", "{\\large x}", "\\mathring{a}", "\\begin{array"):
+            for more in ({}, {"macros": "\\def\\x{y}"}, {"class": "amsart"}):
+                for old in ("", "bm,mathtools"):
+                    self.assertEqual(rects.packages(dict({"packages": old + "," + six, "latex": t}, **more)),
+                                     rects.packages(dict({"packages": old, "latex": t}, **more)), (t, more, old))
+        self.assertEqual(rects.packages({"packages": six, "latex": "\\half", "macros": "\\def\\half{\\nicefrac12}"}),
+                         "\\usepackage{nicefrac}\\makeatletter \\def\\half{\\nicefrac12}\\makeatother ", "through a macro")
 
     def test_packages_column(self):
         """an optional eleventh column: the author's maths packages, in order, each once; a font package or any

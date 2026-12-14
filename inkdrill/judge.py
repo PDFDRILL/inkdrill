@@ -3098,6 +3098,8 @@ def is_accent(c: str) -> bool:
     return len(c) == 1 and (c in ACCENTS or 0x0300 <= ord(c) <= 0x036f)
 
 
+#: the command at the end of a context line of TeX's log: "l.12 ...$ x\foo", "\author@macro #1->\foo"
+LAST_COMMAND = re.compile(r"(\\(?:[A-Za-z@]+|[^A-Za-z@\s]))\s*$")
 LOGERR = re.compile(r"^! (.*)$")
 LOGLINE = re.compile(r"^l\.(\d+)")
 INPUTLINE = re.compile(r"on input line (\d+)")
@@ -3841,11 +3843,14 @@ def compile_group(jobs: list, pre: str, wd: str, passes: int = 12) -> tuple[str,
                 for j in range(len(jobs)):
                     if live[j]:
                         failed[j].note("group " + said)
-        for ln in log:
+        for k, ln in enumerate(log):
             m = LOGERR.match(ln)
             if m:
                 unbooked()
                 msg, uni = m.group(1), None
+                if msg.startswith("Undefined control sequence") and k + 1 < len(log):
+                    c = LAST_COMMAND.search(log[k + 1])       # TeX breaks its context line after the command it met
+                    msg += " " + c[1] if c else ""
                 said = "! " + INPUTLINE.sub("on its input line", msg)
                 u = UNICODE_ERR.search(msg)
                 if u:                                # a character, not the line: drop it from the job's lines

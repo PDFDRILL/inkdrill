@@ -607,6 +607,16 @@ thin-stroke miss, and an expected-failure test holds it open.
       its glyph findings (held-out lib:a9647f8e368f p267, lib:53c1befd6df2 p231, lib:b5bb54d3f554 p163: 6 false findings).
     - Evidence: the 84 right readings the limits were set on and the plants. Of the 1,791 right T1 readings from 215
       documents not used for the rules, all exact, only 37 (28 documents) have a page stroke that the strokes alone ask for.
+  - **changed 2026-12-14 (eqlists): six more author packages in `--rects`, each only where used.** accents, array,
+    ifthen, relsize, bigstrut and nicefrac were refused (status ERROR). Some of them set anew what LaTeX has itself,
+    so a named one is loaded only for a formula that uses one of its commands, itself or through its `macros`
+    (`rects.uses`): \accentset \underaccent \undertilde, or an accent over a group with \smash or a phantom and a second
+    accent; \bigstrut or a column specification with > < ! m b; \ifthenelse; \mathlarger \mathsmaller \larger \smaller
+    \relsize; \bigstrut; \nicefrac. Any other formula keeps its preamble byte for byte (8,870 of 8,870 T1 formulas with
+    the six named, macros not counted). Seven formulas that need them: NOT_COMPILED without, 0.0000 with.
+  - **changed 2026-12-14 (coordinator): NOT_COMPILED names the undefined command.** `N L<i> NOT_COMPILED`, `TEXERR` and
+    the rects column `tex_errors` read "Undefined control sequence. \foo": the command TeX's log breaks its context line
+    after, also inside a macro. Other errors are as TeX writes them (a missing array.sty: "Illegal character in array arg.").
   - **changed 2026-12-14 (held-out lib:482886358b85 p1): the top of a letter in a font the page does not embed is no
     page rule** (`letter_ink`). mutool and poppler each draw such a font in a substitute of their own; the letter boxes
     are mutool's, the ink is poppler's. Its small letters stood 5 to 7.4 px over their boxes, more than OWN_PAD_A, and

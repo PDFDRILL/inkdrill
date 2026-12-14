@@ -14,7 +14,9 @@ preamble (amsmath, amssymb, amsfonts, mathrsfs, the page font's family). Only th
 that chooses a face: the page's fonts decide the face. A row naming another is status ERROR. A package that changes
 the glyphs (bm) is still compared by ink, so a wrong set fails rather than passes (eqlists-37, 2026-12-06: 690 of
 1,771 NOT_COMPILED author candidates failed only on an author package).
-A row the packages make NOT_COMPILED is judged again without them (retry).
+A row the packages make NOT_COMPILED is judged again without them (retry). Six of them (USED_BY: accents, array,
+ifthen, relsize, bigstrut, nicefrac) are loaded only for a formula that uses one of their commands; any other formula
+is set as if the column did not name them.
 
 `alphabets`, optional: the author's `\\DeclareMathAlphabet{\\name}{enc}{family}{series}{shape}` lines (letters and
 digits in each argument, nothing else), separated by blanks, after the packages (2103.01507's
@@ -93,7 +95,15 @@ PACKAGES = ("bm", "xspace", "tensor", "graphicx", "xy", "bbm", "physics", "cance
             "tikz-cd", "breqn", "blkarray", "mathrsfs", "dsfont", "stmaryrd", "xcolor",
             "commath",                                   # \dif \norm \abs \od \pd (1611.03955: 40 rectangles)
             "euscript",                                  # \EuScript (arxiv.2103.01507, eqlists-37)
-            "scalerel")                                  # \scalerel* in an operator (arxiv.2012.15581, eqlists-37)
+            "scalerel",                                  # \scalerel* in an operator (arxiv.2012.15581, eqlists-37)
+            "accents", "array", "ifthen", "relsize", "bigstrut", "nicefrac")     # only where used: `uses`
+#: the packages loaded only for a formula that uses one of their commands (eqlists-26, 2026-12-13): array and accents
+#: set anew what LaTeX has itself (every array's struts, every \hat), so beside a formula that needs neither they could
+#: move it. accents and array have more cases in `uses`
+USED_BY = {"accents": r"\\(?:accentset|underaccent|undertilde)(?![A-Za-z])", "array": r"\\bigstrut(?![A-Za-z])",
+           "ifthen": r"\\ifthenelse(?![A-Za-z])", "relsize": r"\\(?:math)?(?:larger|smaller)(?![A-Za-z])|\\relsize(?![A-Za-z])",
+           "bigstrut": r"\\bigstrut(?![A-Za-z])", "nicefrac": r"\\nicefrac(?![A-Za-z])"}
+ACCENT = r"\\(?:hat|widehat|check|widecheck|tilde|widetilde|acute|grave|dot|ddot|breve|bar|vec|mathring)(?![A-Za-z])"
 #: what a macros cell may not hold: file access, a shell, a package or a document boundary
 MACRO_REFUSED = re.compile(r"\\(?:write|immediate|openout|openin|read|input|include|InputIfFileExists|"
                            r"usepackage|RequirePackage|documentclass|special|pdfobj|pdffile|directlua)(?![A-Za-z])"
@@ -169,6 +179,31 @@ def reading(r: dict) -> dict:
     return {"pages": [{"page": pno, "page_width": round(w * s), "page_height": round(h * s), "lines": [line]}]}
 
 
+def group(t: str, i: int) -> str:
+    """what the brace group opening at t[i] holds; "" where none opens there or none closes it"""
+    depth = 0
+    for m in re.compile(r"\\.|[{}]", re.S).finditer(t, i):
+        if depth == 0 and (m.start() != i or m[0] != "{"):
+            return ""
+        depth += {"{": 1, "}": -1}.get(m[0], 0)
+        if depth == 0:
+            return t[i + 1:m.start()]
+    return ""
+
+
+def uses(name: str, t: str) -> bool:
+    """whether the formula `t` (with its macros) uses a command of the package `name`, one of USED_BY"""
+    if re.search(USED_BY[name], t):
+        return True
+    if name == "accents":       # LaTeX's own accent over \smash or a phantom with a second accent in it
+        return any(re.search(r"\\(?:smash|[hv]?phantom)(?![A-Za-z])", g) and re.search(ACCENT, g)
+                   for g in (group(t, m.end()) for m in re.finditer(ACCENT + r"\s*", t)))
+    if name == "array":         # a column specification only array.sty reads
+        return any(re.search(r"[><!mb]\s*\{", group(t, m.end()))
+                   for m in re.finditer(r"\\begin\s*\{(?:array|tabular)\}\s*(?:\[[^\]]*\]\s*)?", t))
+    return False
+
+
 def packages(r: dict) -> str:
     """the row's author packages, alphabets and macros as preamble lines, in its order, each once; ValueError for a
     package not in PACKAGES, an alphabet column that is not ALPHABET lines, or a macros cell with a comment or a
@@ -177,6 +212,8 @@ def packages(r: dict) -> str:
     bad = [p for p in names if p not in PACKAGES]
     if bad:
         raise ValueError("package %s not in rects.PACKAGES" % ",".join(bad))
+    t = r.get("latex", "") + " " + r.get("macros", "")
+    names = [p for p in names if p not in USED_BY or uses(p, t)]
     alpha = r.get("alphabets", "").split()
     bad = [a for a in alpha if not ALPHABET.fullmatch(a)]
     if bad:
