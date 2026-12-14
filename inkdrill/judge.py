@@ -3293,7 +3293,8 @@ def scaled_design(font: str, size: float) -> bool:
 DIGIT_SCALED = r"Palladio|Palatino|pplr"
 
 
-ROW_ENV = re.compile(r"\\(begin|end)\{([A-Za-z]+\*?)\}")
+#: each control sequence in turn, so that the second backslash of a \\ starts none: "\\end{aligned}" closes nothing
+ROW_ENV = re.compile(r"\\(?:(begin|end)\{([A-Za-z]+\*?)\}|.)", re.S)
 ROWS_INNER, ROWS_DISPLAY = ("aligned", "gathered", "split"), ("align", "align*", "gather", "gather*")
 #: the signs a display's rows are aligned at: one stands on every row's own baseline, not on a fraction's
 RELATION = set("=<>\u2264\u2265\u2248\u2261\u223c\u2243\u2245\u2192\u2208\u2282\u2286\u21d2\u21d4\u2260\u226a\u226b\u221d")
@@ -3303,7 +3304,7 @@ def display_rows(t: str):
     """(the environment, where its body starts and ends, its rows' \\\\ as (start, end, their [skip] in pt or None))
     of a reading whose one row environment holds no other; None elsewhere. A nested one is left as it is: an array's
     rows have \\baselineskip 0, and \\inkpitch's \\lineskiplimit would print them over each other"""
-    ms = list(ROW_ENV.finditer(t))
+    ms = [m for m in ROW_ENV.finditer(t) if m[1]]
     if len(ms) != 2 or ms[0][1] != "begin" or ms[1][1] != "end" or ms[0][2] != ms[1][2]:
         return None
     if ms[0][2] not in ROWS_INNER + ROWS_DISPLAY or re.search(r"\\(?:intertext|shortintertext|hline|substack)\b", t):

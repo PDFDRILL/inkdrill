@@ -7129,6 +7129,15 @@ class JudgePageGeometry(unittest.TestCase):
         other = [("9",) + c[1:] for c in b]
         self.assertIsNone(judge.printed_rows(a, other), "no equal character to carry the rows over")
 
+    def test_an_end_behind_a_row_break_closes_nothing(self):
+        """eqlists, arxiv.2012.15581 p10: "\\mathbb R\\\\end{aligned}" is a row break and the word end. The \\end
+        was found from the second backslash, and looking for the row break before it raised AttributeError"""
+        a = "\\begin{aligned}a &= b \\\\ c &= d"
+        self.assertIsNone(judge.display_rows(a + "\\\\end{aligned}"))
+        self.assertIsNone(judge.display_rows("\\\\begin{aligned}a \\\\ c\\end{aligned}"))
+        t = a + "\\\\\\end{aligned}"                  # a row break, then the real \\end
+        self.assertEqual([t[p:q] for p, q, *_ in judge.display_rows(t)[3]], ["\\\\"])
+
     def test_rows(self):
         r = judge.display_rows
         t = "\\[\\begin{aligned}a&=b\\\\[3pt]c&=\\sqrt{d\\\\e}\\\\\\end{aligned}\\]"

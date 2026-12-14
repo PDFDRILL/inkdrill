@@ -593,7 +593,9 @@ thin-stroke miss, and an expected-failure test holds it open.
       lets a bar be left out, not a style difference nor a letter in a face TeX cannot set: beside one, a fraction bar
       10 pt too long read exact (arxiv.2006.07859 p1).
     - Known limit: beside a glyph finding that does count, a bar of another length or height adds nothing, also where it
-      is a second fault. The line is not exact, but its findings are too few: 11 of 85 fraction bars made 10 pt too long.
+      is a second fault. The line is not exact, but its findings are too few. Of 85 fraction bars made 10 pt too long,
+      71 get a finding of their own; 14 do not, all on lines with other findings, 2 of them by the `adrift` rule below.
+      (43 of 85 before 2026-12-13's rule for glyph differences that do not count, 73 before `adrift`.)
     - Let through: a stroke shifted less than 1.3 pt, a frame less than 8; a short end, 2.5 pt at an upright plus 2; a
       bar up to 3.5 pt shorter at one end or 5 pt in all (2.5 pt in the middle of 5.8 reads exact); a
       bar at a wrong height that the raster rules accept; strokes of text lines; the shape of a tip or a bend between
