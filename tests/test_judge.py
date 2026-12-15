@@ -7172,6 +7172,60 @@ class RowsMatchedAsRows(unittest.TestCase):
         self.assertGreaterEqual(res["glyph"], 6, self.findings(out))
 
 
+class ProseRowsKeepTheirPlace(unittest.TestCase):
+    """a prose line that covers a justified paragraph's two printed rows, read row by row: `row_placed` is for formula
+    lines only, and a right reading here has no finding (the page stretches its first row, the reading does not).
+    With the rows swapped it stays a finding"""
+    ROWS = ["A paragraph of the page set justified in the default face,", "two lines long, so the first is stretched."]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix="test-judge-prose-rows-")
+        d = cls.tmp.name
+        with open(os.path.join(d, "page.tex"), "w") as fh:
+            fh.write("\\documentclass[10pt]{article}\\usepackage[textwidth=9cm]{geometry}\\pagestyle{empty}"
+                     "\\begin{document}\\noindent " + " ".join(cls.ROWS) + "\\par\\vspace{2em}\\noindent Another line."
+                     "\\end{document}\n")
+        subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                       capture_output=True, check=True)
+        cls.pdf = os.path.join(d, "page.pdf")
+        x = subprocess.run(["pdftotext", "-bbox-layout", cls.pdf, "-"], capture_output=True, text=True, check=True).stdout
+        cls.boxes = [tuple(float(v) for v in m) for m in LINE_BOX.findall(x)]
+        cls.words = [" ".join(re.findall(r"<word[^>]*>([^<]*)</word>", ln)) for ln in re.findall(r"<line.*?</line>", x, re.S)]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def run_judge(self, name, text):
+        d = os.path.join(self.tmp.name, name)
+        os.makedirs(d)
+        wpt, hpt = judge.page_size(self.pdf, 1)
+        k = 200 / 72
+        b = self.boxes
+        par = (min(b[0][0], b[1][0]), b[0][1], max(b[0][2], b[1][2]), b[1][3])
+        lines = [{"type": "text", "text": text, "region": RowsMatchedAsRows.region(par, k)},
+                 {"type": "text", "text": "Another line.", "region": RowsMatchedAsRows.region(b[2], k)}]
+        lj = os.path.join(d, "r.lines.json")
+        with open(lj, "w") as fh:
+            json.dump({"pages": [{"page": 1, "page_width": round(wpt * k), "page_height": round(hpt * k),
+                                  "lines": lines}]}, fh)
+        return judge.judge(self.pdf, 1, lj, os.path.join(d, "w"), out=io.StringIO(), route="glyph")
+
+    def test_the_fixture_is_two_justified_rows(self):
+        self.assertEqual(self.words[:2], self.ROWS)
+        self.assertGreater(self.boxes[0][2] - self.boxes[0][0], 1.4 * (self.boxes[1][2] - self.boxes[1][0]))
+
+    def test_a_right_reading_row_by_row_has_no_finding(self):
+        res = self.run_judge("right", "\\\\ ".join(self.ROWS))
+        self.assertEqual(res["lines_by_row"], 1)
+        self.assertEqual((res["glyph"], res["misplaced"], res["a_unpaired"], res["b_unpaired"]), (0, 0, 0, 0))
+
+    def test_the_rows_swapped_stay_a_finding(self):
+        res = self.run_judge("swapped", "\\\\ ".join(self.ROWS[::-1]))
+        self.assertGreaterEqual(res["misplaced"], 6)
+
+
 class TypewriterInThePagesOwnProgram(unittest.TestCase):
     """a typewriter face TeX has no copy of is set from the page's own program even where the text face is TeX's
     (held-out lib:53c1befd6df2 p231: Times with Adobe's Courier Std, set in Nimbus Mono, ours 60 glyph findings of the
