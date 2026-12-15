@@ -1974,7 +1974,8 @@ def own_maths(cs: list, own_fams: dict) -> tuple:
     line of the page, and which of OWN_KINDS ("digits", "parens", "brackets", "comma", ...) it draws, else (None, ()). Asked of the page's line alone
     (cs, its glyphs), so every reading gets the same: never of one paired character, whose wrong partner would choose its
     own face, nor of the page, which may print some formulas with Computer Modern's digits. The face that has more than
-    half of the line's digits (or parentheses) decides; a bold or italic one changes nothing, and neither does a tie. One
+    half of the line's digits (or parentheses) decides, its regular and bold faces together (the reading's markup
+    chooses the weight); an italic one changes nothing, and neither does a tie. One
     digit in a font that is none of the page's own faces (CMR7 in "In 1998, x_1") and the line keeps its maths fonts:
     the text's digits are more, and not the formula's. An extension font's large parentheses say nothing.
     (Held-out fncom-16-1078150 p3: digits of formulas in MinionPro, drawn in newtxmath's: 70 findings of ours and of
@@ -1993,9 +1994,16 @@ def own_maths(cs: list, own_fams: dict) -> tuple:
             faces = {f: n for f, n in faces.items() if "i" in style(f)}
             if not faces:
                 continue
-        face = max(sorted(faces), key=faces.get)
-        if 2 * faces[face] > sum(faces.values()) and own_fams[face] != ownfont.MONO and style(face) == shape:
-            got[what] = own_fams[face]
+        # a face counts for its family whatever its weight: the reading's \boldsymbol, \mathbf or \boldmath takes
+        # the family's bold (fncom p3 \boldsymbol{F} in MinionPro-BoldIt beside x in MinionPro-It, a tie that kept
+        # CMMI; lib:265db6b0a169 p110, displays set in SourceSansPro-Semibold and -SemiboldIt)
+        fams = collections.Counter()
+        for f, n in faces.items():
+            if style(f).replace("b", "") == shape:
+                fams[own_fams[f]] += n
+        fam = max(sorted(fams), key=fams.get) if fams else None
+        if fam is not None and 2 * fams[fam] > sum(faces.values()) and fam != ownfont.MONO:
+            got[what] = fam
     fam = next((got[w] for w, _ in OWN_KINDS if w in got), None)
     return (fam, tuple(w for w, _ in OWN_KINDS if got.get(w) == fam)) if fam else (None, ())
 

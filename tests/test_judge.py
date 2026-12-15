@@ -1617,6 +1617,25 @@ class JudgeSetter(unittest.TestCase):
         self.assertEqual(judge.finding("(", "(", "xi", "-", 1), "style", "what it was before")
         self.assertEqual(judge.finding("x", "x", up("x", "xi"), up("x", "-"), 1), "style", "\\mathrm{x} for MTMI's x")
 
+    def test_a_formulas_bold_is_set_in_the_pages_own_bold(self):
+        """fncom p3: \\boldsymbol{F} in MinionPro-BoldIt beside x in MinionPro-It, a tie of faces that kept CMMI (F, N
+        glyph findings); lib:265db6b0a169 p110: displays in SourceSansPro-Semibold and -SemiboldIt, which counted for
+        nothing (60 glyph findings in ours). A face counts for its family; the reading's markup chooses the weight"""
+        bold = ("\\usepackage{amsmath}" + self.OWN_DIGITS.rstrip("\n") + "\\SetSymbolFont{pd}{bold}{T1}{bch}{b}{n}"
+                "\\DeclareSymbolFont{pl}{T1}{bch}{m}{it}\\SetSymbolFont{pl}{bold}{T1}{bch}{b}{it}" + "".join(
+                    "\\DeclareMathSymbol{%s}{\\mathalpha}{pl}{`%s}" % (c, c) for c in "abxy") + "\n")
+        # the text has a, b and the digits in its regular faces, as a page's text has: a character the page prints in
+        # bold alone stays the maths font's (`own_maths_pre` remaps what the regular face draws)
+        right = ("Hilbert \\textit{ab} 538 wrote $x + \\boldsymbol{a} + \\boldsymbol{b} = y$ and {\\boldmath $5 + 3 = 8$}"
+                 " about rings there")
+        with tempfile.TemporaryDirectory(prefix="test-judge-bold-") as d:
+            res, got = self.own_digits(d, "right", right, right, bold, chars="abxy")
+            self.assertEqual([g for g in got if g[-1] != "-"], [], "two bold letters beside two, and bold digits")
+            res, got = self.own_digits(d, "plain", right, right.replace("\\boldsymbol{a}", "a").replace(
+                "{\\boldmath $5 + 3 = 8$}", "$5 + 3 = 8$"), bold, chars="abxy")
+            self.assertIn("a>a:g", got, "a bold letter read plain")
+            self.assertEqual(sorted(g for g in got if g[0] in "538" and g[-1] != "-"), ["3>3:s", "5>5:s", "8>8:s"], got)
+
     def test_a_page_whose_maths_families_run_out_is_set_without_its_own_faces(self):
         """T1 arxiv.1901.05797 p5: the own faces' symbol fonts and the author's bm took more than TeX's 16 maths families,
         and 3 exact records were NOT_COMPILED. The page is set as before the own faces, and JUDGE1 says so"""

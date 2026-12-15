@@ -627,6 +627,12 @@ thin-stroke miss, and an expected-failure test holds it open.
     class. fncom p3: [ ] were 20 glyph findings in each column, the maths commas (cmmi's) 34 style findings. \left[ is as
     before (MathPix's L73 there: still a finding, the print has plain brackets). A wrong mark (; for , or ( for [) stays a
     glyph finding, a lost comma an unpaired glyph.
+  - **changed 2026-12-15 (coordinator, pdfdrill-85's faces): a page's bold faces count for their family.** The
+    line's own family was decided by its regular (italic) face alone, so a formula printed bold kept CM's maths fonts
+    (lib:265db6b0a169 p110, displays in SourceSansPro-Semibold and -SemiboldIt: ours 60 glyph findings, now 19), and
+    two bold italic letters beside two italic ones were a tie (fncom p3, \boldsymbol{F} in MinionPro-BoldIt). The
+    reading's markup chooses the weight, so a bold letter read plain stays a finding. A character the page prints in
+    bold alone stays the maths font's.
   - **changed 2026-12-15 (coordinator, T1 on 0c2c880): a bar is height-checked only at its own numerator and
     denominator.** The nearest row on each side must start within two glyph heights of the smaller side; else it is an
     underline or an overline over the next line, and its height is not the check's (T1 arxiv.0903.2087 p12:
