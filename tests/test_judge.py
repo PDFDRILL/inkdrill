@@ -1573,6 +1573,39 @@ class JudgeSetter(unittest.TestCase):
             res, _ = self.own_digits(d, "lost", right, right.replace("u, v", "u v"), punct, chars="")
             self.assertEqual(res["a_unpaired"], 1, "a lost comma")
 
+    def test_a_formulas_letters_are_set_in_the_pages_own_italic(self):
+        """held-out fncom-16-1078150 p3 (MinionPro-It), lib:a5bfafbb1e44 p8 (CharisSIL-Italic): the print takes a
+        formula's letters from its text italic, the judge set them in CMMI, and each right one was a style finding (114
+        in ours on the first). A wrong letter, a lost accent and an upright or bold letter are still findings"""
+        right = "Hilbert wrote $x_1 + 2y = ab$ and $\\hat{a} + c = d$ about rings and fields there"
+        let = self.OWN_DIGITS.rstrip("\n") + "\\DeclareSymbolFont{pl}{T1}{bch}{m}{it}" + "".join(
+            "\\DeclareMathSymbol{%s}{\\mathalpha}{pl}{`%s}" % (c, c) for c in "abcdoxy") + "\n"
+        with tempfile.TemporaryDirectory(prefix="test-judge-letters-") as d:
+            # a page whose formulas take their letters from CMMI beside its own digits: they stay CMMI's
+            res, got = self.own_digits(d, "cm", right, right, chars="xyabcd")
+            self.assertEqual([res[k] for k in ("glyph", "style", "a_unpaired", "b_unpaired")], [0] * 4, got)
+            res, got = self.own_digits(d, "right", right, right, let, chars="xyabcd")
+            self.assertEqual([g for g in got if g[-1] != "-"], [], "the formulas' 9 letters and the text's")
+            self.assertEqual([res[k] for k in ("glyph", "style", "a_unpaired", "b_unpaired")], [0] * 4, got)
+            with mock.patch.object(judge, "OWN_KINDS", judge.OWN_KINDS[:-1]):
+                res, got = self.own_digits(d, "before", right, right, let, chars="xyabcd")
+            self.assertGreaterEqual(sum(g[-1] != "-" for g in got if g[0] in "xyabcd"), 6, ("the fixture has the fault", got))
+            res, got = self.own_digits(d, "wrong", right, right.replace("ab", "ad"), let, chars="xyabcd")
+            self.assertIn("b>d:g", got)
+            res, _ = self.own_digits(d, "accent", right, right.replace("\\hat{a}", "a"), let, chars="")
+            self.assertGreaterEqual(res["a_unpaired"] + res["glyph"], 1, "a lost accent")
+            # a CID font names no glyph (lib:a5bfafbb1e44 p8's Charis): b read o at 4.5 pt, both sides the page's own
+            # program, solid 5 as there (the page has an italic o)
+            tiny = "Hilbert wrote {\\fontsize{4.5}{5}\\selectfont $x + b + o = d$} about rings and fields there"
+            with mock.patch.object(judge, "twin_strict", lambda *a: False):
+                res, got = self.own_digits(d, "tiny", tiny, tiny, let, chars="bo")
+                self.assertEqual([g for g in got if g[-1] != "-"], [])
+                res, got = self.own_digits(d, "tinyo", tiny, tiny.replace("+ b +", "+ o +"), let, chars="bo")
+                self.assertIn("b>o:g", got)
+            for name, read in (("upright", right.replace("= ab", "= \\mathrm{ab}")), ("bold", right.replace("= ab", "= \\mathbf{ab}"))):
+                res, got = self.own_digits(d, name, right, read, let, chars="ab")
+                self.assertEqual(sorted(g for g in got if g[-1] != "-"), ["a>a:g", "b>b:g"], (name, got))
+
     def test_which_lines_take_the_pages_own_digits(self):
         fams = {"MinionPro-Regular": ownfont.FAMILY, "MinionPro-It": ownfont.FAMILY, "Formata-Regular": ownfont.FAMILY + "2",
                 "Courier-Std": ownfont.MONO}
@@ -1592,6 +1625,10 @@ class JudgeSetter(unittest.TestCase):
         self.assertEqual(of(("[1,2]", "MinionPro-Regular"), ("...", "RMTMI")), (own, ("digits", "brackets", "comma")))
         self.assertEqual(of(("[x],", "MinionPro-Regular"), (".", "MinionPro-Regular")), (own, ("brackets", "comma", "period")))
         self.assertEqual(of(("x;", "MinionPro-Regular"), (":", "CMR9")), (own, ("semicolon",)), "CM's colon stays")
+        # maths letters: the line's italic letters, by the italic face; one in a maths font and they stay its
+        self.assertEqual(of(("xy", "MinionPro-It"), ("Let", "MinionPro-Regular")), (own, ("letters",)))
+        self.assertEqual(of(("xy", "MinionPro-It"), ("z", "CMMI10")), (None, ()), "a maths font's letter")
+        self.assertEqual(of(("Let", "MinionPro-Regular")), (None, ()), "no italic letter")
 
     def test_a_stand_in_page_is_set_with_the_readings_packages(self):
         """the stand-in preamble keeps the reading's own packages (`extra_pre`): 855e33c dropped them, and every pair

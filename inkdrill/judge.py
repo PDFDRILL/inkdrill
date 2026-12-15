@@ -1949,7 +1949,9 @@ OWN_OPS = "inkownops"
 #: A punctuation mark is a kind of its own: fncom p3 prints a formula's commas in MinionPro and its dots in MathTime's
 #: italic (\\ldots, which no \\mathcode reaches), and one kind for both took neither
 OWN_KINDS = (("digits", "0123456789"), ("parens", "()"), ("brackets", "[]")) + tuple(
-    (ownfont.OPERATORS[c], c) for c in ",.;:!?/")
+    (ownfont.OPERATORS[c], c) for c in ",.;:!?/") + (("letters", ownfont.LETTERS),)
+#: the symbol font of the maths letters from the page's own italic (`own_maths`' "letters")
+OWN_LETTERS = "inkownlet"
 #: the maths class plain TeX gives each of them (\mathcode), kept so the spacing stays TeX's: opening, closing,
 #: punctuation, relation, ordinary
 OWN_CLASS = {**{c: 7 for c in "0123456789"}, "(": 4, ")": 5, "[": 4, "]": 5, ",": 6, ";": 6, ":": 3, "!": 5, "?": 5,
@@ -1966,15 +1968,22 @@ def own_maths(cs: list, own_fams: dict) -> tuple:
     the text's digits are more, and not the formula's. An extension font's large parentheses say nothing.
     (Held-out fncom-16-1078150 p3: digits of formulas in MinionPro, drawn in newtxmath's: 70 findings of ours and of
     MathPix; lib:a5bfafbb1e44 p8 in Charis. Brackets and punctuation alike, 2026-12-15: there [ ] were 20 glyph findings
-    and maths commas, cmmi's, 34 style findings in each column)"""
+    and maths commas, cmmi's, 34 style findings in each column). The maths letters from the own face's italic where
+    more than half of the line's italic letters are in it, and none of the line's letters is in a font not the page's
+    own (2026-12-15: fncom p3's MinionPro-It against CMMI, 114 style findings in ours; lib:a5bfafbb1e44 p8 CharisSIL)"""
     got = {}
     for what, chars in OWN_KINDS:
         faces = collections.Counter(c[7].split("+")[-1] for c in cs if c[0] and c[0] in chars)
         faces = {f: n for f, n in faces.items() if not re.search(r"EX\d*(?:$|-)|^TeX_CM_Maths_Extension", f)}
         if not faces or any(own_fams.get(f) is None for f in faces):
             continue
+        shape = "i" if what == "letters" else ""            # maths letters are italic: among the italic ones
+        if shape:
+            faces = {f: n for f, n in faces.items() if "i" in style(f)}
+            if not faces:
+                continue
         face = max(sorted(faces), key=faces.get)
-        if 2 * faces[face] > sum(faces.values()) and own_fams[face] != ownfont.MONO and not style(face):
+        if 2 * faces[face] > sum(faces.values()) and own_fams[face] != ownfont.MONO and style(face) == shape:
             got[what] = own_fams[face]
     fam = next((got[w] for w, _ in OWN_KINDS if w in got), None)
     return (fam, tuple(w for w, _ in OWN_KINDS if got.get(w) == fam)) if fam else (None, ())
@@ -1994,9 +2003,20 @@ def own_maths_pre(fams, pre: str) -> str:
     out = []
     for fam in sorted(fams):
         k, have = "abcdefgh"[int(re.sub(r"\D", "", fam) or 1) - 1], ownfont.drawn(pre, fam)
-        code = lambda c, kind: "\\mathcode`%s=\\numexpr\"%d000+\\sym%s%s*256+%d\\relax" % (c, kind, OWN_OPS, k, ord(c))
+        lets = ownfont.drawn(pre, fam, "it")
+        code = lambda c, kind, sym=OWN_OPS: "\\mathcode`%s=\\numexpr\"%d000+\\sym%s%s*256+%d\\relax" % (c, kind, sym, k, ord(c))
+        # the bold maths version (\\boldsymbol, \\bm, \\boldmath) takes the family's bold: a symbol font declared once
+        # is one face in every version (fncom p3: MinionPro-BoldIt e, F, R lost their bold, 13 glyph findings in ours)
         out.append("\\DeclareSymbolFont{%s%s}{T1}{%s}{m}{n}" % (OWN_OPS, k, fam))
-        for what, chars in OWN_KINDS:
+        out.append("\\SetSymbolFont{%s%s}{bold}{T1}{%s}{b}{n}" % (OWN_OPS, k, fam))
+        if lets:
+            out.append("\\DeclareSymbolFont{%s%s}{T1}{%s}{m}{it}" % (OWN_LETTERS, k, fam))
+            out.append("\\SetSymbolFont{%s%s}{bold}{T1}{%s}{b}{it}" % (OWN_LETTERS, k, fam))
+            out.append("\\newcommand\\inkletters%s{%s}" % (k, "".join(code(c, 7, OWN_LETTERS) for c in lets
+                                                                       if c in ownfont.LETTERS)))
+        else:
+            out.append("\\newcommand\\inkletters%s{}" % k)
+        for what, chars in (k for k in OWN_KINDS if k[0] != "letters"):
             got = [c for c in chars if c in have]
             got = got if what not in ("parens", "brackets") or len(got) == 2 else []
             out.append("\\newcommand\\ink%s%s{%s}" % (what, k, "".join(code(c, OWN_CLASS[c]) for c in got)))
@@ -2535,12 +2555,15 @@ def twin_strict(t: str, tb: str, ga: str) -> bool:
     Where the name says otherwise or nothing (a page whose text layer reads ! for its arrow, D for =, numbered glyphs),
     the page's character is not trusted and THRESHOLD stays"""
     (a, named), b = named_character(t, ga), html.unescape(tb)
+    return two_characters(a, b) and named == a
+
+
+def two_characters(a: str, b: str) -> bool:
+    """whether a and b are two characters, not one in two SPELLINGS (dashes of other lengths are two)"""
     if a == b or len(a) != 1 or len(b) != 1:
         return False
-    if any(a in s and b in s for s in SPELLINGS) and not (a in DASHES_SPELLED and b in DASHES_SPELLED
-                                                         and DASH_LENGTH.get(a, a) != DASH_LENGTH.get(b, b)):
-        return False
-    return named == a
+    return not (any(a in s and b in s for s in SPELLINGS) and not (
+        a in DASHES_SPELLED and b in DASHES_SPELLED and DASH_LENGTH.get(a, a) != DASH_LENGTH.get(b, b)))
 
 
 #: (page's character, rendered one) -> the macro: mathptmx draws \\epsilon and \\varepsilon with Symbol's one epsilon,
@@ -6372,6 +6395,13 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 # maths (\\mathrm{K}: TeX's maths roman, not the page's Times Ten) is two designs again (held-out
                 # lib:7e9f02b4f39f p287 at 7055e8b, MathPix 3/4 -> 2/4 formulas exact on \\mathrm{K}_5, \\mathrm{A}_1)
                 own = fa.split("+")[-1] in own_fams and bool(OWN_TAG.match(fb.split("+")[-1]))
+                # both sides one program: one character draws the same up to rasterising (solid 0 on 2898 of 2945 such
+                # pairs of ours on fncom p3, 3051 of 3095 on lib:a5bfafbb1e44 p8), so two characters are told apart
+                # as a trusted pair's, by TWIN_THRESHOLD, though a CID font names no glyph (planted b -> o at 5 pt
+                # there, solid 5: passed once its letters were set in the page's own italic). A text layer that
+                # names the glyph wrongly costs nothing: the right reading draws the page's own glyph again, solid 0
+                if own and shape is None and not trusted and two_characters(html.unescape(t), html.unescape(tb)):
+                    flag = glyph_flag(so, holes, t, tb, True, pc)
                 if trusted and unsettable(fa) and not own:  # the stand-in's ink says nothing there; the character does
                     flag = True
                 if id(pairs[k][0]) in bar_pairs:    # a bar against a drawn stroke pairs as rules do (bar_on_ink)

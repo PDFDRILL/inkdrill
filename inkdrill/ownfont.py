@@ -440,17 +440,23 @@ OPERATORS = dict(zip("0123456789()[],.;:!?/", ("zero", "one", "two", "three", "f
                                                "period", "semicolon", "colon", "exclam", "question", "slash")))
 
 
-def drawn(pre: str, fam: str) -> str:
+#: what `drawn` may be asked for besides OPERATORS: the Latin letters, whose glyph names are themselves
+LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+
+def drawn(pre: str, fam: str, shape: str = "n") -> str:
     """those of OPERATORS that the regular face of `fam`, a family of `preamble`'s lines `pre`, has a glyph for. A PDF
     embeds what its page prints: a page whose 3 is bold only has no upright 3, and TeX sets nothing for a character its
-    font lacks ("Missing character"), so the reading's 3 was gone from the render"""
-    m = re.search(r"\\DeclareFontShape\{T1\}\{%s\}\{m\}\{n\}\{<-> ([^\s}]+)\}" % re.escape(fam), pre)
+    font lacks ("Missing character"), so the reading's 3 was gone from the render. `shape` "it": the letters of LETTERS
+    that the italic face has (and its OPERATORS)"""
+    m = re.search(r"\\DeclareFontShape\{T1\}\{%s\}\{m\}\{%s\}\{<-> ([^\s}]+)\}" % (re.escape(fam), shape), pre)
     path = m and re.search(r"\\pdfmapline\{\+%s .*<(\S+)\.pfb\}" % re.escape(m[1]), pre)
     if not path or not os.path.exists(path[1] + ".afm"):
         return ""
     with open(path[1] + ".afm", encoding="latin-1") as fh:
         have = set(re.findall(r"^C\b.*?\bN (\S+) ;", fh.read(), re.M))
-    return "".join(c for c, n in OPERATORS.items() if n in have)
+    names = {**OPERATORS, **({c: c for c in LETTERS} if shape == "it" else {})}
+    return "".join(c for c, n in names.items() if n in have)
 
 
 def group(name: str) -> str:

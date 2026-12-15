@@ -627,6 +627,15 @@ thin-stroke miss, and an expected-failure test holds it open.
     class. fncom p3: [ ] were 20 glyph findings in each column, the maths commas (cmmi's) 34 style findings. \left[ is as
     before (MathPix's L73 there: still a finding, the print has plain brackets). A wrong mark (; for , or ( for [) stays a
     glyph finding, a lost comma an unpaired glyph.
+  - **changed 2026-12-15 (coordinator, step 2a): a formula's letters a-z A-Z are set in the page's own italic where the
+    page prints them in it.** They came from CMMI, and each right one was a style finding (held-out fncom-16-1078150 p3,
+    MinionPro-It: 114 in ours; lib:a5bfafbb1e44 p8, CharisSIL-Italic: 72). The page's line decides: more than half of its
+    italic letters in one own italic face, and none of its letters in a font not the page's own. Only letters that face
+    has in the PDF; \mathrm, \mathbf, \mathit still switch (class 7). A wrong letter stays a glyph finding, an upright or
+    bold one too (maths style).
+    Two characters both drawn by the page's own program are told apart at TWIN_THRESHOLD, as a trusted pair, also where
+    a CID font names no glyph: the same character draws the same up to rasterising there (solid 0 on 2898 of 2945 such
+    pairs on fncom p3), and a b read o at 4.5 pt on lib:a5bfafbb1e44 p8 was solid 5, under THRESHOLD.
   - **changed 2026-12-14 (coordinator): a fraction bar 1.5 px (400 dpi) or more off its own height is a finding.** Two bars
     that explain each other within 2 px could still be 3 px apart. The rendered bar is measured against its own numerator
     and denominator (`judge.bar_shift`: the paired glyph row nearest it on either side, the smaller of the two offsets where
