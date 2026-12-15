@@ -6885,6 +6885,72 @@ class JudgeOT1Accents(unittest.TestCase):
 LINE_BOX = re.compile(r'<line xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">')
 
 
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS + ("fontforge", "afm2tfm", "kpsewhich")),
+                     "needs " + ", ".join(TOOLS + ("fontforge", "afm2tfm", "kpsewhich")))
+class ScriptLettersInThePagesOwnFace(unittest.TestCase):
+    """\\mathscr in a script face TeX has no copy of is set from the page's own program, at the page's scale (held-out
+    lib:45f88c7592a6 p159: Harman-Script at 0.8, 7.97 pt in 9.96 pt text, a simple Type 1C font; every \\mathscr{D}
+    a glyph finding against RSFS, right or wrong). The fixture: TeX Live's QTMerryScript renamed and converted to
+    Type 1, so that no TeX font has its name, loaded at 0.8 as the page loads Harman-Script"""
+    RIGHT = ["Just as there is a natural bijection $\\mathscr{D}\\colon A \\to B$ here,",
+             "there is a unique isomorphism $\\mathscr{O}_{x} \\cong \\mathscr{D}^{2}$ of rings."]
+
+    @classmethod
+    def setUpClass(cls):
+        src = subprocess.run(["kpsewhich", "QTMerryScript.otf"], capture_output=True, text=True).stdout.strip()
+        if not src:
+            raise unittest.SkipTest("needs QTMerryScript.otf")
+        cls.tmp = tempfile.TemporaryDirectory(prefix="test-judge-script-")
+        d = cls.tmp.name
+        subprocess.run(["fontforge", "-lang=ff", "-c", 'Open($1); SetFontNames("FixtureScript", "FixtureScript", '
+                        '"FixtureScript"); Generate("fixscr.pfb")', src], cwd=d, capture_output=True, check=True)
+        subprocess.run(["afm2tfm", "fixscr.afm", "fixscr.tfm"], cwd=d, capture_output=True, check=True)
+        with open(os.path.join(d, "page.tex"), "w") as fh:
+            fh.write("\\documentclass[10pt]{article}\\usepackage[margin=2.5cm]{geometry}"
+                     "\\pdfmapline{+fixscr FixtureScript <fixscr.pfb}\\DeclareFontFamily{U}{fixscr}{}"
+                     "\\DeclareFontShape{U}{fixscr}{m}{n}{<-> s*[0.8] fixscr}{}\\DeclareMathAlphabet{\\mathscr}{U}{fixscr}{m}{n}"
+                     "\\pagestyle{empty}\\begin{document}\\noindent " + "\\par\\noindent ".join(cls.RIGHT)
+                     + "\\end{document}\n")
+        subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                       capture_output=True, check=True)
+        cls.pdf = os.path.join(d, "page.pdf")
+        x = subprocess.run(["pdftotext", "-bbox-layout", cls.pdf, "-"], capture_output=True, text=True, check=True).stdout
+        boxes = []                                   # a superscript's box joins its line's
+        for b in sorted((tuple(float(v) for v in m) for m in LINE_BOX.findall(x)), key=lambda b: b[1]):
+            if boxes and b[1] < boxes[-1][3] - 3:
+                boxes[-1] = (min(boxes[-1][0], b[0]), min(boxes[-1][1], b[1]), max(boxes[-1][2], b[2]),
+                             max(boxes[-1][3], b[3]))
+            else:
+                boxes.append(b)
+        cls.boxes = boxes
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    run_judge = lambda self, name, texts: JudgeSetterTrueType.run_judge(self, name, texts)
+
+    def findings(self, out):
+        return [ln.split()[2:4] for ln in out.splitlines() if ln.startswith("G ") and ln.split()[-1] != "-"]
+
+    def test_the_fixture_is_the_pages_kind(self):
+        self.assertEqual(len(self.boxes), 2)
+        fonts = subprocess.run(["pdffonts", self.pdf], capture_output=True, text=True).stdout
+        self.assertRegex(fonts, r"FixtureScript +Type 1 ")
+        self.assertEqual(judge.font_preamble(self.pdf, 1)[0], "cm")
+
+    def test_a_right_reading_has_no_finding(self):
+        res, out = self.run_judge("right", self.RIGHT)
+        self.assertEqual(res["glyph"], 0, self.findings(out))
+
+    def test_a_plain_letter_and_another_script_letter_stay_findings(self):
+        res, out = self.run_judge("wrong", [self.RIGHT[0].replace("\\mathscr{D}", "D"),
+                                            self.RIGHT[1].replace("\\mathscr{D}", "\\mathscr{O}")])
+        got = self.findings(out)
+        self.assertIn(["D", "D"], got, "a plain D for the script D")
+        self.assertIn(["D", "O"], got, "a script O for the script D")
+
+
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS + ("xelatex",)), "needs " + ", ".join(TOOLS + ("xelatex",)))
 class OperatorNamesInTheTextFace(unittest.TestCase):
     """a unicode-math page sets \\ln and \\sin in its text face at the text size, its maths at the maths font's

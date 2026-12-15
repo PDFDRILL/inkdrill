@@ -88,6 +88,7 @@ import math
 import os
 import re
 import statistics
+import string
 import subprocess
 import sys
 import tempfile
@@ -2104,6 +2105,44 @@ def mathtime_italic(ac: list, program, cache: str) -> str:
                       "\\DeclareSymbolFont{ownletters}{T1}{ownmit}{m}{it}"]
                      + ["\\DeclareMathSymbol{%s}{\\mathalpha}{ownletters}{`%s}" % (ch, ch)
                         for ch in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"])
+
+
+#: a script face by its name: a page's \\mathscr (or \\mathcal) letters in a face TeX has no program of
+SCRIPT_FACE = r"(?i)script|callig"
+
+
+def own_script(ac: list, program, cache: str) -> str:
+    """\\mathscr from the page's own program where the page draws its script capitals in a face TeX has no copy of:
+    held-out lib:45f88c7592a6 p159's Harman-Script D and O,
+    a glyph finding against RSFS in every column, MathPix's right \\mathscr{D} as much as ours' wrong plain D. The
+    face that draws most of the page's capitals among the script faces; "" where it is TeX's or cannot be made.
+    \\mathcal stays CMSY's: with one script face on the page nothing shows which of the two the author wrote, and a
+    \\mathcal reading is not excused without that evidence"""
+    caps = collections.Counter(c[7] for c in ac if c[0] and c[0] in string.ascii_uppercase and c[7]
+                               and re.search(SCRIPT_FACE, PREFIX.sub("", c[7].split("+")[-1])))
+    if not caps or not ownfont.available():
+        return ""
+    name = caps.most_common(1)[0][0]
+    bare = ownfont.OBFUSCATION.sub("", name.split("+")[-1])
+    if ownfont.TEX_LOADED.match(bare) or ownfont.same_tex_font(name):
+        return ""
+    src = program(name)
+    tag = ownfont.make(src, "", False, cache, ownfont.tex_afm(name)) if src else None
+    mtag = maths_copy(tag) if tag else None
+    if not mtag:
+        return ""
+    # its scale as the document loads it: the face's commonest size over the body size (lib:45f88c7592a6 p159:
+    # Harman-Script at 7.97 pt in 9.96 pt text, 5.58 in scripts, 0.8 of each)
+    body = collections.Counter(round(c[8], 2) for c in ac if c[8] > 0).most_common(1)[0][0]
+    z = collections.Counter(round(c[8], 2) for c in ac if c[7] == name and c[8] > 0).most_common(1)
+    r = z[0][0] / body if z and body else 1.0
+    scale = "s*[%.4f] " % r if abs(r - 1) > SIZE_MIN else ""
+    path, ename = ownfont.enc()
+    pfb = os.path.join(os.path.dirname(ownfont.TFM[tag]), tag + ".pfb")
+    out = ["\\pdfmapline{+%s %s \" %s ReEncodeFont \" <%s <%s}" % (mtag, tag, ename, path, pfb),
+           "\\DeclareFontFamily{T1}{ownscr}{}", "\\DeclareFontShape{T1}{ownscr}{m}{n}{<-> %s%s}{}" % (scale, mtag),
+           "\\DeclareMathAlphabet{\\mathscr}{T1}{ownscr}{m}{n}"]
+    return "\n".join(out)
 
 
 def times_parens(pdf: str, page: int) -> bool:
@@ -6055,6 +6094,9 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         mit = mathtime_italic(ac, program, os.path.join(wd, "own"))
         if mit:
             pre = pre + "\n" + mit if pre else mit
+        scr = own_script(ac, program, os.path.join(wd, "own"))
+        if scr:
+            pre = pre + "\n" + scr if pre else scr
     if extra_pre:
         pre = pre + "\n" + extra_pre if pre else extra_pre
 

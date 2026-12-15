@@ -627,6 +627,12 @@ thin-stroke miss, and an expected-failure test holds it open.
     class. fncom p3: [ ] were 20 glyph findings in each column, the maths commas (cmmi's) 34 style findings. \left[ is as
     before (MathPix's L73 there: still a finding, the print has plain brackets). A wrong mark (; for , or ( for [) stays a
     glyph finding, a lost comma an unpaired glyph.
+  - **changed 2026-12-15 (coordinator, the board's face-only formulas): \\mathscr in a script face TeX has no copy
+    of is set from the page's own program, at the scale the page draws it** (`own_script`). Held-out
+    lib:45f88c7592a6 p159: Harman-Script at 0.8 of the text size; MathPix's right \\mathscr{D} was a glyph finding
+    against RSFS like ours' wrong plain D. \\mathcal stays CMSY's: with one script face nothing shows which the
+    author wrote. A plain letter, or another script letter, stays a finding. Not reached: a script face embedded as
+    a CID-keyed CFF (the judge's Fonts extracts none), where \\mathscr stays RSFS as before.
   - **changed 2026-12-15 (coordinator, the board's face-only formulas): on a page whose maths is an OpenType maths
     font's, operator names (\\ln, \\sin) are set in the page's text family at the text size**, as unicode-math sets
     them; its maths stays at the maths font's size. Board Chats-5 p6: DejaVuSerif's ln at 10.91 pt beside
