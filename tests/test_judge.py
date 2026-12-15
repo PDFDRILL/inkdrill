@@ -4760,6 +4760,26 @@ class JudgeScriptPlace(unittest.TestCase):
         self.assertGreater(min(abs(pl[3]), abs(pl[4])), judge.PLACE, pl)
         self.assertEqual(judge.placed(list(zip(a[:2], b[:2]))), [0.0, 0.0])
 
+    def test_a_block_on_another_row_is_misplaced(self):
+        g = self.g
+        # two rows 20 pt apart; the reading set the first row's left side (u..z) on the second, x unchanged. The x
+        # order pairs each with itself there, its nearest pairs moved with it: `placed` reads 0 (31c709b plants)
+        lhs = [g(c, 5 * n, 10) for n, c in enumerate("uvwxyz")]
+        rest = [g(c, 45 + 5 * n, y) for y in (10, 30) for n, c in enumerate("=a+b")]   # most of the line kept its place
+        a = lhs + rest
+        b = [g(c, x, y + 27) for c, x, y, *_ in lhs] + [g(c, x, y + 7) for c, x, y, *_ in rest]   # set 7 pt lower
+        pairs = list(zip(a, b))
+        pl = judge.placed(pairs)
+        self.assertTrue(all(abs(v) <= judge.PLACE for v in pl), pl)
+        rp = judge.row_placed(pairs, a, b, pl)
+        self.assertEqual([round(v, 6) for v in rp[:6]], [-2.0] * 6, "a row, 20 pt, of a 10 pt glyph: against its row")
+        self.assertEqual(rp[6:], pl[6:])
+        # a right reading's rows keep their pairs, and a line the two sides cut into other bands is left as it was
+        right = list(zip(a, [g(c, x, y) for c, x, y, *_ in a]))
+        self.assertEqual(judge.row_placed(right, a, a, [0.0] * 14), [0.0] * 14)
+        one = [g(c, x, 20) for c, x, y, *_ in a]
+        self.assertEqual(judge.row_placed(list(zip(a, one)), a, one, pl), pl)
+
     def test_twins_take_their_own_partners(self):
         g = self.g
         # a fraction's numerator and denominator l at one x, paired crosswise by the x sort (1805.01788 p3 L19)
@@ -7081,6 +7101,75 @@ class ScaledComputerModern(unittest.TestCase):
         self.assertIsNone(judge.cm_scaled([g("CMR17")], 20.0))
         self.assertIsNone(judge.cm_scaled([g("CMR10")], 10.0))
         self.assertIsNone(judge.cm_scaled([g("NimbusRomNo9L-Regu")], 7.0))
+
+
+class RowsMatchedAsRows(unittest.TestCase):
+    """a display of several rows whose reading set a block on another row, x unchanged, is a finding (`row_placed`).
+    The shape of 10 of 110 wrong readings of exact aligned displays (eqlists' judged records) that read exact on
+    31c709b: an align*'s first left side set on its second row"""
+    ROWS = ["uvwxyz &= a+b+c+d", "&= e+f+g+h"]
+    BODY = "Two rows of an alignment, between two lines of text."
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix="test-judge-rows-")
+        d = cls.tmp.name
+        with open(os.path.join(d, "page.tex"), "w") as fh:
+            fh.write("\\documentclass[10pt]{article}\\usepackage{amsmath}\\pagestyle{empty}\\begin{document}\\noindent "
+                     + cls.BODY + "\\begin{align*}" + "\\\\".join(cls.ROWS) + "\\end{align*}\\noindent " + cls.BODY
+                     + "\\end{document}\n")
+        subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                       capture_output=True, check=True)
+        cls.pdf = os.path.join(d, "page.pdf")
+        x = subprocess.run(["pdftotext", "-bbox-layout", cls.pdf, "-"], capture_output=True, text=True, check=True).stdout
+        cls.boxes = [tuple(float(v) for v in m) for m in LINE_BOX.findall(x)]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def run_judge(self, name, rows):
+        d = os.path.join(self.tmp.name, name)
+        os.makedirs(d)
+        wpt, hpt = judge.page_size(self.pdf, 1)
+        k = 200 / 72
+        b = [x for x in self.boxes if x[3] - x[1] < 20]
+        disp = (min(x[0] for x in b[1:-1]), min(x[1] for x in b[1:-1]), max(x[2] for x in b[1:-1]), max(x[3] for x in b[1:-1]))
+        lines = [{"type": "text", "text": self.BODY, "region": self.region(b[0], k)},
+                 {"type": "math", "text": "\\[\\begin{aligned}" + "\\\\".join(rows) + "\\end{aligned}\\]", "region": self.region(disp, k)},
+                 {"type": "text", "text": self.BODY, "region": self.region(b[-1], k)}]
+        lj = os.path.join(d, "r.lines.json")
+        with open(lj, "w") as fh:
+            json.dump({"pages": [{"page": 1, "page_width": round(wpt * k), "page_height": round(hpt * k),
+                                  "lines": lines}]}, fh)
+        out = io.StringIO()
+        res = judge.judge(self.pdf, 1, lj, os.path.join(d, "w"), out=out, route="glyph")
+        return res, out.getvalue()
+
+    @staticmethod
+    def region(b, k):
+        return {"top_left_x": int(b[0] * k) - 2, "top_left_y": int(b[1] * k) - 2,
+                "width": int((b[2] - b[0]) * k) + 4, "height": int((b[3] - b[1]) * k) + 4}
+
+    def findings(self, out):
+        return [ln.split()[2:4] + ln.split()[16:] for ln in out.splitlines() if ln.startswith("G ") and ln.split()[-1] != "-"]
+
+    def test_the_fixture_has_two_rows(self):
+        self.assertEqual(len(self.boxes), 4, self.boxes)
+
+    def test_the_right_reading_has_no_finding(self):
+        res, out = self.run_judge("right", self.ROWS)
+        self.assertEqual(res["glyph"] + res["a_unpaired"] + res["b_unpaired"], 0, self.findings(out))
+        self.assertGreaterEqual(res["glyphs"], 2 * len(self.BODY.replace(" ", "")) + 20)
+
+    def test_a_left_side_on_the_next_row_is_misplaced(self):
+        res, out = self.run_judge("moved", ["&= a+b+c+d", "uvwxyz &= e+f+g+h"])
+        self.assertEqual((res["a_unpaired"], res["b_unpaired"]), (0, 0), "every glyph pairs: only its place tells")
+        self.assertGreaterEqual(res["misplaced"], 6, self.findings(out))
+
+    def test_two_rows_swapped_are_misplaced(self):
+        res, out = self.run_judge("swapped", ["&= e+f+g+h", "uvwxyz &= a+b+c+d"])
+        self.assertGreaterEqual(res["glyph"], 6, self.findings(out))
 
 
 class TypewriterInThePagesOwnProgram(unittest.TestCase):

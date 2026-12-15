@@ -633,6 +633,15 @@ thin-stroke miss, and an expected-failure test holds it open.
     its EC twin. Formula lines are not changed. Held-out lib:5eaca668d00e p12, ours: 364 glyph findings -> 165 (CMR12
     114 -> 41, CMSS17 159 -> 42, CMSS12 52 -> 43); what remains is ours' misread legend ("3-T r - eg Cliffor ulard")
     and formula lines. MathPix's column there is unchanged (14).
+  - **changed 2026-12-15 (coordinator, row matching): in a formula line both sides cut into the same number (>= 2)
+    of printed rows, a pair that joins a page glyph of one row and a rendered glyph of another is placed against
+    the pairs that keep their rows (`row_placed`), a misplaced glyph finding over PLACE.** The x order pairs a block
+    the reading set on another row, x unchanged, with its twins there, and `placed` (its nearest pairs moved with it)
+    read 0. Plants on 40 exact aligned displays of eqlists' judged records: 10 of 110 wrong readings exact before
+    (a left side set on the next row, two rows swapped), 1 after (its ink the page's); 38 of 38 right readings exact
+    before and after, and 116 of 120 more right displays before and after, no residual changed. Gate (all columns of
+    board173j, heldout173j, heldout2-173j, 334): sigma26-090 p28 ours glyph 8 -> 14 (F_{Gamma,b}(x) raised into a
+    \binom's top row), BH1 p113 MathPix 963 -> 965; nothing else.
   - **changed 2026-12-15 (coordinator, 2c): a typewriter face TeX has no copy of (Adobe's Courier Std, Monotype's
     Courier New) is set from the page's own program, also where the page's text face is TeX's own.** Courier
     itself (base 14) is URW's Nimbus Mono's twin and stays. Held-out lib:53c1befd6df2 p231: ours' 60 glyph findings of

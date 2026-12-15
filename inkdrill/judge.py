@@ -5945,6 +5945,26 @@ def sequence_pairs(ca: list, cb: list) -> tuple:
     return pairs, ua, ub
 
 
+def row_placed(pairs: list, ca: list, cb: list, places: list) -> list:
+    """`places` with each pair that joins a page glyph and a rendered glyph of different printed rows measured as a
+    row's glyph: its vertical offset against the median offset of the pairs that keep their rows, as a share of the
+    page glyph's size. Both sides cut into the same number (>= 2) of bands (`bands`); otherwise `places` unchanged.
+    The x order pairs a block the reading set on another row, x unchanged, with its twins there, and `placed` compares
+    each pair with its nearest pairs, which moved with it: place 0. On 31c709b 10 of 110 such wrong readings of 40
+    exact aligned displays (eqlists' judged records: a row's left side set on the next row, or two rows swapped)
+    read exact; ours on sigma26-090 p28 L30 raised F_{Gamma,b}(x) into a \\binom's top row, 0.7-0.9 of its size"""
+    ra, rb = bands(ca), bands(cb)
+    if len(ra) < 2 or len(ra) != len(rb):
+        return places
+    ia = {id(c): k for k, r in enumerate(ra) for c in r}
+    ib = {id(c): k for k, r in enumerate(rb) for c in r}
+    cross = [id(a) in ia and id(b) in ib and ia[id(a)] != ib[id(b)] for a, b in pairs]
+    if not any(cross):
+        return places
+    dy = statistics.median([a[2] - b[2] for (a, b), x in zip(pairs, cross) if not x] or [0.0])
+    return [(a[2] - b[2] - dy) / max(a[8], 1.0) if x else p for (a, b), x, p in zip(pairs, cross, places)]
+
+
 def choose_order(ca: list, cb: list, rows_allowed: bool = True) -> tuple:
     """the x order's sequence pairing, or the printed rows' (`printed_rows`) where that pairs more glyphs; ties keep
     the x order. Returns (ca, cb, pairs, unpaired A, unpaired B, by_row)"""
@@ -6562,6 +6582,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 del ulines[gone]
         res["lines"] += 1
         places[i] = [0.0] * len(pairs) if u else placed(pairs)   # a rotated line: not measured
+        if not u and is_formula(ln):                 # a block on another row (`row_placed`)
+            places[i] = row_placed(pairs, ca, cb, places[i])
         hplaces[i] = (hplaced(pairs, accent_pairs | bar_pairs, ca, cb)    # display lines only (HPLACE)
                       if not u and ln.get("type") in ("math", "equation") else [0.0] * len(pairs))
         work.append((i, ln, b, ca, cb, pairs, ulines))
