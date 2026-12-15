@@ -622,6 +622,20 @@ thin-stroke miss, and an expected-failure test holds it open.
     more than half of its digits in one upright regular own face, and none in a font that is not the page's own. Only
     characters that face has in the PDF; \left( and \mathbf, \mathit digits are as before. A wrong digit stays a glyph
     finding, a bold or italic one on either side a style finding.
+  - **changed 2026-12-14 (coordinator): a fraction bar 1.5 px (400 dpi) or more off its own height is a finding.** Two bars
+    that explain each other within 2 px could still be 3 px apart. The rendered bar is measured against its own numerator
+    and denominator (`judge.bar_shift`: the paired glyph row nearest it on either side, the smaller of the two offsets where
+    both say one direction), so a line or a numerator set elsewhere is no bar finding. It counts as a rule missing and a
+    rule invented, as a bar 4 px off did before. JUDGE1 gains `lines_bar_unchecked <n>` where n > 0: the lines with a
+    fraction whose bar's height could not be checked (below). Bars without glyphs on both sides (roots, overlines) and
+    bars further than 6 px apart are as before.
+    - Only where the row over the bar and the row under it each have a glyph in one font on page and rendering, and no
+      glyph of the line is in a face TeX lacks. A maths font
+      TeX lacks has heights of its own (MathTime on board lib:3fe71b4ef018 p328: up to 2.9 px), so there a bar 3 px off can
+      still pass (held-out lib:7e9f02b4f39f p287).
+    - Only up to 6 px. A bar further off is another bar, and the rule check above says what is missing.
+    - The limit is the authors', fixed before any reading was looked at: 660 T1 records drawn at random, 1,121 bars, the
+      largest 0.89 px off.
   - **changed 2026-12-14 (coordinator): MathTime Pro 2's codes are read by a table** (`judge.MT2_CODES`, font kind and
     glyph name -> symbol, 16 entries, a test each). The page's text layer has the code as a letter (`!` for an arrow, `.` for
     a parenthesis); a G line now has the symbol. A known glyph is no wildcard: the same symbol is right, another one a
@@ -634,7 +648,8 @@ thin-stroke miss, and an expected-failure test holds it open.
     has two inner bars; each was taken for the other's enclosing bar, so no glyph was left beside them and their offset
     came from another row (held-out lib:7e9f02b4f39f p287: 4 px low). An enclosing bar is now more than 4 px wider.
     - Gate: 112 columns on 52 pages, 0 failed; rule boxes move on 3 of them, no count changes.
-    - **Known limit, older than this change: a bar 3 px (400 dpi, 0.54 pt) off its height can pass.** A rule counts as
+    - **Known limit, older than this change (closed by the height check above for fractions in fonts TeX has): a bar 3 px (400 dpi, 0.54 pt)
+      off its height can pass.** A rule counts as
       explained when half its pixels lie within 2 px of the other side's, and bars are 2 to 3 px thick. One bar moved in a
       copy of the page: 4 px up or down is always a finding, 3 px on some pages only.
   - **changed 2026-12-14 (coordinator): `u`, undecided, in the G line's last field.** A flagged pair of two different

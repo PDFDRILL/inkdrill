@@ -4739,6 +4739,41 @@ def level_row(rows: list, yb: float) -> list:
     return max(axis or rows, key=len)
 
 
+#: a rendered fraction bar this many px (400 dpi) off its own numerator and denominator is a finding (`bar_shift`)
+#: From the authors' own TeX against the print, set before any reading was looked at (2026-12-14): 660 T1 records drawn at
+#: random, 1121 bars with a numerator and a denominator, the largest 0.89 off, p99 0.74. Either raster rounds a bar's
+#: middle by half a pixel, so a right pair is at most 1 off and one 3 px off at least 2
+BAR_SHIFT = 1.5
+#: how far apart (px) two bars may be and still be the same bar to bar_shift
+BAR_NEAR = 6
+
+
+def bar_shift(ya: float, box: tuple, real: list, ours: bool = True) -> float | None:
+    """how far (px, + is lower on the rendered side) a rendered fraction bar `box` sits off the page's bar, whose middle
+    is at ya, measured against the fraction's own numerator and denominator: the paired glyphs (page, rendered) over and
+    under it in x, the row nearest the bar on either side, each carried to the page by its own offset. The smaller of
+    the two where both say the same direction, else 0: a numerator set higher than the page's moves one side only, and
+    a line set higher moves none. 0 without glyphs on both sides (a root's bar, an overline). None: a fraction whose
+    height cannot be checked, as either row has no glyph in one font on page and rendering, or the line has one in a
+    face TeX lacks (not `ours`): another maths font has its own numerator, denominator and axis heights (board
+    lib:3fe71b4ef018 p328, MathTime set with CM's: both rows up to 2.9 px off, three right bars findings)"""
+    bare = lambda c: PREFIX.sub("", c[7].split("+")[-1]).upper()    # a subset's prefix stands without its + too
+    same = lambda pa, pb: bare(pa) == bare(pb)
+    yb, off = (box[1] + box[3]) / 2, []
+    inside = [(pb[2] * S - yb, (pa[2] - pb[2]) * S, same(pa, pb)) for pa, pb in real
+              if box[0] <= (pb[3] + pb[5]) / 2 * S <= box[2]]
+    over, under = [x for x in inside if x[0] <= 0], [x for x in inside if x[0] > 0]
+    if not over or not under:
+        return 0.0
+    for side, nearest in ((over, max), (under, min)):
+        at = nearest(x[0] for x in side)
+        row = [x for x in side if abs(x[0] - at) < 2]
+        if not ours or not any(x[2] for x in row):
+            return None
+        off.append(yb + statistics.median(x[1] for x in row) - ya)
+    return 0.0 if off[0] * off[1] <= 0 else min(off, key=abs)
+
+
 def rule_ink(i, b, ca, cb, pairs, acrop, bpage, res, out, pad=1, tol=2, boxes=None, glyphs=None, display=False,
              up=UP, stage=None, inside_only=False, a_page=None, a_owner=None, tables=None, a_seen=None,
              shafts=(), kept_boxes=None, known=None):
@@ -4908,6 +4943,7 @@ def rule_ink(i, b, ca, cb, pairs, acrop, bpage, res, out, pad=1, tol=2, boxes=No
             mine = boxes is None or (rule_owner(c, boxes or [b], glyphs, inside_only) if a_owner is None else a_owner[k]) == i
             known[0 if mine else 3].append(comp_box(c))
         known[1].extend(comp_box(c) for c in b_rules)
+    said = set()                                       # the rules that are a finding already
     owner = lambda comp: rule_owner(comp, boxes or [b], glyphs, inside_only)
     for k, comp in enumerate(a_rules):
         if boxes is not None and (owner(comp) if a_owner is None else a_owner[k]) != i:
@@ -4926,6 +4962,7 @@ def rule_ink(i, b, ca, cb, pairs, acrop, bpage, res, out, pad=1, tol=2, boxes=No
             if any(same_stroke(comp_box(comp), q) for q in b_seen):
                 continue
             res["rules_missing"] += 1
+            said.add(id(comp))
             xs, ys = [p[0] for p in comp], [p[1] for p in comp]
             print(f"R L{i} missing {min(xs)} {min(ys)} {max(xs) + 1} {max(ys) + 1} {len(comp)}", file=out)
             if known is not None:
@@ -4935,9 +4972,37 @@ def rule_ink(i, b, ca, cb, pairs, acrop, bpage, res, out, pad=1, tol=2, boxes=No
                 and not any(same_stroke(comp_box(comp), q) for q in a_seen)):
             res["rules_invented"] += 1
             xs, ys = [p[0] for p in comp], [p[1] for p in comp]
+            said.add(id(comp))
             print(f"R L{i} invented {min(xs)} {min(ys)} {max(xs) + 1} {max(ys) + 1} {len(comp)}", file=out)
             if known is not None:
                 known[2].append(comp_box(comp))
+    # two bars that explain each other may still be 3 px apart in height: half of a bar 2 to 3 px thick lies within tol
+    # (not on a line with a glyph in a face TeX lacks: its maths font has heights of its own, whatever the digits' font).
+    # A line with a fraction whose bar is not checked so counts in lines_bar_unchecked, or its "exact" would read as
+    # "bar checked"
+    ours = not any(unsettable(pa[7]) for pa, _ in real)
+    unchecked = False
+    for comp, own in zip(b_rules, kept):
+        q = comp_box(comp)
+        mate = next((c for c in a_rules if id(c) not in said and abs(comp_box(c)[1] + comp_box(c)[3] - q[1] - q[3]) <= 2 * BAR_NEAR
+                     and min(comp_box(c)[2], q[2]) - max(comp_box(c)[0], q[0])
+                     >= 0.7 * max(comp_box(c)[2] - comp_box(c)[0], q[2] - q[0])), None)
+        if id(comp) in said or mate is None:
+            continue
+        p = comp_box(mate)
+        off = bar_shift((p[1] + p[3]) / 2, comp_box(own), real, ours)
+        unchecked = unchecked or off is None
+        # further off than a partner is looked for, the page's bar is another one (its line's offset led here): the check
+        # above has said what is missing
+        if off is not None and BAR_SHIFT <= abs(off) <= BAR_NEAR:
+            for word, r, c in (("missing", p, mate), ("invented", q, comp)):
+                res["rules_" + word] += 1
+                print(f"R L{i} {word} {r[0]} {r[1]} {r[2]} {r[3]} {len(c)}", file=out)
+                if known is not None:
+                    known[2].append(r)
+    if unchecked:
+        res["lines_bar_unchecked"] += 1
+
 
 def same_letter(t: str, tb: str, sa: str, sb: str) -> bool:
     """two characters the faces can tell apart only by style: one unknown (U+FFFD, a glyph without a character map: the

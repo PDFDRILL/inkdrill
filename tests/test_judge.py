@@ -3203,6 +3203,47 @@ class JudgeFractionBarOnTheAxis(unittest.TestCase):
     numerals are glyph findings, the bars lie on the same maths axis and match; a bar placed by its own numeral's
     offset was a missing and an invented rule per fraction"""
 
+    def test_a_bar_is_measured_against_its_own_fraction(self):
+        """bar_shift: both of its own rows must say the same; px at 400 dpi"""
+        k = 72 / 400
+        def pairs(up, down, page="ABCDEF+CMMI10"):     # a numerator's and a denominator's glyph, set that many px lower
+            g = lambda y, f="CMMI10": ("x", 0.0, y * k, 110 * k, (y - 20) * k, 130 * k, y * k, f)
+            return [(g(80 + up, page), g(80)), (g(140 + down, page), g(140))]
+        box = (100, 99, 160, 101)               # rendered, its middle at 100
+        self.assertAlmostEqual(judge.bar_shift(100, box, pairs(0, 0)), 0)
+        self.assertAlmostEqual(judge.bar_shift(97, box, pairs(0, 0)), 3, msg="the page's bar is 3 px higher")
+        self.assertAlmostEqual(judge.bar_shift(103, box, pairs(0, 0)), -3)
+        self.assertAlmostEqual(judge.bar_shift(97, box, pairs(0, 0, "DknvqhCMMI10")), 3, msg="a prefix without its +")
+        self.assertAlmostEqual(judge.bar_shift(103, box, pairs(3, 3)), 0, msg="the whole fraction is 3 px lower")
+        self.assertAlmostEqual(judge.bar_shift(100, box, pairs(-5, 0)), 0, msg="only the numerator is set elsewhere")
+        self.assertAlmostEqual(judge.bar_shift(97, box, pairs(0, 0)[:1]), 0, msg="nothing under it: no fraction")
+        self.assertIsNone(judge.bar_shift(97, box, pairs(0, 0, "ABCDEF+MTMI")), "another maths font: not checked")
+        self.assertIsNone(judge.bar_shift(97, box, pairs(0, 0)[:1] + pairs(0, 0, "ABCDEF+MTMI")[1:]), "one row of two")
+        self.assertIsNone(judge.bar_shift(97, box, pairs(0, 0), ours=False), "a face TeX lacks on the line")
+        self.assertEqual(judge.bar_shift(97, box, pairs(0, 0)[:1], ours=False), 0, "no fraction: nothing unchecked")
+
+    def test_a_bar_three_pixels_off_its_fraction_is_a_finding(self):
+        """0.54 pt, 3 px: half of the bar still lies within tol of the reading's, so it passed (known limit of 6867713)"""
+        read = r"\(\displaystyle x=\frac{a+b}{c+d}+y\)"
+        for up, down, n in ((0, 0, 0), (0.54, 0.54, 2), (-0.54, -0.54, 2), (0.54, 0, 0)):
+            lift = lambda v, body: r"\raisebox{%spt}{$\displaystyle %s$}" % (v, body)
+            page = r"$\displaystyle x=\frac{%s}{%s}+y$" % (lift(up, "a+b"), lift(down, "c+d"))
+            with self.subTest(up=up, down=down), tempfile.TemporaryDirectory(prefix="test-judge-height-") as d:
+                res, out = _accent_case(d, "x", page, read, "\\usepackage{amsmath}\n", "glyph", setter=False)
+                self.assertEqual(sorted(l.split()[2] for l in out if l.startswith("R ")), ["invented", "missing"][:n])
+                self.assertEqual((res["rules_a"], res["rules_missing"]), (1, n // 2))
+                self.assertNotIn("lines_bar_unchecked", res)
+
+    def test_a_line_whose_bar_height_is_not_checked_is_counted(self):
+        """a face TeX lacks on the line (CMMI made one here): the bar 3 px off passes, and the count says so"""
+        read, lift = r"\(\displaystyle x=\frac{a+b}{c+d}+y\)", r"\raisebox{-0.54pt}{$\displaystyle %s$}"
+        page = r"$\displaystyle x=\frac{%s}{%s}+y$" % (lift % "a+b", lift % "c+d")
+        with tempfile.TemporaryDirectory(prefix="test-judge-height-") as d:
+            with mock.patch.object(judge, "unsettable", lambda f: "CMMI" in f):
+                res, out = _accent_case(d, "x", page, read, "\\usepackage{amsmath}\n", "glyph", setter=False)
+        self.assertEqual([l for l in out if l.startswith("R ")], [])
+        self.assertEqual(res["lines_bar_unchecked"], 1)
+
     def test_two_nested_bars_of_one_width_are_no_frame_to_each_other(self):
         """held-out lib:7e9f02b4f39f p287: (1 - b/c) / (1 + b/c), the inner bars of one width. Each was the other's frame, no
         glyph was left in it, and the bars took the offset of the brackets elsewhere on the line"""
