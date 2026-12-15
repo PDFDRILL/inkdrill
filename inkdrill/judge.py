@@ -1362,6 +1362,17 @@ def repair(pairs: list, ua: list, ub: list, ca: list, cb: list, near: float = 0.
     return kept + new, ua, ub
 
 
+#: what a maths italic font (style "xi": CMMI, MathTime's MTMI) draws upright: its digits, brackets, punctuation and
+#: < > |. Italic there is the font's name, not the glyph's (lib:53c1befd6df2 p231: MTMI185's ( against CMR's, 19 style
+#: findings of ours on a right reading). Not \partial and the letters: those it slants
+MATHS_UPRIGHT = set("0123456789()[]{},.;:/<>|")
+
+
+def upright_in_maths(t: str, s: str) -> str:
+    """a face `s` without its i where the character t is one a maths italic font draws upright (MATHS_UPRIGHT)"""
+    return (s.replace("i", "") or "-") if "x" in s and html.unescape(t) in MATHS_UPRIGHT else s
+
+
 def face(font: str, glyph: str = "") -> str:
     """a paired glyph's face for the style count: its font's (style) and its glyph name's (glyph_face)"""
     f, g = style(font), glyph_face(glyph)
@@ -6408,7 +6419,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                     flag = not bar_on_ink(page400.get(), pairs[k][0])
                 if id(pairs[k][0]) in accent_pairs:  # an accent on ink where the page has none is the reading's own
                     flag = flag or not accent_on_ink(page400.get(), pairs[k][0], xo)
-                sa, sb = face(fa, ga), face(fb, gb)
+                sa, sb = upright_in_maths(t, face(fa, ga)), upright_in_maths(tb, face(fb, gb))
                 if coded:
                     _, sa, sb = known_code(ga, fa, sa, sb)
                 if maths_digit(t, tb, fa, fb, fam) and "x" not in sa:

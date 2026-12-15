@@ -1606,6 +1606,17 @@ class JudgeSetter(unittest.TestCase):
                 res, got = self.own_digits(d, name, right, read, let, chars="ab")
                 self.assertEqual(sorted(g for g in got if g[-1] != "-"), ["a>a:g", "b>b:g"], (name, got))
 
+    def test_a_maths_italics_upright_glyphs_are_not_italic(self):
+        """lib:53c1befd6df2 p231: MathTime's MTMI185 ( against CMR's was "italic lost" (xi against -), 19 style findings
+        of ours on a right reading. A maths italic draws its digits, brackets and punctuation upright; its letters and
+        \\partial it slants, and a \\mathrm letter for an MTMI letter stays a finding"""
+        up = judge.upright_in_maths
+        self.assertEqual([up("(", "xi"), up("2", "bxi"), up("&#x5b;", "xi"), up(",", "xi")], ["x", "bx", "x", "x"])
+        self.assertEqual([up("x", "xi"), up("&#x2202;", "xi"), up("(", "i"), up("(", "-")], ["xi", "xi", "i", "-"])
+        self.assertEqual(judge.finding("(", "(", up("(", "xi"), up("(", "-"), 1), "", "MTMI's ( against CMR's")
+        self.assertEqual(judge.finding("(", "(", "xi", "-", 1), "style", "what it was before")
+        self.assertEqual(judge.finding("x", "x", up("x", "xi"), up("x", "-"), 1), "style", "\\mathrm{x} for MTMI's x")
+
     def test_which_lines_take_the_pages_own_digits(self):
         fams = {"MinionPro-Regular": ownfont.FAMILY, "MinionPro-It": ownfont.FAMILY, "Formata-Regular": ownfont.FAMILY + "2",
                 "Courier-Std": ownfont.MONO}

@@ -627,6 +627,11 @@ thin-stroke miss, and an expected-failure test holds it open.
     class. fncom p3: [ ] were 20 glyph findings in each column, the maths commas (cmmi's) 34 style findings. \left[ is as
     before (MathPix's L73 there: still a finding, the print has plain brackets). A wrong mark (; for , or ( for [) stays a
     glyph finding, a lost comma an unpaired glyph.
+  - **changed 2026-12-15 (coordinator, step 2b): a digit, bracket, brace or punctuation mark of a maths italic font
+    (style "xi": CMMI, MathTime's MTMI) is not italic.** Such a font draws those upright; italic was its name, not the
+    glyph's, so MTMI185's ( against CMR's was "italic lost" on a right reading (lib:53c1befd6df2 p231: 22 style findings
+    of ours, now 3; lib:7e9f02b4f39f p287: 96, now 0). Letters and \partial stay italic there, so \mathrm or \mathbf for
+    an MTMI letter stays a finding (planted on three MathTime pages, all red); an excuse removes style findings only.
   - **changed 2026-12-15 (coordinator, step 2a): a formula's letters a-z A-Z are set in the page's own italic where the
     page prints them in it.** They came from CMMI, and each right one was a style finding (held-out fncom-16-1078150 p3,
     MinionPro-It: 114 in ours; lib:a5bfafbb1e44 p8, CharisSIL-Italic: 72). The page's line decides: more than half of its
