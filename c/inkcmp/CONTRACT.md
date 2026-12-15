@@ -627,6 +627,15 @@ thin-stroke miss, and an expected-failure test holds it open.
     class. fncom p3: [ ] were 20 glyph findings in each column, the maths commas (cmmi's) 34 style findings. \left[ is as
     before (MathPix's L73 there: still a finding, the print has plain brackets). A wrong mark (; for , or ( for [) stays a
     glyph finding, a lost comma an unpaired glyph.
+  - **changed 2026-12-15 (coordinator, T1 on 0c2c880): a bar is height-checked only at its own numerator and
+    denominator.** The nearest row on each side must start within two glyph heights of the smaller side; else it is an
+    underline or an overline over the next line, and its height is not the check's (T1 arxiv.0903.2087 p12:
+    \underline under subscript letters of a gather*, the next line 146 px under it, 4 rules missing and 4 invented).
+  - **changed 2026-12-15 (coordinator, T1 on 0c2c880): a page whose maths families run out is set without its own
+    faces.** The own faces' symbol fonts and the author's packages (bm) can take more than TeX's 16 maths families
+    (T1 arxiv.1901.05797 p5: 3 exact records NOT_COMPILED, "Too many math alphabets used in version normal"). On that
+    error, or "Too many symbol fonts declared", the page is set again as before the own faces, and JUDGE1 gains
+    `own_faces_off 1`. A judge never makes a record uncompilable.
   - **changed 2026-12-15 (coordinator, step 2b): a digit, bracket, brace or punctuation mark of a maths italic font
     (style "xi": CMMI, MathTime's MTMI) is not italic.** Such a font draws those upright; italic was its name, not the
     glyph's, so MTMI185's ( against CMR's was "italic lost" on a right reading (lib:53c1befd6df2 p231: 22 style findings

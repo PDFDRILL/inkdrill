@@ -3986,6 +3986,8 @@ def in_step(texts: list, pages: list, first: int, failed=(), reach: int = 3) -> 
 
 #: pdflatex's error where a run has used all 16 maths families
 ALPHABETS_FULL = "Too many math alphabets used"
+#: and where a preamble declares more symbol fonts than there are families
+SYMBOLS_FULL = "Too many symbol fonts declared"
 
 
 #: the author's document class, as rects.py writes it first in a row's extra preamble: a comment, so the preamble's
@@ -4800,21 +4802,31 @@ def bar_shift(ya: float, box: tuple, real: list, ours: bool = True) -> float | N
     is at ya, measured against the fraction's own numerator and denominator: the paired glyphs (page, rendered) over and
     under it in x, the row nearest the bar on either side, each carried to the page by its own offset. The smaller of
     the two where both say the same direction, else 0: a numerator set higher than the page's moves one side only, and
-    a line set higher moves none. 0 without glyphs on both sides (a root's bar, an overline). None: a fraction whose
+    a line set higher moves none. 0 without glyphs on both sides (a root's bar, an overline), or where the nearest row on
+    a side starts two glyph heights or more from the bar (an underline, the next line under it). None: a fraction whose
     height cannot be checked, as either row has no glyph in one font on page and rendering, or the line has one in a
     face TeX lacks (not `ours`): another maths font has its own numerator, denominator and axis heights (board
     lib:3fe71b4ef018 p328, MathTime set with CM's: both rows up to 2.9 px off, three right bars findings)"""
     bare = lambda c: PREFIX.sub("", c[7].split("+")[-1]).upper()    # a subset's prefix stands without its + too
     same = lambda pa, pb: bare(pa) == bare(pb)
     yb, off = (box[1] + box[3]) / 2, []
-    inside = [(pb[2] * S - yb, (pa[2] - pb[2]) * S, same(pa, pb)) for pa, pb in real
-              if box[0] <= (pb[3] + pb[5]) / 2 * S <= box[2]]
+    # (baseline, page offset, one font, gap from the bar to the glyph's near edge, its height), px from the bar's middle
+    inside = [(pb[2] * S - yb, (pa[2] - pb[2]) * S, same(pa, pb),
+               yb - max(pb[2], pb[6]) * S if pb[2] * S <= yb else pb[4] * S - yb, (max(pb[2], pb[6]) - pb[4]) * S)
+              for pa, pb in real if box[0] <= (pb[3] + pb[5]) / 2 * S <= box[2]]
     over, under = [x for x in inside if x[0] <= 0], [x for x in inside if x[0] > 0]
     if not over or not under:
         return 0.0
+    rows = []
     for side, nearest in ((over, max), (under, min)):
         at = nearest(x[0] for x in side)
-        row = [x for x in side if abs(x[0] - at) < 2]
+        rows.append([x for x in side if abs(x[0] - at) < 2])
+    # a fraction's numerator and denominator stand at the bar (a display denominator's x 0.6 of its height under it); a
+    # row further than two glyphs of the smaller side is another line's (T1 arxiv.0903.2087 p12: \underline under a
+    # subscript c 20 px tall, the gather*'s next line, a \big) 79 px tall, 148 px under it)
+    if max(min(x[3] for x in row) for row in rows) > 2 * min(max(x[4] for x in row) for row in rows):
+        return 0.0
+    for row in rows:
         if not ours or not any(x[2] for x in row):
             return None
         off.append(yb + statistics.median(x[1] for x in row) - ya)
@@ -6029,7 +6041,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         lpairs.append(f_pairs([ac[ci] for ci in near if inside(ac[ci], b) and not re.search(MATHFONT, ac[ci][7])]))
     set_by = "pdflatex"
     own_group = {v: ownfont.group(k) for k, v in own_fams.items()}    # inkown2 -> FormataOTF
-    texts, ops = [], set()
+    texts, ops, plain = [], set(), {}
     for ln, fs, fp, fl, cs, sz in zip(lv, lfams, lpairs, lletters, lglyphs, sizes):
         t, lf = line_tex(ln), line_family(fs, fam, fl)
         if ln.get("type") in ("math", "equation"):
@@ -6050,7 +6062,9 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         ofam, what = own_maths(cs, own_fams) if own_fams and is_formula(ln) else (None, ())
         if ofam:                                     # the page's digits and parentheses of this line's formulas
             ops.add(ofam)
+            plain[len(texts) - 1] = texts[-1]
             texts[-1] = "{%s%s}" % (own_maths_tex(ofam, what), texts[-1])
+    pre_plain = pre
     if ops:
         pre = (pre + "\n" if pre else "") + own_maths_pre(ops, pre or "")
 
@@ -6154,6 +6168,16 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
             bpdf, failed, dropped, bo = fut.result()
     else:
         bpdf, failed, dropped, bo = comp(texts, sizes, pre, wd)
+    # the page's own maths faces take a symbol font each, and with the author's packages TeX's 16 maths families can
+    # run out: the page is set as before them, never left uncompiled for them (T1 arxiv.1901.05797 p5, bm: 3 records
+    # exact -> NOT_COMPILED). JUDGE1 says so in own_faces_off
+    faces_off = bool(ops) and not standin and any(ALPHABETS_FULL in e or SYMBOLS_FULL in e
+                                                  for e in list(failed.values()) + getattr(failed, "log", []))
+    if faces_off:
+        texts = [plain.get(n, t) for n, t in enumerate(texts)]
+        pre = pre_plain
+        os.makedirs(os.path.join(wd, "faces-off"), exist_ok=True)
+        bpdf, failed, dropped, bo = own(texts, sizes, pre, os.path.join(wd, "faces-off"))
     gone = UNMAPPABLE | dropped
     side_b, fut_b = None, None
     if os.path.exists(bpdf):                        # the reading's trace, origins (and fonts) while its stext is read
@@ -6182,6 +6206,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     res = collections.Counter(lines=0, glyphs=0, flagged=0, style=0, glyph=0, not_compiled=0, unpaired_A=0,
                               unpaired_B=0, arrows_drawn=0, arrows_a=0, arrows_b=0, drawn_other_a=0, drawn_other_b=0, accents_on_ink=0, bars_on_ink=0, accents_folded=0, lines_flat=0, misplaced=0, misspaced=0, maths_style=0, wildcard=0, wildcard_flagged=0, unmappable=0, unmeasurable=0, letters_unnamed=0, rules_a=0,
                               rules_missing=0, rules_invented=0, strokes_a=0, strokes_missing=0, strokes_invented=0, own_faces=len(own_fams), delimiter=0, maths_text=0)
+    if faces_off:
+        res["own_faces_off"] = 1
     b_total = 0                                     # rendered glyphs of the lines that typeset
     # the faces set in the page's own programs: the header read the same whether the own-font route acted or not
     # (state 151: lib:840d3e7b6fef p242 "family palatino" with no own face, and nothing showed it)

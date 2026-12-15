@@ -1617,6 +1617,25 @@ class JudgeSetter(unittest.TestCase):
         self.assertEqual(judge.finding("(", "(", "xi", "-", 1), "style", "what it was before")
         self.assertEqual(judge.finding("x", "x", up("x", "xi"), up("x", "-"), 1), "style", "\\mathrm{x} for MTMI's x")
 
+    def test_a_page_whose_maths_families_run_out_is_set_without_its_own_faces(self):
+        """T1 arxiv.1901.05797 p5: the own faces' symbol fonts and the author's bm took more than TeX's 16 maths families,
+        and 3 exact records were NOT_COMPILED. The page is set as before the own faces, and JUDGE1 says so"""
+        right = "Hilbert wrote $x_1 + 2y(4 + z) = 35$ and $\\hat{a} + 68 = \\mathbf{7}\\mathsf{9}$ about rings and fields there."
+        full = judge.own_maths_pre                   # ten more symbol fonts and two alphabets: 8 were enough to fail
+        fill = lambda fams, pre: full(fams, pre) + "".join(
+            "\n\\DeclareSymbolFont{inkfill%s}{OML}{cmm}{m}{it}" % c for c in "abcdefghij")
+        with tempfile.TemporaryDirectory(prefix="test-judge-families-") as d:
+            res, _ = self.own_digits(d, "right", right, right)
+            self.assertEqual((res["not_compiled"], res.get("own_faces_off", 0)), (0, 0))
+            with mock.patch.object(judge, "own_maths_pre", fill):
+                res, got = self.own_digits(d, "full", right, right)
+            self.assertEqual((res["not_compiled"], res["own_faces_off"]), (0, 1), got)
+            self.assertEqual(len(got), 11, "every digit and parenthesis set and paired")
+            with mock.patch.object(judge, "own_maths_pre", fill), mock.patch.object(judge, "SYMBOLS_FULL", "-"), \
+                    mock.patch.object(judge, "ALPHABETS_FULL", "-"):
+                res, _ = self.own_digits(d, "fault", right, right)
+            self.assertEqual(res["not_compiled"], 1, "the fixture has the fault")
+
     def test_which_lines_take_the_pages_own_digits(self):
         fams = {"MinionPro-Regular": ownfont.FAMILY, "MinionPro-It": ownfont.FAMILY, "Formata-Regular": ownfont.FAMILY + "2",
                 "Courier-Std": ownfont.MONO}
@@ -3297,6 +3316,14 @@ class JudgeFractionBarOnTheAxis(unittest.TestCase):
         self.assertIsNone(judge.bar_shift(97, box, pairs(0, 0)[:1] + pairs(0, 0, "ABCDEF+MTMI")[1:]), "one row of two")
         self.assertIsNone(judge.bar_shift(97, box, pairs(0, 0), ours=False), "a face TeX lacks on the line")
         self.assertEqual(judge.bar_shift(97, box, pairs(0, 0)[:1], ours=False), 0, "no fraction: nothing unchecked")
+        # T1 arxiv.0903.2087 p12, 400 dpi: \underline under a subscript c (its foot 12 px over the rule, 20 px tall), the
+        # gather*'s next line 146 px under it. An underline 3 px lower than printed is no fraction bar 3 px off
+        g = lambda y, h: ("c", 0.0, y * k, 110 * k, (y - h) * k, 130 * k, y * k, "CMMI10")
+        under = [(g(88, 20), g(88, 20)), (g(266, 20), g(266, 20))]
+        self.assertAlmostEqual(judge.bar_shift(97, box, under), 0, msg="an underline over the next line")
+        tall = [under[0], (g(310, 79), g(310, 79))]     # the next line's \big), 79 px tall, its top 131 px under the rule
+        self.assertAlmostEqual(judge.bar_shift(97, box, tall), 0, msg="a tall glyph on the far side")
+        self.assertAlmostEqual(judge.bar_shift(97, box, [under[0], (g(140, 20), g(140, 20))]), 3, msg="at its rows: a bar")
 
     def test_a_bar_three_pixels_off_its_fraction_is_a_finding(self):
         """0.54 pt, 3 px: half of the bar still lies within tol of the reading's, so it passed (known limit of 6867713)"""
