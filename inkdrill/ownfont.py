@@ -42,7 +42,7 @@ OBFUSCATION = re.compile(r"^(?:[A-Z][b-df-hj-np-tv-z]{5})+(?=[A-Z])")
 #: newtx's t1xtt against cm-super's typewriter (lib:840d3e7b6fef p242), Arial against Nimbus Sans
 TEX_LOADED = re.compile(r"^(?:CM[A-Z]{1,6}\d+|SF[A-Z]{2}\d{4}|SFBM[A-Z]{1,2}\d+|HFBR[A-Z]{0,2}\d+|EC[A-Z]{2}\d{4}|LM(?:Roman|Sans|Mono)|NimbusRomNo9L|"
                         r"NimbusSanL|NimbusMonL|URWPalladioL|URWBookmanL|URWChanceryL|CenturySchL|LinLibertineT|"
-                        r"LinBiolinumT|DejaVu|Utopia|URWGothic|Times-|Helvetica|Courier|Palatino-)")
+                        r"LinBiolinumT|DejaVu|Utopia|URWGothic|Times-|Helvetica|Courier(?!Std|New)|Palatino-|Inconsolata)")
 _ENC = None
 
 
@@ -174,7 +174,13 @@ def make(src: str, face: str, mono: bool, cache: str, kern: str | None = None,
     return tag
 
 
+#: figure variants, the only suffixed glyphs that stand for their base name where a subset has no base: a CFF subset
+#: has no character map, and its digits zero.tnum ... nine.tnum were missing to T1's zero ... nine (held-out
+#: fncom-16-1078150 p3, MuseoSans-500: 20 digits dropped by TeX, then set in the stand-in face). Not a.sc and the like:
+#: a small cap read as a lower-case letter is a style finding
+FIGURES = "tnum lnum pnum onum osf tosf lf tf tlf plf oldstyle"
 FONTFORGE = ("import fontforge, sys\n"
+             "FIG = set('{FIG}'.split())\n"
              "LIG = {0xFB00: 'ff', 0xFB01: 'fi', 0xFB02: 'fl', 0xFB03: 'ffi', 0xFB04: 'ffl'}\n"
              "f = fontforge.open(sys.argv[1])\n"
              "gid = dict(map(int, kv.split(':')) for kv in sys.argv[4].split(',') if kv) if len(sys.argv) > 4 else {}\n"
@@ -186,12 +192,17 @@ FONTFORGE = ("import fontforge, sys\n"
              "        n = LIG.get(g.unicode) or fontforge.nameFromUnicode(g.unicode)\n"
              "        if n and n != g.glyphname and n not in f:\n"
              "            g.glyphname = n\n"
+             "for g in list(f.glyphs()):\n"
+             "    b, _, x = g.glyphname.partition('.')\n"
+             "    if x in FIG and b not in f:\n"
+             "        g.glyphname = b\n"
              "for x in (sys.argv[5].split(';') if len(sys.argv) > 5 and sys.argv[5] else []):\n"
              "    f.mergeFonts(x)\n"
              "f.fontname = f.familyname = f.fullname = sys.argv[3]\n"
              "f.generate(sys.argv[2], flags=('afm',))\n")
 #: a subset's glyphs named as FONTFORGE names them, saved as SFD (for mergeFonts)
 NAME_ONLY = ("import fontforge, sys\n"
+             "FIG = set('{FIG}'.split())\n"
              "f = fontforge.open(sys.argv[1])\n"
              "gid = dict(map(int, kv.split(':')) for kv in sys.argv[3].split(',') if kv) if len(sys.argv) > 3 else {}\n"
              "for g in list(f.glyphs()):\n"
@@ -202,7 +213,12 @@ NAME_ONLY = ("import fontforge, sys\n"
              "        n = fontforge.nameFromUnicode(g.unicode)\n"
              "        if n and n != g.glyphname and n not in f:\n"
              "            g.glyphname = n\n"
+             "for g in list(f.glyphs()):\n"
+             "    b, _, x = g.glyphname.partition('.')\n"
+             "    if x in FIG and b not in f:\n"
+             "        g.glyphname = b\n"
              "f.save(sys.argv[2])\n")
+FONTFORGE, NAME_ONLY = (x.replace("{FIG}", FIGURES) for x in (FONTFORGE, NAME_ONLY))
 #: the f-ligatures T1 encodes, as (first, second, ligature)
 LIGS = (("f", "i", "fi"), ("f", "l", "fl"), ("f", "f", "ff"), ("ff", "i", "ffi"), ("ff", "l", "ffl"))
 
@@ -397,7 +413,12 @@ def preamble(counts: collections.Counter, program, style, mathfont: str, sans: b
     # the page's own is set, as before: a CM page's esint10 is no text family (JudgeEsintIntegrals)
     main = next((g for g, _ in size.most_common() if g and g in regular), None)
     if main is None or (main, False, "") not in chosen:
-        return "", {}
+        # the typewriter alone where it is a design TeX has not: held-out lib:53c1befd6df2 p231, Times (TeX's own)
+        # with Adobe's Courier Std, set in URW's Nimbus Mono, 60 glyph findings of the same character in ours
+        chosen = {k: v for k, v in chosen.items() if k[1]}
+        if not chosen:
+            return "", {}
+        main = None
     # a further family only where TeX has no copy: the TeX tree's maths and symbol fonts (Rpxmi, txsys, zplx: no
     # name says maths) became families of their own, and maths lines were set in them (held-out lib:8ca48a6a4709
     # p130, lib:840d3e7b6fef p242 at a76b10c); the families this is for are Formata, Arial, Times LT Std, Aperto
@@ -428,7 +449,8 @@ def preamble(counts: collections.Counter, program, style, mathfont: str, sans: b
         for (g, m, _), (_, name) in chosen.items():
             if m == mono and g == grp:
                 families[name.split("+")[-1]] = fam
-    pre.append("\\renewcommand{\\%s}{%s}" % ("sfdefault" if sans else "rmdefault", FAMILY))
+    if main is not None:
+        pre.append("\\renewcommand{\\%s}{%s}" % ("sfdefault" if sans else "rmdefault", FAMILY))
     if any(m for _, m, _ in chosen):
         pre.append("\\renewcommand{\\ttdefault}{%s}" % MONO)
     return "\n".join(pre), families
@@ -442,6 +464,47 @@ OPERATORS = dict(zip("0123456789()[],.;:!?/", ("zero", "one", "two", "three", "f
 
 #: what `drawn` may be asked for besides OPERATORS: the Latin letters, whose glyph names are themselves
 LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+
+#: the glyph name of each printable ASCII character a text line may hold (Adobe's standard names)
+ASCII_NAMES = {**OPERATORS, **{c: c for c in LETTERS}, " ": "space", "=": "equal", "<": "less", ">": "greater",
+               "+": "plus", "-": "hyphen", "*": "asterisk", "|": "bar", "@": "at", "&": "ampersand", "\"": "quotedbl",
+               "'": "quoteright", "`": "quoteleft", "<": "less", "'": "quoteright"}
+
+
+def glyph_names(pre: str, fam: str, shape: str = "n") -> set | None:
+    """the glyph names the face (fam, m, shape) of `preamble`'s lines `pre` has, or None where it is not one of them"""
+    m = re.search(r"\\DeclareFontShape\{T1\}\{%s\}\{m\}\{%s\}\{<-> ([^\s}]+)\}" % (re.escape(fam), shape), pre)
+    path = m and re.search(r"\\pdfmapline\{\+%s .*<(\S+)\.pfb\}" % re.escape(m[1]), pre)
+    if not path or not os.path.exists(path[1] + ".afm"):
+        return None
+    with open(path[1] + ".afm", encoding="latin-1") as fh:
+        return set(re.findall(r"^C\b.*?\bN (\S+) ;", fh.read(), re.M))
+
+
+def lacks(pre: str, fam: str, text: str) -> str:
+    """the characters of a line's plain text (outside maths and commands) that the regular face of `fam` has no
+    glyph for: TeX sets nothing for them ("Missing character"), and the reading's character is gone from the render
+    (held-out lib:53c1befd6df2 p231: the = between two \\texttt in a line of Courier Std, a subset without one, the
+    page's = then unpaired in every column); "" where the face is not one of `pre`'s"""
+    have = glyph_names(pre, fam)
+    if have is None:
+        return ""
+    plain = re.sub(KEEP, " ", text, flags=re.S)
+    return "".join(sorted({c for c in plain if c in ASCII_NAMES and c != " " and ASCII_NAMES[c] not in have}))
+
+
+#: what `lacks` and `stand_in` leave alone in a line's TeX: maths, commands with their arguments (\\fontsize{4.5}{5}
+#: is no text; a \\texttt{...} is in another face), braces
+KEEP = r"\$\$.*?\$\$|\$.*?\$|\\\[.*?\\\]|\\\(.*?\\\)|\\[A-Za-z]+\*?(?:\[[^\]]*\])?(?:\{[^{}]*\})*|\\.|[{}]"
+
+
+def stand_in(text: str, chars: str) -> str:
+    """the line's TeX with each of `chars` in its plain text set in \\rmfamily, the page's TeX face, where the line's
+    own face has none (`lacks`)"""
+    parts = re.split("(%s)" % KEEP, text, flags=re.S)
+    return "".join(p if k % 2 else "".join("{\\rmfamily %s}" % c if c in chars else c for c in p)
+                   for k, p in enumerate(parts))
 
 
 def drawn(pre: str, fam: str, shape: str = "n") -> str:

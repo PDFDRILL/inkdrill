@@ -5635,6 +5635,16 @@ class JudgeStyleNames(unittest.TestCase):
         self.assertEqual(judge.style("MediumItalic"), "bi")
         self.assertEqual(judge.style("CMBX10"), "b")
 
+    def test_elseviers_hashed_names(self):
+        """AdvTT<hash>.I / .B (pomp_2024 p13): "tt7" in the hash read typewriter, and its italic program became the
+        page's own typewriter, so a table head printed italic and read plain was counted as nothing"""
+        self.assertEqual(judge.style("MPIILE+AdvTT74b11a14.I"), "i")
+        self.assertEqual(judge.style("AdvTT7ba55b3c.B"), "b")
+        self.assertEqual(judge.style("AdvTT3f84b51d.BI"), "bi")
+        self.assertEqual(judge.style("AdvTTc5020120"), "")
+        self.assertEqual(judge.style("SFTT1000"), "m", "cm-super's typewriter keeps its tt and digits")
+        self.assertEqual(judge.style("CMTT10"), "m")
+
     def test_small_caps(self):
         self.assertEqual(judge.style("LnrnjhTimes-RomanSmallCaps"), "c")
         self.assertEqual(judge.style("LnrnjhTimes-RomanSmallCa"), "c")     # mutool's stext cuts names at 24 (p328)
@@ -7012,6 +7022,88 @@ class UprightSymbolGreek(unittest.TestCase):
         self.assertIn(["&#x3b8;", "&#x3d1;"], got)
 
 
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS + ("fontforge", "afm2tfm", "kpsewhich")),
+                     "needs " + ", ".join(TOOLS + ("fontforge", "afm2tfm", "kpsewhich")))
+class TypewriterInThePagesOwnProgram(unittest.TestCase):
+    """a typewriter face TeX has no copy of is set from the page's own program even where the text face is TeX's
+    (held-out lib:53c1befd6df2 p231: Times with Adobe's Courier Std, set in Nimbus Mono, ours 60 glyph findings of the
+    same character). A whole line in it takes it as JudgeOwnFonts' lines do, written \\texttt or not; an inline
+    \\texttt only through the reading's \\texttt. The fixture: Bera Mono's program renamed CourierStd, a design neither
+    Nimbus Mono nor cmtt is"""
+    RIGHT = ["The command \\texttt{define(f,5)} sets the fifth derivative of the function here,",
+             "\\texttt{solve(f(x),x,interval(0,10),steps(100))} $x^{2}$",  # a line in it, and a formula
+             "\\texttt{xrange}=\\texttt{[0,8],yrange}=\\texttt{[-1,3],}"]  # its = not in the program: the page's Times
+
+    @classmethod
+    def setUpClass(cls):
+        src = subprocess.run(["kpsewhich", "fvmr8a.pfb"], capture_output=True, text=True).stdout.strip()
+        if not src:
+            raise unittest.SkipTest("needs Bera Mono (fvmr8a.pfb)")
+        cls.tmp = tempfile.TemporaryDirectory(prefix="test-judge-tt-")
+        d = cls.tmp.name
+        subprocess.run(["fontforge", "-lang=ff", "-c", 'Open($1); SetFontNames("CourierStd", "CourierStd", "CourierStd"); '
+                        'Select("equal"); Clear(); Generate("courstd.pfb")', src], cwd=d, capture_output=True, check=True)
+        subprocess.run(["afm2tfm", "courstd.afm", "courstd.tfm"], cwd=d, capture_output=True, check=True)
+        with open(os.path.join(d, "page.tex"), "w") as fh:
+            fh.write("\\documentclass[10pt]{article}\\usepackage[margin=2.5cm]{geometry}\\usepackage{times}"
+                     "\\pdfmapline{+courstd CourierStd <courstd.pfb}\\DeclareFontFamily{OT1}{cstd}{}"
+                     "\\DeclareFontShape{OT1}{cstd}{m}{n}{<-> courstd}{}\\renewcommand\\ttdefault{cstd}\\pagestyle{empty}"
+                     "\\begin{document}\\noindent " + "\\par\\noindent ".join(cls.RIGHT).replace("}=", "}{\\rmfamily =}")
+                     + "\\end{document}\n")
+        subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                       capture_output=True, check=True)
+        cls.pdf = os.path.join(d, "page.pdf")
+        x = subprocess.run(["pdftotext", "-bbox-layout", cls.pdf, "-"], capture_output=True, text=True, check=True).stdout
+        cls.boxes = [tuple(float(v) for v in m) for m in LINE_BOX.findall(x)]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    run_judge = lambda self, name, texts: JudgeSetterTrueType.run_judge(self, name, texts)
+
+    def findings(self, out):
+        return [ln.split()[2:4] for ln in out.splitlines() if ln.startswith("G ") and ln.split()[-1] != "-"]
+
+    def test_the_fixture_is_the_pages_kind(self):
+        self.assertEqual(len(self.boxes), 3)
+        self.assertEqual(judge.font_preamble(self.pdf, 1)[0], "times")
+
+    def test_a_right_reading_has_no_finding(self):
+        res, out = self.run_judge("right", self.RIGHT)
+        self.assertIn("set by pdflatex", out)
+        self.assertEqual(res["glyph"] + res["style"], 0, self.findings(out))
+        self.assertEqual((res["a_unpaired"], res["b_unpaired"]), (0, 0), "the = the typewriter has not")
+
+    def test_a_wrong_letter_and_a_lost_texttt_stay_findings(self):
+        res, out = self.run_judge("wrong", [self.RIGHT[0].replace("\\texttt{", "{", 1),
+                                            self.RIGHT[1].replace("f(x)", "f(y)", 1), self.RIGHT[2]])
+        self.assertGreaterEqual(res["glyph"] + res["a_unpaired"], 1, "y for x")
+        self.assertGreaterEqual(res["style"], 8, "define(f,5) in a Times line read as roman")
+
+    def test_a_character_the_own_face_lacks_is_set_in_the_pages_tex_face(self):
+        """lib:53c1befd6df2 p231: its Courier Std subset has no =, and the reading's = between two \\texttt in a line
+        set in it was dropped by TeX, the page's = unpaired in every column"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-lacks-") as d:
+            with open(os.path.join(d, "Oabc-Mono.afm"), "w") as fh:
+                fh.write("StartCharMetrics 3\nC 116 ; WX 600 ; N t ; B 0 0 1 1 ;\nC 49 ; WX 600 ; N one ; B 0 0 1 1 ;\n"
+                         "C 40 ; WX 600 ; N parenleft ; B 0 0 1 1 ;\nEndCharMetrics\n")
+            pre = ("\\pdfmapline{+Oabc-Mono Oabc-Mono \" T1Encoding ReEncodeFont \" <ec.enc <%s.pfb}\n"
+                   "\\DeclareFontShape{T1}{%s}{m}{n}{<-> Oabc-Mono}{}" % (os.path.join(d, "Oabc-Mono"), ownfont.MONO))
+            line = "\\texttt{t1(}=\\texttt{t} and $a=b$"
+            self.assertEqual(ownfont.lacks(pre, ownfont.MONO, line), "=adn", "plain text only, not the maths")
+            self.assertEqual(ownfont.lacks(pre, ownfont.MONO, "\\texttt{t1(}"), "")
+            self.assertEqual(ownfont.lacks(pre, "nofamily", line), "", "a face not of the preamble")
+            self.assertEqual(ownfont.stand_in(line, "="), "\\texttt{t1(}{\\rmfamily =}\\texttt{t} and $a=b$")
+            self.assertEqual(ownfont.stand_in("{\\fontsize{4.5}{5}\\selectfont x}", "45."),
+                             "{\\fontsize{4.5}{5}\\selectfont x}", "a command's arguments are no text")
+
+    def test_a_whole_typewriter_line_read_as_plain_text_is_the_pages_typewriter(self):
+        # JudgeOwnFonts' rule (coordinator, 2026-12-01), now on a page whose text face is TeX's own too
+        res, out = self.run_judge("plain", [self.RIGHT[0], self.RIGHT[1].replace("\\texttt{", "{", 1), self.RIGHT[2]])
+        self.assertEqual(res["glyph"] + res["style"], 0, self.findings(out))
+
+
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS + ("xelatex",)), "needs " + ", ".join(TOOLS + ("xelatex",)))
 class OperatorNamesInTheTextFace(unittest.TestCase):
     """a unicode-math page sets \\ln and \\sin in its text face at the text size, its maths at the maths font's
@@ -7387,6 +7479,25 @@ class JudgeOwnFonts(unittest.TestCase):
         right, _ = self.run_judge("plain", [self.BODY, self.BODY, self.CODE])
         res, _ = self.run_judge("sf", ["\\textsf{" + self.BODY + "}", self.BODY, self.CODE])
         self.assertGreater(res["glyph"] + res["style"], right["glyph"] + right["style"] + 20)
+
+    @unittest.skipUnless(shutil.which("fontforge"), "fontforge")
+    def test_tabular_figures_stand_for_the_digits_a_subset_lacks(self):
+        # held-out fncom-16-1078150 p3: a CFF subset of MuseoSans-500 holds zero.tnum ... only, no character map
+        with tempfile.TemporaryDirectory(prefix="test-judge-tnum-") as d:
+            src = os.path.join(d, "src.sfd")
+            subprocess.run(["fontforge", "-quiet", "-lang=py", "-c",
+                            "import fontforge, sys\nf = fontforge.font()\n"
+                            "for n in ('zero.tnum', 'one.tnum', 'two', 'two.tnum', 'a.sc'):\n"
+                            "    g = f.createChar(-1, n); p = g.glyphPen(); p.moveTo((0, 0)); p.lineTo((100, 0)); "
+                            "p.lineTo((100, 100)); p.closePath(); g.width = 500\n"
+                            "f.save(sys.argv[1])\n", src], capture_output=True, check=True)
+            out = os.path.join(d, "x.pfb")
+            subprocess.run(["fontforge", "-quiet", "-lang=py", "-c", ownfont.FONTFORGE, src, out, "X", "", ""],
+                           capture_output=True, check=True)
+            with open(os.path.join(d, "x.afm"), encoding="latin-1") as fh:
+                names = set(re.findall(r"^C\b.*?\bN (\S+) ;", fh.read(), re.M))
+        self.assertLessEqual({"zero", "one", "two", "two.tnum", "a.sc"}, names, "a base it has stays its own; a.sc stays")
+        self.assertNotIn("zero.tnum", names)
 
     def test_f_ligatures_are_written_where_the_program_has_them(self):
         # a PDF's program has no ligature table: pdflatex set f and i apart where the page prints fi (board

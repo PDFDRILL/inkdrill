@@ -540,9 +540,11 @@ def style(font: str) -> str:
     if mt:
         return "x" + ("b" if re.match(r"[bh]", mt.group(2)) else "") + ("i" if mt.group(1) == "mi" else "")
     return (("x" if re.search(r"eurm|eusm|eufm|euex|cmmi|cmsy|cmex|msbm|msam|lmmath|lm(?:mi|sy|ex)\d", f) else "")
-            + ("m" if re.search(r"mono|monl|courier|cmtt|inconsolata|typewriter|tt\d|^t1?xb?tt$|^txb?tt$", f) else "")
-            + ("b" if re.search(r"bold|medi|bx|black|semibold|demi|^t1?xbtt$", f) else "")
-            + ("i" if re.search(r"ital|obli|ti\d|(?<!de)mi\d|slant|it$|^cm(?:bx)?sl|^cmss(?:bxo|i)\d", f) else "")   # Demi3: no mi3; CMSL, CMBXSL, CMSLTT, CMSSI, CMSSBXO slanted
+            # Elsevier's AdvTT<hash> names (pomp_2024 p13): no typewriter in "AdvTT74b11a14", and a face by its .I/.B
+            + ("m" if re.search(r"mono|monl|courier|cmtt|inconsolata|typewriter|(?<!adv)tt\d|^t1?xb?tt$|^txb?tt$", f) else "")
+            + ("b" if re.search(r"bold|medi|bx|black|semibold|demi|^t1?xbtt$|^advtt\w+\.b(?:i)?$", f) else "")
+            + ("i" if re.search(r"ital|obli|ti\d|(?<!de)mi\d|slant|it$|^cm(?:bx)?sl|^cmss(?:bxo|i)\d|^advtt\w+\.b?i$", f)
+               else "")   # Demi3: no mi3; CMSL, CMBXSL, CMSLTT, CMSSI, CMSSBXO slanted
             + ("c" if re.search(r"smallca|small-caps|csc\d", f) else ""))
 
 
@@ -6203,6 +6205,9 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                                      if not re.search(MATHFONT + r"|Symbol|Dingbat", f.split("+")[-1])).most_common(1)
             if of and of[0][0] is not None:
                 lf = None if of[0][0] == ownfont.FAMILY else of[0][0]
+                # a character the face cannot draw, TeX would drop: it is set in the page's TeX face (`ownfont.lacks`)
+                miss = ownfont.lacks(pre, of[0][0], t)
+                t = ownfont.stand_in(t, miss) if miss else t
         t = t if ln.get("type") in ("math", "equation", "code") else unligature(t, fp)
         # a further own family (inkown2, ...) stands for the default of its kind, \\sfdefault for a sans: a reading's
         # \\textsf on an Arial line stays in Arial (DE102006022948B4 p1: bold headings in \\textsf fell to

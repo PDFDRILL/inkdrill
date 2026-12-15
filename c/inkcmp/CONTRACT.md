@@ -627,6 +627,23 @@ thin-stroke miss, and an expected-failure test holds it open.
     class. fncom p3: [ ] were 20 glyph findings in each column, the maths commas (cmmi's) 34 style findings. \left[ is as
     before (MathPix's L73 there: still a finding, the print has plain brackets). A wrong mark (; for , or ( for [) stays a
     glyph finding, a lost comma an unpaired glyph.
+  - **changed 2026-12-15 (coordinator, 2c): a typewriter face TeX has no copy of (Adobe's Courier Std, Monotype's
+    Courier New) is set from the page's own program, also where the page's text face is TeX's own.** Courier
+    itself (base 14) is URW's Nimbus Mono's twin and stays. Held-out lib:53c1befd6df2 p231: ours' 60 glyph findings of
+    the same character (Courier Std against Nimbus Mono) -> 0, so the pair is measured, not left undecided.
+    lib:4305baa96701 p178: ours' \\texttt in Courier New, 143 style findings against Nimbus Mono -> 0. A whole line in
+    the page's own typewriter takes it whether the reading wrote \\texttt or not (JudgeOwnFonts, coordinator
+    2026-12-01), so MathPix's code lines on lib:53c1befd6df2 p231, read as plain text, are no longer 219 style
+    findings; an inline \\texttt lost in a Times line is still one, and a wrong letter stays a finding.
+    A character of a line's plain text that the line's own face has no glyph for is set in the page's TeX face
+    rather than dropped by TeX (lib:53c1befd6df2 p231: its Courier Std subset has no =, 8 page glyphs had gone
+    unpaired in each column); and a subset's figure variants (zero.tnum, one.osf, ...) stand for the digits it has no
+    plain glyph for (fncom-16-1078150 p3, MuseoSans-500: 20 digits unpaired in each column -> 0). A small cap a.sc
+    does not stand for a. A page's own typewriter is used alone (its text face TeX's) only where TeX has no copy:
+    Inconsolata counts as TeX's (zi4, set by the judge), so a Times page's Inconsolata URL stays in zi4.
+    With it, Elsevier's hashed names are read as they are: AdvTT74b11a14.I is italic, not a typewriter ("tt7" in the
+    hash), so pomp_2024 p13's italic table head read plain is a style finding (ours 59 -> 194, MathPix 11 -> 139);
+    its italic program had been taken as the page's typewriter and set those lines, which excused them.
   - **changed 2026-12-15 (coordinator, the board's face-only formulas): a page that prints most of its lowercase
     Greek in upright Symbol has \\alpha ... \\omega set in Symbol** (psnfss's U/psy; \\phi its phi1, \\varphi its phi,
     \\epsilon stays the maths font's). Held-out lib:382635c9325b p3: α, δ, θ in StandardSymL against CMMI's italic,
