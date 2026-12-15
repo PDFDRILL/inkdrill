@@ -627,6 +627,12 @@ thin-stroke miss, and an expected-failure test holds it open.
     class. fncom p3: [ ] were 20 glyph findings in each column, the maths commas (cmmi's) 34 style findings. \left[ is as
     before (MathPix's L73 there: still a finding, the print has plain brackets). A wrong mark (; for , or ( for [) stays a
     glyph finding, a lost comma an unpaired glyph.
+  - **changed 2026-12-15 (coordinator, optical size): a text line in a Computer Modern design the page prints at a
+    size where LaTeX would take another design (CMR12 at 7.06 pt, CMSS17 at 8.39: a figure set in CM and scaled) is
+    set in the page's design, scaled; its \\textsf (\\textrm, \\texttt) stays in it.** OT1 sets the CM font itself, T1
+    its EC twin. Formula lines are not changed. Held-out lib:5eaca668d00e p12, ours: 364 glyph findings -> 165 (CMR12
+    114 -> 41, CMSS17 159 -> 42, CMSS12 52 -> 43); what remains is ours' misread legend ("3-T r - eg Cliffor ulard")
+    and formula lines. MathPix's column there is unchanged (14).
   - **changed 2026-12-15 (coordinator, 2c): a typewriter face TeX has no copy of (Adobe's Courier Std, Monotype's
     Courier New) is set from the page's own program, also where the page's text face is TeX's own.** Courier
     itself (base 14) is URW's Nimbus Mono's twin and stays. Held-out lib:53c1befd6df2 p231: ours' 60 glyph findings of

@@ -498,6 +498,48 @@ def line_family(fonts, fam: str, letters=None) -> str | None:
     return top if top is not None and top != NFSS.get(fam) else None
 
 
+#: Computer Modern's text designs by the PDF font's name: CMR12 is cmr at its 12 pt design, CMSS17 cmss at 17.28
+CM_DESIGN = re.compile(r"^CM(R|SS|TT|BX|TI|SL|SSBX|SSI|SSDC|BXTI)(5|6|7|8|9|10|12|17)$")
+#: their T1 twins (EC, the judge's T1): CMR -> ecrm, CMSSBX -> ecsx
+EC_SHAPE = {"R": "rm", "SS": "ss", "TT": "tt", "BX": "bx", "TI": "ti", "SL": "sl", "SSBX": "sx", "SSI": "si",
+            "SSDC": "ss", "BXTI": "bi"}
+#: the design sizes T1's fd (fix-cm, cm-super) takes a design from: the largest at or under the size
+EC_SIZES = (5, 6, 7, 8, 9, 10, 10.95, 12, 14.4, 17.28, 20.74, 24.88, 29.86, 35.83)
+
+
+def cm_scaled(glyphs: list, pt: float) -> str | None:
+    """the EC font (ecrm1200) to set a line in where most of its text glyphs are in one Computer Modern design that
+    the page prints at another size than LaTeX takes it at: a figure set in CMR12 and scaled to 7.06 pt (held-out
+    lib:5eaca668d00e p12: its labels in CMR12, CMSS17, CMSS12 at 6-8 pt, set in the 7 and 8 pt designs, 114 + 211 glyph
+    findings of ours, the same characters). `pt`: the size the line is set at. None where the fd's own choice is the
+    page's design, as on a page set at its designs' sizes"""
+    n = collections.Counter(PREFIX.sub("", g[7].split("+")[-1]) for g in glyphs
+                            if g[0].strip() and not re.search(MATHFONT, g[7]))
+    if not n:
+        return None
+    m = CM_DESIGN.match(n.most_common(1)[0][0])
+    if not m:
+        return None
+    d = 17.28 if m[2] == "17" else float(m[2])
+    takes = max((x for x in EC_SIZES if x <= pt + 1e-6), default=EC_SIZES[0])
+    if abs(takes - d) < 0.01:
+        return None
+    return "cm%s%s" % (m[1].lower(), m[2])
+
+
+def scaled_preamble(fonts) -> str:
+    """a family `inkscaled<font>` per `cm_scaled` font, every size its design: OT1 the CM font itself, T1 its EC twin
+    (a Times page sets its lines' CM in OT1: declared in T1 only, cmss17 fell to cmr8)"""
+    out = []
+    for f in sorted(fonts):
+        m = re.fullmatch(r"cm([a-z]+?)(\d+)", f)
+        d = 17.28 if m[2] == "17" else float(m[2])
+        ec = "ec%s%04d" % (EC_SHAPE[m[1].upper()], round(d * 100))
+        out.append("".join("\\DeclareFontFamily{%s}{inkscaled%s}{}\\DeclareFontShape{%s}{inkscaled%s}{m}{n}{<-> %s}{}"
+                           % (e, f, e, f, x) for e, x in (("OT1", f), ("T1", ec))))
+    return "".join(out)
+
+
 def line_voters(glyphs, formula: bool) -> tuple:
     """`line_family`'s two arguments for a line's glyphs: every glyph's font, and in a formula line its letters'"""
     return [g[7] for g in glyphs], ([g[7] for g in glyphs if g[0].isalpha()] if formula else None)
@@ -6195,7 +6237,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         lpairs.append(f_pairs([ac[ci] for ci in near if inside(ac[ci], b) and not re.search(MATHFONT, ac[ci][7])]))
     set_by = "pdflatex"
     own_group = {v: ownfont.group(k) for k, v in own_fams.items()}    # inkown2 -> FormataOTF
-    texts, ops, plain = [], set(), {}
+    texts, ops, plain, scaled = [], set(), {}, set()
     for ln, fs, fp, fl, cs, sz in zip(lv, lfams, lpairs, lletters, lglyphs, sizes):
         t, lf = line_tex(ln), line_family(fs, fam, fl)
         if ln.get("type") in ("math", "equation"):
@@ -6209,11 +6251,17 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 miss = ownfont.lacks(pre, of[0][0], t)
                 t = ownfont.stand_in(t, miss) if miss else t
         t = t if ln.get("type") in ("math", "equation", "code") else unligature(t, fp)
+        sc = cm_scaled(cs, set_size(sz)) if lf in (None, "cmr", "cmss", "cmtt") and not is_formula(ln) else None
+        if sc:                                       # a design LaTeX would not take at this size (`cm_scaled`)
+            scaled.add(sc)
+            lf = "inkscaled" + sc
         # a further own family (inkown2, ...) stands for the default of its kind, \\sfdefault for a sans: a reading's
         # \\textsf on an Arial line stays in Arial (DE102006022948B4 p1: bold headings in \\textsf fell to
         # ArialUnicodeMS, which has no bold, and so to the stand-in's), and a \\textrm there still meets the stand-in
         own2 = lf is not None and lf.startswith(ownfont.FAMILY) and lf != ownfont.MONO
         dflt = ("sfdefault" if ownfont.is_sans(own_group.get(lf, "")) else "rmdefault") if own2 else "sfdefault"
+        if sc:                                       # its \\textsf (\\textrm, \\texttt) stays in the scaled design
+            own2, dflt = True, {"s": "sfdefault", "t": "ttdefault"}.get(sc[2], "rmdefault")   # cm[s]s17, cm[t]t12
         texts.append(t if lf is None else "{%s\\fontfamily{%s}\\selectfont %s}"
                      % ("\\renewcommand{\\%s}{%s}" % (dflt, lf) if lf in SANS_NFSS or own2 else "", lf, t))
         ofam, what = own_maths(cs, own_fams) if own_fams and is_formula(ln) else (None, ())
@@ -6221,6 +6269,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
             ops.add(ofam)
             plain[len(texts) - 1] = texts[-1]
             texts[-1] = "{%s%s}" % (own_maths_tex(ofam, what), texts[-1])
+    if scaled:
+        pre = (pre + "\n" if pre else "") + scaled_preamble(scaled)
     pre_plain = pre
     if ops:
         pre = (pre + "\n" if pre else "") + own_maths_pre(ops, pre or "")

@@ -7024,6 +7024,65 @@ class UprightSymbolGreek(unittest.TestCase):
 
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS + ("fontforge", "afm2tfm", "kpsewhich")),
                      "needs " + ", ".join(TOOLS + ("fontforge", "afm2tfm", "kpsewhich")))
+class ScaledComputerModern(unittest.TestCase):
+    """a figure set in Computer Modern and scaled: CMR12 at 7.06 pt, CMSS17 at 8.39 (held-out lib:5eaca668d00e p12,
+    a Times page). LaTeX takes the 7 and 8 pt designs at those sizes, another shape for every glyph: each line is set
+    in the page's design, scaled (`cm_scaled`), its \\textsf too"""
+    RIGHT = ["The labels below are set in a figure $x^{2}$ here, and the body of the page is in Times Roman,",
+             "as in the paper whose figure was scaled down and placed between two paragraphs of its text.",
+             "{\\font\\x=cmr12 at 7.06pt \\x 25 50 75 100 125 150}",
+             "{\\font\\x=cmss17 at 8.39pt \\x Number of nodes and edges}"]
+    READ = ["The labels below are set in a figure $x^{2}$ here, and the body of the page is in Times Roman,",
+            "as in the paper whose figure was scaled down and placed between two paragraphs of its text.",
+            "25 50 75 100 125 150",
+            "\\textsf{Number of nodes and edges}"]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix="test-judge-cmscaled-")
+        d = cls.tmp.name
+        with open(os.path.join(d, "page.tex"), "w") as fh:
+            fh.write("\\documentclass[10pt]{article}\\usepackage[margin=2.5cm]{geometry}\\usepackage{times}\\pagestyle{empty}"
+                     "\\begin{document}\\noindent " + "\\par\\noindent ".join(cls.RIGHT) + "\\end{document}\n")
+        subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                       capture_output=True, check=True)
+        cls.pdf = os.path.join(d, "page.pdf")
+        x = subprocess.run(["pdftotext", "-bbox-layout", cls.pdf, "-"], capture_output=True, text=True, check=True).stdout
+        cls.boxes = [tuple(float(v) for v in m) for m in LINE_BOX.findall(x)]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    run_judge = lambda self, name, texts: JudgeSetterTrueType.run_judge(self, name, texts)
+
+    def findings(self, out):
+        return [ln.split()[2:4] + ln.split()[11:12] for ln in out.splitlines() if ln.startswith("G ") and ln.split()[-1] != "-"]
+
+    def test_the_fixture_is_the_pages_kind(self):
+        self.assertEqual(len(self.boxes), 4)
+        self.assertEqual(judge.font_preamble(self.pdf, 1)[0], "times")
+
+    def test_a_right_reading_has_no_finding(self):
+        res, out = self.run_judge("right", self.READ)
+        self.assertEqual(res["glyph"] + res["style"] + res["a_unpaired"] + res["b_unpaired"], 0, self.findings(out))
+        self.assertGreaterEqual(sum(1 for ln in out.splitlines() if ln.startswith("G ") and " CMSS17 " in ln), 20)
+
+    def test_a_wrong_character_stays_a_finding(self):
+        res, out = self.run_judge("wrong", self.READ[:2] + [self.READ[2].replace("75", "76"), self.READ[3]])
+        self.assertGreaterEqual(res["glyph"], 1, "76 for 75")
+
+    def test_the_fd_choice_stands_at_a_designs_own_size(self):
+        g = lambda f: ("a", 0, 0, 0, 0, 0, 0, f, 7)
+        self.assertEqual(judge.cm_scaled([g("ABCDEF+CMR12")] * 3, 7.0), "cmr12")
+        self.assertEqual(judge.cm_scaled([g("CMSS17")], 8.42), "cmss17")
+        self.assertIsNone(judge.cm_scaled([g("CMR12")], 12.0))
+        self.assertIsNone(judge.cm_scaled([g("CMR12")], 13.0), "the fd's own 12 pt design")
+        self.assertIsNone(judge.cm_scaled([g("CMR17")], 20.0))
+        self.assertIsNone(judge.cm_scaled([g("CMR10")], 10.0))
+        self.assertIsNone(judge.cm_scaled([g("NimbusRomNo9L-Regu")], 7.0))
+
+
 class TypewriterInThePagesOwnProgram(unittest.TestCase):
     """a typewriter face TeX has no copy of is set from the page's own program even where the text face is TeX's
     (held-out lib:53c1befd6df2 p231: Times with Adobe's Courier Std, set in Nimbus Mono, ours 60 glyph findings of the
