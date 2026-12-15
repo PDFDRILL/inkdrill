@@ -627,6 +627,12 @@ thin-stroke miss, and an expected-failure test holds it open.
     class. fncom p3: [ ] were 20 glyph findings in each column, the maths commas (cmmi's) 34 style findings. \left[ is as
     before (MathPix's L73 there: still a finding, the print has plain brackets). A wrong mark (; for , or ( for [) stays a
     glyph finding, a lost comma an unpaired glyph.
+  - **changed 2026-12-15 (coordinator, the board's face-only formulas): a page that prints most of its lowercase
+    Greek in upright Symbol has \\alpha ... \\omega set in Symbol** (psnfss's U/psy; \\phi its phi1, \\varphi its phi,
+    \\epsilon stays the maths font's). Held-out lib:382635c9325b p3: α, δ, θ in StandardSymL against CMMI's italic,
+    a glyph finding in every column (ours 31 -> 6, MathPix 38 -> 13). Upright is read from the drawing, the text
+    matrix times the page's: lib:2ffb2566c9f4 p78 slants Symbol by 0.22 and keeps CMMI's. A Latin letter or another
+    Greek letter stays a finding.
   - **changed 2026-12-15 (coordinator, the board's face-only formulas): \\mathscr in a script face TeX has no copy
     of is set from the page's own program, at the scale the page draws it** (`own_script`). Held-out
     lib:45f88c7592a6 p159: Harman-Script at 0.8 of the text size; MathPix's right \\mathscr{D} was a glyph finding

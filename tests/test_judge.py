@@ -6951,6 +6951,67 @@ class ScriptLettersInThePagesOwnFace(unittest.TestCase):
         self.assertIn(["D", "O"], got, "a script O for the script D")
 
 
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+class UprightSymbolGreek(unittest.TestCase):
+    """a page that prints its lowercase Greek in upright Symbol has its \\alpha set there, not in CMMI's italic (held-out
+    lib:382635c9325b p3: α, δ, θ in StandardSymL, every one a glyph finding in every column); a page that slants
+    Symbol by a matrix keeps CMMI's (lib:2ffb2566c9f4 p78: a shear of 0.22). upgreek's Symbol option, as an author
+    sets it; the slanted page shears the same glyphs by the page matrix"""
+    RIGHT = ["The angle $\\alpha + x$ grows with the time here,", "and the phase $\\theta = 2y$ is constant for all rings."]
+    SLANT = "\\pdfsave\\pdfsetmatrix{1 0 0.22 1}\\hbox{$%s$}\\pdfrestore"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix="test-judge-symgreek-")
+        cls.pdf, cls.boxes = {}, {}
+        for v in ("up", "slant"):
+            a, t = ("\\upalpha", "\\uptheta") if v == "up" else (cls.SLANT % "\\upalpha", cls.SLANT % "\\uptheta")
+            d = os.path.join(cls.tmp.name, v)
+            os.makedirs(d)
+            with open(os.path.join(d, "page.tex"), "w") as fh:
+                fh.write("\\documentclass[10pt]{article}\\usepackage[margin=2.5cm]{geometry}\\usepackage{times}"
+                         "\\usepackage[Symbol]{upgreek}\\pagestyle{empty}\\begin{document}\\noindent The angle $%s + x$ "
+                         "grows with the time here,\\par\\noindent and the phase $%s = 2y$ is constant for all rings."
+                         "\\end{document}\n" % (a, t))
+            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                           capture_output=True, check=True)
+            cls.pdf[v] = os.path.join(d, "page.pdf")
+            x = subprocess.run(["pdftotext", "-bbox-layout", cls.pdf[v], "-"], capture_output=True, text=True,
+                               check=True).stdout
+            cls.boxes[v] = [tuple(float(z) for z in m) for m in LINE_BOX.findall(x)]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def run_judge(self, name, texts):
+        self.pdf, self.boxes = UprightSymbolGreek.pdf["up"], UprightSymbolGreek.boxes["up"]
+        return JudgeSetterTrueType.run_judge(self, name, texts)
+
+    def findings(self, out):
+        return [ln.split()[2:4] for ln in out.splitlines() if ln.startswith("G ") and ln.split()[-1] != "-"]
+
+    def test_the_fixtures(self):
+        self.assertEqual([len(self.boxes[v]) for v in ("up", "slant")], [2, 2])
+        self.assertTrue(judge.symbol_unslanted(self.pdf["up"], 1))
+        self.assertFalse(judge.symbol_unslanted(self.pdf["slant"], 1), "slanted by the page matrix")
+
+    def test_upright_symbol_sets_the_greek_and_slanted_does_not(self):
+        self.assertIn("inkgreekup", judge.font_preamble(self.pdf["up"], 1)[1])
+        self.assertNotIn("inkgreekup", judge.font_preamble(self.pdf["slant"], 1)[1])
+
+    def test_a_right_reading_has_no_finding(self):
+        res, out = self.run_judge("right", self.RIGHT)
+        self.assertEqual(res["glyph"], 0, self.findings(out))
+
+    def test_a_latin_letter_and_another_greek_letter_stay_findings(self):
+        res, out = self.run_judge("wrong", [self.RIGHT[0].replace("\\alpha", "a"),
+                                            self.RIGHT[1].replace("\\theta", "\\vartheta")])
+        got = self.findings(out)
+        self.assertIn(["&#x3b1;", "a"], got)
+        self.assertIn(["&#x3b8;", "&#x3d1;"], got)
+
+
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS + ("xelatex",)), "needs " + ", ".join(TOOLS + ("xelatex",)))
 class OperatorNamesInTheTextFace(unittest.TestCase):
     """a unicode-math page sets \\ln and \\sin in its text face at the text size, its maths at the maths font's

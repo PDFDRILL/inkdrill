@@ -1598,12 +1598,56 @@ def script_preamble(names) -> list:
     return []
 
 
-def greek_preamble(kinds: dict, pre: list) -> list:
+#: Symbol's slot of each lowercase Greek letter TeX names (psnfss's U/psy): \\phi is its phi1, \\varphi its phi,
+#: \\varepsilon its epsilon; \\epsilon (lunate) Symbol has not, and it stays the maths font's
+SYMBOL_GREEK = {"alpha": "a", "beta": "b", "gamma": "g", "delta": "d", "varepsilon": "e", "zeta": "z", "eta": "h",
+                "theta": "q", "vartheta": "J", "iota": "i", "kappa": "k", "lambda": "l", "mu": "m", "nu": "n",
+                "xi": "x", "pi": "p", "varpi": "v", "rho": "r", "sigma": "s", "varsigma": "V", "tau": "t",
+                "upsilon": "u", "phi": "j", "varphi": "f", "chi": "c", "psi": "y", "omega": "w"}
+#: a Symbol font as a page names it upright; mathptmx's slanted lowercase is psyro, pdfTeX's "StandardSymL-Slant_167"
+SYMBOL_UPRIGHT = r"^(?:Symbol|StandardSymL|SymbolMT|Symbol-Regular)$"
+
+
+def symbol_greek() -> str:
+    """the lowercase Greek letters as upright Symbol's"""
+    return "\n".join(["\\DeclareSymbolFont{inkgreekup}{U}{psy}{m}{n}"]
+                     + ["\\DeclareMathSymbol{\\%s}{\\mathord}{inkgreekup}{`%s}" % (n, c) for n, c in SYMBOL_GREEK.items()])
+
+
+def symbol_unslanted(pdf: str, page: int) -> bool:
+    """more than half of the page's lowercase Greek in a Symbol font is drawn with no shear: a producer slants Symbol by
+    its text matrix (held-out lib:2ffb2566c9f4 p78: Symbol's θ and ς at a shear of 0.22, italic as CMMI's are, beside
+    a SymbolItalic) and the name says nothing of it"""
+    t = tool.run(["mutool", "trace", pdf, str(page)], capture_output=True, text=True).stdout
+    up = slant = 0
+    for blk in re.finditer(r'<fill_text[^>]*transform="([^"]+)"[^>]*>(.*?)</fill_text>', t, re.S):
+        a2, b2, c2, d2 = (float(x) for x in blk[1].split()[:4])
+        for m in re.finditer(r'<span font="([^"]+)"[^>]*trm="([^"]+)"[^>]*>(.*?)</span>', blk[2], re.S):
+            if not re.match(SYMBOL_UPRIGHT, PREFIX.sub("", m[1].split("+")[-1])):
+                continue
+            a1, b1, c1, d1 = (float(x) for x in m[2].split())
+            c, d = c1 * a2 + d1 * c2, c1 * b2 + d1 * d2    # the text matrix, then the page's: either may slant
+            n = len(re.findall(r'unicode="[\u03b1-\u03c9\u03d1\u03d5\u03d6]"', m[3]))
+            if abs(c) < 0.05 * abs(d):
+                up += n
+            else:
+                slant += n
+    return up > slant
+
+
+def greek_preamble(kinds: dict, pre: list, unslanted=lambda: True) -> list:
     """[cm_greek(..)] where the preamble takes mathptmx and CMMI draws the page's Greek (`kinds`: glyph count per
-    (font, kind), G a Greek letter or \\partial); [] otherwise"""
+    (font, kind), G a Greek letter or \\partial); [symbol_greek()] where upright Symbol draws more than half of the
+    page's lowercase Greek (held-out lib:382635c9325b p3: α, δ, θ in StandardSymL beside CMMI10 letters, every one a
+    glyph finding against CMMI's italic in every column) and `unslanted()` says the page draws it upright; []
+    otherwise"""
     cmmi = {PREFIX.sub("", f) for (f, k), n in kinds.items() if n and re.match(r"CMMI\d", PREFIX.sub("", f))}
     if MATHPTMX in pre and any(n for (f, k), n in kinds.items() if k == "G" and re.match(r"CMMI\d", PREFIX.sub("", f))):
         return [cm_greek(all(re.match(r"CMMI10", f) for f in cmmi))]
+    greek = sum(n for (f, k), n in kinds.items() if k == "G")
+    up = sum(n for (f, k), n in kinds.items() if k == "G" and re.match(SYMBOL_UPRIGHT, PREFIX.sub("", f)))
+    if greek and 2 * up > greek and unslanted():
+        return [symbol_greek()]
     return []
 
 
@@ -1728,7 +1772,7 @@ def font_preamble(pdf: str, page: int, standin: bool = False) -> tuple[str, str]
     if fam == "palatino" and mathpazo_page(kinds) and MATHPAZO not in pre:   # in MATHFAM's place: before MnSymbol,
         mn = [j for j, x in enumerate(pre) if x == r"\usepackage{MnSymbol}"]   # whose symbols it would replace
         pre.insert(mn[0] if mn else len(pre), MATHPAZO)
-    pre += greek_preamble(kinds, pre)
+    pre += greek_preamble(kinds, pre, lambda: symbol_unslanted(pdf, page))
     pre += script_preamble(glyphs)
     if any(re.match(r"(?:LinLibertineI|LibertineMathMI)\d*$", n) for n in glyphs):
         pre = [x for x in pre if x != r"\usepackage{newtxmath}"] + [NEWTX_LIBERTINE]
