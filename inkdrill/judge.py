@@ -2429,6 +2429,11 @@ def expanded(ma, mb):
 #: a faked small capital (0.6-0.85 of the size) is outside it, and stays the reading's to state
 SIZE_STEP = 0.10
 SIZE_MIN = 0.02
+#: and in a face TeX cannot set, whose stand-in's sizes are not the page's: the spread of the gate pages' text pairs
+#: (43 pages, ours, 2026-12-15) has no glyph finding at 0.5-1 % and one at 1-2 % beside 3481 right pairs of its page
+#: in a stand-in (lib:1d64dbbf9e45 p4, TimesNewRoman,Bold H at 9.86 pt set 9.96); in a face TeX has (CMR12 at 7.06
+#: pt, lib:5eaca668d00e p12) a 1.3 % step is the reading's design size and stays
+SIZE_MIN_STANDIN = 0.005
 #: a whole word the page prints larger than its line may be this many times larger (`whole_words`): a table row's
 #: numbers at 20.2 pt beside words at 15 (lib:a66626da9d06 p197)
 SIZE_UP = 1.5
@@ -2453,16 +2458,18 @@ def whole_words(cs: list) -> set:
     return out
 
 
-def resized(za: float, zb: float, body: float, word: bool = False) -> bool:
+def resized(za: float, zb: float, body: float, word: bool = False, standin: bool = False) -> bool:
     """whether a pair on a TEXT line is compared at the page glyph's size `za`: the rendered glyph is at the size the
     judge set its line at (`body`, the commonest rendered size: the reading stated no other), and the page glyph a
     size step from it, as no reading line can say (lib:69bc5c71b881 p16 L90: the folio "16" at 8.5 pt in a footer at
     8 pt, its 6 a glyph finding at solid 119 in the page's own CircularStd-Bold). Never the size alone: a pair at a
     script's size still differs. `word`: the page glyph's whole word is of its size, on one baseline: then it may be
-    up to SIZE_UP times larger, never smaller by more than a step (small capitals the reading lost)"""
+    up to SIZE_UP times larger, never smaller by more than a step (small capitals the reading lost). `standin`: the page
+    glyph's face is one TeX cannot set, and a step from SIZE_MIN_STANDIN counts"""
     if not za or not zb or abs(zb / body - 1) > 0.005:
         return False
-    return SIZE_MIN < abs(za / zb - 1) <= SIZE_STEP or (word and 1 + SIZE_MIN < za / zb <= SIZE_UP)
+    lo = SIZE_MIN_STANDIN if standin else SIZE_MIN
+    return lo < abs(za / zb - 1) <= SIZE_STEP or (word and 1 + lo < za / zb <= SIZE_UP)
 
 
 def glyph_flag(solid: int, holes: tuple | None, t: str, tb: str, strict: bool = False, piece: int = 0) -> bool:
@@ -2680,7 +2687,7 @@ def glyph_scores(side_a: tuple, side_b, spec_b, bpdf: str, ac: list, work: list,
                     mb = turned(mb[:2], u) + turned(mb[2:], u)
             mb = expanded(sa[2], mb) if sa is not None and not u else mb   # the page line's font expansion
             word = id(pa) in words and not re.search(MATHFONT, pbb[7])     # of a text line with maths, its text only
-            if mb and (word or not formula) and body and resized(pa[8], pbb[8], body, word):
+            if mb and (word or not formula) and body and resized(pa[8], pbb[8], body, word, unsettable(pa[7])):
                 r = pa[8] / pbb[8]                  # a text size step inside the line: set at the page glyph's
                 mb = tuple(v * r for v in mb)
                 res["resized"] += 1

@@ -2114,6 +2114,16 @@ class TextSizeStep(unittest.TestCase):
         self.assertFalse(judge.resized(8.5, 7.0, 8.0))          # the reading set this glyph at a size of its own
         self.assertFalse(judge.resized(8.5, 0.0, 8.0))
 
+    def test_a_stand_in_face_takes_a_smaller_step(self):
+        """lib:1d64dbbf9e45 p4: a TimesNewRoman,Bold H at 9.86 pt, set at 9.96 in the stand-in, a glyph finding 1 % off
+        beside 3481 right pairs of its page; in a face TeX has, a 1.3 % step stays the reading's (lib:5eaca668d00e p12,
+        CMR12 at 7.06 pt). 12 % stays a finding in either"""
+        self.assertTrue(judge.resized(9.859, 9.963, 9.963, standin=True))
+        self.assertFalse(judge.resized(9.859, 9.963, 9.963))
+        self.assertFalse(judge.resized(7.064, 6.974, 6.974))
+        self.assertFalse(judge.resized(9.94, 9.963, 9.963, standin=True), "a rounding")
+        self.assertFalse(judge.resized(11.16, 9.963, 9.963, standin=True), "12 %: the reading's size")
+
     def test_a_whole_word_may_be_larger(self):
         self.assertTrue(judge.resized(20.24, 14.99, 14.99, True))      # lib:a66626da9d06 p197's numbers
         self.assertFalse(judge.resized(20.24, 14.99, 14.99))            # letters of a word of two sizes

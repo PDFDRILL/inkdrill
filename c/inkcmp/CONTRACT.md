@@ -627,6 +627,11 @@ thin-stroke miss, and an expected-failure test holds it open.
     class. fncom p3: [ ] were 20 glyph findings in each column, the maths commas (cmmi's) 34 style findings. \left[ is as
     before (MathPix's L73 there: still a finding, the print has plain brackets). A wrong mark (; for , or ( for [) stays a
     glyph finding, a lost comma an unpaired glyph.
+  - **changed 2026-12-15 (coordinator, size rule): in a face TeX cannot set, a text glyph from 0.5 % off its line's size
+    is compared at its own size** (SIZE_MIN_STANDIN; 2 % elsewhere, SIZE_MIN). Measured first, over the gate's 43 pages
+    (ours): text pairs 0.5-1 % off have no glyph finding, 1-2 % off one in a stand-in (lib:1d64dbbf9e45 p4,
+    TimesNewRoman,Bold H at 9.86 pt set 9.96, beside 3481 right pairs) and 74 on one line in CMR12 at 7.06 pt
+    (lib:5eaca668d00e p12), whose step is the reading's design size and stays. 12 % stays a finding.
   - **changed 2026-12-15 (coordinator, pdfdrill-85's faces): a page's bold faces count for their family.** The
     line's own family was decided by its regular (italic) face alone, so a formula printed bold kept CM's maths fonts
     (lib:265db6b0a169 p110, displays in SourceSansPro-Semibold and -SemiboldIt: ours 60 glyph findings, now 19), and
