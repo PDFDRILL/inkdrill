@@ -1648,6 +1648,40 @@ def mathpazo_page(kinds: dict) -> bool:
     return maths and has(r"^URWPalladioL-Ital$|^Palatino-Italic$", "L") and not has(PAZO_OTHERS, "L")
 
 
+#: a page set with unicode-math (an OpenType maths font) takes its operator names, \\ln, \\sin, from its text family
+#: at the text size, where its maths is set at the maths font's (board Chats-5 p6: DejaVuSerif's l and n at 10.91 pt in
+#: every \\ln, in maths at 13.19, set in Latin Modern: 4 formulas not exact in each column)
+OPNAMES = ("\\DeclareFontFamily{T1}{inkopnames}{}\\DeclareFontShape{T1}{inkopnames}{m}{n}{<-> s*[%.4f] %s}{}"
+           "\\DeclareFontShape{T1}{inkopnames}{b}{n}{<-> s*[%.4f] %s}{}\\makeatletter"
+           "\\DeclareSymbolFont{inkopnames}{T1}{inkopnames}{m}{n}\\SetSymbolFont{inkopnames}{bold}{T1}{inkopnames}{b}{n}"
+           "\\renewcommand\\operator@font{\\mathgroup\\syminkopnames}\\makeatother")
+
+
+def fd_shapes(family: str) -> dict:
+    """{series: external font name} of a T1 family's upright shapes, m and b, from its .fd ({} where the .fd is not
+    found or a shape is a substitution)"""
+    path = next((p for p in kpse.which("T1%s.fd" % family, "t1%s.fd" % family).split("\n") if p.strip()), "")
+    if not path:
+        return {}
+    with open(path, encoding="latin-1") as f:
+        fd = f.read()
+    return {m[1]: m[2] for m in re.finditer(r"\\DeclareFontShape\{T1\}\{[^}]*\}\{(m|b)\}\{n\}\{\s*<->\s*"
+                                            r"(?:\\[A-Za-z@]+\s*|s\*\[[^\]]*\]\s*)?([A-Za-z][\w-]*)\s*\}", fd)}
+
+
+def opnames_preamble(fam: str, sizes) -> str:
+    """OPNAMES for the text family, scaled from the maths size to the text size, on a page whose maths is an OpenType
+    maths font's (`sizes`: (text, maths) size from `otf_maths`, or None); "" elsewhere, on a CM page and where the
+    family's .fd does not give both shapes"""
+    if not sizes or fam not in NFSS or fam == "cm":
+        return ""
+    shapes = fd_shapes(NFSS[fam])
+    if "m" not in shapes or "b" not in shapes:
+        return ""
+    r = sizes[0] / sizes[1]
+    return OPNAMES % (r, shapes["m"], r, shapes["b"])
+
+
 def maths_packages(names) -> list:
     """the maths packages the page's font names call for (MATHFAM), in MATHFAM's order; txfonts alone where its
     symbol fonts are, since its rtxmi matches newtxmath's rule too"""
@@ -3675,6 +3709,22 @@ def maths_over_text(ac: list):
 OWN_LEAST = 0.55
 
 
+def otf_maths(ac: list):
+    """(text size, maths size) as the line is set, on a page whose formulas are an OpenType maths font's (the maths
+    size the text size where the two are within OTFMATH_SCALED); None on any other page"""
+    body = collections.Counter(round(c[8], 3) for c in ac if c[8] > 0)
+    if not body:
+        return None
+    T = body.most_common(1)[0][0]
+    t = set_size(collections.Counter(c[8] for c in ac if round(c[8], 3) == T).most_common(1)[0][0])
+    otf = collections.Counter(round(c[8], 3) for c in ac if c[8] > 0 and re.search(OTFMATH, c[7]))
+    classic = sum(1 for c in ac if re.search(MATHLETTER, c[7].split("+")[-1]))
+    if not otf or sum(otf.values()) < 5 or sum(otf.values()) <= classic:
+        return None
+    M = otf.most_common(1)[0][0]
+    return (t, round(t * M / T, 2) if abs(M / T - 1) > OTFMATH_SCALED else t)   # the page's ratio over the set size
+
+
 def math_sizes(ac: list, least: float = 0.62) -> str:
     """the page's own maths sizes, as \\DeclareMathSizes for its body size: the commonest maths-letter size between 0.62
     and 0.95 of the body size is its script size, the one below 0.9 of that its scriptscript size (or half the body
@@ -3703,14 +3753,12 @@ def math_sizes(ac: list, least: float = 0.62) -> str:
     # A page whose formulas are classic TeX maths (CMMI, ...) and whose OpenType maths glyphs are a figure's is not
     # such a page (eqlists 2112.06360 p7: a TikZ figure's TeXGyreBonumMath at 12.3 bp, scaled 3.08; the page's
     # CMMI10 formulas were set in Latin Modern at 12.38 pt, all 62 glyphs flagged, residual 1.0484)
-    otf = collections.Counter(round(c[8], 3) for c in ac if c[8] > 0 and re.search(OTFMATH, c[7]))
     classic = sum(1 for c in ac if re.search(MATHLETTER, c[7].split("+")[-1]))
-    if otf and sum(otf.values()) >= 5 and sum(otf.values()) > classic:
-        M = otf.most_common(1)[0][0]
-        if abs(M / T - 1) > OTFMATH_SCALED:
-            m = round(t * M / T, 2)                  # the page's ratio over the size the text is set at
-            return ("\\DeclareMathSizes{%.4f}{%g}{%g}{%g}" % (t, m, round(0.7 * m, 2), round(0.5 * m, 2))
-                    + otf_designs(m, round(0.7 * m, 2), round(0.5 * m, 2)))
+    tm = otf_maths(ac)
+    if tm and tm[1] != tm[0]:
+        m = tm[1]
+        return ("\\DeclareMathSizes{%.4f}{%g}{%g}{%g}" % (t, m, round(0.7 * m, 2), round(0.5 * m, 2))
+                + otf_designs(m, round(0.7 * m, 2), round(0.5 * m, 2)))
     letters = [c for c in ac if re.search(MATHLETTER, c[7].split("+")[-1])]
     scripts = mathtime_scripts(ac, T)
     # a size whose text letters outnumber its maths letters is a footnote's or a small block's, and its maths is
@@ -5962,6 +6010,9 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     ms = math_sizes(ac)                              # the page's maths sizes, after its packages' own
     if ms and fam != "unmapped":
         pre = pre + "\n" + ms if pre else ms
+    ops = opnames_preamble(fam, otf_maths(ac))       # its operator names in its text face, at the text size
+    if ops:
+        pre = pre + "\n" + ops if pre else ops
     ls = line_spread(ac)                             # the page's own line spacing, which arrays and matrices take
     if ls and fam != "unmapped":
         pre = pre + "\n" + ls if pre else ls

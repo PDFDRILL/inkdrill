@@ -627,6 +627,11 @@ thin-stroke miss, and an expected-failure test holds it open.
     class. fncom p3: [ ] were 20 glyph findings in each column, the maths commas (cmmi's) 34 style findings. \left[ is as
     before (MathPix's L73 there: still a finding, the print has plain brackets). A wrong mark (; for , or ( for [) stays a
     glyph finding, a lost comma an unpaired glyph.
+  - **changed 2026-12-15 (coordinator, the board's face-only formulas): on a page whose maths is an OpenType maths
+    font's, operator names (\\ln, \\sin) are set in the page's text family at the text size**, as unicode-math sets
+    them; its maths stays at the maths font's size. Board Chats-5 p6: DejaVuSerif's ln at 10.91 pt beside
+    LatinModernMath at 13.19, set in Latin Modern at the maths size, a glyph finding in every \\ln of either column.
+    ln read as two italic letters, or as \\lg, stays a finding.
   - **changed 2026-12-15 (coordinator, size rule): in a face TeX cannot set, a text glyph from 0.5 % off its line's size
     is compared at its own size** (SIZE_MIN_STANDIN; 2 % elsewhere, SIZE_MIN). Measured first, over the gate's 43 pages
     (ours): text pairs 0.5-1 % off have no glyph finding, 1-2 % off one in a stand-in (lib:1d64dbbf9e45 p4,

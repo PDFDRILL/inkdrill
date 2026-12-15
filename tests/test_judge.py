@@ -6886,6 +6886,62 @@ LINE_BOX = re.compile(r'<line xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yM
 
 
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS + ("xelatex",)), "needs " + ", ".join(TOOLS + ("xelatex",)))
+class OperatorNamesInTheTextFace(unittest.TestCase):
+    """a unicode-math page sets \\ln and \\sin in its text face at the text size, its maths at the maths font's
+    (board Chats-5 p6: DejaVuSerif at 10.91 pt beside LatinModernMath at 13.19, every \\ln a glyph finding in either
+    column). XeTeX with unicode-math, as the page was made"""
+    RIGHT = ["Da $\\ln(1 + x)$ eine Folge ist, gilt $\\sin x \\leq x$ hier.",
+             "Wir nutzen die Absch\u00e4tzung $\\ln(1 + x) \\approx x$ f\u00fcr kleine Werte."]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix="test-judge-opnames-")
+        d = cls.tmp.name
+        with open(os.path.join(d, "page.tex"), "w") as fh:
+            fh.write("\\documentclass[11pt]{article}\\usepackage[margin=2.5cm]{geometry}\\usepackage{unicode-math}"
+                     "\\setmainfont{DejaVuSerif.ttf}\\setmathfont{latinmodern-math.otf}[Scale=1.2]\\pagestyle{empty}"
+                     "\\begin{document}\\noindent " + "\\par\\noindent ".join(cls.RIGHT) + "\\end{document}\n")
+        subprocess.run(["xelatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                       capture_output=True, check=True)
+        cls.pdf = os.path.join(d, "page.pdf")
+        x = subprocess.run(["pdftotext", "-bbox-layout", cls.pdf, "-"], capture_output=True, text=True, check=True).stdout
+        cls.boxes = [tuple(float(v) for v in m) for m in LINE_BOX.findall(x)]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    run_judge = lambda self, name, texts: JudgeSetterTrueType.run_judge(self, name, texts)
+
+    def findings(self, out):
+        return [ln.split()[2:4] for ln in out.splitlines() if ln.startswith("G ") and ln.split()[-1] != "-"]
+
+    def test_the_fixture_is_the_pages_kind(self):
+        self.assertEqual(len(self.boxes), 2)
+        fonts = subprocess.run(["pdffonts", self.pdf], capture_output=True, text=True).stdout
+        self.assertIn("DejaVuSerif", fonts)
+        self.assertIn("LatinModernMath", fonts)
+        self.assertEqual(judge.font_preamble(self.pdf, 1)[0], "dejavuserif")
+
+    def test_a_right_reading_has_no_finding(self):
+        res, out = self.run_judge("right", self.RIGHT)
+        self.assertEqual(res["glyph"], 0, self.findings(out))
+
+    def test_italic_letters_and_another_operator_stay_findings(self):
+        res, out = self.run_judge("wrong", [self.RIGHT[0].replace("\\ln", "ln"), self.RIGHT[1].replace("\\ln", "\\lg")])
+        got = self.findings(out)
+        self.assertIn(["l", "l"], got, "ln read as two italic letters")
+        self.assertIn(["n", "g"], got, "ln read as lg")
+
+    def test_a_cm_page_and_a_classic_maths_page_keep_cms_operators(self):
+        self.assertEqual(judge.opnames_preamble("cm", (10.95, 13.06)), "")
+        self.assertEqual(judge.opnames_preamble("dejavuserif", None), "")
+        got = judge.opnames_preamble("dejavuserif", (10.95, 13.06))
+        self.assertIn("s*[0.8384] DejaVuSerif-tlf-t1", got)
+        self.assertIn("DejaVuSerif-Bold-tlf-t1", got)
+
+
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS + ("xelatex",)), "needs " + ", ".join(TOOLS + ("xelatex",)))
 class JudgeSetterTrueType(unittest.TestCase):
     """a page in TrueType fonts no TeX family sets (held-out lib:f3fa5addf076 p10, CharisSIL as CID TrueType; DH2017
     p433, Cambria with Arial headings): the setter sets the reading from the page's own programs by glyph id, each
