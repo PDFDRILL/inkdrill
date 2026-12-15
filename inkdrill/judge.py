@@ -1945,20 +1945,30 @@ def maths_copy(tag: str) -> str | None:
 
 #: the symbol font that draws a formula's digits or parentheses in the page's own text face (`own_maths`)
 OWN_OPS = "inkownops"
+#: what `own_maths` may take from the page's own face: each kind is decided on its own, by the line's characters of it.
+#: A punctuation mark is a kind of its own: fncom p3 prints a formula's commas in MinionPro and its dots in MathTime's
+#: italic (\\ldots, which no \\mathcode reaches), and one kind for both took neither
+OWN_KINDS = (("digits", "0123456789"), ("parens", "()"), ("brackets", "[]")) + tuple(
+    (ownfont.OPERATORS[c], c) for c in ",.;:!?/")
+#: the maths class plain TeX gives each of them (\mathcode), kept so the spacing stays TeX's: opening, closing,
+#: punctuation, relation, ordinary
+OWN_CLASS = {**{c: 7 for c in "0123456789"}, "(": 4, ")": 5, "[": 4, "]": 5, ",": 6, ";": 6, ":": 3, "!": 5, "?": 5,
+             ".": 0, "/": 0}
 
 
 def own_maths(cs: list, own_fams: dict) -> tuple:
     """(family, characters): the own NFSS family (ownfont.preamble's) whose upright regular face draws the digits on this
-    line of the page, and which of "digits" and "parens" it draws, else (None, ()). Asked of the page's line alone
+    line of the page, and which of OWN_KINDS ("digits", "parens", "brackets", "comma", ...) it draws, else (None, ()). Asked of the page's line alone
     (cs, its glyphs), so every reading gets the same: never of one paired character, whose wrong partner would choose its
     own face, nor of the page, which may print some formulas with Computer Modern's digits. The face that has more than
     half of the line's digits (or parentheses) decides; a bold or italic one changes nothing, and neither does a tie. One
     digit in a font that is none of the page's own faces (CMR7 in "In 1998, x_1") and the line keeps its maths fonts:
     the text's digits are more, and not the formula's. An extension font's large parentheses say nothing.
     (Held-out fncom-16-1078150 p3: digits of formulas in MinionPro, drawn in newtxmath's: 70 findings of ours and of
-    MathPix; lib:a5bfafbb1e44 p8 in Charis)"""
+    MathPix; lib:a5bfafbb1e44 p8 in Charis. Brackets and punctuation alike, 2026-12-15: there [ ] were 20 glyph findings
+    and maths commas, cmmi's, 34 style findings in each column)"""
     got = {}
-    for what, chars in (("digits", "0123456789"), ("parens", "()")):
+    for what, chars in OWN_KINDS:
         faces = collections.Counter(c[7].split("+")[-1] for c in cs if c[0] and c[0] in chars)
         faces = {f: n for f, n in faces.items() if not re.search(r"EX\d*(?:$|-)|^TeX_CM_Maths_Extension", f)}
         if not faces or any(own_fams.get(f) is None for f in faces):
@@ -1966,8 +1976,8 @@ def own_maths(cs: list, own_fams: dict) -> tuple:
         face = max(sorted(faces), key=faces.get)
         if 2 * faces[face] > sum(faces.values()) and own_fams[face] != ownfont.MONO and not style(face):
             got[what] = own_fams[face]
-    fam = got.get("digits") or got.get("parens")
-    return (fam, tuple(w for w in ("digits", "parens") if got.get(w) == fam)) if fam else (None, ())
+    fam = next((got[w] for w, _ in OWN_KINDS if w in got), None)
+    return (fam, tuple(w for w, _ in OWN_KINDS if got.get(w) == fam)) if fam else (None, ())
 
 
 def own_maths_tex(fam: str, what: tuple) -> str:
@@ -1977,16 +1987,19 @@ def own_maths_tex(fam: str, what: tuple) -> str:
 
 
 def own_maths_pre(fams, pre: str) -> str:
-    """per own family in use its symbol font and the two macros: digits of class 7, so \\mathbf and \\mathit still reach
-    them, and the plain ( and ); a \\left( takes its size from the maths extension font, as before. A character the
-    page's program lacks stays the maths font's (`ownfont.drawn`; pre: the preamble that declares the families)"""
+    """per own family in use its symbol font and one macro per kind of OWN_KINDS: digits of class 7, so \\mathbf and
+    \\mathit still reach them, the others of plain TeX's class (OWN_CLASS); a \\left( or \\left[ takes its size from the
+    maths extension font, as before. A character the page's program lacks stays the maths font's (`ownfont.drawn`; pre:
+    the preamble that declares the families), and a pair only both or neither"""
     out = []
     for fam in sorted(fams):
         k, have = "abcdefgh"[int(re.sub(r"\D", "", fam) or 1) - 1], ownfont.drawn(pre, fam)
         code = lambda c, kind: "\\mathcode`%s=\\numexpr\"%d000+\\sym%s%s*256+%d\\relax" % (c, kind, OWN_OPS, k, ord(c))
         out.append("\\DeclareSymbolFont{%s%s}{T1}{%s}{m}{n}" % (OWN_OPS, k, fam))
-        out.append("\\newcommand\\inkdigits%s{%s}" % (k, "".join(code(c, 7) for c in have if c.isdigit())))
-        out.append("\\newcommand\\inkparens%s{%s}" % (k, code("(", 4) + code(")", 5) if "(" in have and ")" in have else ""))
+        for what, chars in OWN_KINDS:
+            got = [c for c in chars if c in have]
+            got = got if what not in ("parens", "brackets") or len(got) == 2 else []
+            out.append("\\newcommand\\ink%s%s{%s}" % (what, k, "".join(code(c, OWN_CLASS[c]) for c in got)))
     return "\n".join(out)
 
 

@@ -622,6 +622,11 @@ thin-stroke miss, and an expected-failure test holds it open.
     more than half of its digits in one upright regular own face, and none in a font that is not the page's own. Only
     characters that face has in the PDF; \left( and \mathbf, \mathit digits are as before. A wrong digit stays a glyph
     finding, a bold or italic one on either side a style finding.
+  - **changed 2026-12-15: square brackets and each punctuation mark , . ; : ! ? / alike**, each decided on its own by the
+    page's line (fncom p3 prints commas in MinionPro and the dots of \ldots in MathTime's italic), with plain TeX's maths
+    class. fncom p3: [ ] were 20 glyph findings in each column, the maths commas (cmmi's) 34 style findings. \left[ is as
+    before (MathPix's L73 there: still a finding, the print has plain brackets). A wrong mark (; for , or ( for [) stays a
+    glyph finding, a lost comma an unpaired glyph.
   - **changed 2026-12-14 (coordinator): a fraction bar 1.5 px (400 dpi) or more off its own height is a finding.** Two bars
     that explain each other within 2 px could still be 3 px apart. The rendered bar is measured against its own numerator
     and denominator (`judge.bar_shift`: the paired glyph row nearest it on either side, the smaller of the two offsets where

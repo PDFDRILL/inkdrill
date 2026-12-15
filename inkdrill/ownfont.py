@@ -435,8 +435,9 @@ def preamble(counts: collections.Counter, program, style, mathfont: str, sans: b
 
 
 #: the characters of a formula the judge may set in the page's text face, by glyph name (`drawn`)
-OPERATORS = dict(zip("0123456789()", ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
-                                      "parenleft", "parenright")))
+OPERATORS = dict(zip("0123456789()[],.;:!?/", ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight",
+                                               "nine", "parenleft", "parenright", "bracketleft", "bracketright", "comma",
+                                               "period", "semicolon", "colon", "exclam", "question", "slash")))
 
 
 def drawn(pre: str, fam: str) -> str:

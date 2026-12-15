@@ -1505,8 +1505,8 @@ class JudgeSetter(unittest.TestCase):
             res, got = self.own_digits(d, "wrong", page, page.replace("23", "28"), pre)
             self.assertEqual(res["glyph"], 1)
 
-    def own_digits(self, d, name, page, read, pre=None, font=""):
-        """(res, the last field of each digit's G line, as "page>read:field")"""
+    def own_digits(self, d, name, page, read, pre=None, font="", chars="()"):
+        """(res, the last field of each digit's G line, as "page>read:field"; and of `chars`'s)"""
         keep = judge.ADMIT_ALL
         judge.ADMIT_ALL = True
         try:
@@ -1515,7 +1515,7 @@ class JudgeSetter(unittest.TestCase):
         finally:
             judge.ADMIT_ALL = keep
         g = [ln.split() for ln in out if ln.startswith("G ")]
-        return res, ["%s>%s:%s" % (f[2], f[3], f[-1]) for f in g if f[2].isdigit() or f[2] in "()"]
+        return res, ["%s>%s:%s" % (f[2], f[3], f[-1]) for f in g if f[2].isdigit() or f[2] in chars]
 
     def test_a_formulas_digits_are_set_in_the_pages_own_face(self):
         """held-out fncom-16-1078150 p3 (MinionPro), lib:a5bfafbb1e44 p8 (Charis): the print takes a formula's digits and
@@ -1549,6 +1549,30 @@ class JudgeSetter(unittest.TestCase):
             res, got = self.own_digits(d, "cm", line, line, pre=cm)
             self.assertEqual([res[k] for k in ("glyph", "style")], [0, 0], got)
 
+    def test_a_formulas_brackets_and_commas_are_set_in_the_pages_own_face(self):
+        """held-out fncom-16-1078150 p3 again: the print's [ ] and commas in formulas are MinionPro's, the judge set them
+        from the maths fonts, and each right one was a finding (20 glyph, 34 style in ours). A wrong one still is"""
+        right = "Hilbert wrote $[x_1, y] + [a, b] = c$ and $f(u, v)$ about rings and fields there"
+        punct = self.OWN_DIGITS.rstrip("\n") + "".join("\\DeclareMathSymbol{%s}{\\%s}{pd}{%d}" % (c, k, ord(c)) for c, k in (
+            ("[", "mathopen"), ("]", "mathclose"), (",", "mathpunct"), (";", "mathpunct"))) + "\n"
+        with tempfile.TemporaryDirectory(prefix="test-judge-punct-") as d:
+            # a page whose formulas take [ ] and , from Computer Modern beside its own digits: they stay CM's
+            res, got = self.own_digits(d, "cm", right, right, chars="[],")
+            self.assertEqual([res[k] for k in ("glyph", "style", "a_unpaired", "b_unpaired")], [0] * 4, got)
+            res, got = self.own_digits(d, "right", right, right, punct, chars="[],")
+            self.assertEqual([g for g in got if g[0] in "[],"], ["[>[:-", ",>,:-", "]>]:-", "[>[:-", ",>,:-", "]>]:-", ",>,:-"])
+            self.assertEqual([res[k] for k in ("glyph", "style", "a_unpaired", "b_unpaired")], [0] * 4, got)
+            with mock.patch.object(judge, "OWN_KINDS", judge.OWN_KINDS[:2]):
+                res, got = self.own_digits(d, "before", right, right, punct, chars="[],")
+            self.assertGreaterEqual(sum(g[-1] != "-" for g in got if g[0] in "[],"), 5, ("the fixture has the fault", got))
+            res, got = self.own_digits(d, "semicolon", right, right.replace("y]", "y;]").replace("x_1,", "x_1;"), punct,
+                                       chars="[],;")
+            self.assertIn(",>;:g", got)
+            res, got = self.own_digits(d, "parens", right, right.replace("[a, b]", "(a, b)"), punct, chars="[]")
+            self.assertEqual([g for g in got if g[0] != g[2]], ["[>(:g", "]>):g"])
+            res, _ = self.own_digits(d, "lost", right, right.replace("u, v", "u v"), punct, chars="")
+            self.assertEqual(res["a_unpaired"], 1, "a lost comma")
+
     def test_which_lines_take_the_pages_own_digits(self):
         fams = {"MinionPro-Regular": ownfont.FAMILY, "MinionPro-It": ownfont.FAMILY, "Formata-Regular": ownfont.FAMILY + "2",
                 "Courier-Std": ownfont.MONO}
@@ -1564,6 +1588,10 @@ class JudgeSetter(unittest.TestCase):
         self.assertEqual(of(("12", "Courier-Std")), (None, ()), "a typewriter's")
         self.assertEqual(of(("12", "Formata-Regular"), ("()", "MinionPro-Regular")), (own + "2", ("digits",)))
         self.assertEqual(of(("abc", "MinionPro-Regular")), (None, ()), "no digit")
+        # brackets and each punctuation mark on their own: fncom p3's commas are MinionPro's, its dots MathTime's
+        self.assertEqual(of(("[1,2]", "MinionPro-Regular"), ("...", "RMTMI")), (own, ("digits", "brackets", "comma")))
+        self.assertEqual(of(("[x],", "MinionPro-Regular"), (".", "MinionPro-Regular")), (own, ("brackets", "comma", "period")))
+        self.assertEqual(of(("x;", "MinionPro-Regular"), (":", "CMR9")), (own, ("semicolon",)), "CM's colon stays")
 
     def test_a_stand_in_page_is_set_with_the_readings_packages(self):
         """the stand-in preamble keeps the reading's own packages (`extra_pre`): 855e33c dropped them, and every pair
