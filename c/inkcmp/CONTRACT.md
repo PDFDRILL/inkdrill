@@ -660,6 +660,13 @@ thin-stroke miss, and an expected-failure test holds it open.
     rects.packages declares it). A page with capitals in CMSY as well prints two alphabets: its \mathcal stays CMSY's,
     and so does a page with two script faces. Reach counted first: T1 rows on pages with one script face and no CMSY
     capitals, 219 on 56 pages of 7 documents; board EUSM10, 28 glyph findings on 4 pages.
+  - **changed 2026-12-16 (coordinator, italic context): a formula's \text and \mbox are set italic where the page
+    shows an italic text context, as LaTeX sets them in a theorem body (`italic_context`).** The page decides: the
+    line's own text-face letters are mostly italic (maths italic does not count), and for a display the nearest text
+    line above it is too; a heading, caption or other line kind above ends the search. \mathrm and \textnormal stay
+    upright, as in LaTeX, and a reading's upright prose in a theorem body stays the reading's finding (3,116 such
+    findings on the board, almost all MathPix). Reach counted first: board at most 116 glyph and style findings on
+    21 lines in 14 columns; eqlists' T1, 65 unplaced rectangles, 486 letters.
   - **changed 2026-12-15 (coordinator, 2c): a typewriter face TeX has no copy of (Adobe's Courier Std, Monotype's
     Courier New) is set from the page's own program, also where the page's text face is TeX's own.** Courier
     itself (base 14) is URW's Nimbus Mono's twin and stays. Held-out lib:53c1befd6df2 p231: ours' 60 glyph findings of

@@ -7231,6 +7231,104 @@ class ProseRowsKeepTheirPlace(unittest.TestCase):
         self.assertGreaterEqual(res["misplaced"], 6)
 
 
+class TextInATheoremBody(unittest.TestCase):
+    """a formula's \\text in a theorem body is italic, as LaTeX sets it there (`italic_context`; eqlists-26 and the
+    coordinator 2026-12-16: 65 T1 rectangles, 486 letters set upright). The page decides: the same lines on an
+    upright page stay upright, and an italic heading over an upright display sets nothing"""
+    INLINE = "\\textbf{Theorem 1.} \\textit{Every graph has} \\(n \\text{ vertices}\\) \\textit{here.}"
+    PLAIN = "Every graph has \\(n \\text{ vertices}\\) here."
+    DISPLAY = "\\[x=y \\text{ for all } z\\]"
+    PAGES = {"thm": ("\\begin{theorem}Every graph has $n \\text{ vertices}$ here.\\[x=y \\text{ for all } z\\]"
+                     "\\end{theorem}"),
+             "plain": "\\noindent Every graph has $n \\text{ vertices}$ here.\\[x=y \\text{ for all } z\\]",
+             "heading": "\\noindent\\textit{An italic heading line above}\\[x=y \\text{ for all } z\\]"}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix="test-judge-theorem-text-")
+        cls.pdf, cls.boxes = {}, {}
+        for name, body in cls.PAGES.items():
+            d = os.path.join(cls.tmp.name, name)
+            os.makedirs(d)
+            with open(os.path.join(d, "page.tex"), "w") as fh:
+                fh.write("\\documentclass{article}\\usepackage{amsmath,amsthm}\\newtheorem{theorem}{Theorem}"
+                         "\\pagestyle{empty}\\begin{document}" + body + "\\end{document}\n")
+            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                           capture_output=True, check=True)
+            cls.pdf[name] = os.path.join(d, "page.pdf")
+            x = subprocess.run(["pdftotext", "-bbox-layout", cls.pdf[name], "-"], capture_output=True, text=True,
+                               check=True).stdout
+            cls.boxes[name] = [tuple(float(v) for v in m) for m in LINE_BOX.findall(x)]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def run_judge(self, page, name, first, display, kind="text"):
+        d = os.path.join(self.tmp.name, page, name)
+        os.makedirs(d)
+        pdf, b = self.pdf[page], self.boxes[page]
+        wpt, hpt = judge.page_size(pdf, 1)
+        k = 200 / 72
+        region = RowsMatchedAsRows.region
+        lines = [{"type": kind, "text": first, "region": region(b[0], k)},
+                 {"type": "math", "text": display, "region": region(b[1], k)}]
+        lj = os.path.join(d, "r.lines.json")
+        with open(lj, "w") as fh:
+            json.dump({"pages": [{"page": 1, "page_width": round(wpt * k), "page_height": round(hpt * k),
+                                  "lines": lines}]}, fh)
+        out = io.StringIO()
+        res = judge.judge(pdf, 1, lj, os.path.join(d, "w"), out=out, route="glyph")
+        return res, out.getvalue()
+
+    def findings(self, out):
+        return [ln.split()[1:4] + ln.split()[9:12] + ln.split()[-1:] for ln in out.splitlines()
+                if ln.startswith("G ") and ln.split()[-1] != "-"]
+
+    def bad(self, res):
+        return res["glyph"] + res["style"] + res["a_unpaired"] + res["b_unpaired"]
+
+    def test_the_fixtures_have_two_lines_each(self):
+        for page in self.PAGES:
+            self.assertEqual(len(self.boxes[page]), 2, (page, self.boxes[page]))
+        thm = {c[7].split("+")[-1] for c in judge.chars(self.pdf["thm"], 1, 1)[0] if c[0] == "v"}
+        self.assertEqual(thm, {"CMTI10"}, "the theorem body's \\text is italic")
+
+    def test_a_theorem_bodys_text_read_as_text_is_exact(self):
+        res, out = self.run_judge("thm", "right", self.INLINE, self.DISPLAY)
+        self.assertEqual(self.bad(res), 0, self.findings(out))
+
+    def test_on_an_upright_page_it_stays_upright(self):
+        res, out = self.run_judge("plain", "right", self.PLAIN, self.DISPLAY)
+        self.assertEqual(self.bad(res), 0, self.findings(out))
+
+    def test_an_italic_heading_over_an_upright_display_sets_nothing(self):
+        for kind in ("section_header", "text"):
+            res, out = self.run_judge("heading", "right-" + kind, "\\textit{An italic heading line above}",
+                                      self.DISPLAY, kind)
+            self.assertEqual(self.bad(res), 0, (kind, self.findings(out)))
+
+    def test_a_wrong_word_or_mathrm_stays_a_finding(self):
+        res, out = self.run_judge("thm", "wrong", self.INLINE, "\\[x=y \\text{ for any } z\\]")
+        self.assertIn(["L1", "l", "n"], [f[:3] for f in self.findings(out)])
+        res, out = self.run_judge("thm", "mathrm", self.INLINE, "\\[x=y \\mathrm{ for all } z\\]")
+        self.assertGreaterEqual(res["style"] + res["glyph"], 3, self.findings(out))
+
+    def test_the_context_comes_from_the_page(self):
+        g = lambda f: ("a", 0, 0, 0, 0, 0, 0, f, 10)
+        ital, up = [g("CMTI10")] * 12, [g("CMR10")] * 12
+        disp, text, head = {"type": "math"}, {"type": "text"}, {"type": "section_header"}
+        self.assertTrue(judge.italic_context(1, [text, disp], [ital, ital]))
+        self.assertFalse(judge.italic_context(1, [text, disp], [up, ital]), "upright text above")
+        self.assertFalse(judge.italic_context(1, [head, disp], [ital, ital]), "a heading above")
+        self.assertFalse(judge.italic_context(1, [text, disp], [ital, up]), "its own letters upright")
+        self.assertTrue(judge.italic_context(0, [text], [ital]))
+        self.assertFalse(judge.italic_context(0, [text], [ital[:2]]), "too few letters")
+        self.assertFalse(judge.italic_context(1, [text, disp], [ital[:9], ital]), "too few above")
+        maths = [g("CMR10")] * 4 + [g("CMMI10")] * 8                         # upright prose, maths italic letters
+        self.assertFalse(judge.italic_context(0, [text], [maths]), "maths italic is no italic context")
+
+
 class OneScriptAlphabet(unittest.TestCase):
     """a page that draws its script capitals in one face other than CMSY and none in CMSY: a reading's \\mathcal is
     set in that face, since a reader cannot know which alphabet command the author named (`script_preamble`; the

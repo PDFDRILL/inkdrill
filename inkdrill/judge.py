@@ -4469,6 +4469,55 @@ def is_formula(ln: dict) -> bool:
     return ln.get("type") in ("math", "equation") or bool(re.search(r"\$|\\\(|\\\[", ln.get("text", "")))
 
 
+#: the reading's text-mode boxes in maths that take the surrounding text's shape, as LaTeX sets them: amsmath's \\text
+#: and \\mbox (\\textnormal and \\mathrm are upright in any context)
+TEXT_IN_MATHS = re.compile(r"\\(text|mbox|hbox)\s*\{")
+MATHS_SPAN = re.compile(r"\\\(.*?\\\)|\\\[.*?\\\]|\$\$.*?\$\$|\$.*?\$|\\begin\{(\w+\*?)\}.*?\\end\{\1\}", re.S)
+
+
+def italic_share(cs: list) -> tuple:
+    """(italic, all): the page's letters in a text face (no maths, mono or small-caps face) among `cs`"""
+    n = it = 0
+    for c in cs:
+        if not (len(c[0]) == 1 and c[0].isalpha()):
+            continue
+        st = style(c[7] or "")
+        if "x" in st or "m" in st or "c" in st:
+            continue
+        n += 1
+        it += "i" in st
+    return it, n
+
+
+def italic_context(i: int, lv: list, lglyphs: list) -> bool:
+    """whether formula line `i` stands in an italic text context, as a theorem body: its \\text and \\mbox are then
+    set italic, as LaTeX sets them there (eqlists-26 and the coordinator 2026-12-16: 65 T1 rectangles, 486 letters
+    of a theorem body's \\text set upright; arxiv.1502.02973 p13, CMTI8). The page decides, never the reading:
+    the line's own text-face letters are mostly italic, and for a display the nearest text line above it is too. A
+    heading, caption or other kind of line above it ends the search, so an italic heading over an upright display
+    sets nothing (and that display's own upright letters would refuse it first)"""
+    it, n = italic_share(lglyphs[i])
+    if n < 3 or 2 * it <= n:
+        return False
+    if lv[i].get("type") not in ("math", "equation"):
+        return True                                 # inline: its own prose is the context
+    for j in range(i - 1, -1, -1):
+        if lv[j].get("type") in ("math", "equation"):
+            continue
+        if lv[j].get("type") != "text":
+            return False
+        it, n = italic_share(lglyphs[j])
+        if n >= 10:
+            return 2 * it > n
+    return False
+
+
+def italic_text_in_maths(t: str) -> str:
+    """the line's \\text and \\mbox inside its maths set in the italic shape (`italic_context`)"""
+    sub = lambda m: TEXT_IN_MATHS.sub(lambda a: "\\%s{\\itshape{}" % a[1], m[0])   # {}: its leading space stays
+    return MATHS_SPAN.sub(sub, t)
+
+
 def components(px: set) -> list:
     """8-connected components of a pixel set"""
     seen, out = set(), []
@@ -6348,8 +6397,10 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     set_by = "pdflatex"
     own_group = {v: ownfont.group(k) for k, v in own_fams.items()}    # inkown2 -> FormataOTF
     texts, ops, plain, scaled = [], set(), {}, set()
-    for ln, fs, fp, fl, cs, sz in zip(lv, lfams, lpairs, lletters, lglyphs, sizes):
+    for li, (ln, fs, fp, fl, cs, sz) in enumerate(zip(lv, lfams, lpairs, lletters, lglyphs, sizes)):
         t, lf = line_tex(ln), line_family(fs, fam, fl)
+        if is_formula(ln) and TEXT_IN_MATHS.search(t) and italic_context(li, lv, lglyphs):
+            t = italic_text_in_maths(t)              # a theorem body's \\text, italic as LaTeX sets it
         if ln.get("type") in ("math", "equation"):
             t = page_geometry(t, cs, sz, ln["region"]["width"] * k / S)
         if own_fams:                                 # a line in one of the page's own faces: that face's family
