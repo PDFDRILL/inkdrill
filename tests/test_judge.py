@@ -7231,6 +7231,66 @@ class ProseRowsKeepTheirPlace(unittest.TestCase):
         self.assertGreaterEqual(res["misplaced"], 6)
 
 
+class UndeclaredPageScripts(unittest.TestCase):
+    """a page whose maths sizes nothing declares (no CM maths letters vote, as on a Word or Times page) has its scripts
+    set at the size it prints them, measured from them (`line_math_sizes`, 1b; heldout lib:2ffb2566c9f4 p78: MathType's
+    0.58 set at mathptmx's 0.74). The fixture: mathptmx with MathType's script size, 5.8 of 10"""
+    TEXT = "A line of text above the display."
+    DISP = "x_{i}+y_{j}+z_{k}+a_{n}+b_{m}+c_{p}=d_{q}"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix="test-judge-undeclared-scripts-")
+        d = cls.tmp.name
+        with open(os.path.join(d, "page.tex"), "w") as fh:
+            fh.write("\\documentclass{article}\\usepackage{mathptmx}\\DeclareMathSizes{10}{10}{5.8}{4.2}"
+                     "\\pagestyle{empty}\\begin{document}\\noindent " + cls.TEXT + "\\[" + cls.DISP + "\\]\\noindent "
+                     + cls.TEXT + "\\end{document}\n")
+        subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                       capture_output=True, check=True)
+        cls.pdf = os.path.join(d, "page.pdf")
+        x = subprocess.run(["pdftotext", "-bbox-layout", cls.pdf, "-"], capture_output=True, text=True, check=True).stdout
+        cls.boxes = [tuple(float(v) for v in m) for m in LINE_BOX.findall(x)]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def run_judge(self, name, disp):
+        d = os.path.join(self.tmp.name, name)
+        os.makedirs(d)
+        wpt, hpt = judge.page_size(self.pdf, 1)
+        k = 200 / 72
+        b, region = self.boxes, RowsMatchedAsRows.region
+        lines = [{"type": "text", "text": self.TEXT, "region": region(b[0], k)},
+                 {"type": "math", "text": "\\[" + disp + "\\]", "region": region(b[1], k)},
+                 {"type": "text", "text": self.TEXT, "region": region(b[2], k)}]
+        lj = os.path.join(d, "r.lines.json")
+        with open(lj, "w") as fh:
+            json.dump({"pages": [{"page": 1, "page_width": round(wpt * k), "page_height": round(hpt * k),
+                                  "lines": lines}]}, fh)
+        out = io.StringIO()
+        res = judge.judge(self.pdf, 1, lj, os.path.join(d, "w"), out=out, route="glyph")
+        return res, out.getvalue()
+
+    def findings(self, out):
+        return [ln.split()[2:4] + ln.split()[11:12] for ln in out.splitlines() if ln.startswith("G ") and ln.split()[-1] != "-"]
+
+    def test_the_page_declares_nothing(self):
+        self.assertEqual(len(self.boxes), 3, self.boxes)
+        ac = judge.chars(self.pdf, 1, 1)[0]
+        self.assertEqual(judge.math_sizes(ac), "")
+        self.assertIn(5.78, {round(c[8], 2) for c in ac})
+
+    def test_its_scripts_read_right_have_no_finding(self):
+        res, out = self.run_judge("right", self.DISP)
+        self.assertEqual(res["glyph"] + res["a_unpaired"] + res["b_unpaired"], 0, self.findings(out))
+
+    def test_a_wrong_subscript_stays_a_finding(self):
+        res, out = self.run_judge("wrong", self.DISP.replace("b_{m}", "b_{w}"))
+        self.assertIn(["m", "w"], [f[:2] for f in self.findings(out)])
+
+
 class TextInATheoremBody(unittest.TestCase):
     """a formula's \\text in a theorem body is italic, as LaTeX sets it there (`italic_context`; eqlists-26 and the
     coordinator 2026-12-16: 65 T1 rectangles, 486 letters set upright). The page decides: the same lines on an
@@ -7516,7 +7576,26 @@ class ScaledDisplayScripts(unittest.TestCase):
         self.assertEqual(judge.line_math_sizes([maths], [body + subs + subsub], [9.6], ""),
                          r"\DeclareMathSizes{%.4f}{%.4f}{7.04}{5.02}" % ((judge.set_size(9.6),) * 2))
         ten = [g(10 * n, 100, 9.96) for n in range(8)] + [g(10 * n + 5, 102, 7.97) for n in range(5)]
-        self.assertEqual(judge.line_math_sizes([maths], [ten], [9.96], ""), "", "LaTeX's 10 pt row")
+        page = r"\DeclareMathSizes{10.9500}{10.9500}{8}{6}"
+        self.assertEqual(judge.line_math_sizes([maths], [ten], [9.96], page), "", "LaTeX's 10 pt row")
+        word = [g(10 * n, 100, 9.96) for n in range(8)] + [g(10 * n + 5, 102, 5.78) for n in range(5)]
+        self.assertEqual(judge.line_math_sizes([maths], [word], [9.96], "", "\\usepackage{mathptmx}"),
+                         r"\DeclareMathSizes{10.0000}{10.0000}{5.8}{4.7}", "1b: no page sizes, MathType's 0.58")
+        row = lambda z, s1: [g(10 * n, 100, z) for n in range(8)] + [g(10 * n + 5, 100 + 0.2 * z, s1) for n in range(5)]
+        self.assertEqual(judge.line_math_sizes([maths], [row(10.91, 7.97)], [10.91], ""), "", "LaTeX's 10.95 row: 8")
+        self.assertEqual(judge.line_math_sizes([maths], [row(8.97, 5.98)], [8.97], ""), "", "LaTeX's 9 pt row: 6")
+        self.assertNotEqual(judge.line_math_sizes([maths], [row(8.97, 6.97)], [8.97], ""), "", "7 at 9 pt is not")
+        self.assertEqual(judge.line_math_sizes([maths], [row(8.97, 6.97)], [8.97], "", "\\usepackage{mathptmx}"), "",
+                         "mathptmx's 9 pt row: 7")
+        below = [g(10 * n, 100, 9.6) for n in range(8)] + [g(10 * n + 5, 100 + 12, 7.01) for n in range(5)]
+        self.assertEqual(judge.line_math_sizes([maths], [below], [9.6], ""), "", "a line below, not a script")
+        turned = ([g(100 + 0.5 * n, 100 + 7 * n, 9.6) for n in range(8)]
+                  + [g(100.1 + 0.5 * n, 102.5 + 7 * n, 7.01) for n in range(5)])   # each 2.5 off its own base
+        self.assertEqual(judge.line_math_sizes([maths], [turned], [9.6], ""), "", "a turned line")
+        split = body + [g(10 * n + 5, 102, 7.006) for n in range(3)] + [g(10 * n + 6, 102, 7.014) for n in range(3)]
+        self.assertIn("{7.04}", judge.line_math_sizes([maths], [split], [9.6], ""), "7.006 and 7.014 are one size")
+        low = [g(10 * n, 100, 9.96) for n in range(8)] + [g(10 * n + 5, 102, 5.48) for n in range(5)]
+        self.assertEqual(judge.line_math_sizes([maths], [low], [9.96], ""), "", "0.55: below MathType's")
         big = [g(10 * n + 3, 96, 0.95 * 9.6) for n in range(6)]                # raised, nearly its size: no vote
         self.assertIn("{7.04}", judge.line_math_sizes([maths], [body + subs + big], [9.6], ""))
         usual = [g(10 * n + 5, 102, 0.7 * 9.6) for n in range(5)]                # LaTeX's own 0.7: nothing to declare

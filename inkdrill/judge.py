@@ -3880,10 +3880,21 @@ def otf_maths(ac: list):
 #: the commonest of all within 1 % in 0.953 of draws, of 5 in 0.969, of 10 in 0.987
 LINE_SCRIPT_VOTES = 5
 
+#: a script's baseline stands off its base's by at least TeX's least subscript drop, 0.15 of the size (cmsy's and
+#: mathptmx's sub1: 1.494 bp under a 9.96 bp x); a smaller glyph beside the line stands on it. Half way between is 0.1
+#: (0.15 itself missed mathptmx's subscripts by 0.0004)
+SCRIPT_SHIFT = 0.1
+#: and by less than TeX's largest shift of a smaller glyph, a fraction's numerator (num1, 0.677): a smaller text
+#: line below that the line's region takes in stands a line, 1.2, off (lib:f5aefb01ab08 p1's 9 pt hint under 11 pt)
+SCRIPT_SHIFT_MAX = 0.7
+
 #: the script sizes over their sizes that LaTeX's own table (6 pt and up: 8 at 12 pt is the least, 5 at 6 pt the
 #: most) and the maths packages' default ratios (mathptmx .74, newtxmath .73, mathpazo .76) give: a vote outside them
 #: is no script size (BH1 p113: 10.73 at 12.30, raised digits of a text size; lib:025faeafae2f p153: 6.51 at 11.32)
 SCRIPT_RATIO_RANGE = (8 / 12, 5 / 6)
+#: the least of them on a page that declares no maths sizes, a page TeX did not set (Word's MathType: its default
+#: script size is 58 % of the text's; heldout lib:2ffb2566c9f4 p78, scripts at 0.58 set at mathptmx's 0.74)
+UNDECLARED_SCRIPT_MIN = 0.58
 
 
 #: the scriptscript size over the script size each maths package sets where nothing declares it (its
@@ -3894,12 +3905,37 @@ SCRIPTSCRIPT_OVER_SCRIPT = (("mathptmx", 0.6 / 0.74), ("newtxmath", 0.55 / 0.73)
 #: the script size over its size each maths package sets where nothing declares it (\\defaultscriptratio)
 SCRIPT_RATIO = (("mathptmx", 0.74), ("newtxmath", 0.73), ("mathpazo", 0.76))
 
+#: the script and scriptscript sizes TeX sets at each size of its table: LaTeX's (fontmath.ltx), mathptmx's and
+#: mathpazo's own (newtxmath's rows change the text size too and are left to its ratio)
+SIZE_TABLES = (
+    ("mathptmx", {5: (5, 5), 6: (5, 5), 7: (5, 5), 8: (6, 5), 9: (7, 5), 10: (7.4, 6), 10.95: (8, 6), 12: (9, 7),
+                  14.4: (10.95, 8), 17.28: (12, 10), 20.74: (14.4, 12), 24.88: (17.28, 14.4)}),
+    ("mathpazo", {5: (5, 5), 6: (5, 5), 7: (5, 5), 8: (6, 5), 9: (7, 5), 10: (7.6, 6), 10.95: (8, 6), 12: (9, 7),
+                  14.4: (10, 8), 17.28: (12, 10), 20.74: (14.4, 12), 24.88: (20.74, 14.4)}),
+    ("", {5: (5, 5), 6: (5, 5), 7: (5, 5), 8: (6, 5), 9: (6, 5), 10: (7, 5), 10.95: (8, 6), 12: (8, 6), 14.4: (10, 7),
+          17.28: (12, 10), 20.74: (14.4, 12), 24.88: (20.74, 17.28)}))
+
+
+def tex_script_sizes(z: float, pre: str) -> tuple:
+    """the script and scriptscript sizes TeX sets at size `z` (pt) under the page's preamble `pre`: its table's row
+    where `z` is one of the table's sizes (within SNAP), else its default ratios"""
+    pk = next((k for k, _ in SIZE_TABLES if k and k in (pre or "")), "")
+    near = min(STANDARD_PT, key=lambda t: abs(z / t - 1))
+    if abs(z / near - 1) <= SNAP and not ("newtxmath" in (pre or "") and not pk):
+        return dict(SIZE_TABLES)[pk][near]
+    r1 = next((r for k, r in SCRIPT_RATIO if k in (pre or "")), 0.7)
+    r2 = next((r * r1 for k, r in SCRIPTSCRIPT_OVER_SCRIPT if k in (pre or "")), 0.5)
+    return z * r1, z * r2
+
 
 def line_math_sizes(lines: list, glyphs: list, sizes: list, declared: str, pre: str = "") -> str:
     """\\DeclareMathSizes for each formula line size neither the page's own (`declared`, `math_sizes`) nor LaTeX's
-    table (STANDARD_PT, within SNAP) names, from
+    table (STANDARD_PT, within SNAP) names -- or any size, where the page declares none (1b: a page TeX did not set,
+    or whose maths sizes nothing votes for; heldout lib:4333fb33b38b p51 scripts at 0.70 under mathptmx's 0.74,
+    lib:2ffb2566c9f4 p78 at MathType's 0.58) -- from
     the scripts of that size's lines on the page: glyphs at 0.4 to 0.92 of the line size whose baseline stands more
-    than 0.15 of it off the nearest glyph of the line size within 2 of it (a script, not a smaller text beside it).
+    than SCRIPT_SHIFT of it off the nearest glyph of the line size within 2 of it (a script, not a smaller text
+    beside it).
     The commonest such size is the script size where it has LINE_SCRIPT_VOTES; the commonest below 0.9 of it, from 3,
     the scriptscript size, else the page's own scriptscript share of its script size (`declared`), else its maths
     package's (`pre`, SCRIPTSCRIPT_OVER_SCRIPT; LaTeX's 5/7 set a MathTime page's k^2 at 0.71 of its 1/k, 0.81 on
@@ -3910,32 +3946,37 @@ def line_math_sizes(lines: list, glyphs: list, sizes: list, declared: str, pre: 
     at its page's body ratio (2024.emnlp-main.153 p6, 15 more findings), nor every size at a page's 0.637
     (lib:cf848287cc59 p282, 28 more)"""
     named = set(re.findall(r"\\DeclareMathSizes\{([\d.]+)\}", declared or ""))
+    named_any = bool(named)
     votes = collections.defaultdict(collections.Counter)
     for ln, cs, sz in zip(lines, glyphs, sizes):
         if not cs or not sz or not is_formula(ln):
             continue
         z = "%.4f" % set_size(sz)
-        if z in named or min(abs(float(z) / t - 1) for t in STANDARD_PT) <= SNAP:
-            continue                               # a size LaTeX's table names keeps its row (0864 p4's 9 pt)
+        if z in named or named_any and min(abs(float(z) / t - 1) for t in STANDARD_PT) <= SNAP:
+            continue                               # a size LaTeX's table names keeps its row (0864 p4's 9 pt), on
+                                                   # a page whose own sizes are declared (`math_sizes`)
         body = [c for c in cs if abs(c[8] / sz - 1) < 0.03]
+        rows = collections.Counter(round(c[2] / (0.05 * sz)) for c in body)
+        if 2 * sum(1 for c in body if rows[round(c[2] / (0.05 * sz))] == 1) >= len(body):
+            continue                               # its base glyphs share no baseline: a turned line (0864 p4)
         for c in cs:
             if not 0.4 < c[8] / sz < 0.92:
                 continue
             near = [d for d in body if abs(d[1] - c[1]) < 2 * sz]
-            if near and abs(min(near, key=lambda d: abs(d[1] - c[1]))[2] - c[2]) > 0.15 * sz:
-                votes[z][round(c[8], 3)] += 1
+            off = abs(min(near, key=lambda d: abs(d[1] - c[1]))[2] - c[2]) if near else 0
+            if SCRIPT_SHIFT * sz < off < SCRIPT_SHIFT_MAX * sz:
+                votes[z][round(c[8], 2)] += 1
     pt = lambda v: round(v * 72.27 / 72, 2)
     own = re.search(r"\\DeclareMathSizes\{[\d.]+\}\{[\d.]+\}\{([\d.]+)\}\{([\d.]+)\}", declared or "")
-    share = (float(own[2]) / float(own[1]) if own else
-             next((r for pk, r in SCRIPTSCRIPT_OVER_SCRIPT if pk in (pre or "")), 5 / 7))
-    dflt = next((r for pk, r in SCRIPT_RATIO if pk in (pre or "")), 0.7)
     out = []
     for z, v in sorted(votes.items()):
         s1, n1 = v.most_common(1)[0]
-        lo, hi = SCRIPT_RATIO_RANGE
+        t1, t2 = tex_script_sizes(float(z), pre)
+        lo, hi = SCRIPT_RATIO_RANGE if named_any else (UNDECLARED_SCRIPT_MIN, SCRIPT_RATIO_RANGE[1])
         if n1 < LINE_SCRIPT_VOTES or not lo - 0.005 <= pt(s1) / float(z) <= hi + 0.005 \
-                or abs(pt(s1) / float(z) / dflt - 1) < 0.01:   # what LaTeX sets anyway: a declaration only moves
-            continue                                           # the group's other lines (lib:5eaca668d00e p12)
+                or abs(pt(s1) / t1 - 1) < 0.01:   # what TeX sets anyway (`tex_script_sizes`): a declaration only
+            continue                              # moves the group's other lines (lib:5eaca668d00e p12)
+        share = float(own[2]) / float(own[1]) if own else t2 / t1
         low = collections.Counter({s: n for s, n in v.items() if s < 0.9 * s1}).most_common(1)
         s2 = low[0][0] if low and low[0][1] >= 3 else s1 * share
         out.append("\\DeclareMathSizes{%s}{%s}{%g}{%g}" % (z, z, pt(s1), pt(s2)))
