@@ -676,6 +676,10 @@ thin-stroke miss, and an expected-failure test holds it open.
     its largest numerator shift 0.677): a smaller line below the region is no script, nor are the glyphs of a line
     whose base glyphs share no baseline (a turned label). Board: lib:4333fb33b38b p51 MathPix 76 -> 54 and ours
     38 -> 21 (0.70 under mathptmx's 0.74), lib:2ffb2566c9f4 p78 45 -> 32 and 75 -> 59 (MathType's 0.58).
+  - **changed 2026-12-16 (coordinator, Symbol operators): an operator (+ = − ( ) × ±) a page draws in upright Symbol
+    more often than in any other font is set from Symbol (psy), in its maths class; ( ) as delimiters that keep CMEX's
+    big forms (`symbol_operators`).** Word's MathType sets them so, where LaTeX's are CM's. Reach counted first: 68
+    glyph and style findings on 5 board pages, 37 of them on lib:2ffb2566c9f4 p78.
   - **changed 2026-12-15 (coordinator, 2c): a typewriter face TeX has no copy of (Adobe's Courier Std, Monotype's
     Courier New) is set from the page's own program, also where the page's text face is TeX's own.** Courier
     itself (base 14) is URW's Nimbus Mono's twin and stays. Held-out lib:53c1befd6df2 p231: ours' 60 glyph findings of

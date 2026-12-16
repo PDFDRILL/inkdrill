@@ -7291,6 +7291,63 @@ class UndeclaredPageScripts(unittest.TestCase):
         self.assertIn(["m", "w"], [f[:2] for f in self.findings(out)])
 
 
+class SymbolOperators(unittest.TestCase):
+    """a page that draws its + = − in upright Symbol, as Word's MathType does, has the reading's set there
+    (`symbol_operators`; held-out lib:2ffb2566c9f4 p78: 37 glyph and style findings against CMR's and CMSY's). The
+    fixture: mathptmx, its operators declared from Symbol"""
+    TEXT = "A line of text above the display."
+    DISP = "x+y=z-w+(a-b)"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix="test-judge-symbol-ops-")
+        d = cls.tmp.name
+        with open(os.path.join(d, "page.tex"), "w") as fh:
+            fh.write("\\documentclass{article}\\usepackage{mathptmx}\\DeclareSymbolFont{psyop}{U}{psy}{m}{n}"
+                     "\\DeclareMathSymbol{+}{\\mathbin}{psyop}{\"2B}\\DeclareMathSymbol{=}{\\mathrel}{psyop}{\"3D}"
+                     "\\DeclareMathSymbol{-}{\\mathbin}{psyop}{\"2D}\\pagestyle{empty}\\begin{document}\\noindent "
+                     + cls.TEXT + "\\[" + cls.DISP + "\\]\\noindent " + cls.TEXT + "\\end{document}\n")
+        subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                       capture_output=True, check=True)
+        cls.pdf = os.path.join(d, "page.pdf")
+        x = subprocess.run(["pdftotext", "-bbox-layout", cls.pdf, "-"], capture_output=True, text=True, check=True).stdout
+        cls.boxes = [tuple(float(v) for v in m) for m in LINE_BOX.findall(x)]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    run_judge = UndeclaredPageScripts.run_judge
+    findings = UndeclaredPageScripts.findings
+
+    def test_the_page_draws_them_in_symbol(self):
+        self.assertEqual(len(self.boxes), 3, self.boxes)
+        pre = judge.font_preamble(self.pdf, 1)[1]
+        for d in ("{+}{\\mathbin}{inkopsym}", "{=}{\\mathrel}{inkopsym}", "{-}{\\mathbin}{inkopsym}"):
+            self.assertIn(d, pre)
+        self.assertNotIn("{(}", pre, "its ( ) are CMR's, as mathptmx sets them")
+
+    def test_its_operators_read_right_have_no_finding(self):
+        res, out = self.run_judge("right", self.DISP)
+        self.assertEqual(res["glyph"] + res["style"] + res["a_unpaired"] + res["b_unpaired"], 0, self.findings(out))
+
+    def test_a_wrong_operator_stays_a_finding(self):
+        res, out = self.run_judge("wrong", self.DISP.replace("x+y", "x-y"))
+        self.assertGreaterEqual(res["glyph"] + res["a_unpaired"] + res["b_unpaired"], 1, self.findings(out))
+
+    def test_the_count_decides_per_operator(self):
+        ops = {("StandardSymL", "+"): 3, ("CMR10", "+"): 3, ("SymbolMT", "="): 2, ("CMR10", "="): 1,
+               ("StandardSymL-Slant_167", "\u2212"): 5}
+        got = judge.symbol_operators(ops)
+        self.assertEqual(len(got), 1)
+        self.assertIn("{=}{\\mathrel}{inkopsym}{\"3D}", got[0])
+        self.assertNotIn("{+}", got[0], "a tie: not more than the others")
+        self.assertNotIn("{-}", got[0], "slanted Symbol is not upright")
+        self.assertEqual(judge.symbol_operators({("CMR10", "+"): 4}), [])
+        paren = judge.symbol_operators({("Symbol", "("): 2})[0]
+        self.assertIn("\\DeclareMathDelimiter{(}{\\mathopen}{inkopsym}{\"28}{largesymbols}{\"00}", paren)
+
+
 class TextInATheoremBody(unittest.TestCase):
     """a formula's \\text in a theorem body is italic, as LaTeX sets it there (`italic_context`; eqlists-26 and the
     coordinator 2026-12-16: 65 T1 rectangles, 486 letters set upright). The page decides: the same lines on an

@@ -1679,6 +1679,28 @@ def symbol_greek() -> str:
                      + ["\\DeclareMathSymbol{\\%s}{\\mathord}{inkgreekup}{`%s}" % (n, c) for n, c in SYMBOL_GREEK.items()])
 
 
+#: an operator a page may draw in upright Symbol, and its maths declaration from Symbol (psy): its class, slot, and
+#: for a delimiter its big form's slot in CMEX
+SYMBOL_OPERATORS = {"+": ("+", "\\mathbin", 0x2B, None), "=": ("=", "\\mathrel", 0x3D, None),
+                    "\u2212": ("-", "\\mathbin", 0x2D, None), "(": ("(", "\\mathopen", 0x28, 0x00),
+                    ")": (")", "\\mathclose", 0x29, 0x01), "\u00d7": ("\\times", "\\mathbin", 0xB4, None),
+                    "\u00b1": ("\\pm", "\\mathbin", 0xB1, None)}
+
+
+def symbol_operators(ops: dict) -> list:
+    """the operators the page draws in upright Symbol more often than in any other font, declared from Symbol (`ops`:
+    glyph count per (font, operator)). Word's MathType sets + = − ( ) in Symbol (held-out lib:2ffb2566c9f4 p78 and
+    lib:4333fb33b38b p51: 37 and 16 glyph and style findings against CMR's and CMSY's), where LaTeX's are CM's"""
+    out = []
+    for ch, (name, cls, slot, big) in SYMBOL_OPERATORS.items():
+        sym = sum(n for (f, c), n in ops.items() if c == ch and re.match(SYMBOL_UPRIGHT, PREFIX.sub("", f)))
+        other = sum(n for (f, c), n in ops.items() if c == ch) - sym
+        if sym and sym > other:
+            out.append("\\DeclareMathDelimiter{%s}{%s}{inkopsym}{\"%02X}{largesymbols}{\"%02X}" % (name, cls, slot, big)
+                       if big is not None else "\\DeclareMathSymbol{%s}{%s}{inkopsym}{\"%02X}" % (name, cls, slot))
+    return ["\\DeclareSymbolFont{inkopsym}{U}{psy}{m}{n}\n" + "\n".join(out)] if out else []
+
+
 def symbol_unslanted(pdf: str, page: int) -> bool:
     """more than half of the page's lowercase Greek in a Symbol font is drawn with no shear: a producer slants Symbol by
     its text matrix (held-out lib:2ffb2566c9f4 p78: Symbol's θ and ς at a shear of 0.22, italic as CMMI's are, beside
@@ -1805,12 +1827,14 @@ def font_preamble(pdf: str, page: int, standin: bool = False) -> tuple[str, str]
     """the page's text family, chosen by glyph count, plus any maths family it uses; "unmapped" when most text
     glyphs are in fonts no FAMILIES entry sets (the judge then sets the page in a stand-in family, STATUS OK_STANDIN).
     `standin`: that stand-in, the family of the page's mapped glyphs, else cm"""
-    glyphs, font, kinds = collections.Counter(), "", collections.Counter()
+    glyphs, font, kinds, ops = collections.Counter(), "", collections.Counter(), collections.Counter()
     for fn, c in re.findall(r'<font name="([^"]*)"|<char c="(.*?)"', stext(pdf, str(page))):
         if fn:
             font = fn.split("+")[-1]
         elif c.strip():
             glyphs[font] += 1
+            if html.unescape(c) in SYMBOL_OPERATORS:
+                ops[(font, html.unescape(c))] += 1
             kinds[(font, "L" if re.fullmatch("[A-Za-z]", c) else "D" if c.isdigit()
                    else "G" if re.fullmatch("[\u03b1-\u03c9\u03d1\u03d5\u03d6\u03f1\u03f5\u2202]", html.unescape(c)) else "O")] += 1
     fams, unmapped, nameless = collections.Counter(), 0, 0
@@ -1838,6 +1862,7 @@ def font_preamble(pdf: str, page: int, standin: bool = False) -> tuple[str, str]
         mn = [j for j, x in enumerate(pre) if x == r"\usepackage{MnSymbol}"]   # whose symbols it would replace
         pre.insert(mn[0] if mn else len(pre), MATHPAZO)
     pre += greek_preamble(kinds, pre, lambda: symbol_unslanted(pdf, page))
+    pre += symbol_operators(ops)
     pre += script_preamble(glyphs, any(n for (f, k), n in kinds.items() if k == "L" and re.search(r"CMSY\d", f)))
     if any(re.match(r"(?:LinLibertineI|LibertineMathMI)\d*$", n) for n in glyphs):
         pre = [x for x in pre if x != r"\usepackage{newtxmath}"] + [NEWTX_LIBERTINE]
