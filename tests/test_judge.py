@@ -7498,6 +7498,84 @@ class DesignSizeScriptsDoNotVote(unittest.TestCase):
         self.assertFalse(judge.at_design_size(g("TimesNewRomanPSMT", 7.0)))
 
 
+class ScriptscriptsAreNoScriptSize(unittest.TestCase):
+    """on a page that declares no maths sizes, TeX's own scriptscript size is never declared as a line's script size
+    (`line_math_sizes`): eqlists-26's T1 records of arxiv.2002.06055, 15 exact on 0bb2fad and 9 inexact on 5fd1714,
+    where mathpazo's nested scripts at 6 pt outvoted the scripts' 7.6 ("nested", p96's aligned display), or voted
+    alone because the scripts were \\mathsf at cmss8's design size, which does not vote ("alone", p101's
+    \\phi_{\\mathsf{dom}_G}). Both were declared as 10 pt's script size, and every script was set at 6"""
+    DISP = {"nested": ("\\begin{aligned}&\\bigl(\\phi_{F'_1} * 1_{\\phi_{Q_2}\\phi_{\\mathsf{cod} _{F_1}}}\\bigr) "
+                       "\\bigl(1_{\\phi_{\\mathsf{dom} _{F'_1}}\\phi_{Q_2}} * \\phi_{F_1}\\bigr)\\\\ &= "
+                       "\\bigl(1_{\\phi_{\\mathsf{cod} _{F'_1}}\\phi_{Q_2}} *\\phi_{F_1}\\bigr) \\bigl(\\phi_{F'_1}* "
+                       "1_{\\phi_{Q_2}\\phi_{\\mathsf{dom} _{F_1}}}\\bigr).\\end{aligned}"),
+            "alone": ("\\phi_{\\mathsf{dom}_G} = \\phi_{\\mathsf{dom}_{G_1}},\\quad \\phi_{\\mathsf{cod}_G} = "
+                      "\\phi_{\\mathsf{cod}_{G_n}},\\quad \\phi_{\\mathsf{dom}_H} = \\phi_{\\mathsf{cod}_K}")}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix="test-judge-scriptscripts-")
+        cls.pdf, cls.boxes = {}, {}
+        for name, disp in cls.DISP.items():
+            d = os.path.join(cls.tmp.name, name)
+            os.makedirs(d)
+            with open(os.path.join(d, "page.tex"), "w") as fh:
+                fh.write("\\documentclass{article}\\usepackage{amsmath}\\usepackage{mathpazo}\\usepackage{MnSymbol}"
+                         "\\pagestyle{empty}\\begin{document}\\[" + disp + "\\]\\end{document}\n")
+            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                           capture_output=True, check=True)
+            cls.pdf[name] = os.path.join(d, "page.pdf")
+            x = subprocess.run(["pdftotext", "-bbox-layout", cls.pdf[name], "-"], capture_output=True, text=True,
+                               check=True).stdout
+            bs = [tuple(float(v) for v in m) for m in LINE_BOX.findall(x)]
+            cls.boxes[name] = (min(b[0] for b in bs), min(b[1] for b in bs), max(b[2] for b in bs),
+                               max(b[3] for b in bs))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def read(self, name):
+        d = tempfile.mkdtemp(dir=self.tmp.name)
+        wpt, hpt = judge.page_size(self.pdf[name], 1)
+        k = 200 / 72
+        lj = os.path.join(d, "r.lines.json")
+        with open(lj, "w") as fh:
+            json.dump({"pages": [{"page": 1, "page_width": round(wpt * k), "page_height": round(hpt * k),
+                                  "lines": [{"type": "math", "text": "\\[" + self.DISP[name] + "\\]",
+                                             "region": RowsMatchedAsRows.region(self.boxes[name], k)}]}]}, fh)
+        out = io.StringIO()
+        res = judge.judge(self.pdf[name], 1, lj, os.path.join(d, "w"), out=out, route="glyph")
+        tex = "".join(open(f).read() for f in glob.glob(os.path.join(d, "w", "**", "*.tex"), recursive=True))
+        got = [ln.split()[2:4] + ln.split()[11:12] for ln in out.getvalue().splitlines()
+               if ln.startswith("G ") and ln.split()[-1] in ("g", "s")]
+        return res, got, tex
+
+    def test_the_pages_scriptscripts_are_tex_s_own_and_vote(self):
+        for name in self.DISP:
+            ac = judge.chars(self.pdf[name], 1, 1)[0]
+            sizes = collections.Counter(round(c[8], 2) for c in ac if "Palladio" in c[7] or "PazoMath" in c[7])
+            self.assertGreaterEqual(sizes[5.98], judge.LINE_SCRIPT_VOTES, (name, sizes))
+            self.assertEqual(judge.tex_script_sizes(10.0, "\\usepackage{mathpazo}"), (7.6, 6))
+        ac = judge.chars(self.pdf["nested"], 1, 1)[0]
+        n = collections.Counter(round(c[8], 2) for c in ac if "Palladio" in c[7] or "PazoMath" in c[7])
+        self.assertGreater(n[5.98], n[7.57], "the nested page's scriptscripts outnumber its scripts")
+
+    def test_a_right_reading_is_exact_and_declares_no_size(self):
+        for name in self.DISP:
+            res, got, tex = self.read(name)
+            self.assertEqual(res["glyph"] + res["style"], 0, (name, got))
+            self.assertNotIn("\\DeclareMathSizes{10.0000}{10.0000}{6}", tex, name)
+
+    def test_a_script_size_tex_does_not_set_is_still_declared(self):
+        lines = [{"type": "math", "text": "\\(x\\)"}]
+        cs = [("x", 8 * i, 10, 8 * i, 5, 8 * i + 5, 10, "URWPalladioL-Ital", 9.96) for i in range(4)]
+        cs += [("a", 5 + 4 * i, 13, 5 + 4 * i, 9, 8 + 4 * i, 13, "URWPalladioL-Ital", 5.78) for i in range(6)]
+        got = judge.line_math_sizes(lines, [cs], [9.96], "", "\\usepackage{mathpazo}")
+        self.assertIn("\\DeclareMathSizes{10.0000}{10.0000}{5.8}", got)
+        cs6 = [c[:8] + (5.98,) if c[8] < 9 else c for c in cs]
+        self.assertEqual(judge.line_math_sizes(lines, [cs6], [9.96], "", "\\usepackage{mathpazo}"), "")
+
+
 class TextInATheoremBody(unittest.TestCase):
     """a formula's \\text in a theorem body is italic, as LaTeX sets it there (`italic_context`; eqlists-26 and the
     coordinator 2026-12-16: 65 T1 rectangles, 486 letters set upright). The page decides: the same lines on an

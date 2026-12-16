@@ -694,6 +694,12 @@ thin-stroke miss, and an expected-failure test holds it open.
     takes the nearest such font for a size none has, so its size says which fonts exist: on arxiv.2002.06055,
     mathpazo's 7.6 pt scripts were outvoted 8 to 2 by \mathsf's cmss8, 1b declared 8 pt, and eqlists-26's 15 T1
     records went from exact on a375f15 to 193 glyph findings on 5fd1714.
+  - **changed 2026-12-16 (coordinator, rule 4: script size 1b regression, second fix): on a page that declares no
+    maths sizes, a line's commonest script vote at TeX's own scriptscript size for that line size (mathpazo's and
+    mathptmx's 6 pt at 10, `tex_script_sizes`) declares nothing.** Nested scripts outvote their scripts
+    (\phi_{\mathsf{cod}_{F_1}}), or vote alone where the scripts are \mathsf at cmss8's design size: 1b declared
+    6 pt as 10 pt's script size, and 9 of eqlists-26's 15 records of arxiv.2002.06055 stayed inexact after the
+    design-size fix (p101 0.027 -> 0.784). A measured size TeX does not set (MathType's 5.8 at 10) is still declared.
   - **changed 2026-12-16 (coordinator, italic context for a rectangle): a reading of one formula line alone (rects.py)
     has no text line above it, so its italic context is read from the page's own text in a band 7.2 line sizes high
     above the line, over its width (`page_above`, ALONE_CONTEXT_SIZES), by the same test: 10 letters or more, most

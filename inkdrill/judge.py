@@ -4019,6 +4019,11 @@ def line_math_sizes(lines: list, glyphs: list, sizes: list, declared: str, pre: 
         if n1 < LINE_SCRIPT_VOTES or not lo - 0.005 <= pt(s1) / float(z) <= hi + 0.005 \
                 or abs(pt(s1) / t1 - 1) < 0.01:   # what TeX sets anyway (`tex_script_sizes`): a declaration only
             continue                              # moves the group's other lines (lib:5eaca668d00e p12)
+        if abs(pt(s1) / t2 - 1) < 0.01:           # TeX's own scriptscript size is no script size: nested scripts
+            continue                              # (eqlists-26's T1 records of arxiv.2002.06055 under mathpazo:
+                                                  # \phi_{\mathsf{cod}_{F_1}}'s 6 pt outvoted 7.6, or voted alone
+                                                  # under tikz-cd's \mathsf{dom}_G, and was declared as 10's script
+                                                  # size; 9 of 15 records inexact on 5fd1714)
         share = float(own[2]) / float(own[1]) if own else t2 / t1
         low = collections.Counter({s: n for s, n in v.items() if s < 0.9 * s1}).most_common(1)
         s2 = low[0][0] if low and low[0][1] >= 3 else s1 * share
