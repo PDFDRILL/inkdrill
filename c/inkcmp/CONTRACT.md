@@ -680,6 +680,15 @@ thin-stroke miss, and an expected-failure test holds it open.
     more often than in any other font is set from Symbol (psy), in its maths class; ( ) as delimiters that keep CMEX's
     big forms (`symbol_operators`).** Word's MathType sets them so, where LaTeX's are CM's. Reach counted first: 68
     glyph and style findings on 5 board pages, 37 of them on lib:2ffb2566c9f4 p78.
+  - **changed 2026-12-16 (coordinator, scanned pages): on a page that draws no text of its own (characters only in
+    an invisible layer over an image, `no_drawn_text`), a glyph finding with the page's own character is undecided by
+    ink: JUDGE1 `undecided_ink` (new field, present where non-zero), G kind u, out of `glyph` and so out of the
+    residual.** Another character stays a glyph finding, a style finding stays one, and a born page is judged as
+    before. A scan's ink against a re-render in another design cannot tell a right reading from a wrong one: 20,091
+    same-character findings on 9 board pages, the three readings alike. Two ink tests were tried first and missed the
+    gate (right readings flagged < 5 %, e->c caught >= 95 % on BH1 p299, BH2 p201): page-own nearest templates
+    (19 % / 9 % flagged) and label-free clustering (2-5 % flagged, e->c 62-83 % caught). Scans stay measured by
+    CER and formulas.
   - **changed 2026-12-15 (coordinator, 2c): a typewriter face TeX has no copy of (Adobe's Courier Std, Monotype's
     Courier New) is set from the page's own program, also where the page's text face is TeX's own.** Courier
     itself (base 14) is URW's Nimbus Mono's twin and stays. Held-out lib:53c1befd6df2 p231: ours' 60 glyph findings of

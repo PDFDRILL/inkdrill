@@ -1252,6 +1252,12 @@ def identified(cs: list, traced: list) -> list:
 INKLESS = {"space", "nbspace", "nonbreakingspace", "uni0020", "uni00A0"}
 
 
+def no_drawn_text(cs: list, traced: list) -> bool:
+    """a page whose characters are all an invisible text layer (render mode 3, OCR over a scan): it has characters
+    and fills none of them (`trace` keeps filled text only)"""
+    return bool(cs) and not traced
+
+
 def inkless(cs: list, traced: list) -> list:
     """the characters without those whose drawn glyph is a space: a page can draw its space glyph under an ActualText
     that says otherwise, which mutool's text then reports (lib:88d76967110e p170 L7: code 32 of a CFF Times-Roman,
@@ -5719,7 +5725,7 @@ def maths_face(t: str, sa: str, sb: str, fa: str, fb: str) -> bool:
 
 def count(res, t: str, tb: str, sa: str, sb: str, fa: str, flag: bool, pl: float, stand: bool = False,
           maths: bool = False, shape: int | None = None, trusted: bool = False, own: bool = False,
-          hpl: float = 0.0, unmapped: bool = False, right: bool = False, word: str = "") -> str:
+          hpl: float = 0.0, unmapped: bool = False, right: bool = False, word: str = "", scanned: bool = False) -> str:
     """one judged pair into the page's counts: flagged by its ink, a glyph or style finding by `finding`; a pair
     whose ink agrees but which sits more than PLACE of its size off its place (`placed`) is a glyph finding and
     `misplaced`, in an unmeasurable face too: its place is read from the page's text, not from a font program; one
@@ -5739,6 +5745,11 @@ def count(res, t: str, tb: str, sa: str, sb: str, fa: str, flag: bool, pl: float
     (held-out lib:434944130896 p5: Times New Roman's own program set every line, and 70 of 227 planted wrong
     letters went uncharged as "unmeasurable").
     `right`: the shape says the reading is right and the page's text layer wrong (`stand_in_tells`).
+    `scanned`: the page draws no text of its own, only an image under an invisible text layer (`no_drawn_text`). A glyph
+    finding there with the page's character is "undecided by ink" (`undecided_ink`, kind u, out of the residual): the
+    ink is a scan's, set against a re-render in another design, so it cannot tell a right reading from a wrong one
+    (coordinator, 2026-12-16: 20,091 such findings on 9 board pages, three readings alike; page-own templates and
+    label-free clustering both missed the gate, geo/scan)
     Returns what was counted for the pair, the G line's last field: g (glyph finding), s (style finding), u (undecided:
     `finding`; JUDGE1 carries its count where there is one), - (none; so a flagged pair of one character in a face TeX
     cannot set, J4)"""
@@ -5768,6 +5779,9 @@ def count(res, t: str, tb: str, sa: str, sb: str, fa: str, flag: bool, pl: float
         if kind == "style" and maths:
             res["maths_style"] += 1
             kind = "glyph"
+        if scanned and kind == "glyph" and html.unescape(t) == html.unescape(tb):
+            res["undecided_ink"] += 1
+            return "u"
         if kind:
             res[kind] += 1
         return {"glyph": "g", "style": "s", "undecided": "u"}.get(kind, "-")
@@ -6354,6 +6368,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     ac = spec_a.chars(pno, ac)                       # origins as the PDF places
     tr_a = spec_a.traced(pno, trace(a_pdf, pno, pno, spec_a.trace_text).get(pno, []))
     ac = spelled(variant_letters(identified(inkless(ac, tr_a), tr_a), tr_a), tr_a)
+    scanned = no_drawn_text(ac, tr_a)
     ac = by_outline(ac)
     drawn, other_a = drawn_arrows(spec_a.trace_text)
     drawn_taken, drawn_b, other_b, arrow_lines = set(), {}, {}, {}
@@ -6896,7 +6911,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 stand = set_by == "setter" and setter_mod.stand_in(fa, fb)
                 kind = count(res, t, tb, sa, sb, fa, flag, pl, stand, maths_face(t, sa, sb, fa, fb), shape, trusted,
                              own, hpl=hpl, unmapped=unmapped_face(fa), right=told < 0,
-                             word=wild_word(r, near.get((i, k), ()), t, tb) if shape is not None else "")
+                             word=wild_word(r, near.get((i, k), ()), t, tb) if shape is not None else "",
+                             scanned=scanned)
                 if flag or abs(pl) > PLACE or abs(hpl) > HPLACE:
                     flagged.add((i, k))
                 if kind == "g":
@@ -6964,7 +6980,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
             sa, sb = style(fa) or "-", style(fb) or "-"
             pl, hpl = places[i][k], hplaces[i][k]
             kind = count(res, t, tb, sa, sb, fa, flag, pl, maths=maths_face(t, sa, sb, fa, fb), hpl=hpl,
-                         unmapped=unmapped_face(fa))
+                         unmapped=unmapped_face(fa), scanned=scanned)
             print(f"G L{i} {t} {tb} {int(t == tb)} {xo} {so} {pc} {int(flag or abs(pl) > PLACE or abs(hpl) > HPLACE)} "
                   f"{sa} {sb} {fa} {pbox((t, ax, ay, qx0, qy0, qx1, qy1))} {round(pl, 3) + 0.0:.3f} {kind}", file=out)
             if abs(hpl) > HPLACE:

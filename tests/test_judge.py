@@ -7348,6 +7348,96 @@ class SymbolOperators(unittest.TestCase):
         self.assertIn("\\DeclareMathDelimiter{(}{\\mathopen}{inkopsym}{\"28}{largesymbols}{\"00}", paren)
 
 
+class ScannedPageUndecidedByInk(unittest.TestCase):
+    """a page that draws no text, only a picture of it under an invisible text layer (OCR over a scan): a glyph
+    finding with the page's own character is undecided by ink (`no_drawn_text`, `undecided_ink`), since the scan's ink
+    against a re-render cannot tell a right reading from a wrong one; another character stays a glyph finding, and a
+    born page is judged as before. The fixture's scan is its born page at 75 dpi, whose stairs a re-render does not
+    have, as a real scan's noise and typeface (board: 20,091 such findings on 9 scanned pages, all three readings)"""
+    TEXT = ["Measured in the scan of a page, the ink is not the font.",
+            "Every glyph of this line is read right by the reading.",
+            "A third line of plain text closes the scanned page."]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix="test-judge-scanned-")
+        d = cls.tmp.name
+        body = "\\\\\n".join(cls.TEXT)
+        head = "\\documentclass{article}\\usepackage[margin=2cm]{geometry}\\pagestyle{empty}\\setlength\\parindent{0pt}"
+        with open(os.path.join(d, "born.tex"), "w") as fh:
+            fh.write(head + "\\begin{document}" + body + "\\end{document}\n")
+        run = lambda *a: subprocess.run(list(a), cwd=d, capture_output=True, check=True)
+        run("pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "born.tex")
+        run("pdftoppm", "-r", "75", "-png", "-singlefile", "born.pdf", "scan")
+        with open(os.path.join(d, "page.tex"), "w") as fh:
+            fh.write(head + "\\usepackage{graphicx,eso-pic}\\begin{document}\\AddToShipoutPictureBG*{\\includegraphics"
+                     "[width=\\paperwidth,height=\\paperheight]{scan.png}}\\pdfliteral direct{3 Tr}" + body
+                     + "\\end{document}\n")
+        run("pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex")
+        cls.born, cls.pdf = os.path.join(d, "born.pdf"), os.path.join(d, "page.pdf")
+        x = subprocess.run(["pdftotext", "-bbox-layout", cls.born, "-"], capture_output=True, text=True, check=True).stdout
+        cls.boxes = [tuple(float(v) for v in m) for m in LINE_BOX.findall(x)]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def run_judge(self, pdf, name, texts, route="glyph"):
+        d = os.path.join(self.tmp.name, name)
+        os.makedirs(d)
+        wpt, hpt = judge.page_size(pdf, 1)
+        k = 200 / 72
+        lines = [{"type": "text", "text": t, "region": RowsMatchedAsRows.region(b, k)} for t, b in zip(texts, self.boxes)]
+        lj = os.path.join(d, "r.lines.json")
+        with open(lj, "w") as fh:
+            json.dump({"pages": [{"page": 1, "page_width": round(wpt * k), "page_height": round(hpt * k),
+                                  "lines": lines}]}, fh)
+        out = io.StringIO()
+        return judge.judge(pdf, 1, lj, os.path.join(d, "w"), out=out, route=route), out.getvalue()
+
+    def test_the_page_draws_no_text(self):
+        self.assertEqual(len(self.boxes), 3, self.boxes)
+        tr = judge.trace(self.pdf, 1, 1).get(1, [])
+        self.assertFalse(tr, "its text is invisible")
+        self.assertTrue(judge.trace(self.born, 1, 1).get(1, []), "the born page fills its text")
+        self.assertTrue(judge.no_drawn_text(judge.chars(self.pdf, 1, 1)[0], tr))
+        self.assertFalse(judge.no_drawn_text([], tr), "a page with no characters is no scan")
+
+    def test_a_right_reading_is_undecided_not_wrong(self):
+        res, out = self.run_judge(self.pdf, "right", self.TEXT)
+        self.assertGreaterEqual(res["undecided_ink"], 5, out[-1500:])
+        self.assertEqual(res["glyph"], 0, [ln for ln in out.splitlines() if ln.startswith("G ") and ln.endswith(" g")])
+
+    def test_a_wrong_letter_stays_a_glyph_finding(self):
+        res, out = self.run_judge(self.pdf, "wrong", [self.TEXT[0], self.TEXT[1].replace("glyph", "gfyph"), self.TEXT[2]])
+        self.assertGreaterEqual(res["glyph"], 1, out[-1500:])
+
+    def test_the_render_route_likewise(self):
+        res, out = self.run_judge(self.pdf, "render", self.TEXT, route="render")
+        self.assertGreaterEqual(res["undecided_ink"], 5, out[-1500:])
+        self.assertEqual(res["glyph"], 0)
+
+    def test_a_lost_bold_stays_a_style_finding(self):
+        res, out = self.run_judge(self.pdf, "bold", [self.TEXT[0], self.TEXT[1].replace("glyph", "\\textbf{glyph}"),
+                                                    self.TEXT[2]])
+        self.assertGreaterEqual(res["style"], 1, [ln for ln in out.splitlines() if ln.startswith("G ") and " glyph " in ln][:3])
+
+    def test_a_born_page_keeps_its_same_character_findings(self):
+        """the right characters at the wrong size: glyph findings of the page's own characters, which only a scan's
+        page makes undecided"""
+        res, out = self.run_judge(self.born, "size", [self.TEXT[0], self.TEXT[1].replace("glyph", "{\\Large glyph}"),
+                                                     self.TEXT[2]])
+        same = [ln for ln in out.splitlines() if ln.startswith("G ") and ln.split()[2] == ln.split()[3]
+                and ln.endswith(" g")]
+        self.assertGreaterEqual(len(same), 1, out[-1500:])
+        self.assertEqual(res["undecided_ink"], 0)
+
+    def test_the_born_page_is_judged_as_before(self):
+        res, out = self.run_judge(self.born, "born", [self.TEXT[0], self.TEXT[1].replace("glyph", "gfyph"), self.TEXT[2]])
+        self.assertEqual(res["undecided_ink"], 0)
+        self.assertGreaterEqual(res["glyph"], 1)
+
+
 class TextInATheoremBody(unittest.TestCase):
     """a formula's \\text in a theorem body is italic, as LaTeX sets it there (`italic_context`; eqlists-26 and the
     coordinator 2026-12-16: 65 T1 rectangles, 486 letters set upright). The page decides: the same lines on an
