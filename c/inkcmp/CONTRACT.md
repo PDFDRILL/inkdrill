@@ -694,6 +694,12 @@ thin-stroke miss, and an expected-failure test holds it open.
     takes the nearest such font for a size none has, so its size says which fonts exist: on arxiv.2002.06055,
     mathpazo's 7.6 pt scripts were outvoted 8 to 2 by \mathsf's cmss8, 1b declared 8 pt, and eqlists-26's 15 T1
     records went from exact on a375f15 to 193 glyph findings on 5fd1714.
+  - **changed 2026-12-16 (coordinator, scans: a fairness fault): on a page that draws no text, a glyph finding of
+    another character is undecided by ink (`undecided_ink`, G kind u) where another reading of the page (--peers,
+    `peer_reads`: each judged on its own) has the same character at that page glyph.** Two readings then agree
+    against the text layer, an OCR's: by eye on 400 dpi crops, BH3 p91 MathPix 41 of 41 and BH1-9add65ca p113 59 of
+    61 such findings were the layer's error, and the judge charged them to the reading. Accepted risk: two readings
+    that share one error become undecided, not right. Without peers, and on a born page, nothing changes.
   - **changed 2026-12-16 (coordinator, item 4 NimbusRomNo9L): a faked small capital does not vote for its line's size
     (`fake_small_caps`): a capital at 0.8 (SMALL_CAPS, PSNFSS's ptmrc8t: ptmr8r at FONTAT 0.8) of a capital of the
     same font directly before it in its word, on its baseline, or at the size of such a small capital before it.**

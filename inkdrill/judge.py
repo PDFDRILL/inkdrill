@@ -5785,7 +5785,8 @@ def maths_face(t: str, sa: str, sb: str, fa: str, fb: str) -> bool:
 
 def count(res, t: str, tb: str, sa: str, sb: str, fa: str, flag: bool, pl: float, stand: bool = False,
           maths: bool = False, shape: int | None = None, trusted: bool = False, own: bool = False,
-          hpl: float = 0.0, unmapped: bool = False, right: bool = False, word: str = "", scanned: bool = False) -> str:
+          hpl: float = 0.0, unmapped: bool = False, right: bool = False, word: str = "", scanned: bool = False,
+          peer: bool = False) -> str:
     """one judged pair into the page's counts: flagged by its ink, a glyph or style finding by `finding`; a pair
     whose ink agrees but which sits more than PLACE of its size off its place (`placed`) is a glyph finding and
     `misplaced`, in an unmeasurable face too: its place is read from the page's text, not from a font program; one
@@ -5810,6 +5811,10 @@ def count(res, t: str, tb: str, sa: str, sb: str, fa: str, flag: bool, pl: float
     ink is a scan's, set against a re-render in another design, so it cannot tell a right reading from a wrong one
     (coordinator, 2026-12-16: 20,091 such findings on 9 board pages, three readings alike; page-own templates and
     label-free clustering both missed the gate, geo/scan)
+    `peer`: another reading of the page (`peer_reads`) has this pair's reading character at this page glyph. On a
+    scanned page a glyph finding of another character is then undecided by ink too: two readings agree against the
+    text layer, which is an OCR's (coordinator, 2026-12-16: by eye, BH3 p91 MathPix 41 of 41 and BH1-9add65ca p113
+    59 of 61 such findings were the layer's error). Two readings that share one error become undecided, not right
     Returns what was counted for the pair, the G line's last field: g (glyph finding), s (style finding), u (undecided:
     `finding`; JUDGE1 carries its count where there is one), - (none; so a flagged pair of one character in a face TeX
     cannot set, J4)"""
@@ -5839,7 +5844,7 @@ def count(res, t: str, tb: str, sa: str, sb: str, fa: str, flag: bool, pl: float
         if kind == "style" and maths:
             res["maths_style"] += 1
             kind = "glyph"
-        if scanned and kind == "glyph" and html.unescape(t) == html.unescape(tb):
+        if scanned and kind == "glyph" and (html.unescape(t) == html.unescape(tb) or peer):
             res["undecided_ink"] += 1
             return "u"
         if kind:
@@ -5856,6 +5861,18 @@ def count(res, t: str, tb: str, sa: str, sb: str, fa: str, flag: bool, pl: float
         res["glyph"] += 1
         return "g"
     return "-"
+
+
+def peer_reads(a_pdf: str, pno: int, peers: list, wd: str, route: str, setter: bool) -> list:
+    """each peer reading's character at each page glyph it pairs, {(x0, y0, x1, y1, page character): its
+    character}, from the G lines of its own judgement (its own work dir under `wd`, its own pdflatex run)"""
+    maps = []
+    for n, pth in enumerate(peers):
+        buf = io.StringIO()
+        judge(a_pdf, pno, pth, os.path.join(wd, "peer-read-%d" % n), out=buf, route=route, setter=setter)
+        maps.append({tuple(g[12:16]) + (g[2],): g[3] for g in (ln.split() for ln in buf.getvalue().splitlines())
+                     if g and g[0] == "G" and len(g) >= 18})
+    return maps
 
 
 def pbox(c, dx: float = 0.0, dy: float = 0.0) -> str:
@@ -6429,6 +6446,9 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     tr_a = spec_a.traced(pno, trace(a_pdf, pno, pno, spec_a.trace_text).get(pno, []))
     ac = spelled(variant_letters(identified(inkless(ac, tr_a), tr_a), tr_a), tr_a)
     scanned = no_drawn_text(ac, tr_a)
+    read_by = peer_reads(a_pdf, pno, [p for p in peers or [] if os.path.abspath(p) != os.path.abspath(lines_json)],
+                         wd, route, setter) if scanned else []
+    peer_has = lambda q, t, tb: any(m.get(tuple(pbox(q).split()) + (t,)) == tb for m in read_by)
     ac = by_outline(ac)
     drawn, other_a = drawn_arrows(spec_a.trace_text)
     drawn_taken, drawn_b, other_b, arrow_lines = set(), {}, {}, {}
@@ -6972,7 +6992,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 kind = count(res, t, tb, sa, sb, fa, flag, pl, stand, maths_face(t, sa, sb, fa, fb), shape, trusted,
                              own, hpl=hpl, unmapped=unmapped_face(fa), right=told < 0,
                              word=wild_word(r, near.get((i, k), ()), t, tb) if shape is not None else "",
-                             scanned=scanned)
+                             scanned=scanned, peer=peer_has((t, ax, ay, qx0, qy0, qx1, qy1), t, tb))
                 if flag or abs(pl) > PLACE or abs(hpl) > HPLACE:
                     flagged.add((i, k))
                 if kind == "g":
@@ -7040,7 +7060,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
             sa, sb = style(fa) or "-", style(fb) or "-"
             pl, hpl = places[i][k], hplaces[i][k]
             kind = count(res, t, tb, sa, sb, fa, flag, pl, maths=maths_face(t, sa, sb, fa, fb), hpl=hpl,
-                         unmapped=unmapped_face(fa), scanned=scanned)
+                         unmapped=unmapped_face(fa), scanned=scanned,
+                         peer=peer_has((t, ax, ay, qx0, qy0, qx1, qy1), t, tb))
             print(f"G L{i} {t} {tb} {int(t == tb)} {xo} {so} {pc} {int(flag or abs(pl) > PLACE or abs(hpl) > HPLACE)} "
                   f"{sa} {sb} {fa} {pbox((t, ax, ay, qx0, qy0, qx1, qy1))} {round(pl, 3) + 0.0:.3f} {kind}", file=out)
             if abs(hpl) > HPLACE:

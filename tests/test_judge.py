@@ -7357,6 +7357,7 @@ class ScannedPageUndecidedByInk(unittest.TestCase):
     TEXT = ["Measured in the scan of a page, the ink is not the font.",
             "Every glyph of this line is read right by the reading.",
             "A third line of plain text closes the scanned page."]
+    RIGHT, LAYER = "glyph", "gfyph"     # the scan's word, and its text layer's OCR of it
 
     @classmethod
     def setUpClass(cls):
@@ -7374,6 +7375,12 @@ class ScannedPageUndecidedByInk(unittest.TestCase):
                      "[width=\\paperwidth,height=\\paperheight]{scan.png}}\\pdfliteral direct{3 Tr}" + body
                      + "\\end{document}\n")
         run("pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex")
+        with open(os.path.join(d, "ocr.tex"), "w") as fh:    # the same scan, its text layer with an OCR error
+            fh.write(head + "\\usepackage{graphicx,eso-pic}\\begin{document}\\AddToShipoutPictureBG*{\\includegraphics"
+                     "[width=\\paperwidth,height=\\paperheight]{scan.png}}\\pdfliteral direct{3 Tr}"
+                     + body.replace(cls.RIGHT, cls.LAYER) + "\\end{document}\n")
+        run("pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "ocr.tex")
+        cls.ocr = os.path.join(d, "ocr.pdf")
         cls.born, cls.pdf = os.path.join(d, "born.pdf"), os.path.join(d, "page.pdf")
         x = subprocess.run(["pdftotext", "-bbox-layout", cls.born, "-"], capture_output=True, text=True, check=True).stdout
         cls.boxes = [tuple(float(v) for v in m) for m in LINE_BOX.findall(x)]
@@ -7382,18 +7389,60 @@ class ScannedPageUndecidedByInk(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def run_judge(self, pdf, name, texts, route="glyph"):
+    def run_judge(self, pdf, name, texts, route="glyph", peers=()):
         d = os.path.join(self.tmp.name, name)
         os.makedirs(d)
         wpt, hpt = judge.page_size(pdf, 1)
         k = 200 / 72
-        lines = [{"type": "text", "text": t, "region": RowsMatchedAsRows.region(b, k)} for t, b in zip(texts, self.boxes)]
-        lj = os.path.join(d, "r.lines.json")
-        with open(lj, "w") as fh:
-            json.dump({"pages": [{"page": 1, "page_width": round(wpt * k), "page_height": round(hpt * k),
-                                  "lines": lines}]}, fh)
+
+        def write(fn, ts):
+            lines = [{"type": "text", "text": t, "region": RowsMatchedAsRows.region(b, k)} for t, b in zip(ts, self.boxes)]
+            with open(os.path.join(d, fn), "w") as fh:
+                json.dump({"pages": [{"page": 1, "page_width": round(wpt * k), "page_height": round(hpt * k),
+                                      "lines": lines}]}, fh)
+            return os.path.join(d, fn)
+        lj = write("r.lines.json", texts)
+        pj = [write("peer%d.lines.json" % n, ts) for n, ts in enumerate(peers)]
         out = io.StringIO()
-        return judge.judge(pdf, 1, lj, os.path.join(d, "w"), out=out, route=route), out.getvalue()
+        return judge.judge(pdf, 1, lj, os.path.join(d, "w"), out=out, route=route, peers=pj), out.getvalue()
+
+    def ocr_findings(self, out):
+        return [ln.split()[2:4] + ln.split()[-1:] for ln in out.splitlines()
+                if ln.startswith("G ") and ln.split()[2] != ln.split()[3] and ln.split()[-1] in ("g", "u")]
+
+    def test_the_ocr_page_has_the_layer_error(self):
+        self.assertIn("gfyph", "".join(c[0] for c in judge.chars(self.ocr, 1, 1)[0]))
+        self.assertFalse(judge.trace(self.ocr, 1, 1).get(1, []))
+
+    def test_a_right_reading_alone_is_charged_the_layers_error(self):
+        res, out = self.run_judge(self.ocr, "ocr-alone", self.TEXT)
+        self.assertEqual(self.ocr_findings(out), [["f", "l", "g"]], out[-1500:])
+
+    def test_a_peer_reading_the_same_makes_it_undecided(self):
+        res, out = self.run_judge(self.ocr, "ocr-peer", self.TEXT, peers=[self.TEXT])
+        self.assertEqual(self.ocr_findings(out), [["f", "l", "u"]], out[-1500:])
+        self.assertEqual(res["glyph"], 0)
+
+    def test_the_render_route_takes_the_peer_likewise(self):
+        res, out = self.run_judge(self.ocr, "ocr-render", self.TEXT, route="render", peers=[self.TEXT])
+        self.assertIn(["f", "l", "u"], self.ocr_findings(out), out[-1500:])
+        self.assertEqual(res["glyph"], 0)
+
+    def test_a_peer_reading_another_character_leaves_it_a_finding(self):
+        other = [self.TEXT[0], self.TEXT[1].replace("glyph", "gtyph"), self.TEXT[2]]
+        res, out = self.run_judge(self.ocr, "ocr-other", self.TEXT, peers=[other])
+        self.assertEqual(self.ocr_findings(out), [["f", "l", "g"]], out[-1500:])
+
+    def test_a_peer_agreeing_with_the_layer_leaves_it_a_finding(self):
+        layer = [self.TEXT[0], self.TEXT[1].replace("glyph", "gfyph"), self.TEXT[2]]
+        res, out = self.run_judge(self.ocr, "ocr-layer", self.TEXT, peers=[layer, self.TEXT[:1] + ["x"] + self.TEXT[2:]])
+        self.assertEqual(self.ocr_findings(out), [["f", "l", "g"]], out[-1500:])
+
+    def test_on_a_born_page_peers_change_nothing(self):
+        wrong = [self.TEXT[0], self.TEXT[1].replace("glyph", "gfyph"), self.TEXT[2]]
+        res, out = self.run_judge(self.born, "born-peer", wrong, peers=[wrong])
+        self.assertEqual(res["undecided_ink"], 0)
+        self.assertGreaterEqual(res["glyph"], 1)
 
     def test_the_page_draws_no_text(self):
         self.assertEqual(len(self.boxes), 3, self.boxes)
