@@ -4254,12 +4254,37 @@ def vote_size(cs: list, formula: bool, default: float = 10.0, bases: tuple = ())
     return mode
 
 
+#: the size PSNFSS's faked small capitals are drawn at, of the line's (ptmrc8t, phvrc8t: ptmr8r, phvr8r at FONTAT 0.8)
+SMALL_CAPS = 0.8
+
+
+def fake_small_caps(cs: list) -> set:
+    """the glyphs of `cs` (one line's) that are faked small capitals: a capital drawn at SMALL_CAPS of the size of a
+    capital of the same font directly before it in its word (\\textsc{Diamanti}: D, then IAMANTI from the same font
+    at 0.8), or of the size of such a small capital before it. They are not the line's size (held-out
+    lib:8dc6142e3c71 p10, a bibliography in Times whose author names are \\textsc: its lines set at 6.4 pt, the small
+    capitals' size, for the page's 8, and 226 glyph findings on the right characters). A run of small capitals with no
+    full capital before it in its word (\\footnotesize ABC) is not one"""
+    order = sorted((i for i, c in enumerate(cs) if c[0] and c[8] > 0), key=lambda i: cs[i][3])
+    out = set()
+    for p, i in zip(order, order[1:]):
+        a, b = cs[p], cs[i]
+        if not (b[0].isupper() and a[7] == b[7] and abs(a[2] - b[2]) < 0.1 * a[8] and b[3] - a[5] < 0.12 * a[8]):
+            continue
+        if (a[0].isupper() and p not in out and abs(SMALL_CAPS * a[8] / b[8] - 1) < 0.01
+                or p in out and abs(a[8] / b[8] - 1) < 0.001):
+            out.add(i)
+    return out
+
+
 def line_size(cs: list, votes: list, formula: bool, default: float, bases: tuple = ()) -> float:
     """`vote_size` of a line's glyphs `cs` (`votes`: which of them vote), but the page's size `default` where the voted
     size is the line's scripts': its base letters are in a nameless Type 3 font, which states no size (arxiv.2002.06055
     p124: bbm's C^{a_{ij}} \\to C^{a'_{ij}}, its row set at its scripts' 7.57 bp, each script 24% small and flagged).
     So: no glyph smaller than the page's text stands on a nameless glyph's baseline, and one directly follows such a
     glyph, raised or lowered as a script is. A formula small as a whole has small letters on the baseline"""
+    sc = fake_small_caps(cs)
+    votes = [v and i not in sc for i, v in enumerate(votes)]
     size = vote_size([c[8] for c, v in zip(cs, votes) if v], formula, default, bases)
     if formula and size >= 1.15 * vote_size([c[8] for c, v in zip(cs, votes) if v], False, default):
         # the smaller glyphs are its scripts only where one stands off its baseline, a script's 0.15 em or more: on it

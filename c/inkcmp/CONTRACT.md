@@ -694,6 +694,13 @@ thin-stroke miss, and an expected-failure test holds it open.
     takes the nearest such font for a size none has, so its size says which fonts exist: on arxiv.2002.06055,
     mathpazo's 7.6 pt scripts were outvoted 8 to 2 by \mathsf's cmss8, 1b declared 8 pt, and eqlists-26's 15 T1
     records went from exact on a375f15 to 193 glyph findings on 5fd1714.
+  - **changed 2026-12-16 (coordinator, item 4 NimbusRomNo9L): a faked small capital does not vote for its line's size
+    (`fake_small_caps`): a capital at 0.8 (SMALL_CAPS, PSNFSS's ptmrc8t: ptmr8r at FONTAT 0.8) of a capital of the
+    same font directly before it in its word, on its baseline, or at the size of such a small capital before it.**
+    A Times bibliography in \textsc names was set at the small capitals' 6.4 pt for the page's 8: held-out
+    lib:8dc6142e3c71 p10 ours 230 glyph findings -> 94, MathPix 691 -> 671; lib:f5aefb01ab08 p1 ours 40 -> 29. What
+    remains there is the reading's own: full capitals (KNÖPPEL) where the page has small ones, which main hid by
+    setting the line at the small size. A run of \footnotesize capitals after a space is its own size.
   - **changed 2026-12-16 (coordinator, rule 4: script size 1b regression, second fix): on a page that declares no
     maths sizes, a line's commonest script vote at TeX's own scriptscript size for that line size (mathpazo's and
     mathptmx's 6 pt at 10, `tex_script_sizes`) declares nothing.** Nested scripts outvote their scripts

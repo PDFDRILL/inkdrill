@@ -7576,6 +7576,89 @@ class ScriptscriptsAreNoScriptSize(unittest.TestCase):
         self.assertEqual(judge.line_math_sizes(lines, [cs6], [9.96], "", "\\usepackage{mathpazo}"), "")
 
 
+class FakeSmallCapsDoNotVote(unittest.TestCase):
+    """PSNFSS's faked small capitals (Times: ptmrc8t draws ptmr8r at 0.8) do not vote for their line's size
+    (`fake_small_caps`): held-out lib:8dc6142e3c71 p10, a Times bibliography whose author names are \\textsc, had its
+    lines set at the small capitals' 6.4 pt for the page's 8, and 226 glyph findings on the right characters. The
+    fixture is that line, its small capitals outnumbering the rest; beside it a line of \\footnotesize capitals with no
+    full capital before them in their words, which are a size of their own"""
+    SC = "[DVPSH14] \\textsc{Diamanti} O., \\textsc{Vaxman} A., \\textsc{Panozzo} D., \\textsc{Sorkine}-"
+    CAPS = "[DVPSH14] DIAMANTI O., VAXMAN A., PANOZZO D., SORKINE-"
+    SMALL = "Word {\\footnotesize ABCDE FGHIJ KLMNO PQRST}"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix="test-judge-small-caps-")
+        cls.pdf, cls.boxes = {}, {}
+        for name, body in (("sc", cls.SC), ("small", cls.SMALL)):
+            d = os.path.join(cls.tmp.name, name)
+            os.makedirs(d)
+            with open(os.path.join(d, "page.tex"), "w") as fh:
+                fh.write("\\documentclass{article}\\usepackage[T1]{fontenc}\\usepackage{times}\\pagestyle{empty}"
+                         "\\begin{document}\\noindent " + body + "\\end{document}\n")
+            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                           capture_output=True, check=True)
+            cls.pdf[name] = os.path.join(d, "page.pdf")
+            x = subprocess.run(["pdftotext", "-bbox-layout", cls.pdf[name], "-"], capture_output=True, text=True,
+                               check=True).stdout
+            cls.boxes[name] = [tuple(float(v) for v in m) for m in LINE_BOX.findall(x)]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def read(self, name, text):
+        d = tempfile.mkdtemp(dir=self.tmp.name)
+        wpt, hpt = judge.page_size(self.pdf[name], 1)
+        k = 200 / 72
+        lj = os.path.join(d, "r.lines.json")
+        with open(lj, "w") as fh:
+            json.dump({"pages": [{"page": 1, "page_width": round(wpt * k), "page_height": round(hpt * k),
+                                  "lines": [{"type": "text", "text": text,
+                                             "region": RowsMatchedAsRows.region(self.boxes[name][0], k)}]}]}, fh)
+        out = io.StringIO()
+        res = judge.judge(self.pdf[name], 1, lj, os.path.join(d, "w"), out=out, route="glyph")
+        got = [ln.split()[2:4] for ln in out.getvalue().splitlines() if ln.startswith("G ") and ln.split()[-1] == "g"]
+        return res, got
+
+    def test_the_small_capitals_outnumber_the_line_and_are_found(self):
+        ac = judge.chars(self.pdf["sc"], 1, 1)[0]
+        sizes = collections.Counter(round(c[8], 2) for c in ac if c[0].isalpha())
+        (small, n), = [(z, n) for z, n in sizes.items() if z < 9]
+        self.assertGreater(n, sizes[9.96])
+        self.assertAlmostEqual(small / 9.96, judge.SMALL_CAPS, places=2)
+        sc = judge.fake_small_caps(ac)
+        self.assertEqual({ac[i][0] for i in sc}, set("IAMNTXZOKRE"))
+        self.assertEqual(len(sc), n)
+        self.assertAlmostEqual(judge.line_size(ac, [True] * len(ac), False, 9.96), 9.96, places=2)
+
+    def test_a_right_reading_is_exact(self):
+        res, got = self.read("sc", self.SC)
+        self.assertEqual(res["glyph"] + res["style"] + res["resized"], 0, got)
+
+    def test_full_capitals_for_small_ones_stay_findings(self):
+        res, got = self.read("sc", self.CAPS)
+        self.assertGreaterEqual(res["glyph"], 20, got)
+
+    def test_footnote_capitals_after_a_space_are_their_own_size(self):
+        ac = judge.chars(self.pdf["small"], 1, 1)[0]
+        self.assertEqual(judge.fake_small_caps(ac), set())
+        z = judge.line_size(ac, [True] * len(ac), False, 9.96)
+        self.assertLess(z, 9)
+
+    def test_the_rule_reads_font_word_and_ratio(self):
+        g = lambda ch, x0, x1, bp, font="F", y=10: (ch, x0, y, x0, y - 8, x1, y, font, bp)
+        self.assertEqual(judge.fake_small_caps([g("D", 0, 7, 10), g("I", 7, 10, 8), g("A", 10, 16, 8)]), {1, 2})
+        self.assertEqual(judge.fake_small_caps([g("D", 0, 7, 10), g("I", 7, 10, 8, "G")]), set(), "another font")
+        self.assertEqual(judge.fake_small_caps([g("D", 0, 7, 10), g("I", 10, 13, 8)]), set(), "after a space")
+        self.assertEqual(judge.fake_small_caps([g("d", 0, 7, 10), g("I", 7, 10, 8)]), set(), "after a lower case")
+        self.assertEqual(judge.fake_small_caps([g("D", 0, 7, 10), g("i", 7, 10, 8)]), set(), "a lower case")
+        self.assertEqual(judge.fake_small_caps([g("D", 0, 7, 10), g("I", 7, 10, 9)]), set(), "at 0.9")
+        self.assertEqual(judge.fake_small_caps([g("D", 0, 7, 10), g("I", 7, 10, 8, y=6)]), set(), "a superscript")
+        self.assertEqual(judge.fake_small_caps([g("D", 0, 7, 10), g("I", 7, 10, 8), g("A", 10, 15, 6.4)]), {1},
+                         "a small capital's own 0.8 is not one")
+
+
 class TextInATheoremBody(unittest.TestCase):
     """a formula's \\text in a theorem body is italic, as LaTeX sets it there (`italic_context`; eqlists-26 and the
     coordinator 2026-12-16: 65 T1 rectangles, 486 letters set upright). The page decides: the same lines on an
