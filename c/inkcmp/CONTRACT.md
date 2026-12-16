@@ -642,6 +642,16 @@ thin-stroke miss, and an expected-failure test holds it open.
     before and after, and 116 of 120 more right displays before and after, no residual changed. Gate (all columns of
     board173j, heldout173j, heldout2-173j, 334): sigma26-090 p28 ours glyph 8 -> 14 (F_{Gamma,b}(x) raised into a
     \binom's top row), BH1 p113 MathPix 963 -> 965; nothing else.
+  - **changed 2026-12-16 (coordinator, script size): a formula line size neither the page's own maths sizes
+    (`math_sizes`) nor LaTeX's table names gets its own \DeclareMathSizes where its lines on the page hold at least LINE_SCRIPT_VOTES (5)
+    raised or lowered glyphs of one size (`line_math_sizes`), at a ratio LaTeX's table and packages give (0.667 to
+    0.833).** Its scriptscript size likewise from 3, else the page's
+    own scriptscript share of its script size, else its maths package's. A display the author scaled is set at its
+    printed size, which no declaration named, so its scripts took the package's ratio (eqlists' S kind,
+    arxiv.2010.00989 p5: an 11 pt page's scripts at 0.731 of a 9.6 bp display, set at 0.70). 5 votes: on eqlists' S
+    kind (90 rectangles with 12 or more scripts), the commonest of 5 agreed with the commonest of all within 1% in
+    0.969 of draws. The page-wide ratio for every undeclared size was tried first and failed its gate (scaled tables
+    keep their own size's ratio: 2024.emnlp-main.153 p6 +15; lib:cf848287cc59 p282 +28).
   - **changed 2026-12-15 (coordinator, 2c): a typewriter face TeX has no copy of (Adobe's Courier Std, Monotype's
     Courier New) is set from the page's own program, also where the page's text face is TeX's own.** Courier
     itself (base 14) is URW's Nimbus Mono's twin and stays. Held-out lib:53c1befd6df2 p231: ours' 60 glyph findings of

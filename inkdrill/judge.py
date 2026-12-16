@@ -3852,6 +3852,73 @@ def otf_maths(ac: list):
     return (t, round(t * M / T, 2) if abs(M / T - 1) > OTFMATH_SCALED else t)   # the page's ratio over the set size
 
 
+#: the fewest raised or lowered glyphs of one size that make a line size's own script size (`line_math_sizes`): on
+#: eqlists' S kind (400 rectangles, 2 per document, 90 with 12 or more scripts), the commonest of 3 votes agreed with
+#: the commonest of all within 1 % in 0.953 of draws, of 5 in 0.969, of 10 in 0.987
+LINE_SCRIPT_VOTES = 5
+
+#: the script sizes over their sizes that LaTeX's own table (6 pt and up: 8 at 12 pt is the least, 5 at 6 pt the
+#: most) and the maths packages' default ratios (mathptmx .74, newtxmath .73, mathpazo .76) give: a vote outside them
+#: is no script size (BH1 p113: 10.73 at 12.30, raised digits of a text size; lib:025faeafae2f p153: 6.51 at 11.32)
+SCRIPT_RATIO_RANGE = (8 / 12, 5 / 6)
+
+
+#: the scriptscript size over the script size each maths package sets where nothing declares it (its
+#: \\defaultscriptscriptratio over its \\defaultscriptratio): mathptmx .6/.74, newtxmath .55/.73, mathpazo .6/.76,
+#: LaTeX .5/.7
+SCRIPTSCRIPT_OVER_SCRIPT = (("mathptmx", 0.6 / 0.74), ("newtxmath", 0.55 / 0.73), ("mathpazo", 0.6 / 0.76))
+
+#: the script size over its size each maths package sets where nothing declares it (\\defaultscriptratio)
+SCRIPT_RATIO = (("mathptmx", 0.74), ("newtxmath", 0.73), ("mathpazo", 0.76))
+
+
+def line_math_sizes(lines: list, glyphs: list, sizes: list, declared: str, pre: str = "") -> str:
+    """\\DeclareMathSizes for each formula line size neither the page's own (`declared`, `math_sizes`) nor LaTeX's
+    table (STANDARD_PT, within SNAP) names, from
+    the scripts of that size's lines on the page: glyphs at 0.4 to 0.92 of the line size whose baseline stands more
+    than 0.15 of it off the nearest glyph of the line size within 2 of it (a script, not a smaller text beside it).
+    The commonest such size is the script size where it has LINE_SCRIPT_VOTES; the commonest below 0.9 of it, from 3,
+    the scriptscript size, else the page's own scriptscript share of its script size (`declared`), else its maths
+    package's (`pre`, SCRIPTSCRIPT_OVER_SCRIPT; LaTeX's 5/7 set a MathTime page's k^2 at 0.71 of its 1/k, 0.81 on
+    the page: lib:b5bb54d3f554 p163, its 2 a new finding). A display the author scaled (\\scalebox{.88}: an 11 pt page's
+    scripts at 0.731 of a display at 9.6 bp, set at LaTeX's 0.70; eqlists' S kind arxiv.2010.00989 p5) and a table
+    set smaller keep their own sizes' scripts; a line size that took LaTeX's or its package's sizes before, with too
+    few scripts to tell, still does. The page-wide ratio was tried and failed: a scaled table's scripts are not
+    at its page's body ratio (2024.emnlp-main.153 p6, 15 more findings), nor every size at a page's 0.637
+    (lib:cf848287cc59 p282, 28 more)"""
+    named = set(re.findall(r"\\DeclareMathSizes\{([\d.]+)\}", declared or ""))
+    votes = collections.defaultdict(collections.Counter)
+    for ln, cs, sz in zip(lines, glyphs, sizes):
+        if not cs or not sz or not is_formula(ln):
+            continue
+        z = "%.4f" % set_size(sz)
+        if z in named or min(abs(float(z) / t - 1) for t in STANDARD_PT) <= SNAP:
+            continue                               # a size LaTeX's table names keeps its row (0864 p4's 9 pt)
+        body = [c for c in cs if abs(c[8] / sz - 1) < 0.03]
+        for c in cs:
+            if not 0.4 < c[8] / sz < 0.92:
+                continue
+            near = [d for d in body if abs(d[1] - c[1]) < 2 * sz]
+            if near and abs(min(near, key=lambda d: abs(d[1] - c[1]))[2] - c[2]) > 0.15 * sz:
+                votes[z][round(c[8], 3)] += 1
+    pt = lambda v: round(v * 72.27 / 72, 2)
+    own = re.search(r"\\DeclareMathSizes\{[\d.]+\}\{[\d.]+\}\{([\d.]+)\}\{([\d.]+)\}", declared or "")
+    share = (float(own[2]) / float(own[1]) if own else
+             next((r for pk, r in SCRIPTSCRIPT_OVER_SCRIPT if pk in (pre or "")), 5 / 7))
+    dflt = next((r for pk, r in SCRIPT_RATIO if pk in (pre or "")), 0.7)
+    out = []
+    for z, v in sorted(votes.items()):
+        s1, n1 = v.most_common(1)[0]
+        lo, hi = SCRIPT_RATIO_RANGE
+        if n1 < LINE_SCRIPT_VOTES or not lo - 0.005 <= pt(s1) / float(z) <= hi + 0.005 \
+                or abs(pt(s1) / float(z) / dflt - 1) < 0.01:   # what LaTeX sets anyway: a declaration only moves
+            continue                                           # the group's other lines (lib:5eaca668d00e p12)
+        low = collections.Counter({s: n for s, n in v.items() if s < 0.9 * s1}).most_common(1)
+        s2 = low[0][0] if low and low[0][1] >= 3 else s1 * share
+        out.append("\\DeclareMathSizes{%s}{%s}{%g}{%g}" % (z, z, pt(s1), pt(s2)))
+    return "".join(out)
+
+
 def math_sizes(ac: list, least: float = 0.62) -> str:
     """the page's own maths sizes, as \\DeclareMathSizes for its body size: the commonest maths-letter size between 0.62
     and 0.95 of the body size is its script size, the one below 0.9 of that its scriptscript size (or half the body
@@ -6291,6 +6358,9 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
             texts[-1] = "{%s%s}" % (own_maths_tex(ofam, what), texts[-1])
     if scaled:
         pre = (pre + "\n" if pre else "") + scaled_preamble(scaled)
+    lms = line_math_sizes(lv, lglyphs, sizes, ms, pre) if fam != "unmapped" else ""
+    if lms:                                          # a line size's own scripts (`line_math_sizes`)
+        pre = (pre + "\n" if pre else "") + lms
     pre_plain = pre
     if ops:
         pre = (pre + "\n" if pre else "") + own_maths_pre(ops, pre or "")

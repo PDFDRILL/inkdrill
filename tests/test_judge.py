@@ -7226,6 +7226,117 @@ class ProseRowsKeepTheirPlace(unittest.TestCase):
         self.assertGreaterEqual(res["misplaced"], 6)
 
 
+class ScaledDisplayScripts(unittest.TestCase):
+    """an 11 pt page's display the author scaled (\\scalebox{0.9}) is set at its printed size, which no
+    \\DeclareMathSizes names: its scripts took LaTeX's \\defaultscriptratio, 0.7, against the page's 8/10.95
+    (`line_math_sizes`; eqlists' S kind, arxiv.2010.00989 p5)"""
+    TEXT = "A line of text above two displays."
+    PLAIN = "x_{i}+y_{j}+z_{k}+a_{n}+b_{m}+c_{p}=d_{q}"
+    SCALED = "u_{ab}+v_{cd}+w_{ef}+x_{gh}+y_{kl}=z_{mn}"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix="test-judge-scaled-display-")
+        d = cls.tmp.name
+        with open(os.path.join(d, "page.tex"), "w") as fh:
+            fh.write("\\documentclass[11pt]{article}\\usepackage{graphicx}\\pagestyle{empty}\\begin{document}\\noindent "
+                     + cls.TEXT + "\\[" + cls.PLAIN + "\\]\\[\\scalebox{0.88}{$" + cls.SCALED + "$}\\]\\noindent " + cls.TEXT
+                     + "\\end{document}\n")
+        subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                       capture_output=True, check=True)
+        cls.pdf = os.path.join(d, "page.pdf")
+        x = subprocess.run(["pdftotext", "-bbox-layout", cls.pdf, "-"], capture_output=True, text=True, check=True).stdout
+        cls.boxes = [tuple(float(v) for v in m) for m in LINE_BOX.findall(x)]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def run_judge(self, name, plain, scaled):
+        d = os.path.join(self.tmp.name, name)
+        os.makedirs(d)
+        wpt, hpt = judge.page_size(self.pdf, 1)
+        k = 200 / 72
+        b = self.boxes
+        region = RowsMatchedAsRows.region
+        lines = [{"type": "text", "text": self.TEXT, "region": region(b[0], k)},
+                 {"type": "math", "text": "\\[" + plain + "\\]", "region": region(b[1], k)},
+                 {"type": "math", "text": "\\[" + scaled + "\\]", "region": region(b[2], k)},
+                 {"type": "text", "text": self.TEXT, "region": region(b[3], k)}]
+        lj = os.path.join(d, "r.lines.json")
+        with open(lj, "w") as fh:
+            json.dump({"pages": [{"page": 1, "page_width": round(wpt * k), "page_height": round(hpt * k),
+                                  "lines": lines}]}, fh)
+        out = io.StringIO()
+        res = judge.judge(self.pdf, 1, lj, os.path.join(d, "w"), out=out, route="glyph")
+        return res, out.getvalue()
+
+    def findings(self, out):
+        return [ln.split()[2:4] + ln.split()[11:12] for ln in out.splitlines() if ln.startswith("G ") and ln.split()[-1] != "-"]
+
+    def test_the_fixture_has_a_scaled_display(self):
+        self.assertEqual(len(self.boxes), 4, self.boxes)
+        ac = judge.chars(self.pdf, 1, 1)[0]
+        sizes = collections.Counter(round(c[8], 2) for c in ac)
+        self.assertIn(10.91, sizes)
+        self.assertTrue(any(abs(z - 0.88 * 10.91) < 0.05 for z in sizes), sizes)
+        self.assertIn("\\DeclareMathSizes", judge.math_sizes(ac), "the page declares its own sizes")
+
+    def scripts_as_set(self, name):
+        """the reading's script sizes over its line size in the scaled display's snippet, as set"""
+        pdf = os.path.join(self.tmp.name, name, "w", "lines.pdf")
+        out = collections.Counter()
+        for page in judge.chars(pdf, 1, 99, marked=True):
+            body = max((round(c[8], 2) for c in page), default=0)              # its scripts outnumber its base glyphs
+            if abs(body - 0.88 * 10.91) < 0.1:
+                out.update(round(c[8] / body, 3) for c in page if c[8] < 0.9 * body)
+        return out
+
+    def test_the_scaled_displays_scripts_are_set_at_the_pages_ratio(self):
+        res, out = self.run_judge("right", self.PLAIN, self.SCALED)
+        got = self.scripts_as_set("right")
+        self.assertGreaterEqual(sum(got.values()), 12, got)
+        self.assertTrue(all(abs(r - 8 / 10.95) < 0.005 for r in got), got)    # LaTeX's 0.7 is 0.031 off
+        self.assertEqual((res["a_unpaired"], res["b_unpaired"]), (0, 0))
+
+    def test_a_wrong_subscript_there_stays_a_finding(self):
+        res, out = self.run_judge("wrong", self.PLAIN, self.SCALED.replace("x_{gh}", "x_{gk}"))
+        self.assertIn(["h", "k", "CMMI8"], self.findings(out))
+
+    def test_a_line_sizes_own_scripts_are_declared(self):
+        g = lambda x, y, z: ("x", x, y, x, y - 0.7 * z, x + 0.5 * z, y, "CMMI10", z)
+        body = [g(10 * n, 100, 9.6) for n in range(8)]
+        subs = [g(10 * n + 5, 102, 7.01) for n in range(5)]                   # 2 bp below its base: a subscript
+        maths = {"type": "math", "text": "\\[x\\]"}
+        got = judge.line_math_sizes([maths], [body + subs], [9.6], "")
+        self.assertEqual(got, r"\DeclareMathSizes{%.4f}{%.4f}{7.04}{5.03}" % ((judge.set_size(9.6),) * 2))
+        self.assertEqual(judge.line_math_sizes([maths], [body + subs], [9.6], "", "\\usepackage{mathptmx}"),
+                         r"\DeclareMathSizes{%.4f}{%.4f}{7.04}{5.71}" % ((judge.set_size(9.6),) * 2), "its package's share")
+        page = r"\DeclareMathSizes{10.9500}{10.9500}{8}{6}"
+        self.assertEqual(judge.line_math_sizes([maths], [body + subs], [9.6], page),
+                         page.replace("10.9500", "%.4f" % judge.set_size(9.6)).replace("{8}{6}", "{7.04}{5.28}"),
+                         "the page's own share")
+        self.assertEqual(judge.line_math_sizes([maths], [body + subs[:4]], [9.6], ""), "", "4 votes are too few")
+        subsub = [g(10 * n + 7, 103, 5.0) for n in range(3)]                   # three below its scripts: their own size
+        self.assertEqual(judge.line_math_sizes([maths], [body + subs + subsub], [9.6], ""),
+                         r"\DeclareMathSizes{%.4f}{%.4f}{7.04}{5.02}" % ((judge.set_size(9.6),) * 2))
+        ten = [g(10 * n, 100, 9.96) for n in range(8)] + [g(10 * n + 5, 102, 7.97) for n in range(5)]
+        self.assertEqual(judge.line_math_sizes([maths], [ten], [9.96], ""), "", "LaTeX's 10 pt row")
+        big = [g(10 * n + 3, 96, 0.95 * 9.6) for n in range(6)]                # raised, nearly its size: no vote
+        self.assertIn("{7.04}", judge.line_math_sizes([maths], [body + subs + big], [9.6], ""))
+        usual = [g(10 * n + 5, 102, 0.7 * 9.6) for n in range(5)]                # LaTeX's own 0.7: nothing to declare
+        self.assertEqual(judge.line_math_sizes([maths], [body + usual], [9.6], ""), "")
+        raised = [g(10 * n + 5, 98, 8.4) for n in range(5)]                    # 0.875 of the line: no script size
+        self.assertEqual(judge.line_math_sizes([maths], [body + raised], [9.6], ""), "")
+        edge = [g(10 * n + 5, 98, 0.83 * 9.6) for n in range(5)]                # LaTeX's 6 pt row: 5/6
+        self.assertNotEqual(judge.line_math_sizes([maths], [body + edge], [9.6], ""), "")
+        level = [g(10 * n + 5, 100, 7.01) for n in range(5)]                   # on the base line: smaller text
+        self.assertEqual(judge.line_math_sizes([maths], [body + level], [9.6], ""), "")
+        named = r"\DeclareMathSizes{%.4f}{%.4f}{7}{5}" % ((judge.set_size(9.6),) * 2)
+        self.assertEqual(judge.line_math_sizes([maths], [body + subs], [9.6], named), "", "the page's own")
+        self.assertEqual(judge.line_math_sizes([{"type": "text", "text": "x"}], [body + subs], [9.6], ""), "")
+
+
 class TypewriterInThePagesOwnProgram(unittest.TestCase):
     """a typewriter face TeX has no copy of is set from the page's own program even where the text face is TeX's
     (held-out lib:53c1befd6df2 p231: Times with Adobe's Courier Std, set in Nimbus Mono, ours 60 glyph findings of the
