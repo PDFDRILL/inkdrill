@@ -7508,7 +7508,10 @@ class TextInATheoremBody(unittest.TestCase):
     PAGES = {"thm": ("\\begin{theorem}Every graph has $n \\text{ vertices}$ here.\\[x=y \\text{ for all } z\\]"
                      "\\end{theorem}"),
              "plain": "\\noindent Every graph has $n \\text{ vertices}$ here.\\[x=y \\text{ for all } z\\]",
-             "heading": "\\noindent\\textit{An italic heading line above}\\[x=y \\text{ for all } z\\]"}
+             "heading": "\\noindent\\textit{An italic heading line above}\\[x=y \\text{ for all } z\\]",
+             "upright": ("\\noindent Every graph we study in this short note has $n$ vertices and $m$ edges here."
+                         "\\[x=y \\textit{ for all } z\\]"),
+             "short": "\\begin{center}\\textit{Note}\\end{center}\\[x=y \\textit{ for all } z\\]"}
 
     @classmethod
     def setUpClass(cls):
@@ -7574,6 +7577,78 @@ class TextInATheoremBody(unittest.TestCase):
             res, out = self.run_judge("heading", "right-" + kind, "\\textit{An italic heading line above}",
                                       self.DISPLAY, kind)
             self.assertEqual(self.bad(res), 0, (kind, self.findings(out)))
+
+    def test_a_wrong_word_or_mathrm_stays_a_finding(self):
+        res, out = self.run_judge("thm", "wrong", self.INLINE, "\\[x=y \\text{ for any } z\\]")
+        self.assertIn(["L1", "l", "n"], [f[:3] for f in self.findings(out)])
+        res, out = self.run_judge("thm", "mathrm", self.INLINE, "\\[x=y \\mathrm{ for all } z\\]")
+        self.assertGreaterEqual(res["style"] + res["glyph"], 3, self.findings(out))
+
+    def test_the_context_comes_from_the_page(self):
+        g = lambda f: ("a", 0, 0, 0, 0, 0, 0, f, 10)
+        ital, up = [g("CMTI10")] * 12, [g("CMR10")] * 12
+        disp, text, head = {"type": "math"}, {"type": "text"}, {"type": "section_header"}
+        self.assertTrue(judge.italic_context(1, [text, disp], [ital, ital]))
+        self.assertFalse(judge.italic_context(1, [text, disp], [up, ital]), "upright text above")
+        self.assertFalse(judge.italic_context(1, [head, disp], [ital, ital]), "a heading above")
+        self.assertFalse(judge.italic_context(1, [text, disp], [ital, up]), "its own letters upright")
+        self.assertTrue(judge.italic_context(0, [text], [ital]))
+        self.assertFalse(judge.italic_context(0, [text], [ital[:2]]), "too few letters")
+        self.assertFalse(judge.italic_context(1, [text, disp], [ital[:9], ital]), "too few above")
+        maths = [g("CMR10")] * 4 + [g("CMMI10")] * 8                         # upright prose, maths italic letters
+        self.assertFalse(judge.italic_context(0, [text], [maths]), "maths italic is no italic context")
+
+    def run_alone(self, page, name, display):
+        """the display judged alone, as rects.py judges a rectangle: a reading of one math line"""
+        d = os.path.join(self.tmp.name, page, name)
+        os.makedirs(d)
+        pdf, b = self.pdf[page], self.boxes[page]
+        wpt, hpt = judge.page_size(pdf, 1)
+        k = 200 / 72
+        lj = os.path.join(d, "r.lines.json")
+        with open(lj, "w") as fh:
+            json.dump({"pages": [{"page": 1, "page_width": round(wpt * k), "page_height": round(hpt * k),
+                                  "lines": [{"type": "math", "text": display,
+                                             "region": RowsMatchedAsRows.region(b[1], k)}]}]}, fh)
+        out = io.StringIO()
+        return judge.judge(pdf, 1, lj, os.path.join(d, "w"), out=out, route="glyph"), out.getvalue()
+
+    def test_a_rectangle_judged_alone_takes_the_pages_text_above_it(self):
+        """eqlists-26's T1 rectangles: no text line in the reading, the page's own text above decides (the page's other
+        line is unpaired by design here: a rectangle is judged alone, so only glyph and style findings count)"""
+        res, out = self.run_alone("thm", "alone", self.DISPLAY)
+        self.assertEqual(res["glyph"] + res["style"], 0, self.findings(out))
+
+    def test_alone_on_an_upright_page_or_under_an_italic_heading_it_stays_upright(self):
+        for page in ("plain", "heading"):
+            res, out = self.run_alone(page, "alone", self.DISPLAY)
+            self.assertEqual(res["glyph"] + res["style"], 0, (page, self.findings(out)))
+
+    def test_alone_under_upright_prose_an_upright_reading_of_italic_text_stays_a_finding(self):
+        """the band decides by its letters: under upright prose a \\text the page set italic is the reading's error"""
+        ac = judge.chars(self.pdf["upright"], 1, 1)[0]
+        band = judge.page_above(ac, [v * judge.S for v in self.boxes["upright"][1]], 10.0)
+        self.assertGreaterEqual(judge.italic_share(band)[1], 10, "the prose above spans the display")
+        res, out = self.run_alone("upright", "alone", self.DISPLAY)
+        self.assertGreaterEqual(res["glyph"] + res["style"], 3, self.findings(out))   # in maths a lost italic is a
+                                                                                       # glyph finding (maths_style)
+
+    def test_alone_under_a_few_italic_letters_it_stays_upright(self):
+        """four italic letters above are no theorem body (the band needs 10): the reading's upright \\text stays a
+        finding where the page set it italic"""
+        ac = judge.chars(self.pdf["short"], 1, 1)[0]
+        band = judge.page_above(ac, [v * judge.S for v in self.boxes["short"][1]], 10.0)
+        self.assertEqual(judge.italic_share(band), (4, 4))
+        res, out = self.run_alone("short", "alone", self.DISPLAY)
+        self.assertGreaterEqual(res["glyph"] + res["style"], 3, self.findings(out))
+
+    def test_the_band_above_is_the_pages_text_over_the_line(self):
+        ac = judge.chars(self.pdf["thm"], 1, 1)[0]
+        b = [v * judge.S for v in self.boxes["thm"][1]]
+        got = "".join(c[0] for c in judge.page_above(ac, b, 10.0))
+        self.assertIn("vertices", got)
+        self.assertNotIn("for", got, "the line's own glyphs are not above it")
+        self.assertEqual(judge.page_above(ac, b, 0.5), [], "a band under a line high holds no line above")
 
     def test_a_wrong_word_or_mathrm_stays_a_finding(self):
         res, out = self.run_judge("thm", "wrong", self.INLINE, "\\[x=y \\text{ for any } z\\]")

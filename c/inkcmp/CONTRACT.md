@@ -694,6 +694,11 @@ thin-stroke miss, and an expected-failure test holds it open.
     takes the nearest such font for a size none has, so its size says which fonts exist: on arxiv.2002.06055,
     mathpazo's 7.6 pt scripts were outvoted 8 to 2 by \mathsf's cmss8, 1b declared 8 pt, and eqlists-26's 15 T1
     records went from exact on a375f15 to 193 glyph findings on 5fd1714.
+  - **changed 2026-12-16 (coordinator, italic context for a rectangle): a reading of one formula line alone (rects.py)
+    has no text line above it, so its italic context is read from the page's own text in a band 7.2 line sizes high
+    above the line, over its width (`page_above`, ALONE_CONTEXT_SIZES), by the same test: 10 letters or more, most
+    of them italic.** On a full page nothing changes (a reading of one line only). Before it the rule of
+    0bb2fad could not fire in --rects mode at all: eqlists-26's 65 T1 rectangles, 486 -> 475 letters.
   - **changed 2026-12-15 (coordinator, 2c): a typewriter face TeX has no copy of (Adobe's Courier Std, Monotype's
     Courier New) is set from the page's own program, also where the page's text face is TeX's own.** Courier
     itself (base 14) is URW's Nimbus Mono's twin and stays. Held-out lib:53c1befd6df2 p231: ours' 60 glyph findings of

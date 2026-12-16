@@ -4573,13 +4573,21 @@ def italic_share(cs: list) -> tuple:
     return it, n
 
 
-def italic_context(i: int, lv: list, lglyphs: list) -> bool:
+#: a rectangle judged alone (rects.py: a reading of one line) has no text line above it in the reading: its context is
+#: then the page's own text in a band this many line sizes high above it (six lines at 1.2 sizes a line)
+ALONE_CONTEXT_SIZES = 7.2
+
+
+def italic_context(i: int, lv: list, lglyphs: list, above: list | None = None) -> bool:
     """whether formula line `i` stands in an italic text context, as a theorem body: its \\text and \\mbox are then
     set italic, as LaTeX sets them there (eqlists-26 and the coordinator 2026-12-16: 65 T1 rectangles, 486 letters
     of a theorem body's \\text set upright; arxiv.1502.02973 p13, CMTI8). The page decides, never the reading:
     the line's own text-face letters are mostly italic, and for a display the nearest text line above it is too. A
     heading, caption or other kind of line above it ends the search, so an italic heading over an upright display
-    sets nothing (and that display's own upright letters would refuse it first)"""
+    sets nothing (and that display's own upright letters would refuse it first).
+    `above`: for a reading of this one line alone (a rectangle, rects.py), the page's glyphs above it
+    (ALONE_CONTEXT_SIZES), which stand for the text line above: eqlists-26's 65 T1 rectangles had none, and the rule
+    could not fire on one of them"""
     it, n = italic_share(lglyphs[i])
     if n < 3 or 2 * it <= n:
         return False
@@ -4593,7 +4601,17 @@ def italic_context(i: int, lv: list, lglyphs: list) -> bool:
         it, n = italic_share(lglyphs[j])
         if n >= 10:
             return 2 * it > n
+    if above is not None and len(lv) == 1:
+        it, n = italic_share(above)
+        return n >= 10 and 2 * it > n
     return False
+
+
+def page_above(ac: list, b: tuple, sz: float) -> list:
+    """the page's glyphs over the width of box `b` (400 dpi px) in a band ALONE_CONTEXT_SIZES line sizes `sz` (pt)
+    high above it, by their centres"""
+    top, x0, x1 = b[1] / S, b[0] / S, b[2] / S
+    return [c for c in ac if x0 <= (c[3] + c[5]) / 2 <= x1 and top - ALONE_CONTEXT_SIZES * sz <= (c[4] + c[6]) / 2 < top]
 
 
 def italic_text_in_maths(t: str) -> str:
@@ -6492,7 +6510,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     texts, ops, plain, scaled = [], set(), {}, set()
     for li, (ln, fs, fp, fl, cs, sz) in enumerate(zip(lv, lfams, lpairs, lletters, lglyphs, sizes)):
         t, lf = line_tex(ln), line_family(fs, fam, fl)
-        if is_formula(ln) and TEXT_IN_MATHS.search(t) and italic_context(li, lv, lglyphs):
+        if is_formula(ln) and TEXT_IN_MATHS.search(t) and italic_context(li, lv, lglyphs, page_above(ac, box(ln), sz)):
             t = italic_text_in_maths(t)              # a theorem body's \\text, italic as LaTeX sets it
         if ln.get("type") in ("math", "equation"):
             t = page_geometry(t, cs, sz, ln["region"]["width"] * k / S)
