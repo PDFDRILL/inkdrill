@@ -1629,17 +1629,38 @@ GREEK_OML = (
 #: Script where the page has it and no RSFS (held-out2 1001850 p219: EUSM10 X against rsfs10, xor 575)
 SCR_RSFSO = r"\DeclareMathAlphabet{\mathscr}{U}{rsfso}{m}{n}"
 SCR_EUS = r"\DeclareMathAlphabet{\mathscr}{U}{eus}{m}{n}"
+#: STIX's script capitals (the stix package's \\mathscr, an author's own alphabet such as arxiv.2103.01507's
+#: \\mathstscr), which the PDF names STIXMathScript-Regular
+SCR_STIX = (r"\ifcsname T@LS1\endcsname\else\DeclareFontEncoding{LS1}{}{}\DeclareFontSubstitution{LS1}{stixscr}{m}{n}\fi"
+            r"\DeclareMathAlphabet{\mathscr}{LS1}{stixscr}{m}{n}")     # LS1 as rects.packages declares it
 
 
-def script_preamble(names) -> list:
-    """[SCR_RSFSO] where the page has rsfso's slanted RSFS, [SCR_EUS] where it has Euler Script and no RSFS, else []
-    (`names`: the page's font names, subset tags cut)"""
+def script_preamble(names, cmsy_letters: bool = True) -> list:
+    """[SCR_RSFSO] where the page has rsfso's slanted RSFS, [SCR_EUS] where it has Euler Script and no RSFS, [SCR_STIX]
+    where STIX's script is its only script face, else [] (`names`: the page's font names, subset tags cut).
+    \\mathcal too is set in that face where it is the page's one script face and the page draws no capital in CMSY
+    (`cmsy_letters` False): a reader cannot know which alphabet command the author named, and a page with a single
+    script alphabet shows only its shape (coordinator 2026-12-16; arxiv.2103.01507's \\mathstscr{F}, read as
+    \\mathcal{F}: T1 0.35 to 0.59 on the F's shape alone; board: EUSM10 under \\mathcal readings, 28 glyph findings on
+    4 pages). A page with capitals in CMSY as well prints two alphabets, and its \\mathcal stays CMSY's"""
     bare = [PREFIX.sub("", n) for n in names]
-    if any(re.match(r"rsfs\d+-Slant", n) for n in bare):
-        return [SCR_RSFSO]
-    if any(re.match(r"EUS[MB]\d", n) for n in bare) and not any(re.match(r"(?i)rsfs\d", n) for n in bare):
-        return [SCR_EUS]
-    return []
+    has = lambda r: any(re.search(r, n) for n in bare)
+    slanted, upright = has(r"rsfs\d+-Slant"), any(re.search(r"(?i)rsfs\d+$", n) for n in bare)
+    eus, stix = has(r"EUS[MB]\d"), has(r"STIX\w*Script")
+    faces = [f for f, on in (("rsfso", slanted), ("rsfs", upright and not slanted), ("eus", eus), ("stix", stix)) if on]
+    if slanted:
+        out = [SCR_RSFSO]
+    elif eus and not upright:
+        out = [SCR_EUS]
+    elif stix and len(faces) == 1:
+        out = [SCR_STIX]
+    else:
+        out = []
+    if len(faces) == 1 and not cmsy_letters:     # (the encoding is declared once, with \\mathscr's)
+        out.append({"rsfso": SCR_RSFSO, "rsfs": r"\DeclareMathAlphabet{\mathscr}{U}{rsfs}{m}{n}", "eus": SCR_EUS,
+                    "stix": r"\DeclareMathAlphabet{\mathscr}{LS1}{stixscr}{m}{n}"}[faces[0]].replace(r"{\mathscr}",
+                                                                                                r"{\mathcal}"))
+    return out
 
 
 #: Symbol's slot of each lowercase Greek letter TeX names (psnfss's U/psy): \\phi is its phi1, \\varphi its phi,
@@ -1817,7 +1838,7 @@ def font_preamble(pdf: str, page: int, standin: bool = False) -> tuple[str, str]
         mn = [j for j, x in enumerate(pre) if x == r"\usepackage{MnSymbol}"]   # whose symbols it would replace
         pre.insert(mn[0] if mn else len(pre), MATHPAZO)
     pre += greek_preamble(kinds, pre, lambda: symbol_unslanted(pdf, page))
-    pre += script_preamble(glyphs)
+    pre += script_preamble(glyphs, any(n for (f, k), n in kinds.items() if k == "L" and re.search(r"CMSY\d", f)))
     if any(re.match(r"(?:LinLibertineI|LibertineMathMI)\d*$", n) for n in glyphs):
         pre = [x for x in pre if x != r"\usepackage{newtxmath}"] + [NEWTX_LIBERTINE]
     if (any(re.search(r"newtxmath", x) for x in pre)
@@ -2204,8 +2225,8 @@ def own_script(ac: list, program, cache: str) -> str:
     held-out lib:45f88c7592a6 p159's Harman-Script D and O,
     a glyph finding against RSFS in every column, MathPix's right \\mathscr{D} as much as ours' wrong plain D. The
     face that draws most of the page's capitals among the script faces; "" where it is TeX's or cannot be made.
-    \\mathcal stays CMSY's: with one script face on the page nothing shows which of the two the author wrote, and a
-    \\mathcal reading is not excused without that evidence"""
+    \\mathcal is set in it too where the page draws no capital in CMSY: one script alphabet on the page, and a reader
+    cannot know which command the author named (coordinator 2026-12-16, `script_preamble`)"""
     caps = collections.Counter(c[7] for c in ac if c[0] and c[0] in string.ascii_uppercase and c[7]
                                and re.search(SCRIPT_FACE, PREFIX.sub("", c[7].split("+")[-1])))
     if not caps or not ownfont.available():
@@ -2230,6 +2251,8 @@ def own_script(ac: list, program, cache: str) -> str:
     out = ["\\pdfmapline{+%s %s \" %s ReEncodeFont \" <%s <%s}" % (mtag, tag, ename, path, pfb),
            "\\DeclareFontFamily{T1}{ownscr}{}", "\\DeclareFontShape{T1}{ownscr}{m}{n}{<-> %s%s}{}" % (scale, mtag),
            "\\DeclareMathAlphabet{\\mathscr}{T1}{ownscr}{m}{n}"]
+    if not any(c[0] in string.ascii_uppercase and re.search(r"CMSY\d", c[7] or "") for c in ac):
+        out.append("\\DeclareMathAlphabet{\\mathcal}{T1}{ownscr}{m}{n}")   # its one script alphabet (`script_preamble`)
     return "\n".join(out)
 
 

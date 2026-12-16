@@ -652,6 +652,14 @@ thin-stroke miss, and an expected-failure test holds it open.
     kind (90 rectangles with 12 or more scripts), the commonest of 5 agreed with the commonest of all within 1% in
     0.969 of draws. The page-wide ratio for every undeclared size was tried first and failed its gate (scaled tables
     keep their own size's ratio: 2024.emnlp-main.153 p6 +15; lib:cf848287cc59 p282 +28).
+  - **changed 2026-12-16 (coordinator, script face): a page that draws its script capitals in one face other than
+    CMSY (rsfs, rsfso, Euler Script, STIX script, or its own program) and none in CMSY has a reading's \mathcal set
+    in that face, as its \mathscr already was (`script_preamble`, `own_script`).** A reader cannot know which alphabet
+    command the author named (arxiv.2103.01507's \mathstscr, the PDF's STIXMathScript-Regular; read as \mathcal{F},
+    T1 0.35 to 0.59 on the F's shape alone). \mathscr follows a page's sole STIX script too (LS1 declared as
+    rects.packages declares it). A page with capitals in CMSY as well prints two alphabets: its \mathcal stays CMSY's,
+    and so does a page with two script faces. Reach counted first: T1 rows on pages with one script face and no CMSY
+    capitals, 219 on 56 pages of 7 documents; board EUSM10, 28 glyph findings on 4 pages.
   - **changed 2026-12-15 (coordinator, 2c): a typewriter face TeX has no copy of (Adobe's Courier Std, Monotype's
     Courier New) is set from the page's own program, also where the page's text face is TeX's own.** Courier
     itself (base 14) is URW's Nimbus Mono's twin and stays. Held-out lib:53c1befd6df2 p231: ours' 60 glyph findings of

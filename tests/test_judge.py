@@ -6980,6 +6980,11 @@ class ScriptLettersInThePagesOwnFace(unittest.TestCase):
         self.assertIn(["D", "D"], got, "a plain D for the script D")
         self.assertIn(["D", "O"], got, "a script O for the script D")
 
+    def test_a_mathcal_reading_is_set_in_the_pages_one_script_face(self):
+        """the page draws no capital in CMSY: \\mathcal is its one script alphabet too (`script_preamble`)"""
+        res, out = self.run_judge("cal", [t.replace("\\mathscr", "\\mathcal") for t in self.RIGHT])
+        self.assertEqual(res["glyph"], 0, self.findings(out))
+
 
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
 class UprightSymbolGreek(unittest.TestCase):
@@ -7224,6 +7229,98 @@ class ProseRowsKeepTheirPlace(unittest.TestCase):
     def test_the_rows_swapped_stay_a_finding(self):
         res = self.run_judge("swapped", "\\\\ ".join(self.ROWS[::-1]))
         self.assertGreaterEqual(res["misplaced"], 6)
+
+
+class OneScriptAlphabet(unittest.TestCase):
+    """a page that draws its script capitals in one face other than CMSY and none in CMSY: a reading's \\mathcal is
+    set in that face, since a reader cannot know which alphabet command the author named (`script_preamble`; the
+    coordinator 2026-12-16: arxiv.2103.01507's \\mathstscr in STIX script, the board's EUSM10 pages). A page that also
+    draws capitals in CMSY has two alphabets, and its \\mathcal stays CMSY's"""
+    TEXT = "A line of text above the display."
+    PAGES = {"euler": ("\\usepackage[mathscr]{eucal}", "\\mathscr{F}+\\mathscr{M}=\\mathscr{E}(x)"),
+             "stix": ("\\DeclareFontEncoding{LS1}{}{}\\DeclareFontSubstitution{LS1}{stixscr}{m}{n}"
+                      "\\DeclareMathAlphabet{\\mathstscr}{LS1}{stixscr}{m}{n}",
+                      "\\mathstscr{F}+\\mathstscr{M}=\\mathstscr{E}(x)"),
+             "two": ("\\usepackage[mathscr]{eucal}", "\\mathcal{A}+\\mathscr{F}=\\mathscr{M}(x)")}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix="test-judge-one-script-")
+        cls.pdf, cls.boxes = {}, {}
+        for name, (pkg, disp) in cls.PAGES.items():
+            d = os.path.join(cls.tmp.name, name)
+            os.makedirs(d)
+            with open(os.path.join(d, "page.tex"), "w") as fh:
+                fh.write("\\documentclass{article}" + pkg + "\\pagestyle{empty}\\begin{document}\\noindent " + cls.TEXT
+                         + "\\[" + disp + "\\]\\noindent " + cls.TEXT + "\\end{document}\n")
+            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                           capture_output=True, check=True)
+            cls.pdf[name] = os.path.join(d, "page.pdf")
+            x = subprocess.run(["pdftotext", "-bbox-layout", cls.pdf[name], "-"], capture_output=True, text=True,
+                               check=True).stdout
+            cls.boxes[name] = [tuple(float(v) for v in m) for m in LINE_BOX.findall(x)]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def run_judge(self, page, name, disp):
+        d = os.path.join(self.tmp.name, page, name)
+        os.makedirs(d)
+        pdf, b = self.pdf[page], self.boxes[page]
+        wpt, hpt = judge.page_size(pdf, 1)
+        k = 200 / 72
+        region = RowsMatchedAsRows.region
+        lines = [{"type": "text", "text": self.TEXT, "region": region(b[0], k)},
+                 {"type": "math", "text": "\\[" + disp + "\\]", "region": region(b[1], k)},
+                 {"type": "text", "text": self.TEXT, "region": region(b[2], k)}]
+        lj = os.path.join(d, "r.lines.json")
+        with open(lj, "w") as fh:
+            json.dump({"pages": [{"page": 1, "page_width": round(wpt * k), "page_height": round(hpt * k),
+                                  "lines": lines}]}, fh)
+        out = io.StringIO()
+        res = judge.judge(pdf, 1, lj, os.path.join(d, "w"), out=out, route="glyph")
+        return res, out.getvalue()
+
+    def findings(self, out):
+        return [ln.split()[2:4] + ln.split()[11:12] for ln in out.splitlines() if ln.startswith("G ") and ln.split()[-1] != "-"]
+
+    def bad(self, res):
+        return res["glyph"] + res["a_unpaired"] + res["b_unpaired"]
+
+    def test_the_fixtures_draw_their_faces(self):
+        for page, face in (("euler", "EUSM10"), ("stix", "STIXMathScript"), ("two", "EUSM10")):
+            names = {judge.PREFIX.sub("", c[7].split("+")[-1]) for c in judge.chars(self.pdf[page], 1, 1)[0]}
+            self.assertTrue(any(face in n for n in names), (page, names))
+            self.assertEqual(len(self.boxes[page]), 3, self.boxes[page])
+        self.assertTrue(any(c[7].endswith("CMSY10") for c in judge.chars(self.pdf["two"], 1, 1)[0]))
+
+    def test_a_mathcal_reading_of_one_script_alphabet_is_exact(self):
+        for page in ("euler", "stix"):
+            res, out = self.run_judge(page, "cal", "\\mathcal{F}+\\mathcal{M}=\\mathcal{E}(x)")
+            self.assertEqual(self.bad(res), 0, (page, self.findings(out)))
+
+    def test_plain_capitals_or_a_wrong_letter_stay_findings(self):
+        for page in ("euler", "stix"):
+            res, out = self.run_judge(page, "plain", "F+M=E(x)")
+            self.assertGreaterEqual(res["glyph"], 3, (page, self.findings(out)))
+            res, out = self.run_judge(page, "wrong", "\\mathcal{F}+\\mathcal{N}=\\mathcal{E}(x)")
+            self.assertIn("N", [f[1] for f in self.findings(out)], page)        # (STIX's page names its M U+2133)
+
+    def test_two_alphabets_keep_mathcal_in_cmsy(self):
+        res, out = self.run_judge("two", "right", "\\mathcal{A}+\\mathscr{F}=\\mathscr{M}(x)")
+        self.assertEqual(self.bad(res), 0, self.findings(out))
+        res, out = self.run_judge("two", "cal", "\\mathcal{A}+\\mathcal{F}=\\mathcal{M}(x)")
+        self.assertGreaterEqual(res["glyph"], 2, self.findings(out))
+
+    def test_the_preamble_names_the_one_face(self):
+        sp = judge.script_preamble
+        self.assertEqual(sp(["EUSM10", "CMR10"], False), [judge.SCR_EUS, judge.SCR_EUS.replace("mathscr", "mathcal")])
+        self.assertEqual(sp(["EUSM10", "CMR10"], True), [judge.SCR_EUS], "capitals in CMSY too")
+        self.assertEqual(sp(["STIXMathScript-Regular", "CMR10"], False),
+                         [judge.SCR_STIX, r"\DeclareMathAlphabet{\mathcal}{LS1}{stixscr}{m}{n}"])
+        self.assertEqual(sp(["STIXMathScript-Regular", "EUSM10"], False), [judge.SCR_EUS], "two script faces")
+        self.assertEqual(sp(["rsfs10", "CMR10"], False), [r"\DeclareMathAlphabet{\mathcal}{U}{rsfs}{m}{n}"])
 
 
 class ScaledDisplayScripts(unittest.TestCase):
