@@ -7438,6 +7438,66 @@ class ScannedPageUndecidedByInk(unittest.TestCase):
         self.assertGreaterEqual(res["glyph"], 1)
 
 
+class DesignSizeScriptsDoNotVote(unittest.TestCase):
+    """a script set from a font of discrete design sizes at its design size (\\mathsf's cmss8 at 8 pt under mathpazo's
+    7.6) does not vote for the page's script size (`at_design_size`): eqlists-26's 15 T1 records of arxiv.2002.06055,
+    exact on a375f15 and inexact on 5fd1714, where 8 CMSS8 glyphs outvoted Palladio's X at 7.572 bp 8 to 2 and every
+    Palladio script was set at 8 pt. The fixture is that page's kind: mathpazo, MnSymbol, no size declared"""
+    DISP = ("1^{\\mathsf{co}}_X = (1_X)^{\\mathsf{op}} \\in \\mathsf{B}(X,X)^{\\mathsf{op}} = \\mathsf{B}^{\\mathsf{co}}"
+            "(X,X),\\quad \\phi_{F'_1}\\phi_{Q_2}")
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix="test-judge-design-size-")
+        d = cls.tmp.name
+        with open(os.path.join(d, "page.tex"), "w") as fh:
+            fh.write("\\documentclass{article}\\usepackage{mathpazo}\\usepackage{MnSymbol}\\pagestyle{empty}"
+                     "\\begin{document}\\[" + cls.DISP + "\\]\\end{document}\n")
+        subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                       capture_output=True, check=True)
+        cls.pdf = os.path.join(d, "page.pdf")
+        x = subprocess.run(["pdftotext", "-bbox-layout", cls.pdf, "-"], capture_output=True, text=True, check=True).stdout
+        bs = [tuple(float(v) for v in m) for m in LINE_BOX.findall(x)]
+        cls.boxes = [(min(b[0] for b in bs), min(b[1] for b in bs), max(b[2] for b in bs), max(b[3] for b in bs))]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_the_page_draws_cmss8_at_its_design_size_beside_smaller_scripts(self):
+        ac = judge.chars(self.pdf, 1, 1)[0]
+        sizes = {(c[7].split("+")[-1], round(c[8], 2)) for c in ac}
+        self.assertIn(("CMSS8", 7.97), sizes)
+        self.assertTrue(any(f.startswith("URWPalladioL-Ital") and z < 7.7 for f, z in sizes), sorted(sizes))
+        self.assertGreaterEqual(sum(1 for c in ac if judge.at_design_size(c)), 5)
+        self.assertFalse(any(judge.at_design_size(c) for c in ac if "Palladio" in c[7]))
+
+    def test_a_right_reading_alone_is_exact(self):
+        d = os.path.join(self.tmp.name, "right")
+        os.makedirs(d)
+        wpt, hpt = judge.page_size(self.pdf, 1)
+        k = 200 / 72
+        lj = os.path.join(d, "r.lines.json")
+        with open(lj, "w") as fh:
+            json.dump({"pages": [{"page": 1, "page_width": round(wpt * k), "page_height": round(hpt * k),
+                                  "lines": [{"type": "math", "text": "\\[" + self.DISP + "\\]",
+                                             "region": RowsMatchedAsRows.region(self.boxes[0], k)}]}]}, fh)
+        out = io.StringIO()
+        res = judge.judge(self.pdf, 1, lj, os.path.join(d, "w"), out=out, route="glyph")
+        self.declared = "".join(open(f).read() for f in glob.glob(os.path.join(d, "w", "**", "*.tex"), recursive=True))
+        got = [ln.split()[2:4] + ln.split()[11:12] for ln in out.getvalue().splitlines()
+               if ln.startswith("G ") and ln.split()[-1] in ("g", "s")]
+        self.assertEqual(res["glyph"] + res["style"], 0, got)
+
+    def test_the_design_size_test_reads_the_name(self):
+        g = lambda font, bp: ("x", 0, 0, 0, 0, 0, 0, font, bp)
+        self.assertTrue(judge.at_design_size(g("ABCDEF+CMSS8", 7.97)))
+        self.assertTrue(judge.at_design_size(g("LMRoman7-Regular", 6.97)))
+        self.assertFalse(judge.at_design_size(g("CMSS8", 7.57)), "cmss8 scaled to another size votes")
+        self.assertFalse(judge.at_design_size(g("URWPalladioL-Ital", 7.57)))
+        self.assertFalse(judge.at_design_size(g("TimesNewRomanPSMT", 7.0)))
+
+
 class TextInATheoremBody(unittest.TestCase):
     """a formula's \\text in a theorem body is italic, as LaTeX sets it there (`italic_context`; eqlists-26 and the
     coordinator 2026-12-16: 65 T1 rectangles, 486 letters set upright). The page decides: the same lines on an

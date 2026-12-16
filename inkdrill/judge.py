@@ -3959,6 +3959,18 @@ def tex_script_sizes(z: float, pre: str) -> tuple:
     return z * r1, z * r2
 
 
+#: a font name that carries its design size (CMSS8, MnSymbol6, LMRoman7-Regular): a family of discrete sizes
+DESIGN_SIZE = re.compile(r"[A-Za-z](\d{1,2})(?:-[A-Za-z]+)?$")
+
+
+def at_design_size(c: tuple) -> bool:
+    """a glyph set at the design size its font's name carries: TeX takes the nearest such font for a size no font has,
+    so the glyph's size says which fonts exist, not which size was asked for (arxiv.2002.06055 p77: mathpazo's 7.6 pt
+    scripts, Palladio's X at 7.572 bp, beside \\mathsf's cmss at 8 pt, CMSS8 at 7.97 bp, which outvoted them 8 to 2)"""
+    m = DESIGN_SIZE.search(PREFIX.sub("", (c[7] or "").split("+")[-1]))
+    return bool(m) and abs(c[8] * 72.27 / 72 / int(m[1]) - 1) < 0.01
+
+
 def line_math_sizes(lines: list, glyphs: list, sizes: list, declared: str, pre: str = "") -> str:
     """\\DeclareMathSizes for each formula line size neither the page's own (`declared`, `math_sizes`) nor LaTeX's
     table (STANDARD_PT, within SNAP) names -- or any size, where the page declares none (1b: a page TeX did not set,
@@ -3991,7 +4003,7 @@ def line_math_sizes(lines: list, glyphs: list, sizes: list, declared: str, pre: 
         if 2 * sum(1 for c in body if rows[round(c[2] / (0.05 * sz))] == 1) >= len(body):
             continue                               # its base glyphs share no baseline: a turned line (0864 p4)
         for c in cs:
-            if not 0.4 < c[8] / sz < 0.92:
+            if not 0.4 < c[8] / sz < 0.92 or at_design_size(c):
                 continue
             near = [d for d in body if abs(d[1] - c[1]) < 2 * sz]
             off = abs(min(near, key=lambda d: abs(d[1] - c[1]))[2] - c[2]) if near else 0
