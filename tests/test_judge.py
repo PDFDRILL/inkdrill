@@ -7721,7 +7721,13 @@ class TextInATheoremBody(unittest.TestCase):
              "heading": "\\noindent\\textit{An italic heading line above}\\[x=y \\text{ for all } z\\]",
              "upright": ("\\noindent Every graph we study in this short note has $n$ vertices and $m$ edges here."
                          "\\[x=y \\textit{ for all } z\\]"),
-             "short": "\\begin{center}\\textit{Note}\\end{center}\\[x=y \\textit{ for all } z\\]"}
+             "short": "\\begin{center}\\textit{Note}\\end{center}\\[x=y \\textit{ for all } z\\]",
+             "pazo": ("\\begin{theorem}Every graph we study has many edges.\\end{theorem}"
+                      "\\[fA= \\bigcap_{x\\in A}ax \\qquad\\text{and}\\qquad gB=\\bigcap_{y\\in B} by\\]")}
+    #: eqlists-26's T1 records on 3cf4cdc (arxiv.2004.05631v1 p126): mathpazo, whose maths italic is a text face, a
+    #: display after an italic theorem, its \\text{and} upright
+    PAZO = "fA= \\bigcap_{x\\in A}ax \\qquad\\text{and}\\qquad gB=\\bigcap_{y\\in B} by"
+    PRE = {"pazo": "\\usepackage{mathpazo}"}
 
     @classmethod
     def setUpClass(cls):
@@ -7731,8 +7737,9 @@ class TextInATheoremBody(unittest.TestCase):
             d = os.path.join(cls.tmp.name, name)
             os.makedirs(d)
             with open(os.path.join(d, "page.tex"), "w") as fh:
-                fh.write("\\documentclass{article}\\usepackage{amsmath,amsthm}\\newtheorem{theorem}{Theorem}"
-                         "\\pagestyle{empty}\\begin{document}" + body + "\\end{document}\n")
+                fh.write("\\documentclass{article}\\usepackage{amsmath,amsthm}" + cls.PRE.get(name, "")
+                         + "\\newtheorem{theorem}{Theorem}\\pagestyle{empty}\\begin{document}" + body
+                         + "\\end{document}\n")
             subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
                            capture_output=True, check=True)
             cls.pdf[name] = os.path.join(d, "page.pdf")
@@ -7770,7 +7777,8 @@ class TextInATheoremBody(unittest.TestCase):
 
     def test_the_fixtures_have_two_lines_each(self):
         for page in self.PAGES:
-            self.assertEqual(len(self.boxes[page]), 2, (page, self.boxes[page]))
+            if page != "pazo":                       # (its display is several boxes: its region is their union)
+                self.assertEqual(len(self.boxes[page]), 2, (page, self.boxes[page]))
         thm = {c[7].split("+")[-1] for c in judge.chars(self.pdf["thm"], 1, 1)[0] if c[0] == "v"}
         self.assertEqual(thm, {"CMTI10"}, "the theorem body's \\text is italic")
 
@@ -7822,6 +7830,45 @@ class TextInATheoremBody(unittest.TestCase):
                                              "region": RowsMatchedAsRows.region(b[1], k)}]}]}, fh)
         out = io.StringIO()
         return judge.judge(pdf, 1, lj, os.path.join(d, "w"), out=out, route="glyph"), out.getvalue()
+
+    def test_an_upright_text_the_page_draws_in_a_display_stays_upright(self):
+        """the display's own \\text{and}, drawn upright, decides against the italic theorem above it and the
+        mathpazo maths italic around it; on main (3cf4cdc) it was set italic, 3 glyph findings"""
+        pdf, bs = self.pdf["pazo"], self.boxes["pazo"]
+        d = os.path.join(self.tmp.name, "pazo", "alone")
+        os.makedirs(d)
+        wpt, hpt = judge.page_size(pdf, 1)
+        k = 200 / 72
+        disp = bs[1:]
+        box = (min(b[0] for b in disp), min(b[1] for b in disp), max(b[2] for b in disp), max(b[3] for b in disp))
+        lj = os.path.join(d, "r.lines.json")
+        with open(lj, "w") as fh:
+            json.dump({"pages": [{"page": 1, "page_width": round(wpt * k), "page_height": round(hpt * k),
+                                  "lines": [{"type": "math", "text": "\\[" + self.PAZO + "\\]",
+                                             "region": RowsMatchedAsRows.region(box, k)}]}]}, fh)
+        out = io.StringIO()
+        res = judge.judge(pdf, 1, lj, os.path.join(d, "w"), out=out, route="glyph")
+        self.assertEqual(res["glyph"] + res["style"], 0, self.findings(out.getvalue()))
+        ac = judge.chars(pdf, 1, 1)[0]
+        cs = [c for c in ac if c[4] > bs[0][3]]
+        self.assertEqual(judge.text_words_shape("\\[" + self.PAZO + "\\]", cs), (0, 3))
+        it, n = judge.italic_share(cs)
+        self.assertGreater(2 * it, n, "its maths italic is a text face: the line's letters read italic")
+        it, n = judge.italic_share([c for c in ac if c[6] <= bs[0][3]])
+        self.assertTrue(n >= 10 and 2 * it > n, "an italic theorem above")
+
+    def test_the_text_words_read_the_pages_shape(self):
+        g = lambda ch, x, font: (ch, x, 10, x, 2, x + 4, 10, font, 10.0)
+        up = [g("a", 60, "URWPalladioL-Roma"), g("n", 64, "URWPalladioL-Roma"), g("d", 68, "URWPalladioL-Roma")]
+        it = [g(c[0], c[3], "URWPalladioL-Ital") for c in up]
+        self.assertEqual(judge.text_words_shape("x\\text{and}y", up), (0, 3))
+        self.assertEqual(judge.text_words_shape("x\\text{and}y", it), (3, 3))
+        self.assertEqual(judge.text_words_shape("x\\text{or}y", up), (0, 0), "another word")
+        self.assertEqual(judge.text_words_shape("x\\mathrm{and}y", up), (0, 0), "no \\text")
+        text, disp = {"type": "text"}, {"type": "math"}
+        ital = [g(c, 4 * k, "URWPalladioL-Ital") for k, c in enumerate("everygraphhas")]
+        self.assertFalse(judge.italic_context(1, [text, disp], [ital, ital + up], t="x\\text{and}y"))
+        self.assertTrue(judge.italic_context(1, [text, disp], [ital, ital + it], t="x\\text{and}y"))
 
     def test_a_rectangle_judged_alone_takes_the_pages_text_above_it(self):
         """eqlists-26's T1 rectangles: no text line in the reading, the page's own text above decides (the page's other

@@ -4608,7 +4608,27 @@ def italic_share(cs: list) -> tuple:
 ALONE_CONTEXT_SIZES = 7.2
 
 
-def italic_context(i: int, lv: list, lglyphs: list, above: list | None = None) -> bool:
+#: a word of a formula's \text, \mbox or \hbox (letters only)
+TEXT_WORD = re.compile(r"\\(?:text|mbox|hbox)\s*\{([^{}]*)\}")
+
+
+def text_words_shape(t: str, cs: list) -> tuple:
+    """(italic, all): the letters of the page's line `cs` that spell a word of the reading's \text in `t` (two
+    letters or more, in a text face, left to right): the page's own shape of that \text"""
+    words = {w for m in TEXT_WORD.finditer(t) for w in re.findall(r"[A-Za-z]{2,}", m[1])}
+    seq = sorted((c for c in cs if len(c[0]) == 1 and c[0].isalpha() and not re.search(r"[xmc]", style(c[7] or ""))),
+                 key=lambda c: c[3])
+    s = "".join(c[0] for c in seq)
+    it = n = 0
+    for w in words:
+        for m in re.finditer(re.escape(w), s):
+            for c in seq[m.start():m.end()]:
+                n += 1
+                it += "i" in style(c[7] or "")
+    return it, n
+
+
+def italic_context(i: int, lv: list, lglyphs: list, above: list | None = None, t: str = "") -> bool:
     """whether formula line `i` stands in an italic text context, as a theorem body: its \\text and \\mbox are then
     set italic, as LaTeX sets them there (eqlists-26 and the coordinator 2026-12-16: 65 T1 rectangles, 486 letters
     of a theorem body's \\text set upright; arxiv.1502.02973 p13, CMTI8). The page decides, never the reading:
@@ -4617,8 +4637,14 @@ def italic_context(i: int, lv: list, lglyphs: list, above: list | None = None) -
     sets nothing (and that display's own upright letters would refuse it first).
     `above`: for a reading of this one line alone (a rectangle, rects.py), the page's glyphs above it
     (ALONE_CONTEXT_SIZES), which stand for the text line above: eqlists-26's 65 T1 rectangles had none, and the rule
-    could not fire on one of them"""
-    it, n = italic_share(lglyphs[i])
+    could not fire on one of them.
+    `t`: the line's reading. Where the page draws its \\text words in the line upright, it is no italic context
+    (eqlists-26's T1 records on 3cf4cdc: \\text{and} upright in URWPalladioL-Roma in a mathpazo display, whose maths italic is a
+    text face, so the line's letters read italic and an italic band above set it italic: 3 records exact -> inexact)"""
+    it, n = text_words_shape(t, lglyphs[i])
+    if n >= 2 and 2 * it <= n:
+        return False                                # drawn upright: no italic context sets it (drawn italic, the
+    it, n = italic_share(lglyphs[i])                # context still decides: an upright reading of \textit stays one)
     if n < 3 or 2 * it <= n:
         return False
     if lv[i].get("type") not in ("math", "equation"):
@@ -6560,7 +6586,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     texts, ops, plain, scaled = [], set(), {}, set()
     for li, (ln, fs, fp, fl, cs, sz) in enumerate(zip(lv, lfams, lpairs, lletters, lglyphs, sizes)):
         t, lf = line_tex(ln), line_family(fs, fam, fl)
-        if is_formula(ln) and TEXT_IN_MATHS.search(t) and italic_context(li, lv, lglyphs, page_above(ac, box(ln), sz)):
+        if is_formula(ln) and TEXT_IN_MATHS.search(t) and italic_context(li, lv, lglyphs, page_above(ac, box(ln), sz), t):
             t = italic_text_in_maths(t)              # a theorem body's \\text, italic as LaTeX sets it
         if ln.get("type") in ("math", "equation"):
             t = page_geometry(t, cs, sz, ln["region"]["width"] * k / S)

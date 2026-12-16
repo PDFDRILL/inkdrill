@@ -694,6 +694,12 @@ thin-stroke miss, and an expected-failure test holds it open.
     takes the nearest such font for a size none has, so its size says which fonts exist: on arxiv.2002.06055,
     mathpazo's 7.6 pt scripts were outvoted 8 to 2 by \mathsf's cmss8, 1b declared 8 pt, and eqlists-26's 15 T1
     records went from exact on a375f15 to 193 glyph findings on 5fd1714.
+  - **changed 2026-12-16 (coordinator, rule 4: italic context regression): a formula's \text words that the page
+    draws upright in the line (`text_words_shape`) are no italic context, whatever the line's letters and the text
+    above say.** On a mathpazo page the maths italic is a text face (URWPalladioL-Ital), so a display's own letters
+    read italic; under an italic theorem above, 56c4671's band then set an upright \text{and} italic: eqlists-26's
+    T1 records t-21147738ebdc3a27, t-e1111c92bc20aeb3, t-aa04caa16c89b448 went exact -> inexact on 3cf4cdc. Drawn
+    italic, the context still decides: an upright reading of \textit under upright prose stays a finding.
   - **changed 2026-12-16 (coordinator, scans: a fairness fault): on a page that draws no text, a glyph finding of
     another character is undecided by ink (`undecided_ink`, G kind u) where another reading of the page (--peers,
     `peer_reads`: each judged on its own) has the same character at that page glyph.** Two readings then agree
