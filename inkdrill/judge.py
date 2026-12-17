@@ -204,6 +204,12 @@ def unsettable(font: str) -> bool:
     """a PDF font name (subset tag and obfuscation prefix allowed) in a face TeX cannot set"""
     return bool(UNSETTABLE.search(PREFIX.sub("", font.split("+")[-1])))
 
+#: a CM page whose text is mostly CM's or Latin Modern's sans (CMSS, LMSans, cm-super's SFSS): its plain text is
+#: sans, \\familydefault \\sfdefault. Held-out lib:768c5289d419 p4, a page in LMSans12: MathPix's plain text was set in
+#: LM Roman, 958 glyph findings of the same character, where ours, written \\textsf, had 41
+CM_SANS_TEXT = r"CMSS|LMSans|SFSS"
+CM_SANS_DEFAULT = r"\renewcommand{\familydefault}{\sfdefault}"
+
 FAMILIES = [  # (regex on the PDF font name, preamble, family)
     (r"NimbusRom|Times|TeXGyreTermes|ptmr|utmr", r"\usepackage{times}", "times"),
     (r"NimbusSan|Helvetica|Arial|TeXGyreHeros|phvr|uhvr", r"\usepackage{helvet}\renewcommand{\familydefault}{\sfdefault}",
@@ -1867,6 +1873,8 @@ def font_preamble(pdf: str, page: int, standin: bool = False) -> tuple[str, str]
         return "unmapped", ""                                           # set, or in fonts with no name: no XOR
     fam = fams.most_common(1)[0][0] if fams else "cm"
     pre = [next(p for _, p, f in FAMILIES if f == fam)]
+    if fam == "cm" and 2 * sum(n for f, n in glyphs.items() if re.search(CM_SANS_TEXT, f)) > fams["cm"]:
+        pre.append(CM_SANS_DEFAULT)
     pre += maths_packages(glyphs)
     if EULERVM in pre and any(n for (f, k), n in kinds.items() if k == "D" and re.match(r"EUR[MB]\d", f)):
         pre.insert(pre.index(EULERVM), EULER_DIGITS)

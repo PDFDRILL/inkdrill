@@ -694,6 +694,11 @@ thin-stroke miss, and an expected-failure test holds it open.
     takes the nearest such font for a size none has, so its size says which fonts exist: on arxiv.2002.06055,
     mathpazo's 7.6 pt scripts were outvoted 8 to 2 by \mathsf's cmss8, 1b declared 8 pt, and eqlists-26's 15 T1
     records went from exact on a375f15 to 193 glyph findings on 5fd1714.
+  - **changed 2026-12-17 (coordinator, census (4) CM/LM: a CM page set in sans): where most of a CM page's text is
+    CM's or Latin Modern's sans (CMSS, LMSans, SFSS), plain text is set in sans (`CM_SANS_DEFAULT`, \familydefault
+    \sfdefault).** Held-out lib:768c5289d419 p4 is LMSans12 throughout: MathPix's plain text was set in LM Roman,
+    958 glyph findings of the same character -> 6; ours, written \textsf, unchanged. A serif page's sans heading and
+    a Times page's CMSS do not take it.
   - **changed 2026-12-17 (coordinator, pdfdrill-85's style census: Adobe's short bold): a font name with Bd
     (capital B, no lowercase letter after it: BdIt, BdCn, -Bd) reads bold (`style`).** AdvCaeciliaBdIt read italic only and
     HelveticaNeueLTStd-BdCn plain, so a reading that lost the bold was not a style finding: held-out

@@ -9774,6 +9774,41 @@ class OneCharacter(unittest.TestCase):
             self.assertFalse(judge.one_character(a, b), (a, b))
 
 
+class CMSansPage(unittest.TestCase):
+    """a CM page whose text is mostly CM's sans sets plain text in sans (`CM_SANS_DEFAULT`): held-out lib:768c5289d419
+    p4, LMSans12 throughout, MathPix's plain text set in LM Roman, 958 glyph findings of the same character"""
+    LINE = "Die Annahme gilt, und wir finden Arbeit und Wurzel hier wieder, Seite um Seite."
+
+    def test_plain_text_on_a_sans_page_is_sans(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-cmsans-") as d:
+            res, out = _accent_case(d, "sans", self.LINE, self.LINE, "\\renewcommand{\\familydefault}{\\sfdefault}\n",
+                                    route="glyph", setter=False)
+            self.assertEqual(res["glyph"], 0, [ln for ln in out if ln.startswith("G ") and ln.split()[-1] == "g"])
+            pre = judge.font_preamble(os.path.join(d, "sans", "page.pdf"), 1)
+            self.assertEqual(pre[0], "cm")
+            self.assertIn(judge.CM_SANS_DEFAULT, pre[1])
+            # a reading that sets it in roman stays a finding
+            res, out = _accent_case(d, "rm", self.LINE, "\\textrm{" + self.LINE + "}",
+                                    "\\renewcommand{\\familydefault}{\\sfdefault}\n", route="glyph", setter=False)
+            self.assertGreaterEqual(res["glyph"] + res["style"], 10)
+
+    def test_not_on_a_serif_page_with_a_sans_heading(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-cmsans-") as d:
+            _accent_case(d, "rm", "\\textsf{Heading} " + self.LINE, "\\textsf{Heading} " + self.LINE, route="glyph",
+                         setter=False)
+            pre = judge.font_preamble(os.path.join(d, "rm", "page.pdf"), 1)
+            self.assertEqual(pre[0], "cm")
+            self.assertNotIn(judge.CM_SANS_DEFAULT, pre[1])
+            fonts = subprocess.run(["pdffonts", os.path.join(d, "rm", "page.pdf")], capture_output=True, text=True).stdout
+            self.assertIn("CMSS10", fonts, "the fixture holds a sans heading")
+            # a Times page with a CMSS heading: its family is no CM, and its text stays roman
+            _accent_case(d, "ptm", "\\textsf{Heading} " + self.LINE, self.LINE, "\\renewcommand{\\rmdefault}{ptm}\n",
+                         route="glyph", setter=False)
+            pre = judge.font_preamble(os.path.join(d, "ptm", "page.pdf"), 1)
+            self.assertEqual(pre[0], "times")
+            self.assertNotIn(judge.CM_SANS_DEFAULT, pre[1])
+
+
 class CMCalUnderMathptmx(unittest.TestCase):
     """a mathptmx page whose calligraphic capitals CMSY draws, with no RSFS on it, keeps CMSY's \\mathcal (`CM_CAL`):
     mathptmx's own \\mathcal is rsfs10 (held-out rph8-g15q p8: \\mathcal{X}, \\mathcal{Y}, 34 glyph findings of the
