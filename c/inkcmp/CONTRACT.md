@@ -694,6 +694,11 @@ thin-stroke miss, and an expected-failure test holds it open.
     takes the nearest such font for a size none has, so its size says which fonts exist: on arxiv.2002.06055,
     mathpazo's 7.6 pt scripts were outvoted 8 to 2 by \mathsf's cmss8, 1b declared 8 pt, and eqlists-26's 15 T1
     records went from exact on a375f15 to 193 glyph findings on 5fd1714.
+  - **changed 2026-12-17 (coordinator, held-out lib:b5bb54d3f554 p163).** A page whose scripts of scripts sit at the
+    script size (k^2 in a \\tfrac's denominator, at 5.98 bp beside its k), with no glyph below the script size, has its
+    scriptscript size declared as its script size (`nested_at_script`): LaTeX's 5 pt set the 2 at 4.98, 3 glyph
+    findings and their fraction rules (ours glyph 4 -> 1). Not where smaller glyphs exist but are too few to vote
+    (lib:58cb38b964dd p265's 5 pt digits).
   - **changed 2026-12-17 (coordinator, census of state 182's unpaired rows).** Three name rules and one face rule.
     latexsym's lasy codes are read as the symbols they draw (\\Box as "2" was paired against a \\Box; held-out
     lib:14fad4621f70 p178), and lasy is a maths face. Slanted Symbol (SymbolItalic) reads its Greek letters as Symbol

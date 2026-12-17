@@ -10190,6 +10190,33 @@ class FormulaCensusPageText(unittest.TestCase):
         self.assertNotIn("x", judge.style("LASTRESORT"))
 
 
+class ScriptscriptAtScriptSize(unittest.TestCase):
+    """a page whose scripts of scripts are at the script size: its scriptscript size is its script size
+    (`nested_at_script`; held-out lib:b5bb54d3f554 p163, \\tfrac{1}{k^2}'s 2 at 5.98 bp beside its k in 9 pt rows,
+    set at LaTeX's 5 and flagged with its fraction rule)"""
+
+    def sizes(self, decl):
+        with tempfile.TemporaryDirectory(prefix="test-judge-nested-") as d:
+            body = " ".join("$x_{%d} + y_{%d}$ and $\\tfrac{1}{k^{2}}$ then" % (i, i) for i in range(1, 6))
+            with open(os.path.join(d, "p.tex"), "w") as fh:
+                fh.write("\\documentclass[9pt]{extarticle}\\usepackage{amsmath}" + decl + "\\pagestyle{empty}"
+                         "\\begin{document}" + body + "\\end{document}\n")
+            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "p.tex"], cwd=d,
+                           capture_output=True, check=True)
+            cs = judge.chars(os.path.join(d, "p.pdf"), 1, 1)[0]
+        return cs, judge.math_sizes(cs)
+
+    def test_nested_scripts_at_the_script_size(self):
+        cs, got = self.sizes("\\DeclareMathSizes{9}{9}{6}{6}")
+        self.assertGreaterEqual(judge.nested_at_script([c for c in cs if c[0].strip()], 5.98), judge.NESTED_AT_SCRIPT)
+        self.assertRegex(got, r"\{6\}\{6\}$")
+
+    def test_latexs_own_sizes_stay(self):
+        cs, got = self.sizes("")
+        self.assertLess(judge.nested_at_script([c for c in cs if c[0].strip()], 5.98), judge.NESTED_AT_SCRIPT)
+        self.assertNotRegex(got, r"\{6\}\{6\}$")
+
+
 class LasyTriangles(unittest.TestCase):
     """on a page whose \\rhd is latexsym's, the judge's is too (`LASY_PRE`; held-out lib:5ff8fa17ee85 p6, 41 \\rhd in
     LASY7 against amsfonts' msam shape)"""

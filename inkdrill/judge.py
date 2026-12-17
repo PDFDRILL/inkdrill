@@ -4109,6 +4109,24 @@ def at_design_size(c: tuple) -> bool:
     return bool(m) and abs(c[8] * 72.27 / 72 / int(m[1]) - 1) < 0.01
 
 
+#: a script of a script set at the script size itself: the page's scriptscript size is its script size (held-out
+#: lib:b5bb54d3f554 p163, MathTime: \\tfrac{1}{k^2}'s 2 at 5.98 bp beside its k at 5.98 in 9 pt rows, no glyph under
+#: 6 on the page; set at LaTeX's 5, 3 glyph findings and their fraction rules). From this many on a line size
+NESTED_AT_SCRIPT = 3
+
+
+def nested_at_script(cs: list, s1: float) -> int:
+    """script glyphs at the script size `s1` that stand right of another such glyph, by under a size, with their
+    baseline a script's shift off it: k^2 in a fraction's denominator. Not x_i^2, whose two scripts share one place"""
+    at = [c for c in cs if abs(c[8] / s1 - 1) < 0.03]
+    n = 0
+    for c in at:
+        if any(0.3 * d[8] < c[1] - d[1] < 1.2 * d[8] and SCRIPT_SHIFT * d[8] < abs(c[2] - d[2]) < SCRIPT_SHIFT_MAX * d[8]
+               for d in at if d is not c):
+            n += 1
+    return n
+
+
 def line_math_sizes(lines: list, glyphs: list, sizes: list, declared: str, pre: str = "") -> str:
     """\\DeclareMathSizes for each formula line size neither the page's own (`declared`, `math_sizes`) nor LaTeX's
     table (STANDARD_PT, within SNAP) names -- or any size, where the page declares none (1b: a page TeX did not set,
@@ -4327,6 +4345,11 @@ def math_sizes(ac: list, least: float = 0.62) -> str:
         s2 = [(n, z) for z, n in (ms2 + digits2 + face2).items() if 0.35 * T <= z < 0.9 * s1]
     if s2 and max(s2)[0] >= 3:
         s2 = max(s2)[1]
+    elif nested_at_script([c for c in ac if c[0].strip()], s1) >= NESTED_AT_SCRIPT \
+            and not any(0.35 * T <= c[8] < 0.9 * s1 for c in ac if c[0].strip()):
+        s2 = s1                                  # scripts of scripts at the script size, and none smaller on the
+                                                 # page (NESTED_AT_SCRIPT; held-out lib:58cb38b964dd p265's CMR5
+                                                 # digits, too few to vote, were set at its 7 pt scripts: 25 findings)
     else:
         # too few to vote: LaTeX's own table where the page's scripts are its size's (an 11 pt page's 8 pt scripts
         # over 6 pt, not half of 10.95: eqlists unplaced arxiv.1511.00652 p31's D_infty in CMSY6 at 5.98 was set in
