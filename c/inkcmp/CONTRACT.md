@@ -694,6 +694,11 @@ thin-stroke miss, and an expected-failure test holds it open.
     takes the nearest such font for a size none has, so its size says which fonts exist: on arxiv.2002.06055,
     mathpazo's 7.6 pt scripts were outvoted 8 to 2 by \mathsf's cmss8, 1b declared 8 pt, and eqlists-26's 15 T1
     records went from exact on a375f15 to 193 glyph findings on 5fd1714.
+  - **changed 2026-12-17 (coordinator, pdfdrill-85's style census: Adobe's short bold): a font name with Bd
+    (capital B, no lowercase letter after it: BdIt, BdCn, -Bd) reads bold (`style`).** AdvCaeciliaBdIt read italic only and
+    HelveticaNeueLTStd-BdCn plain, so a reading that lost the bold was not a style finding: held-out
+    lib:23273a9ca353 p1 ours style 210 -> 237, board lib:44e3840fd17e p378 ours 0 -> 5 (a bold running head read
+    plain). A lowercase hash ending in bd (AdvTT names) is none.
   - **changed 2026-12-17 (coordinator, census (4) CM/LM: \mathcal under mathptmx): where the preamble takes
     mathptmx and the page draws calligraphic capitals in CMSY and has no RSFS, \mathcal is CMSY's (`CM_CAL`).**
     mathptmx's own \mathcal is rsfs10; a Times page with CM's maths symbols prints CMSY's. Held-out rph8-g15q p8:

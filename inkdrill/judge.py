@@ -553,7 +553,8 @@ PREFIX = re.compile(r"^(?:[A-Z][b-df-hj-np-tv-z]{5})+(?=[A-Z])")
 def style(font: str) -> str:
     """the face a font's name says: x maths, m mono, b bold, i italic, c small caps. Read from the name alone: the
     subset tag (ABCDEF+) and an obfuscation prefix are cut first -- "YvftdhLxcbxsTimes-Italic" read bold from "cbxs"."""
-    f = PREFIX.sub("", font.split("+")[-1]).lower()
+    bare = PREFIX.sub("", font.split("+")[-1])
+    f = bare.lower()
     lmath = re.search(r"libertinemath(mi|[a-z]*)", f)                  # newtx's LibertineMathMI: maths italic
     if lmath:                                                          # (board 1805.01788 p3 L100's log read "-")
         return "x" + ("i" if lmath.group(1) == "mi" else "")
@@ -584,7 +585,10 @@ def style(font: str) -> str:
     return (("x" if re.search(r"eurm|eusm|eufm|euex|cmmi|cmsy|cmex|msbm|msam|lmmath|lm(?:mi|sy|ex)\d", f) else "")
             # Elsevier's AdvTT<hash> names (pomp_2024 p13): no typewriter in "AdvTT74b11a14", and a face by its .I/.B
             + ("m" if re.search(r"mono|monl|courier|cmtt|inconsolata|typewriter|(?<!adv)tt\d|^t1?xb?tt$|^txb?tt$", f) else "")
-            + ("b" if re.search(r"bold|medi|bx|black|semibold|demi|^t1?xbtt$|^advtt\w+\.b(?:i)?$", f) else "")
+            # Bd, Adobe's short bold, by its capital B (a lowercase hash like AdvTT's has none): AdvCaeciliaBdIt read
+            # italic only, a bold-italic affiliation line met as an italic one (held-out lib:23273a9ca353 p1)
+            + ("b" if re.search(r"bold|medi|bx|black|semibold|demi|^t1?xbtt$|^advtt\w+\.b(?:i)?$", f)
+               or re.search(r"Bd(?![a-z])", bare) else "")
             + ("i" if re.search(r"ital|obli|ti\d|(?<!de)mi\d|slant|it$|^cm(?:bx)?sl|^cmss(?:bxo|i)\d|^advtt\w+\.b?i$", f)
                else "")   # Demi3: no mi3; CMSL, CMBXSL, CMSLTT, CMSSI, CMSSBXO slanted
             + ("c" if re.search(r"smallca|small-caps|csc\d", f) else ""))

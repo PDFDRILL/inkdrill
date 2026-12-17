@@ -818,6 +818,18 @@ class JudgeLinesThatDoNotCompile(unittest.TestCase):
         self.assertEqual(judge.style("ABCDEF+LibertineMathMI"), "xi")
         self.assertEqual(judge.style("LibertineMathRM"), "x")
 
+    def test_style_of_adobes_short_bold(self):
+        """Bd is bold (held-out lib:23273a9ca353 p1's AdvCaeciliaBdIt read italic only, board lib:44e3840fd17e p378's
+        HelveticaNeueLTStd-BdCn plain); by its capital B, so a lowercase hash ending in bd is none"""
+        self.assertEqual(judge.style("ABCDEF+AdvCaeciliaBdIt"), "bi")
+        self.assertEqual(judge.style("AdvCaeciliaBd"), "b")
+        self.assertEqual(judge.style("HelveticaNeueLTStd-BdCn"), "b")
+        self.assertEqual(judge.style("AdvCaeciliaIt"), "i")
+        self.assertEqual(judge.style("AdvTT12abd"), "", "a hash")
+        self.assertEqual(judge.style("Bdoni-Roman"), "", "Bd inside a word")
+        self.assertEqual(judge.style("FrutigerLTStd-BdCn"), "b")
+        self.assertEqual(judge.style("AdvTT7ba55b3c.B"), "b")
+
     def test_style_of_a_numbered_demi(self):
         """held-out lib:24ebb7777b90 p263: URWGothicL-Demi3's "mi3" is no maths italic (cmmi10's mi10 still is)"""
         self.assertEqual(judge.style("ABCDEF+URWGothicL-Demi3"), "b")
