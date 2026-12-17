@@ -4429,8 +4429,11 @@ def tt_size(cs: list, sz: float) -> float | None:
 
 #: a line's \\textbf in the page's own bold face, the line set in another family (`own_bold`); in the preamble, as
 #: TT_AT_PRE
+#: in maths the one-shot falls back to LaTeX's \\textbf: \\selectfont there sets a maths letter, not the bold face
+#: (eqlists arxiv.2310.03024v2 p5, t-4fd0c73a8f33df7d: \\textbf{x}^* drawn not bold, 6 T1 records inexact on 62d559f)
 OWN_BF_PRE = (r"\newcommand{\inkownbf}[1]{\let\inkbfold\textbf"
-              r"\renewcommand{\textbf}[1]{{\fontfamily{#1}\fontseries{b}\selectfont ##1}\let\textbf\inkbfold}}")
+              r"\renewcommand{\textbf}[1]{\ifmmode\inkbfold{##1}\else{\fontfamily{#1}\fontseries{b}\selectfont ##1}\fi"
+              r"\global\let\textbf\inkbfold}}")             # global: $..$ is a group, and the shot is spent there
 OWN_BF = r"\inkownbf{%s}"
 
 

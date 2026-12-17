@@ -10008,6 +10008,22 @@ class OwnBoldAtLineHead(unittest.TestCase):
         self.assertTrue({("L2", "U"), ("L4", "Q")} <= {(g[1], g[2]) for g in cm}, "paired, in CMBX: only the first")
 
 
+    def test_in_maths_the_first_textbf_stays_latexs(self):
+        """eqlists arxiv.2310.03024v2 p5, t-4fd0c73a8f33df7d: a display's \\textbf{x} under \\inkownbf was set by
+        \\selectfont in maths mode, a maths italic x, not bold: 6 T1 records inexact on 62d559f"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-own-bold-maths-") as d:
+            with open(os.path.join(d, "p.tex"), "w") as fh:
+                fh.write("\\documentclass{article}\\usepackage[T1]{fontenc}\\pagestyle{empty}" + judge.OWN_BF_PRE
+                         + "\\begin{document}\\inkownbf{pag}$\\textbf{x}^2$ \\textbf{y}\\par"
+                         "\\inkownbf{pag}\\textbf{z}\\end{document}\n")
+            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "p.tex"], cwd=d,
+                           capture_output=True, check=True)
+            got = {c[0]: c[7].split("+")[-1] for c in judge.chars(os.path.join(d, "p.pdf"), 1, 1)[0]}
+        self.assertTrue(got["x"].startswith(("SFBX", "EC")), got)      # LaTeX's bold, cm-super
+        self.assertEqual(got["y"], got["x"], "the one shot is spent in maths")
+        self.assertIn("URWGothic", got["z"], "in text: the family given (pag)")
+
+
 class SharedTrueTypeProgram(unittest.TestCase):
     """two subsets of one face sharing one FontFile2 (held-out lib:6e29eb223a57 p8, BCDEEE+ and
     BCDFEE+TimesNewRomanPS-BoldMT): each name has its program, or the second's glyphs are scored against the page's

@@ -694,6 +694,9 @@ thin-stroke miss, and an expected-failure test holds it open.
     takes the nearest such font for a size none has, so its size says which fonts exist: on arxiv.2002.06055,
     mathpazo's 7.6 pt scripts were outvoted 8 to 2 by \mathsf's cmss8, 1b declared 8 pt, and eqlists-26's 15 T1
     records went from exact on a375f15 to 193 glyph findings on 5fd1714.
+  - **changed 2026-12-17 (coordinator, eqlists red on 62d559f).** \\inkownbf's one-shot \\textbf falls back to
+    LaTeX's inside maths (\\ifmmode), and is spent globally: \\selectfont in maths mode set a display's \\textbf{x} as
+    a maths italic x, not bold (arxiv.2310.03024v2, 6 T1 records exact on 63c6782, inexact on 62d559f; 1 -> 0 each).
   - **changed 2026-12-17 (coordinator, held-out lib:6e29eb223a57 p8, ours 5 -> 56 in state 182).** Two subsets of a
     face that share one TrueType program (BCDEEE+ and BCDFEE+TimesNewRomanPS-BoldMT, one FontFile2) each get the file
     under their own name (textpos): the second's glyphs found no program and were scored against the page's rendered
