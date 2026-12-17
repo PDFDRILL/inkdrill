@@ -694,6 +694,14 @@ thin-stroke miss, and an expected-failure test holds it open.
     takes the nearest such font for a size none has, so its size says which fonts exist: on arxiv.2002.06055,
     mathpazo's 7.6 pt scripts were outvoted 8 to 2 by \mathsf's cmss8, 1b declared 8 pt, and eqlists-26's 15 T1
     records went from exact on a375f15 to 193 glyph findings on 5fd1714.
+  - **changed 2026-12-17 (coordinator, ours' five most-flagged pages of board state 181).** (a) A page that draws
+    Courier at 85% width (pdftex's NimbusMonL-Regu-Extend_850) sets \texttt in narrow Courier, pslatex's
+    pcrr7tn/pcrr8tn (`NARROW_COURIER`): held-out atc24-zhong p4 ours 385 -> 330. (b) A line with inline maths takes
+    `cm_scaled`'s design for its text where that design is sans, which maths does not draw (a figure
+    label \textsf{GW with} $\mathcal{I}=10^0$ in CMSS12 at 6.2 pt: held-out lib:5eaca668d00e p12 ours 150 -> 88).
+    (c) A line's first \textbf is set in the page's own bold face (`own_bold`, OWN_BF) where the line is in another
+    family, most of its bold is the own face's and its first bold glyph is: exercise numbers in
+    LinotypeAperto-SemiBold on CM lines, held-out lib:5fd87021b5be p166 ours 45 -> 23.
   - **changed 2026-12-17 (coordinator, census (b): a smaller inline typewriter).** A line whose typewriter glyphs the
     page draws at another size than the line's text sets the reading's \texttt at that size (`tt_size`, measured
     per line from the page's own typewriter glyphs, maths not voting; unchanged within TeX's 1%). Typewriter findings

@@ -9899,6 +9899,106 @@ class TypewriterAtItsOwnSize(unittest.TestCase):
                          judge.set_size(8.97), "maths does not vote")
 
 
+class TopFiveJudgeFaults(unittest.TestCase):
+    """three judge faults on ours' most-flagged pages of board state 181 (coordinator 2026-12-17): narrow Courier,
+    a figure label's text in its scaled design, an exercise number in the page's own bold face"""
+
+    def test_narrow_courier_sets_texttt_narrow(self):
+        """held-out atc24-zhong p4: its code in NimbusMonL-Regu-Extend_850, pdftex's Courier at 85% width (pslatex's
+        pcrr8tn); set in full Courier, 55 glyph findings in ours' right \\\\texttt"""
+        page = "The tool runs \\texttt{cache-coherent} checks on every \\texttt{DMsystem} in the cluster today."
+        pre = ("\\usepackage{times}\\DeclareFontFamily{T1}{pcrn}{\\hyphenchar\\font=-1}"
+               "\\DeclareFontShape{T1}{pcrn}{m}{n}{<-> pcrr8tn}{}\\DeclareFontFamily{OT1}{pcrn}{\\hyphenchar\\font=-1}"
+               "\\DeclareFontShape{OT1}{pcrn}{m}{n}{<-> pcrr7tn}{}\\renewcommand{\\ttdefault}{pcrn}\n")
+        with tempfile.TemporaryDirectory(prefix="test-judge-pcrn-") as d:
+            res, out = _accent_case(d, "n", page, page, pre, route="glyph", setter=False)
+            names = {c[7].split("+")[-1] for c in judge.chars(os.path.join(d, "n", "page.pdf"), 1, 1)[0]}
+            self.assertIn("NimbusMonL-Regu-Extend_850", names)
+            self.assertIn(judge.NARROW_COURIER, judge.font_preamble(os.path.join(d, "n", "page.pdf"), 1)[1])
+            mono = [ln.split() for ln in out if ln.startswith("G ") and "Extend" in ln.split()[11]]
+            self.assertEqual(len(mono), 22, out)
+            self.assertEqual([g for g in mono if g[-1] != "-"], [])
+            # full-width Courier on a page is not narrowed
+            res, out = _accent_case(d, "w", page, page, "\\usepackage{times}\n", route="glyph", setter=False)
+            self.assertNotIn(judge.NARROW_COURIER, judge.font_preamble(os.path.join(d, "w", "page.pdf"), 1)[1])
+
+    def test_a_figure_labels_text_is_in_its_scaled_design(self):
+        """held-out lib:5eaca668d00e p12: a figure label \\\\textsf{GW with} $\\\\mathcal{I} = 10^{0}$ in CMSS12 at
+        6.2 pt; its inline maths kept it out of `cm_scaled`, and its text was set in cmss8, 20 glyph findings"""
+        page = ("{\\fontencoding{OT1}\\fontfamily{figss}\\fontsize{6.2}{7.4}\\selectfont GW with $\\mathcal{I} = 10^{0}$"
+                " and GW with $\\mathcal{I} = 10^{3}$ shown}")
+        read = "\\textsf{GW with} $\\mathcal{I} = 10^{0}$ and \\textsf{GW with} $\\mathcal{I} = 10^{3}$ \\textsf{shown}"
+        pre = "\\DeclareFontFamily{OT1}{figss}{}\\DeclareFontShape{OT1}{figss}{m}{n}{<-> cmss12}{}\n"
+        with tempfile.TemporaryDirectory(prefix="test-judge-figss-") as d:
+            res, out = _accent_case(d, "f", page, read, pre, route="glyph", setter=False)
+            tex = open(os.path.join(d, "f", "w", "lines.tex")).read()
+            self.assertIn("inkscaledcmss12", tex)
+            sans = [ln.split() for ln in out if ln.startswith("G ") and ln.split()[11].endswith("CMSS12")]
+            self.assertGreaterEqual(len(sans), 20, out)
+            self.assertEqual([g for g in sans if g[-1] != "-"], [])
+            # a formula line's bold digits are its maths': not its text's design (board 1511.08771 p2709, 121 style
+            # findings when the line took CMBX10 and set its parentheses bold)
+            page = ("{\\fontsize{10.95}{13.6}\\selectfont (\\textbf{27027}) $\\oplus(\\mathbf{19683})\\oplus"
+                    "(\\mathbf{10395})\\oplus(\\mathbf{3375})\\oplus(\\mathbf{10296})$ and so on}")
+            read = ("(\\textbf{27027}) $\\oplus(\\mathbf{19683})\\oplus(\\mathbf{10395})\\oplus(\\mathbf{3375})"
+                    "\\oplus(\\mathbf{10296})$ and so on")
+            res, out = _accent_case(d, "bf", page, read, route="glyph", setter=False)
+            self.assertNotIn("inkscaledcmbx10", open(os.path.join(d, "bf", "w", "lines.tex")).read())
+            self.assertEqual([ln for ln in out if ln.startswith("G ") and ln.split()[-1] == "s"], [])
+
+
+class OwnBoldAtLineHead(unittest.TestCase):
+    """a line's first \\textbf in the page's own bold face where the line is set in TeX's family (`own_bold`):
+    held-out lib:5fd87021b5be p166, exercise numbers \\textbf{6.7.} in LinotypeAperto-SemiBold at the head of CM
+    lines, 26 glyph findings in ours. The fixture: Bera Sans Bold renamed InkNumSans-Bold"""
+    BODY = "We measured the time each reader took to finish a page."
+    LINES = (("{\\num 6.7.} If the operation is addition, and any set of", "\\textbf{6.7.} If the operation is addition, and any set of"),
+             ("{\\num 6.8.} In {\\bf U}(8), every element is its own inverse", "\\textbf{6.8.} In \\textbf{U}(8), every element is its own inverse"),
+             ("{\\num 6.6.} {\\bf a 1 2 3 4 5 6 7 8 9}", "\\textbf{6.6. a 1 2 3 4 5 6 7 8 9}"),
+             ("{\\bf Q} is then {\\num 6.12.} and the rest", "\\textbf{Q} is then \\textbf{6.12.} and the rest"))
+
+    @classmethod
+    def setUpClass(cls):
+        src = subprocess.run(["kpsewhich", "fvsb8a.pfb"], capture_output=True, text=True).stdout.strip()
+        if not src:
+            raise unittest.SkipTest("needs Bera Sans Bold (fvsb8a.pfb)")
+        cls.tmp = tempfile.TemporaryDirectory(prefix="test-judge-own-bold-")
+        d = cls.tmp.name
+        subprocess.run(["fontforge", "-lang=ff", "-c", 'Open($1); SetFontNames("InkNumSans-Bold", "InkNumSans", '
+                        '"InkNumSans Bold"); Generate("inknum.pfb")', src], cwd=d, capture_output=True, check=True)
+        subprocess.run(["afm2tfm", "inknum.afm", "inknum.tfm"], cwd=d, capture_output=True, check=True)
+        body = "".join("\\par\\noindent " + p for p, _ in cls.LINES)
+        with open(os.path.join(d, "page.tex"), "w") as fh:
+            fh.write("\\documentclass[10pt]{article}\\pagestyle{empty}\\pdfmapline{+inknum InkNumSans-Bold <inknum.pfb}"
+                     "\\font\\num=inknum at 10pt \\begin{document}\\noindent " + cls.BODY + body
+                     + "\\par\\noindent " + cls.BODY + "\\end{document}\n")
+        subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                       capture_output=True, check=True)
+        cls.pdf = os.path.join(d, "page.pdf")
+        x = subprocess.run(["pdftotext", "-bbox-layout", cls.pdf, "-"], capture_output=True, text=True, check=True).stdout
+        cls.boxes = [tuple(float(v) for v in m) for m in LINE_BOX.findall(x)]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    run_judge = OwnFaceBesideTeXFamily.run_judge
+
+    def test_the_numbers_are_set_in_the_pages_bold(self):
+        self.assertEqual(len(self.boxes), 6)
+        res, out = self.run_judge("r", [self.BODY] + [r for _, r in self.LINES] + [self.BODY])
+        out = out.splitlines()
+        own = [ln.split() for ln in out if ln.startswith("G ") and ln.split()[11].endswith("InkNumSans-Bold")]
+        self.assertEqual(len(own), 17, out)
+        self.assertEqual([(g[1], g[2]) for g in own if g[-1] != "-" and g[1] not in ("L3", "L4")], [],
+                         "6.7. and 6.8. in the page's own bold")
+        tex = open(os.path.join(self.tmp.name, "r", "w", "lines.tex")).read()
+        self.assertEqual(tex.count("\\inkownbf{"), 2, "not the table head, whose bold is mostly CMBX10")
+        cm = [ln.split() for ln in out if ln.startswith("G ") and ln.split()[11].endswith("CMBX10")]
+        self.assertEqual([(g[1], g[2]) for g in cm if g[-1] != "-"], [], "U and the table head stay in CMBX")
+        self.assertTrue({("L2", "U"), ("L4", "Q")} <= {(g[1], g[2]) for g in cm}, "paired, in CMBX: only the first")
+
+
 class ChanceryMathcal(unittest.TestCase):
     """a page whose only script face is Zapf Chancery sets \\mathcal from pzc (`script_preamble`), at the scale the page
     draws it against its text (`chancery_scale`, measured per page): held-out lib:81173ff3c8a2 p219, \\mathcal{H} at

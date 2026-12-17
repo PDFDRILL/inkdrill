@@ -314,6 +314,12 @@ OT1_TT = (r"\DeclareTextFontCommand{\texttt}{\fontencoding{OT1}\ttfamily}"
 #: at the package's own scale 1, for \texttt (font_preamble)
 INCONSOLATA_FONT = r"Inconsolata(?:zi4|-zi4)"
 INCONSOLATA = r"\usepackage{inconsolata}"
+#: Courier at 85% width: pdftex names an ExtendFont'ed font <font>-Extend_850. Narrow only in its regular weight
+NARROW_COURIER_FONT = r"(?:NimbusMonL-Regu|Courier)-Extend_850$"
+NARROW_COURIER = (r"\DeclareFontFamily{OT1}{inkpcrn}{\hyphenchar\font=-1}"
+                  r"\DeclareFontShape{OT1}{inkpcrn}{m}{n}{<-> pcrr7tn}{}"
+                  r"\DeclareFontFamily{T1}{inkpcrn}{\hyphenchar\font=-1}"
+                  r"\DeclareFontShape{T1}{inkpcrn}{m}{n}{<-> pcrr8tn}{}\renewcommand{\ttdefault}{inkpcrn}")
 BOLD_TT = r"\DeclareFontShape{T1}{cmtt}{bx}{n}{<-> t1xbtt}{}\DeclareFontShape{OT1}{cmtt}{bx}{n}{<-> txbtt}{}"
 #: \textsl on a page whose slanted faces are OT1 Computer Modern (CMSL8 at 6.97 pt -> cmsl8; cmbxsl, cmsltt, and the
 #: sans's slant cmssi likewise): the judge's T1 sets cm-super's SFSL0700, the 7 pt design, where the page has the 8 pt
@@ -1982,6 +1988,10 @@ def font_preamble(pdf: str, page: int, standin: bool = False) -> tuple[str, str]
     # findings, a URL; eqlists arxiv.2405.07987 p8: \texttt{pos} in maths)
     elif any(re.match(INCONSOLATA_FONT, n) for n in glyphs):
         pre.append(INCONSOLATA)
+    # and in narrow Courier, URW's at pdftex's ExtendFont .85 (pslatex's pcrr7tn/pcrr8tn, NARROW_COURIER): set in full
+    # Courier, every letter of a right \texttt was too wide (held-out atc24-zhong p4 ours: 55 glyph findings)
+    elif any(re.match(NARROW_COURIER_FONT, n) for n in glyphs):
+        pre.append(NARROW_COURIER)
     if any(re.match(CM_SANS, n) for n in glyphs):      # its sans (OT1_SF)
         pre.append(OT1_SF)
         pre.append(OT1_SF_MATH)
@@ -4412,6 +4422,29 @@ def tt_size(cs: list, sz: float) -> float | None:
     return None if abs(m / sz - 1) < 0.01 else set_size(m)
 
 
+#: a line's \\textbf in the page's own bold face, the line set in another family (`own_bold`); in the preamble, as
+#: TT_AT_PRE
+OWN_BF_PRE = (r"\newcommand{\inkownbf}[1]{\let\inkbfold\textbf"
+              r"\renewcommand{\textbf}[1]{{\fontfamily{#1}\fontseries{b}\selectfont ##1}\let\textbf\inkbfold}}")
+OWN_BF = r"\inkownbf{%s}"
+
+
+def own_bold(cs: list, own_fams: dict) -> str | None:
+    """the page's own family (`ownfont`) a line's first \\textbf is drawn in, where the line itself is set in another:
+    an exercise number in a sans semibold at the head of a CM line (held-out lib:5fd87021b5be p166, \\textbf{6.7.} in
+    LinotypeAperto-SemiBold, set in CMBX: 26 glyph findings in ours). The first only (OWN_BF), and only where the
+    line's first bold glyph is the own face's: p166's \\textbf{U}(8) after \\textbf{6.10.} is CMBX10. None where the
+    line has no bold in an own face. (A line set in that family already sets its \\textbf there anyway.)"""
+    bold = [c for c in cs if "b" in style(c[7]) and "x" not in style(c[7]) and not re.search(MATHFONT, c[7])]
+    n = collections.Counter(own_fams.get(c[7].split("+")[-1]) for c in bold if own_fams.get(c[7].split("+")[-1]))
+    if not n or 2 * sum(n.values()) <= len(bold):   # most of its bold: p166's table head \\textbf{6.6. a 1 2 3 4 5 6}
+        return None                                    # is 4 Aperto glyphs and 7 CMBX9, and stays in CMBX
+    if not own_fams.get(min(bold, key=lambda c: c[3])[7].split("+")[-1]):
+        return None
+    f = n.most_common(1)[0][0]
+    return f
+
+
 def set_size(sz: float) -> float:
     """a line's size (bp, as mutool reports it) as the size the judge sets it at (pt)"""
     pt = sz * 72.27 / 72
@@ -6694,7 +6727,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     set_by = "pdflatex"
     own_group = {v: ownfont.group(k) for k, v in own_fams.items()}    # inkown2 -> FormataOTF
     texts, ops, plain, scaled = [], set(), {}, set()
-    tt_any = False
+    tt_any = own_bf = False
     for li, (ln, fs, fp, fl, cs, sz) in enumerate(zip(lv, lfams, lpairs, lletters, lglyphs, sizes)):
         t, lf = line_tex(ln), line_family(fs, fam, fl)
         if is_formula(ln) and TEXT_IN_MATHS.search(t) and italic_context(li, lv, lglyphs, page_above(ac, box(ln), sz), t):
@@ -6710,11 +6743,22 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 miss = ownfont.lacks(pre, of[0][0], t)
                 t = ownfont.stand_in(t, miss) if miss else t
         t = t if ln.get("type") in ("math", "equation", "code") else unligature(t, fp)
+        ob = own_bold(cs, own_fams) if own_fams and "\\textbf" in t else None
+        if ob:                                       # its \\textbf in the page's own bold (`own_bold`)
+            t = OWN_BF % ob + t
+            own_bf = True
         tt = tt_size(cs, sz) if "\\texttt" in t and not is_formula(ln) else None
         if tt:                                       # the line's typewriter at the page's own size (`tt_size`)
             t = TT_AT % (tt, latex_skip(tt)) + t
             tt_any = True
-        sc = cm_scaled(cs, set_size(sz)) if lf in (None, "cmr", "cmss", "cmtt") and not is_formula(ln) else None
+        # a line with inline maths too: its text is in the scaled design (held-out lib:5eaca668d00e p12's figure label
+        # \\textsf{GW with} $\\mathcal{I} = 10^{0}$, CMSS12 at 6.2 pt, set in cmss8: 20 glyph findings in ours)
+        # Only a sans design, which maths does not draw: a formula line's roman and bold glyphs may be its maths' (board
+        # 1511.08771 p2709: \\mathbf digits in CMBX10 made the line's text bold, 121 style findings), and a typewriter
+        # line keeps OT1 cmtt's own hyphen (JudgeSetter's CMTT page; held-out ldow2014 p6 MathPix: 2 CMTT8 hyphens)
+        sc = (cm_scaled(cs, set_size(sz)) if lf in (None, "cmr", "cmss", "cmtt")
+              and ln.get("type") not in ("math", "equation") else None)
+        sc = sc if sc is None or not is_formula(ln) or re.match(r"cmss\d", sc) else None
         if sc:                                       # a design LaTeX would not take at this size (`cm_scaled`)
             scaled.add(sc)
             lf = "inkscaled" + sc
@@ -6736,6 +6780,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         pre = (pre + "\n" if pre else "") + scaled_preamble(scaled)
     if tt_any:
         pre = (pre + "\n" if pre else "") + TT_AT_PRE
+    if own_bf:
+        pre = (pre + "\n" if pre else "") + OWN_BF_PRE
     lms = line_math_sizes(lv, lglyphs, sizes, ms, pre) if fam != "unmapped" else ""
     if lms:                                          # a line size's own scripts (`line_math_sizes`)
         pre = (pre + "\n" if pre else "") + lms
