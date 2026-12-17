@@ -1618,6 +1618,10 @@ TYPE3_NAMELESS = re.compile(r"Type3 \(\d+ \d+ R\)|F\d+")
 
 #: a Times page whose maths is mathptmx's: its letters Times italic, its digits Times, Computer Modern only for symbols
 MATHPTMX = r"\usepackage{mathptmx}"
+#: \mathcal as CMSY draws it, where the preamble takes mathptmx (whose \mathcal is RSFS, rsfs10) and the page draws its
+#: calligraphic capitals in CMSY and has no RSFS: a Times page with CM's maths symbols. Held-out rph8-g15q p8's
+#: \mathcal{X}, \mathcal{Y} were 34 glyph findings of the same character in ours and in MathPix (xor 530 against rsfs10)
+CM_CAL = r"\DeclareMathAlphabet{\mathcal}{OMS}{cmsy}{m}{n}"
 
 #: CM's lowercase Greek and \\partial under mathptmx: a page whose Latin maths letters are Times italic and whose
 #: Greek is CMMI's (eqlists final-clean lib:9d15a1a1b1d3 p278, lib:ca0ee04488eb p74/p86: mathptmx set \\rho, \\epsilon,
@@ -1869,7 +1873,10 @@ def font_preamble(pdf: str, page: int, standin: bool = False) -> tuple[str, str]
         pre.insert(mn[0] if mn else len(pre), MATHPAZO)
     pre += greek_preamble(kinds, pre, lambda: symbol_unslanted(pdf, page))
     pre += symbol_operators(ops)
-    pre += script_preamble(glyphs, any(n for (f, k), n in kinds.items() if k == "L" and re.search(r"CMSY\d", f)))
+    cmsy_letters = any(n for (f, k), n in kinds.items() if k == "L" and re.search(r"CMSY\d", f))
+    pre += script_preamble(glyphs, cmsy_letters)
+    if MATHPTMX in pre and cmsy_letters and not any(re.search(r"(?i)rsfs\d", n) for n in glyphs):
+        pre.append(CM_CAL)
     if any(re.match(r"(?:LinLibertineI|LibertineMathMI)\d*$", n) for n in glyphs):
         pre = [x for x in pre if x != r"\usepackage{newtxmath}"] + [NEWTX_LIBERTINE]
     if (any(re.search(r"newtxmath", x) for x in pre)

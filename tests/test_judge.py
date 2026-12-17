@@ -9762,6 +9762,49 @@ class OneCharacter(unittest.TestCase):
             self.assertFalse(judge.one_character(a, b), (a, b))
 
 
+class CMCalUnderMathptmx(unittest.TestCase):
+    """a mathptmx page whose calligraphic capitals CMSY draws, with no RSFS on it, keeps CMSY's \\mathcal (`CM_CAL`):
+    mathptmx's own \\mathcal is rsfs10 (held-out rph8-g15q p8: \\mathcal{X}, \\mathcal{Y}, 34 glyph findings of the
+    same character in ours and in MathPix)"""
+    LINE = "Let $\\mathcal{X}$ and $\\mathcal{Y}$ be sets, with $x + y = 2$ and \\textit{fields} of $f(x)$ here."
+
+    def test_the_page_sets_its_mathcal_in_cmsy(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-cmcal-") as d:
+            res, out = _accent_case(d, "cal", self.LINE, self.LINE, "\\usepackage{times}\\usepackage{mathptmx}"
+                                    "\\DeclareMathAlphabet{\\mathcal}{OMS}{cmsy}{m}{n}\n", route="glyph", setter=False)
+            cal = [ln.split() for ln in out if ln.startswith("G ") and "CMSY" in ln.split()[11]]
+            self.assertEqual([g[2] for g in cal], ["X", "Y"], out)
+            self.assertEqual([g for g in cal if g[-1] == "g"], [], "\\mathcal{X} set as the page sets it")
+            pre = judge.font_preamble(os.path.join(d, "cal", "page.pdf"), 1)[1]
+            self.assertIn(judge.MATHPTMX, pre)
+            self.assertIn(judge.CM_CAL, pre)
+            # a wrong letter under it stays a finding
+            res, out = _accent_case(d, "wrong", self.LINE, self.LINE.replace("{Y}", "{V}"), "\\usepackage{times}"
+                                    "\\usepackage{mathptmx}\\DeclareMathAlphabet{\\mathcal}{OMS}{cmsy}{m}{n}\n",
+                                    route="glyph", setter=False)
+            self.assertGreaterEqual(res["glyph"] + res["a_unpaired"], 1)
+
+    def test_not_where_rsfs_draws_it_nor_without_cmsy_capitals_nor_off_mathptmx(self):
+        """the page's rsfs beside CMSY capitals (mathptmx's own \\mathcal is on it), a mathptmx page with no
+        calligraphic capital, and a CM page: no CM_CAL"""
+        both = ("Let $\\mathcal{X}$ and $\\cmcal{Y}$ be sets, with $x + y = 2$ and \\textit{fields} of $f(x)$ here.",
+                "\\usepackage{times}\\usepackage{mathptmx}\\DeclareMathAlphabet{\\cmcal}{OMS}{cmsy}{m}{n}\n", True)
+        plain = ("Let $x + y = 2$ and \\textit{fields} of $f(x)$ here.", "\\usepackage{times}\\usepackage{mathptmx}\n",
+                 True)
+        cm = (self.LINE, "", False)
+        with tempfile.TemporaryDirectory(prefix="test-judge-cmcal-") as d:
+            for name, (line, pre_tex, ptmx) in (("both", both), ("plain", plain), ("cm", cm)):
+                _accent_case(d, name, line, line, pre_tex, route="glyph", setter=False)
+                pdf = os.path.join(d, name, "page.pdf")
+                pre = judge.font_preamble(pdf, 1)[1]
+                self.assertEqual(judge.MATHPTMX in pre, ptmx, name)
+                self.assertNotIn(judge.CM_CAL, pre, name)
+            names = subprocess.run(["pdffonts", os.path.join(d, "both", "page.pdf")], capture_output=True,
+                                   text=True).stdout
+            self.assertIn("rsfs10", names)
+            self.assertIn("CMSY10", names, "the fixture holds both alphabets")
+
+
 class CMGreekUnderMathptmx(unittest.TestCase):
     """a page whose Latin maths letters are Times italic and whose Greek is CMMI's keeps CM's Greek under mathptmx
     (eqlists final-clean lib:9d15a1a1b1d3 p278, lib:ca0ee04488eb p74: \\rho in StandardSymL-Slant against CMMI)"""

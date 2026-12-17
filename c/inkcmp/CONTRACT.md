@@ -694,6 +694,10 @@ thin-stroke miss, and an expected-failure test holds it open.
     takes the nearest such font for a size none has, so its size says which fonts exist: on arxiv.2002.06055,
     mathpazo's 7.6 pt scripts were outvoted 8 to 2 by \mathsf's cmss8, 1b declared 8 pt, and eqlists-26's 15 T1
     records went from exact on a375f15 to 193 glyph findings on 5fd1714.
+  - **changed 2026-12-17 (coordinator, census (4) CM/LM: \mathcal under mathptmx): where the preamble takes
+    mathptmx and the page draws calligraphic capitals in CMSY and has no RSFS, \mathcal is CMSY's (`CM_CAL`).**
+    mathptmx's own \mathcal is rsfs10; a Times page with CM's maths symbols prints CMSY's. Held-out rph8-g15q p8:
+    ours 44 -> 10 glyph findings, MathPix 95 -> 61 (\mathcal{X}, \mathcal{Y}, xor 530 against rsfs10).
   - **changed 2026-12-17 (coordinator, census 2c: faces TeX has no copy of): where the page's family is TeX's own
     or cannot be made, a named text face TeX has no copy of beside it is still set from the page's own program
     (`ownfont.preamble`), not only the typewriter; a nameless one (F1, a figure's CIDFont subset) is not.** Held-out
