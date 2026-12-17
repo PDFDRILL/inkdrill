@@ -694,6 +694,14 @@ thin-stroke miss, and an expected-failure test holds it open.
     takes the nearest such font for a size none has, so its size says which fonts exist: on arxiv.2002.06055,
     mathpazo's 7.6 pt scripts were outvoted 8 to 2 by \mathsf's cmss8, 1b declared 8 pt, and eqlists-26's 15 T1
     records went from exact on a375f15 to 193 glyph findings on 5fd1714.
+  - **changed 2026-12-17 (coordinator, census of state 182's unpaired rows).** Three name rules and one face rule.
+    latexsym's lasy codes are read as the symbols they draw (\\Box as "2" was paired against a \\Box; held-out
+    lib:14fad4621f70 p178), and lasy is a maths face. Slanted Symbol (SymbolItalic) reads its Greek letters as Symbol
+    does (lib:2ffb2566c9f4 p78). A MathTime glyph's name replaces the character its PDF gives only where the name is a
+    Greek letter's (RMTMI's Gamma1 read as U+0174: held-out fncom-16-1078150 p3, 5 \\Gamma undecided -> style
+    findings; MTSYN's U+2227 is not renamed to the n-ary and: lib:a9db7ec66ffd p2). On a page with lasy glyphs,
+    \\lhd \\rhd \\unlhd \\unrhd are set from lasy, as latexsym sets them, not from amsfonts' msam
+    (`LASY_PRE`; lib:5ff8fa17ee85 p6, ours flagged 46 -> 5).
   - **changed 2026-12-17 (coordinator, eqlists record t-ada1732f43f3ec89).** LinLibertineI with its optical sizes
     (an older newtxmath[libertine]'s maths italic, beside the text italic LinLibertineTI) reads xi, as MATHLETTER
     and LEGACY_ITALIC already took it: a right maths M or alpha was "maths_text" (arxiv.2006.07859 p1). On 3 columns,

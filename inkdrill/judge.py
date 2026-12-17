@@ -628,7 +628,7 @@ def style(font: str) -> str:
     if mt:
         return "x" + ("b" if re.match(r"[bh]", mt.group(2)) else "") + ("i" if mt.group(1) == "mi" else "")
     # BLEX: MathTime's big extension (\\biggl[, \\big/ in displays: board lib:3fe71b4ef018 p328, 7 style findings, - x)
-    return (("x" if re.search(r"eurm|eusm|eufm|euex|cmmi|cmsy|cmex|msbm|msam|lmmath|lm(?:mi|sy|ex)\d|^blex$", f) else "")
+    return (("x" if re.search(r"eurm|eusm|eufm|euex|cmmi|cmsy|cmex|msbm|msam|lmmath|lm(?:mi|sy|ex)\d|^blex$|^lasyb?\d+$", f) else "")
             # Elsevier's AdvTT<hash> names (pomp_2024 p13): no typewriter in "AdvTT74b11a14", and a face by its .I/.B
             + ("m" if re.search(r"mono|monl|courier|cmtt|inconsolata|typewriter|(?<!adv)tt\d|^t1?xb?tt$|^txb?tt$", f) else "")
             # Bd, Adobe's short bold, by its capital B (a lowercase hash like AdvTT's has none): AdvCaeciliaBdIt read
@@ -1286,14 +1286,22 @@ def stacked_pieces(pairs: list, ua: list, ub: list) -> tuple:
 def identified(cs: list, traced: list) -> list:
     """the characters with each U+FFFD read from its glyph's name where the name says what it draws: a page's "("
     and a rendered \\left( that the PDF gives no map for were two characters to the pairing (T-0158, lib:c57ac038ae5f
-    p2: 6 of MathPix's 22 unpaired). Both sides go through it, so a pair is judged by its ink as any other."""
-    if not any(c[0] == "&#xfffd;" for c in cs):
+    p2: 6 of MathPix's 22 unpaired). Both sides go through it, so a pair is judged by its ink as any other. In a
+    MathTime face also where the PDF does give a character: its text layer is not its glyphs' (held-out
+    lib:8148fa4df052 p3: RMTMI's Gamma1 is U+0174 there, 5 right \\Gamma undecided in ours), where its name is a Greek
+    letter's"""
+    named = lambda c: c[0] == "&#xfffd;" or bool(re.search(MATHTIME, str(c[7]).split("+")[-1]))
+    if not any(named(c) for c in cs):
         return cs
     TA = Origins(traced)
     out = []
     for c in cs:
-        g = TA.get(c[1], c[2], c[0]) if c[0] == "&#xfffd;" else None
+        g = TA.get(c[1], c[2], c[0]) if named(c) else None
         ch = glyph_named(g[1]) if g is not None else ""
+        # a character the PDF gives is replaced by a Greek letter only: MathTime's other names are codes as well
+        # (held-out lib:a9db7ec66ffd p2: MTSYN's U+2227 named as U+22C0, the n-ary and, 10 pairs undecided)
+        if ch and c[0] != "&#xfffd;" and not 0x370 <= ord(html.unescape(ch)[0]) <= 0x3ff:
+            ch = ""
         out.append((ch,) + tuple(c[1:]) if ch else c)
     return out
 
@@ -1587,6 +1595,25 @@ def t1_text() -> dict:
 _T1: dict = {}
 
 
+#: latexsym's lasy fonts have no ToUnicode map, and a text layer reads their codes as ASCII: \\Box is "2" (held-out
+#: lib:14fad4621f70 p178, a right \\Box under a sum paired against "2" twice in ours and MathPix). latexsym.sty's codes
+LASY_FONT = re.compile(r"LASYB?\d+$")
+LASY_CODES = {"0": "&#x2127;", "1": "&#x2a1d;", "2": "&#x25a1;", "3": "&#x25c7;", ";": "&#x219d;", "<": "&#x228f;",
+              "=": "&#x2290;"}                    # its \\lhd ... (codes 1 to 4) come as U+FFFD, named by `identified`
+
+
+#: a slanted Symbol (Word's SymbolItalic) has no Symbol encoding in its text layer: its Greek comes as the Latin letter
+#: of its Symbol code, q for theta, f for phi, V for final sigma (held-out lib:2ffb2566c9f4 p78: 6 right Greek letters
+#: glyph findings in ours). Adobe's Symbol encoding, letters only; upright Symbol is read right
+SYMBOL_SLANTED = re.compile(r"^Symbol[-,]?(?:Italic|Oblique|Slanted)$")
+SYMBOL_CODES = {a: "&#x%x;" % b for a, b in zip(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+    (0x391, 0x392, 0x3A7, 0x394, 0x395, 0x3A6, 0x393, 0x397, 0x399, 0x3D1, 0x39A, 0x39B, 0x39C, 0x39D, 0x39F, 0x3A0,
+     0x398, 0x3A1, 0x3A3, 0x3A4, 0x3A5, 0x3C2, 0x3A9, 0x39E, 0x3A8, 0x396,
+     0x3B1, 0x3B2, 0x3C7, 0x3B4, 0x3B5, 0x3C6, 0x3B3, 0x3B7, 0x3B9, 0x3D5, 0x3BA, 0x3BB, 0x3BC, 0x3BD, 0x3BF, 0x3C0,
+     0x3B8, 0x3C1, 0x3C3, 0x3C4, 0x3C5, 0x3D6, 0x3C9, 0x3BE, 0x3C8, 0x3B6))}
+
+
 def chars(pdf: str, first: int, last: int, codes: dict | None = None, marked: bool = False) -> list[list[tuple]]:
     """per page: (char, origin x, origin y, quad x0, y0, x1, y1, font, size bp); a maths alphanumeric is read as its
     letter (math_alpha), a variation selector is left out (VARIATION). `codes`: the text of a character mutool could
@@ -1608,6 +1635,10 @@ def chars(pdf: str, first: int, last: int, codes: dict | None = None, marked: bo
                     continue
                 w = (x1 - x0) / len(ts)
                 f = MathsFont(font) if marked and col.lower() == MATHS_COLOUR else font
+                if LASY_FONT.match(font.split("+")[-1]):    # its code, not its character (LASY_CODES)
+                    t = LASY_CODES.get(t, t)
+                elif SYMBOL_SLANTED.search(font.split("+")[-1]):   # Adobe Symbol's code (SYMBOL_CODES)
+                    t = SYMBOL_CODES.get(t, t)
                 cs.append((PIECES.get(t.lower(), math_alpha(t)), float(ox) + k * w, float(oy), x0 + k * w, y0, x0 + (k + 1) * w, y1, f, size))
         out.append(cs)
     return out
@@ -4414,6 +4445,16 @@ def line_size(cs: list, votes: list, formula: bool, default: float, bases: tuple
 
 #: a line's \\texttt at another size than its text, in the line's group (`tt_size`): the macro in the preamble, since
 #: a line's own text has its # escaped
+#: latexsym's binary triangles, where the page sets them in lasy: amsfonts draws \\lhd, \\rhd, \\unlhd and \\unrhd
+#: from msam, another shape (held-out lib:5ff8fa17ee85 p6: 41 \\rhd in LASY7 against msam's, glyph findings once
+#: lasy counted as a maths face). latexsym.sty's own declarations, after amssymb
+LASY_PRE = (r"\makeatletter\ifx\symlasy\undefined\DeclareSymbolFont{lasy}{U}{lasy}{m}{n}"
+            r"\SetSymbolFont{lasy}{bold}{U}{lasy}{b}{n}\fi"
+            r"\let\lhd\@undefined\let\unlhd\@undefined\let\rhd\@undefined\let\unrhd\@undefined"
+            r'\DeclareMathSymbol\lhd{\mathbin}{lasy}{"01}\DeclareMathSymbol\unlhd{\mathbin}{lasy}{"02}'
+            r'\DeclareMathSymbol\rhd{\mathbin}{lasy}{"03}\DeclareMathSymbol\unrhd{\mathbin}{lasy}{"04}\makeatother')
+
+
 TT_AT_PRE = (r"\newcommand{\inkttat}[2]{\let\inkttold\texttt"
              r"\renewcommand{\texttt}[1]{{\fontsize{#1}{#2}\selectfont\inkttold{##1}}}}")
 TT_AT = r"\inkttat{%.4f}{%.4f}"
@@ -6793,6 +6834,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         pre = (pre + "\n" if pre else "") + scaled_preamble(scaled)
     if tt_any:
         pre = (pre + "\n" if pre else "") + TT_AT_PRE
+    if any(re.search(r"^LASYB?\d+$", str(c[7]).split("+")[-1]) for c in ac):
+        pre = (pre + "\n" if pre else "") + LASY_PRE
     if own_bf:
         pre = (pre + "\n" if pre else "") + OWN_BF_PRE
     lms = line_math_sizes(lv, lglyphs, sizes, ms, pre) if fam != "unmapped" else ""

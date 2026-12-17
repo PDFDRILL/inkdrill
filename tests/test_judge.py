@@ -10138,6 +10138,79 @@ class EllipsisAsItsGlyph(unittest.TestCase):
             self.assertNotIn("inkell@inkown/b/n", pre)
 
 
+class FormulaCensusPageText(unittest.TestCase):
+    """a page's text layer that does not name the glyph it draws (glyphdrill4-49's formula census, classes D and E):
+    LASY's codes, a slanted Symbol's codes, MathTime's own characters"""
+
+    def test_lasy_codes_are_their_symbols(self):
+        """held-out lib:14fad4621f70 p178: a right \\\\Box under a sum, LASY10, read "2" by the page's text layer"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-lasy-") as d:
+            tex = os.path.join(d, "p.tex")
+            with open(tex, "w") as fh:
+                fh.write("\\documentclass{article}\\usepackage{latexsym}\\pagestyle{empty}\\begin{document}"
+                         "$\\Box\\ \\Diamond\\ \\mho\\ \\leadsto\\ 2$\\end{document}\n")
+            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "p.tex"], cwd=d,
+                           capture_output=True, check=True)
+            cs = judge.chars(os.path.join(d, "p.pdf"), 1, 1)[0]
+            lasy = [c[0] for c in cs if judge.LASY_FONT.match(c[7].split("+")[-1])]
+            self.assertEqual(lasy, ["&#x25a1;", "&#x25c7;", "&#x2127;", "&#x219d;"])
+            self.assertIn("2", [c[0] for c in cs if c[7].split("+")[-1].startswith("CMR")], "a 2 in CMR stays 2")
+
+    def test_a_slanted_symbols_codes_are_greek(self):
+        """held-out lib:2ffb2566c9f4 p78: Word's SymbolItalic draws theta and phi as q and f in its text layer"""
+        body = ('<page id="p1"><font name="ABCDEF+SymbolItalic" size="10">'
+                '<char c="q" quad="0 0 5 0 0 10 5 10" x="0" y="10">'
+                '<char c="f" quad="5 0 10 0 5 10 10 10" x="5" y="10">'
+                '<char c="V" quad="10 0 15 0 10 10 15 10" x="10" y="10">'
+                '<font name="ABCDEF+Symbol" size="10"><char c="q" quad="15 0 20 0 15 10 20 10" x="15" y="10">'
+                '<font name="ABCDEF+Times-Italic" size="10"><char c="q" quad="20 0 25 0 20 10 25 10" x="20" y="10">'
+                '</page>')
+        with mock.patch.object(judge, "stext", return_value=body):
+            cs = judge.chars("x.pdf", 1, 1)[0]
+        self.assertEqual([c[0] for c in cs], ["&#x3b8;", "&#x3c6;", "&#x3c2;", "q", "q"])
+
+    def test_mathtime_glyphs_are_named_by_their_glyph_names(self):
+        """held-out lib:8148fa4df052 p3: RMTMI's Gamma1 is U+0174 in the page's text layer, 5 right \\\\Gamma undecided"""
+        g = lambda ch, font: (ch, 10.0, 20.0, 0, 0, 1, 1, font, 9.0)
+        tr = [("&#x174;", "Gamma1", 10.0, 20.0, "OTFQDW+RMTMI")]
+        self.assertEqual(judge.identified([g("&#x174;", "OTFQDW+RMTMI")], tr)[0][0], "&#x393;")
+        self.assertEqual(judge.identified([g("&#x174;", "Times-Italic")], tr)[0][0], "&#x174;", "not another face")
+        tr = [("a", "a", 10.0, 20.0, "OTFQDW+RMTMI")]
+        self.assertEqual(judge.identified([g("a", "OTFQDW+RMTMI")], tr)[0][0], "a", "a name that says nothing")
+        # a name that is not a Greek letter's leaves the PDF's character (held-out lib:a9db7ec66ffd p2: MTSYN's
+        # U+2227 named as the n-ary and)
+        tr = [("&#x2227;", "summation", 10.0, 20.0, "OTFQDW+MTSYN")]
+        self.assertEqual(judge.identified([g("&#x2227;", "OTFQDW+MTSYN")], tr)[0][0], "&#x2227;")
+        tr = [("&#xfffd;", "summation", 10.0, 20.0, "OTFQDW+MTSYN")]
+        self.assertNotEqual(judge.identified([g("&#xfffd;", "OTFQDW+MTSYN")], tr)[0][0], "&#xfffd;", "U+FFFD: any name")
+
+    def test_lasy_is_a_maths_face(self):
+        self.assertIn("x", judge.style("LASY10"))
+        self.assertIn("x", judge.style("ABCDEF+LASYB10"))
+        self.assertNotIn("x", judge.style("LASTRESORT"))
+
+
+class LasyTriangles(unittest.TestCase):
+    """on a page whose \\rhd is latexsym's, the judge's is too (`LASY_PRE`; held-out lib:5ff8fa17ee85 p6, 41 \\rhd in
+    LASY7 against amsfonts' msam shape)"""
+
+    def face(self, pre):
+        with tempfile.TemporaryDirectory(prefix="test-judge-lasy-") as d:
+            with open(os.path.join(d, "p.tex"), "w") as fh:
+                fh.write("\\documentclass{article}\\usepackage{amsmath,amssymb,amsfonts}" + pre + "\\pagestyle{empty}"
+                         "\\begin{document}$a \\rhd b \\lhd c$\\end{document}\n")
+            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "p.tex"], cwd=d,
+                           capture_output=True, check=True)
+            cs = judge.chars(os.path.join(d, "p.pdf"), 1, 1)[0]
+        return {c[7].split("+")[-1] for c in cs if c[0] not in "abc"}
+
+    def test_lasy_page_sets_lasy(self):
+        self.assertEqual(self.face(judge.LASY_PRE), {"LASY10"})
+
+    def test_otherwise_amsfonts(self):
+        self.assertEqual(self.face(""), {"MSAM10"})
+
+
 class ChanceryMathcal(unittest.TestCase):
     """a page whose only script face is Zapf Chancery sets \\mathcal from pzc (`script_preamble`), at the scale the page
     draws it against its text (`chancery_scale`, measured per page): held-out lib:81173ff3c8a2 p219, \\mathcal{H} at
