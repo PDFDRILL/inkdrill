@@ -694,6 +694,10 @@ thin-stroke miss, and an expected-failure test holds it open.
     takes the nearest such font for a size none has, so its size says which fonts exist: on arxiv.2002.06055,
     mathpazo's 7.6 pt scripts were outvoted 8 to 2 by \mathsf's cmss8, 1b declared 8 pt, and eqlists-26's 15 T1
     records went from exact on a375f15 to 193 glyph findings on 5fd1714.
+  - **changed 2026-12-17 (coordinator, held-out lib:6e29eb223a57 p8, ours 5 -> 56 in state 182).** Two subsets of a
+    face that share one TrueType program (BCDEEE+ and BCDFEE+TimesNewRomanPS-BoldMT, one FontFile2) each get the file
+    under their own name (textpos): the second's glyphs found no program and were scored against the page's rendered
+    ink, 51 glyph findings of the same character at 5 pt. Ours 56 -> 5 there.
   - **changed 2026-12-17 (coordinator, held-out lib:6e29eb223a57 p8).** U+2026 is set as \\dots, not NFKC's
     three periods (latex_text), and in an own
     face whose program draws an ellipsis as that glyph: its encoding is ec.enc with the ellipsis at slot 23 (T1's

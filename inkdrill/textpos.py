@@ -75,7 +75,9 @@ if (fontdir) {
         var n = ff.asIndirect();
         // a TrueType program names itself nowhere the judge reads: its file carries the font's BaseFont
         var tail = ext == "ttf" ? "-" + base.replace(/[^A-Za-z0-9+_.-]/g, "_") : "";
-        if (!seen[n]) { seen[n] = 1; ff.readStream().save(fontdir + "/font-" + ("000" + n).slice(-4) + tail + "." + ext); }
+        // once per name: two subsets may share one TrueType program (held-out lib:6e29eb223a57 p8, BCDEEE+ and
+        // BCDFEE+TimesNewRomanPS-BoldMT, one FontFile2), and a glyph traced in the second found no program by its name
+        if (!seen[n + tail]) { seen[n + tail] = 1; ff.readStream().save(fontdir + "/font-" + ("000" + n).slice(-4) + tail + "." + ext); }
       }
     }
   }

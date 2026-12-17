@@ -10008,6 +10008,56 @@ class OwnBoldAtLineHead(unittest.TestCase):
         self.assertTrue({("L2", "U"), ("L4", "Q")} <= {(g[1], g[2]) for g in cm}, "paired, in CMBX: only the first")
 
 
+class SharedTrueTypeProgram(unittest.TestCase):
+    """two subsets of one face sharing one FontFile2 (held-out lib:6e29eb223a57 p8, BCDEEE+ and
+    BCDFEE+TimesNewRomanPS-BoldMT): each name has its program, or the second's glyphs are scored against the page's
+    rendered ink (51 glyph findings of the same character in ours)"""
+
+    def test_each_name_gets_the_shared_program(self):
+        ttf = subprocess.run(["kpsewhich", "DejaVuSans.ttf"], capture_output=True, text=True).stdout.strip()
+        if not ttf:
+            self.skipTest("no DejaVuSans.ttf")
+        with open(ttf, "rb") as fh:
+            prog = fh.read()
+        objs = [b"<< /Type /Catalog /Pages 2 0 R >>",
+                b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 4 0 R"
+                b" /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>",
+                None,
+                b"<< /Type /Font /Subtype /TrueType /BaseFont /AAAAAA+DejaVuSans /FirstChar 97 /LastChar 98"
+                b" /Widths [613 635] /FontDescriptor 7 0 R >>",
+                b"<< /Type /Font /Subtype /TrueType /BaseFont /BBBBBB+DejaVuSans /FirstChar 97 /LastChar 98"
+                b" /Widths [613 635] /FontDescriptor 8 0 R >>",
+                b"<< /Type /FontDescriptor /FontName /AAAAAA+DejaVuSans /Flags 32 /FontBBox [0 0 1000 1000]"
+                b" /ItalicAngle 0 /Ascent 900 /Descent -200 /CapHeight 700 /StemV 80 /FontFile2 9 0 R >>",
+                b"<< /Type /FontDescriptor /FontName /BBBBBB+DejaVuSans /Flags 32 /FontBBox [0 0 1000 1000]"
+                b" /ItalicAngle 0 /Ascent 900 /Descent -200 /CapHeight 700 /StemV 80 /FontFile2 9 0 R >>",
+                None]
+        content = b"BT /F1 12 Tf 10 50 Td (ab) Tj /F2 12 Tf 30 0 Td (ab) Tj ET"
+        out, offs = bytearray(b"%PDF-1.4\n"), []
+        for k, o in enumerate(objs, 1):
+            offs.append(len(out))
+            if k == 4:
+                o = b"<< /Length %d >>\nstream\n" % len(content) + content + b"\nendstream"
+            elif k == 9:
+                o = b"<< /Length %d /Length1 %d >>\nstream\n" % (len(prog), len(prog)) + prog + b"\nendstream"
+            out += b"%d 0 obj\n" % k + o + b"\nendobj\n"
+        xref = len(out)
+        out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1)
+        out += b"".join(b"%010d 00000 n \n" % o for o in offs)
+        out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, xref)
+        with tempfile.TemporaryDirectory(prefix="test-judge-shared-tt-") as d:
+            pdf = os.path.join(d, "p.pdf")
+            with open(pdf, "wb") as fh:
+                fh.write(out)
+            fd = os.path.join(d, "fonts")
+            judge.textpos.origins(pdf, 1, 1, d, fontdir=fd)
+            names = sorted(re.sub(r"^font-\d+-", "", f) for f in os.listdir(fd) if f.endswith(".ttf"))
+            self.assertEqual(names, ["AAAAAA+DejaVuSans.ttf", "BBBBBB+DejaVuSans.ttf"])
+            fonts = judge.Fonts(pdf, fd, extract=False, truetype=True)
+            self.assertEqual(sorted(fonts.tt), ["AAAAAA+DejaVuSans", "BBBBBB+DejaVuSans"])
+
+
 class EllipsisAsItsGlyph(unittest.TestCase):
     """U+2026 is set as an ellipsis, not NFKC's three periods, and in an own face with an ellipsis glyph as that
     glyph (held-out lib:6e29eb223a57 p8's "Erik Watts", two ellipses, "is the son of Bill")"""
