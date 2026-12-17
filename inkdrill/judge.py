@@ -244,6 +244,13 @@ FAMILIES = [  # (regex on the PDF font name, preamble, family)
 #: MTMI3, and Times' parens there moved a display's layout, 21 page glyphs unpaired)
 MT_PARENS = (r"\DeclareSymbolFont{tparens}{OT1}{ptm}{m}{n}"
              r"\DeclareMathSymbol{(}{\mathopen}{tparens}{40}\DeclareMathSymbol{)}{\mathclose}{tparens}{41}")
+#: \\boldsymbol's letters under mathptmx, which has no bold maths italic: its bold version fell to Times-Italic
+#: (NimbusRomNo9L-ReguItal). newtx's bold maths italic, Times' bold relative, as MathTime's MTMIB is: board
+#: lib:c57ac038ae5f p293, \\boldsymbol{p} 69 style findings in every column. Declared here, not through omlntxmi.fd,
+#: which needs newtxmath's own macros
+BOLD_MATHS_ITALIC = (r"\DeclareFontFamily{OML}{inkbmi}{\skewchar\font=127}"
+                     r"\DeclareFontShape{OML}{inkbmi}{b}{it}{<-6.3> ntxbmi5 <6.3-8.6> ntxbmi7 <8.6-> ntxbmi}{}"
+                     r"\SetSymbolFont{letters}{bold}{OML}{inkbmi}{b}{it}")
 MATHFAM = [(r"EURM", r"\usepackage{eulervm}"), (r"^tx(?:sy|ex)\d*$", r"\usepackage{txfonts}"),
            (r"NewTXMI|ntxmi|txmi|TXMI", r"\usepackage{newtxmath}"),
            (r"zplm|NewPXMI|pxmi", r"\usepackage{newpxmath}"),
@@ -533,9 +540,19 @@ def cm_scaled(glyphs: list, pt: float) -> str | None:
     return "cm%s%s" % (m[1].lower(), m[2])
 
 
+#: a scaled family's further shapes, the same design's (`scaled_preamble`): a reading's \\textbf, \\textit, \\textsl,
+#: \\textsc in a line set in it. Only m/n was declared, and LaTeX fell back to it: board lib:b21e554b9232 p201's
+#: \\textbf{SGA3} in a CMR10 line at 10.95 pt was set regular, 4 style findings in ours from 31c709b on
+SCALED_SHAPES = {"R": (("bx", "n", "BX"), ("m", "it", "TI"), ("m", "sl", "SL"), ("bx", "it", "BXTI"), ("m", "sc", "CSC")),
+                 "SS": (("bx", "n", "SSBX"), ("m", "it", "SSI"), ("m", "sl", "SSI")),
+                 "TT": (("m", "it", "ITT"), ("m", "sl", "SLTT"))}
+EC_SHAPE_MORE = {"CSC": "cc", "ITT": "it", "SLTT": "st"}
+
+
 def scaled_preamble(fonts) -> str:
     """a family `inkscaled<font>` per `cm_scaled` font, every size its design: OT1 the CM font itself, T1 its EC twin
-    (a Times page sets its lines' CM in OT1: declared in T1 only, cmss17 fell to cmr8)"""
+    (a Times page sets its lines' CM in OT1: declared in T1 only, cmss17 fell to cmr8). Its bold, italic, slanted and
+    small-caps shapes likewise (SCALED_SHAPES), from the same design where TeX has it, else LaTeX's own shape"""
     out = []
     for f in sorted(fonts):
         m = re.fullmatch(r"cm([a-z]+?)(\d+)", f)
@@ -543,6 +560,13 @@ def scaled_preamble(fonts) -> str:
         ec = "ec%s%04d" % (EC_SHAPE[m[1].upper()], round(d * 100))
         out.append("".join("\\DeclareFontFamily{%s}{inkscaled%s}{}\\DeclareFontShape{%s}{inkscaled%s}{m}{n}{<-> %s}{}"
                            % (e, f, e, f, x) for e, x in (("OT1", f), ("T1", ec))))
+        base = {"R": "cmr", "SS": "cmss", "TT": "cmtt"}.get(m[1].upper())
+        for ser, shp, design in SCALED_SHAPES.get(m[1].upper(), ()):
+            code = EC_SHAPE.get(design) or EC_SHAPE_MORE[design]
+            for e, x in (("OT1", "cm%s%s" % (design.lower(), m[2])), ("T1", "ec%s%04d" % (code, round(d * 100)))):
+                there = kpse.which(x + ".tfm").strip()
+                out.append("\\DeclareFontShape{%s}{inkscaled%s}{%s}{%s}{<-> %s}{}"
+                           % (e, f, ser, shp, x if there else "ssub * %s/%s/%s" % (base, ser, shp)))
     return "".join(out)
 
 
@@ -585,10 +609,13 @@ def style(font: str) -> str:
                 + ("b" if k in ("bx", "bl", "bi", "xc", "oc", "sx", "so", "rb") else "")
                 + ("i" if k in ("sl", "ti", "bl", "bi", "sc", "oc", "si", "so", "st", "it", "ui") else "")
                 + ("c" if k in ("cc", "sc", "xc", "oc", "tc") else ""))
+    if re.fullmatch(r"newtxbmi[57]?", f):                               # newtx's bold maths italic (BOLD_MATHS_ITALIC)
+        return "xbi"
     mt = re.match(r"r?mt2?(mi|sy|ex|ms)([a-z0-9]{0,3})$", f)         # MathTime: MTMI, MTMIB, MTSYN, MTEX, MT2MIT
     if mt:
         return "x" + ("b" if re.match(r"[bh]", mt.group(2)) else "") + ("i" if mt.group(1) == "mi" else "")
-    return (("x" if re.search(r"eurm|eusm|eufm|euex|cmmi|cmsy|cmex|msbm|msam|lmmath|lm(?:mi|sy|ex)\d", f) else "")
+    # BLEX: MathTime's big extension (\\biggl[, \\big/ in displays: board lib:3fe71b4ef018 p328, 7 style findings, - x)
+    return (("x" if re.search(r"eurm|eusm|eufm|euex|cmmi|cmsy|cmex|msbm|msam|lmmath|lm(?:mi|sy|ex)\d|^blex$", f) else "")
             # Elsevier's AdvTT<hash> names (pomp_2024 p13): no typewriter in "AdvTT74b11a14", and a face by its .I/.B
             + ("m" if re.search(r"mono|monl|courier|cmtt|inconsolata|typewriter|(?<!adv)tt\d|^t1?xb?tt$|^txb?tt$", f) else "")
             # Bd, Adobe's short bold, by its capital B (a lowercase hash like AdvTT's has none): AdvCaeciliaBdIt read
@@ -1951,6 +1978,8 @@ def font_preamble(pdf: str, page: int, standin: bool = False) -> tuple[str, str]
         pre += [x for x in (OT1_QUOTES, OT1_ACCENTS, OT1_UNDERSCORE) if x not in pre]
     if r"\usepackage{mathptmx}" in pre and times_parens(pdf, page):
         pre.append(MT_PARENS)
+    if MATHPTMX in pre and any(style(n) == "xbi" for n in glyphs):
+        pre.append(BOLD_MATHS_ITALIC)
     if scaled_cmex(pdf, page):
         one = cmex_sizes(pdf, page)
         pre.append(CMEX_FIXED % one[0] if len(one) == 1 else CMEX_SCALED)
@@ -3560,7 +3589,9 @@ MATHLETTER = r"CMMI|MTMI|MT2MI|EURM|rtxmi|ntxmi|NewTXMI|zplm|pxmi|LinLibertineI\
 
 
 #: MathTime's fonts: it sets a formula's letters and digits in Times, so a script there is any glyph beside one of these
-MATHTIME = r"MTMI|MT2MI|MTSY|MTEX|MT2SY|MT2EX"
+#: BLEX: MathTime's big extension (\\biggl[, \\big/ in displays: board lib:3fe71b4ef018 p328, held-out lib:a38c1f512260
+#: p149), a design the judge has none of like MTEX's
+MATHTIME = r"MTMI|MT2MI|MTSY|MTEX|MT2SY|MT2EX|BLEX"
 #: MathTime Pro 2: its text layer is the glyph's code as a letter (D for =, . for (, ; for ,), and so are its programs'
 #: glyph names, so the page does not say which symbol it drew. Its glyphs are wildcards for identity (`wildcards`):
 #: paired with the reading's glyph at their place and judged by their shape alone (`count`, `wild_shape`)

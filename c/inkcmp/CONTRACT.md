@@ -694,6 +694,15 @@ thin-stroke miss, and an expected-failure test holds it open.
     takes the nearest such font for a size none has, so its size says which fonts exist: on arxiv.2002.06055,
     mathpazo's 7.6 pt scripts were outvoted 8 to 2 by \mathsf's cmss8, 1b declared 8 pt, and eqlists-26's 15 T1
     records went from exact on a375f15 to 193 glyph findings on 5fd1714.
+  - **changed 2026-12-17 (coordinator, three board faults from pdfdrill-85's check).** (a) A scaled CM family
+    (`scaled_preamble`, 31c709b) declares its design's bold, italic, slanted and small-caps shapes too: only m/n was
+    declared, so a reading's \textbf in such a line was set regular (board lib:b21e554b9232 p201 \textbf{SGA3}: ours
+    style 5 -> 1; held-out2 lib:327a74fce1f2 p79 ours 19 -> 2). (b) Under mathptmx, a page that draws bold maths
+    italic takes \boldsymbol's letters from newtx's ntxbmi (`BOLD_MATHS_ITALIC`), read as xbi: mathptmx has none,
+    and they fell to Times italic (board lib:c57ac038ae5f p293: style ours 69 -> 0, MathPix 139 -> 70). (c) BLEX,
+    MathTime's big extension, is maths (`style`) and a MathTime face (`MATHTIME`): its \biggl[ and \big/ were style
+    findings "text read as maths" (board lib:3fe71b4ef018 p328, 7 in each column), now glyph findings of a design
+    the judge has none of, excused as delimiters like MTEX's.
   - **changed 2026-12-17 (coordinator, census (4) CM/LM: a CM page set in sans): where most of a CM page's text is
     CM's or Latin Modern's sans (CMSS, LMSans, SFSS), plain text is set in sans (`CM_SANS_DEFAULT`, \familydefault
     \sfdefault).** Held-out lib:768c5289d419 p4 is LMSans12 throughout: MathPix's plain text was set in LM Roman,

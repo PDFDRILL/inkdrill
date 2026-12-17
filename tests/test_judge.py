@@ -9809,6 +9809,62 @@ class CMSansPage(unittest.TestCase):
             self.assertNotIn(judge.CM_SANS_DEFAULT, pre[1])
 
 
+class BoardStyleFaults(unittest.TestCase):
+    """three faces the judge set or read wrong on board pages (pdfdrill-85's census, coordinator 2026-12-17)"""
+    SCALED = "{\\fontsize{10.95}{13.6}\\selectfont This is [\\textbf{SGA3}, XXIII, 2.3] and \\textit{further} text here.}"
+    BOLD = "Let $\\boldsymbol{p}$ and $p$ be points, with $x + y = 2$ and \\textit{fields} of $f(x)$ here."
+    PTMX = ("\\usepackage{times}\\usepackage{mathptmx}\\DeclareFontFamily{OML}{bm}{\\skewchar\\font=127}"
+            "\\DeclareFontShape{OML}{bm}{b}{it}{<-> ntxbmi}{}\\SetSymbolFont{letters}{bold}{OML}{bm}{b}{it}"
+            "\\usepackage{amsmath}\n")
+
+    def test_bold_in_a_scaled_cm_line_stays_bold(self):
+        """board lib:b21e554b9232 p201: \\\\textbf{SGA3} in a CMR10 line at 10.95 pt, set in `scaled_preamble`'s family,
+        whose m/n alone was declared: set regular, 4 style findings in ours"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-scaled-") as d:
+            res, out = _accent_case(d, "sc", self.SCALED, self.SCALED.split("\\selectfont ")[1][:-1], route="glyph",
+                                    setter=False)
+            tex = open(os.path.join(d, "sc", "w", "lines.tex")).read()
+            self.assertIn("inkscaledcmr10", tex, "the line is set in the scaled design")
+            styled = [ln.split() for ln in out if ln.startswith("G ") and ln.split()[-1] in ("s", "g")]
+            self.assertEqual(styled, [])
+            self.assertIn("{bx}{n}{<-> cmbx10}", judge.scaled_preamble({"cmr10"}))
+            self.assertIn("{bx}{n}{<-> ssub * cmss/bx/n}", judge.scaled_preamble({"cmss17"}), "no cmssbx17: LaTeX's")
+
+    def test_boldsymbol_under_mathptmx_is_bold_maths_italic(self):
+        """board lib:c57ac038ae5f p293: \\\\boldsymbol{p} under mathptmx fell to Times-Italic, 69 style findings in
+        every column, where the page draws MathTime's bold maths italic"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-bmi-") as d:
+            res, out = _accent_case(d, "bmi", self.BOLD, self.BOLD, self.PTMX, route="glyph", setter=False)
+            pre = judge.font_preamble(os.path.join(d, "bmi", "page.pdf"), 1)[1]
+            self.assertIn(judge.MATHPTMX, pre)
+            self.assertIn(judge.BOLD_MATHS_ITALIC, pre)
+            bold = [ln.split() for ln in out if ln.startswith("G ") and "NewTXBMI" in ln.split()[11]]
+            self.assertEqual([g[2] for g in bold], ["p"], out)
+            self.assertEqual([g for g in bold if g[-1] != "-"], [])
+            res, out = _accent_case(d, "plain", self.BOLD, self.BOLD.replace("\\boldsymbol{p}", "p"), self.PTMX,
+                                    route="glyph", setter=False)
+            kinds = [ln.split()[-1] for ln in out if ln.startswith("G ") and "NewTXBMI" in ln.split()[11]]
+            self.assertEqual(len(kinds), 1)
+            self.assertIn(kinds[0], ("s", "g"), "a lost bold stays a finding")
+            plain = judge.font_preamble(os.path.join(d, "plain", "page.pdf"), 1)[1]
+            _accent_case(d, "nob", "Let $p$ be a point, with $x + y = 2$ and \\textit{fields} of $f(x)$ here.",
+                         "Let $p$ be a point.", "\\usepackage{times}\\usepackage{mathptmx}\n", route="glyph",
+                         setter=False)
+            self.assertNotIn(judge.BOLD_MATHS_ITALIC, judge.font_preamble(os.path.join(d, "nob", "page.pdf"), 1)[1],
+                             "only where the page draws bold maths italic")
+            self.assertIn(judge.BOLD_MATHS_ITALIC, plain)
+
+    def test_the_faces_by_name(self):
+        self.assertEqual(judge.style("FkbwrdBLEX"), "x", "MathTime's big extension (lib:3fe71b4ef018 p328)")
+        self.assertEqual(judge.style("BLEX"), "x")
+        self.assertEqual(judge.style("Blexx"), "")
+        self.assertTrue(re.search(judge.MATHTIME, "FkbwrdBLEX"), "a MathTime face: its delimiters are excused")
+        self.assertEqual(judge.excused("[", "[", "x", "x", "FkbwrdBLEX", "g"), "delimiter")
+        self.assertEqual(judge.style("ABCDEF+NewTXBMI"), "xbi")
+        self.assertEqual(judge.style("NewTXBMI7"), "xbi")
+        self.assertEqual(judge.style("NewTXMI"), "", "newtx's regular maths italic as before")
+
+
 class CMCalUnderMathptmx(unittest.TestCase):
     """a mathptmx page whose calligraphic capitals CMSY draws, with no RSFS on it, keeps CMSY's \\mathcal (`CM_CAL`):
     mathptmx's own \\mathcal is rsfs10 (held-out rph8-g15q p8: \\mathcal{X}, \\mathcal{Y}, 34 glyph findings of the
