@@ -9863,6 +9863,42 @@ class BoardStyleFaults(unittest.TestCase):
         self.assertEqual(judge.style("ABCDEF+NewTXBMI"), "xbi")
         self.assertEqual(judge.style("NewTXBMI7"), "xbi")
         self.assertEqual(judge.style("NewTXMI"), "", "newtx's regular maths italic as before")
+class TypewriterAtItsOwnSize(unittest.TestCase):
+    """a line's \\texttt the page draws smaller than the line's text is set at that measured size (`tt_size`):
+    830_paper p7 draws its inline typewriter at 8.97 bp in 9.96 bp text, 31 findings in ours' right \\texttt"""
+    PAGE = "Call {\\small\\texttt{make\\_index}} and {\\small\\texttt{run}} to build the index of the archive."
+    READ = "Call \\texttt{make\\_index} and \\texttt{run} to build the index of the archive."
+
+    def mono(self, out):
+        return [ln.split() for ln in out if ln.startswith("G ") and "m" in ln.split()[9]]
+
+    def test_a_smaller_typewriter_is_set_at_its_size(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-tt-") as d:
+            res, out = _accent_case(d, "small", self.PAGE, self.READ, route="glyph", setter=False)
+            tex = open(os.path.join(d, "small", "w", "lines.tex")).read()
+            self.assertRegex(tex, r"\\inkttat\{9\.0\d*\}")
+            self.assertEqual(len(self.mono(out)), 12, out)
+            self.assertEqual([g for g in self.mono(out) if g[-1] != "-"], [])
+
+    def test_a_typewriter_at_the_text_size_is_unchanged(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-tt-") as d:
+            page = self.PAGE.replace("{\\small", "{").replace("}} ", "} ")
+            res, out = _accent_case(d, "same", self.READ, self.READ, route="glyph", setter=False)
+            tex = open(os.path.join(d, "same", "w", "lines.tex")).read()
+            self.assertNotIn("inkttold", tex)
+            self.assertEqual([g for g in self.mono(out) if g[-1] != "-"], [])
+
+    def test_the_size_is_the_lines_own(self):
+        c = lambda font, size: ("a", 0, 100, 0, 0, 1, 1, font, size)
+        text = [c("CMR10", 9.96)] * 6
+        self.assertEqual(judge.tt_size(text, 9.96), None, "no typewriter")
+        self.assertEqual(judge.tt_size([c("CMTT10", 7.97)] * 4, 7.97), None, "a code line is its own size")
+        self.assertEqual(judge.tt_size(text + [c("CMTT10", 10.0)] * 3, 9.96), None, "within TeX's 1%")
+        self.assertEqual(judge.tt_size(text + [c("CMTT9", 8.97)] * 3, 9.96), judge.set_size(8.97))
+        self.assertEqual(judge.tt_size(text + [c("CMTT9", 8.97)] * 3 + [c("CMMI10", 7.0)] * 5, 9.96),
+                         judge.set_size(8.97), "maths does not vote")
+
+
 class ChanceryMathcal(unittest.TestCase):
     """a page whose only script face is Zapf Chancery sets \\mathcal from pzc (`script_preamble`), at the scale the page
     draws it against its text (`chancery_scale`, measured per page): held-out lib:81173ff3c8a2 p219, \\mathcal{H} at

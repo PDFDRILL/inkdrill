@@ -4392,6 +4392,26 @@ def line_size(cs: list, votes: list, formula: bool, default: float, bases: tuple
     return default if script else size
 
 
+#: a line's \\texttt at another size than its text, in the line's group (`tt_size`): the macro in the preamble, since
+#: a line's own text has its # escaped
+TT_AT_PRE = (r"\newcommand{\inkttat}[2]{\let\inkttold\texttt"
+             r"\renewcommand{\texttt}[1]{{\fontsize{#1}{#2}\selectfont\inkttold{##1}}}}")
+TT_AT = r"\inkttat{%.4f}{%.4f}"
+
+
+def tt_size(cs: list, sz: float) -> float | None:
+    """the size (pt, as `set_size`) a line's typewriter glyphs are drawn at, where it is not the line's text size `sz`
+    (bp): an inline \\texttt the author set smaller, measured on the line, never a fixed ratio (830_paper p7: 8.97 bp
+    in 9.96 bp text, 31 typewriter findings; its code block at 7.97 bp is a line of its own, at its own size). None
+    where the line draws no typewriter beside its text, or draws it within TeX's own size precision (1%) of the text:
+    of the 7 pages with typewriter findings, 5 draw it at the text size (p1521-yahya p1 on 34 of its 58 lines)"""
+    mono = sorted(c[8] for c in cs if "m" in style(c[7]) and "x" not in style(c[7]))
+    if not mono:
+        return None
+    m = mono[len(mono) // 2]
+    return None if abs(m / sz - 1) < 0.01 else set_size(m)
+
+
 def set_size(sz: float) -> float:
     """a line's size (bp, as mutool reports it) as the size the judge sets it at (pt)"""
     pt = sz * 72.27 / 72
@@ -6674,6 +6694,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     set_by = "pdflatex"
     own_group = {v: ownfont.group(k) for k, v in own_fams.items()}    # inkown2 -> FormataOTF
     texts, ops, plain, scaled = [], set(), {}, set()
+    tt_any = False
     for li, (ln, fs, fp, fl, cs, sz) in enumerate(zip(lv, lfams, lpairs, lletters, lglyphs, sizes)):
         t, lf = line_tex(ln), line_family(fs, fam, fl)
         if is_formula(ln) and TEXT_IN_MATHS.search(t) and italic_context(li, lv, lglyphs, page_above(ac, box(ln), sz), t):
@@ -6689,6 +6710,10 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
                 miss = ownfont.lacks(pre, of[0][0], t)
                 t = ownfont.stand_in(t, miss) if miss else t
         t = t if ln.get("type") in ("math", "equation", "code") else unligature(t, fp)
+        tt = tt_size(cs, sz) if "\\texttt" in t and not is_formula(ln) else None
+        if tt:                                       # the line's typewriter at the page's own size (`tt_size`)
+            t = TT_AT % (tt, latex_skip(tt)) + t
+            tt_any = True
         sc = cm_scaled(cs, set_size(sz)) if lf in (None, "cmr", "cmss", "cmtt") and not is_formula(ln) else None
         if sc:                                       # a design LaTeX would not take at this size (`cm_scaled`)
             scaled.add(sc)
@@ -6709,6 +6734,8 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
             texts[-1] = "{%s%s}" % (own_maths_tex(ofam, what), texts[-1])
     if scaled:
         pre = (pre + "\n" if pre else "") + scaled_preamble(scaled)
+    if tt_any:
+        pre = (pre + "\n" if pre else "") + TT_AT_PRE
     lms = line_math_sizes(lv, lglyphs, sizes, ms, pre) if fam != "unmapped" else ""
     if lms:                                          # a line size's own scripts (`line_math_sizes`)
         pre = (pre + "\n" if pre else "") + lms
