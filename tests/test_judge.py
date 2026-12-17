@@ -818,6 +818,15 @@ class JudgeLinesThatDoNotCompile(unittest.TestCase):
         self.assertEqual(judge.style("ABCDEF+LibertineMathMI"), "xi")
         self.assertEqual(judge.style("LibertineMathRM"), "x")
 
+    def test_style_of_libertines_older_maths_italic(self):
+        """an older newtxmath[libertine] draws maths letters in LinLibertineI (5, 7) beside its text italic
+        LinLibertineTI (eqlists arxiv.2006.07859 p1: M and alpha in LinLibertineI7 were "maths_text")"""
+        for n in ("LinLibertineI", "ABCDEF+LinLibertineI7", "LinLibertineI5"):
+            self.assertEqual(judge.style(n), "xi", n)
+        for n, want in (("LinLibertineTI", "i"), ("LinLibertineOI", "i"), ("LinLibertineT", ""), ("LinLibertineTB", "b"),
+                        ("LinLibertineTBI", "bi")):
+            self.assertEqual(judge.style(n), want, n)
+
     def test_style_of_adobes_short_bold(self):
         """Bd is bold (held-out lib:23273a9ca353 p1's AdvCaeciliaBdIt read italic only, board lib:44e3840fd17e p378's
         HelveticaNeueLTStd-BdCn plain); by its capital B, so a lowercase hash ending in bd is none"""

@@ -596,6 +596,11 @@ def style(font: str) -> str:
     lmath = re.search(r"libertinemath(mi|[a-z]*)", f)                  # newtx's LibertineMathMI: maths italic
     if lmath:                                                          # (board 1805.01788 p3 L100's log read "-")
         return "x" + ("i" if lmath.group(1) == "mi" else "")
+    # an older newtxmath[libertine]'s maths italic, LinLibertineI with its optical sizes (5, 7: LEGACY_ITALIC, also a
+    # MATHLETTER); the text italic is LinLibertineTI. Read as text italic, a right maths M and alpha were "maths_text"
+    # (eqlists arxiv.2006.07859 p1, t-ada1732f43f3ec89: residual 0, style 2 on every judge since 7bb9476)
+    if re.search(r"(?:^|\+)linlibertinei\d*$", f):
+        return "xi"
     lib = re.search(r"lin(?:libertine|biolinum)([a-z0-9]*)$", f)       # LinLibertineTI: T (Type 1), B bold, I italic
     if lib:
         suf = lib.group(1)

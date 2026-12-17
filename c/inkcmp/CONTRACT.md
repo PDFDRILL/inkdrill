@@ -694,6 +694,11 @@ thin-stroke miss, and an expected-failure test holds it open.
     takes the nearest such font for a size none has, so its size says which fonts exist: on arxiv.2002.06055,
     mathpazo's 7.6 pt scripts were outvoted 8 to 2 by \mathsf's cmss8, 1b declared 8 pt, and eqlists-26's 15 T1
     records went from exact on a375f15 to 193 glyph findings on 5fd1714.
+  - **changed 2026-12-17 (coordinator, eqlists record t-ada1732f43f3ec89).** LinLibertineI with its optical sizes
+    (an older newtxmath[libertine]'s maths italic, beside the text italic LinLibertineTI) reads xi, as MATHLETTER
+    and LEGACY_ITALIC already took it: a right maths M or alpha was "maths_text" (arxiv.2006.07859 p1). On 3 columns,
+    3 script letters each move from excused maths_text to glyph findings: the page's scripts at 7.27 bp against the
+    judge's 6.58 (`line_math_sizes` does not see scripts at their design size), past LEGACY_SIZE.
   - **changed 2026-12-17 (coordinator, held-out lib:bd92b1f3ff42 p196).** Scan route: a line that fails to set as
     LaTeX is set again as written, character by character in T1 typewriter (`scanjudge.verbatim_tex`), and judged
     on its ink ("V L<i> VERBATIM"); it was NOT_SET and cost its whole ink. p196's 29 listing lines: residual ours
