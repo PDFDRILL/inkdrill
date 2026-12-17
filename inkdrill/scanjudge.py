@@ -558,6 +558,21 @@ def pictures(img, A: list, text_like: list, big: int) -> set:
 SCAN_IMAGES = ("scan-page-*.pgm", "scan-snip-*.pgm")
 
 
+#: the characters a verbatim line sets by code: TeX's specials and its ligature starts (-- `` '' <<), the rest as
+#: themselves in T1's typewriter, which has every ASCII code at its own place
+VERBATIM_CODE = set("\\{}$&#^_%~-`'<>,!?")
+
+
+def verbatim_tex(text: str) -> str:
+    """a reading's line as written, set character by character in typewriter: a LaTeX source listing on the page,
+    which as LaTeX fails to set and so cost its whole ink (held-out lib:bd92b1f3ff42 p196: 29 listing lines NOT_SET,
+    1,543 of ours' 1,779 missing)"""
+    out = []
+    for ch in " ".join(text.split()):
+        out.append("\\ " if ch == " " else "\\char%d{}" % ord(ch) if ch in VERBATIM_CODE else ch)
+    return "{\\ttfamily\\fontencoding{T1}\\selectfont " + "".join(out) + "}"
+
+
 def judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout) -> dict:
     """`_judge_scan`, leaving no image in `wd` (SCAN_IMAGES), whether it returns or raises"""
     try:
@@ -601,6 +616,20 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout) 
         unset = {i for i, t in enumerate(texts) if any(ch in t for ch in dropped)}
         if os.path.exists(snip):                     # G2: no document, no line
             pages = render(snip, os.path.join(wd, "scan-snip"), dpi=SNIP_DPI)
+    # a line that failed as LaTeX is set again as written, in typewriter (`verbatim_tex`), and judged on its ink
+    verbatim = {}
+    redo = sorted(i for i in failed if i not in unset and lv[i].get("text", "").strip())
+    if redo:
+        vd = os.path.join(wd, "verbatim")
+        os.makedirs(vd, exist_ok=True)
+        vt = [verbatim_tex(lv[i]["text"]) for i in redo]
+        vsnip, vgot = J.compile_group([(vt, [10.0] * len(vt))], "", vd)
+        vfailed, _, vbo = vgot[0]
+        vpages = render(vsnip, os.path.join(vd, "scan-snip"), dpi=SNIP_DPI) if os.path.exists(vsnip) else []
+        for n, i in enumerate(redo):
+            if n not in vfailed and vbo + n < len(vpages):
+                verbatim[i] = vpages[vbo + n]
+                del failed[i]
     covered, invented, holes, rendered, judged, not_set = set(), 0, 0, 0, 0, 0
     beyond = set()                                   # page ink under a line whose characters TeX cannot set
     unplaced = 0
@@ -623,14 +652,16 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout) 
             print(f"N L{i} UNSETTABLE", file=out)    # it was missing, so a reading garbled into Latin scored better
             beyond.update(under_box)                 # (CN208060706U p3: 5 % of letters swapped, 0.386 -> 0.290)
             continue
-        if i in failed or bo + i >= len(pages):      # why, on the line: one experiment's run lost every line once
+        if i in verbatim:
+            print(f"V L{i} VERBATIM", file=out)
+        if i in failed or (i not in verbatim and bo + i >= len(pages)):   # why, on the line: one run lost every line once
             why = failed.get(i) or ("no snippet PDF: " + latex_error(wd) if not os.path.exists(snip) else "no snippet page")
             print(f"N L{i} NOT_SET {' '.join(str(why).split())[:120]}", file=out)   # under load, and said nothing
             not_set += 1
             continue
         if not under_box:
             continue
-        B = components(pages[bo + i], SNIP_DPI)
+        B = components(verbatim[i] if i in verbatim else pages[bo + i], SNIP_DPI)
         if not B:
             continue
         judged += 1

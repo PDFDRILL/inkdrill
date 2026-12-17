@@ -2301,8 +2301,9 @@ class JudgeScanRoute(unittest.TestCase):
             self.assertIn("STATUS OK", good)
             self.assertGreater(res["comps"], 50)
             self.assertLess(self.residual(good), self.residual(worse))
-            self.assertIn("N L0 NOT_SET", broken)                                # G2: nothing set, all missing
-            self.assertRegex(broken, r"N L0 NOT_SET \S")                        # with the reason
+            # a line that fails as LaTeX is set as written, in typewriter (scanjudge.verbatim_tex), and judged
+            self.assertIn("V L0 VERBATIM", broken)
+            self.assertNotIn("N L0 NOT_SET", broken)
             real = judge.compile_group                         # G2's other door: no snippet PDF at all (the
             judge.compile_group = lambda jobs, pre, wd, *a: (os.path.join(wd, "none.pdf"), [({}, set(), 0)])
             try:                                               # experiment's three documents that broke whole)
@@ -2316,8 +2317,31 @@ class JudgeScanRoute(unittest.TestCase):
                 fh.write("This is pdfTeX\n! I can't write on file `lines.pdf'.\n")
             self.assertEqual(scanjudge.latex_error(os.path.join(d, "good", "g2")), "! I can't write on file `lines.pdf'.")
             self.assertEqual(scanjudge.latex_error(os.path.join(d, "nowhere")), "no lines.log")
-            summary = re.search(r"^SCAN1 .*$", broken, re.M)[0]
-            self.assertEqual(int(re.search(r" missing (\d+)", summary)[1]), int(re.search(r" comps (\d+)", summary)[1]))
+            summary = re.search(r"^SCAN1 .*$", broken, re.M)[0]               # "Wenn also" found on the page
+            self.assertLess(int(re.search(r" missing (\d+)", summary)[1]), int(re.search(r" comps (\d+)", summary)[1]))
+
+
+class ScanVerbatimListing(unittest.TestCase):
+    """held-out lib:bd92b1f3ff42 p196: LaTeX source listings beside their tables, read verbatim by both readers. Set
+    as LaTeX, 29 lines failed (\\newcolumntype undefined, a misplaced \\omit), each costing its whole ink"""
+    LINE = "\\texttt{\\char92 newcolumntype\\char123 N\\char125\\char123 >\\char123\\char92 footnotesize\\char125 l\\char125}"
+
+    run_scan, residual = JudgeScanRoute.run_scan, JudgeScanRoute.residual
+
+    def test_a_listing_line_is_set_as_written(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-scan-verbatim-") as d:
+            _, out = self.run_scan(d, "listing", "\\newcolumntype{N}{>{\\footnotesize}l}")
+            _, wrong = self.run_scan(d, "wrong", "\\newcolumntype{Q}{>{\\small}r}")
+        self.assertIn("V L0 VERBATIM", out)
+        self.assertNotIn("NOT_SET", out)
+        summary = re.search(r"^SCAN1 .*$", out, re.M)[0]
+        self.assertLess(int(re.search(r" missing (\d+)", summary)[1]), 0.2 * int(re.search(r" comps (\d+)", summary)[1]))
+        self.assertLess(self.residual(out), self.residual(wrong), "and judged: a wrong listing costs more")
+
+    def test_the_specials_are_set_by_code(self):
+        self.assertEqual(scanjudge.verbatim_tex("a\\b{c}% --"),
+                         "{\\ttfamily\\fontencoding{T1}\\selectfont a\\char92{}b\\char123{}c\\char125{}\\char37{}\\ "
+                         "\\char45{}\\char45{}}")
 
 
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))

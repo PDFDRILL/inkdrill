@@ -694,6 +694,10 @@ thin-stroke miss, and an expected-failure test holds it open.
     takes the nearest such font for a size none has, so its size says which fonts exist: on arxiv.2002.06055,
     mathpazo's 7.6 pt scripts were outvoted 8 to 2 by \mathsf's cmss8, 1b declared 8 pt, and eqlists-26's 15 T1
     records went from exact on a375f15 to 193 glyph findings on 5fd1714.
+  - **changed 2026-12-17 (coordinator, held-out lib:bd92b1f3ff42 p196).** Scan route: a line that fails to set as
+    LaTeX is set again as written, character by character in T1 typewriter (`scanjudge.verbatim_tex`), and judged
+    on its ink ("V L<i> VERBATIM"); it was NOT_SET and cost its whole ink. p196's 29 listing lines: residual ours
+    0.899 -> 0.291, MathPix 0.867 -> 0.244. The no-snippet-PDF door still says NOT_SET.
   - **changed 2026-12-17 (coordinator, eqlists red on 62d559f).** \\inkownbf's one-shot \\textbf falls back to
     LaTeX's inside maths (\\ifmmode), and is spent globally: \\selectfont in maths mode set a display's \\textbf{x} as
     a maths italic x, not bold (arxiv.2310.03024v2, 6 T1 records exact on 63c6782, inexact on 62d559f; 1 -> 0 each).
