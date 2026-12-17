@@ -694,6 +694,11 @@ thin-stroke miss, and an expected-failure test holds it open.
     takes the nearest such font for a size none has, so its size says which fonts exist: on arxiv.2002.06055,
     mathpazo's 7.6 pt scripts were outvoted 8 to 2 by \mathsf's cmss8, 1b declared 8 pt, and eqlists-26's 15 T1
     records went from exact on a375f15 to 193 glyph findings on 5fd1714.
+  - **changed 2026-12-17 (coordinator, red on board state 182).** BLEX (MathTime's big extension) is UNSETTABLE: TeX
+    has Belleek's blex.pfb and no metrics for it. 3f8248e made it a maths face, so its pairs were judged on ink
+    against the stand-in, and those glyph findings, excused as delimiters, still failed "formulas exact": board
+    lib:3fe71b4ef018 p328 ours 5/5 -> 3/5, held-out lib:a38c1f512260 p149 7/7 -> 5/7 in both columns. Back to 5/5
+    and 7/7 (board_run's own count on state 182's readings).
   - **changed 2026-12-17 (coordinator, ours' five most-flagged pages of board state 181).** (a) A page that draws
     Courier at 85% width (pdftex's NimbusMonL-Regu-Extend_850) sets \texttt in narrow Courier, pslatex's
     pcrr7tn/pcrr8tn (`NARROW_COURIER`): held-out atc24-zhong p4 ours 385 -> 330. (b) A line with inline maths takes

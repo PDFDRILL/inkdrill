@@ -5698,13 +5698,15 @@ class JudgeStyleNames(unittest.TestCase):
             self.assertNotIn("x", judge.style(name), name)
 
     def test_unsettable_faces(self):
-        """faces with no font program in the TeX tree: MathTime, Optima, Myriad Pro. The free faces that FAMILIES
-        does not map either (cm-super, newtx, bbold, esint, Belleek) are settable and stay measured."""
+        """faces with no font program in the TeX tree: MathTime, Optima, Myriad Pro; and Belleek's BLEX, whose
+        program TeX has with no metrics (board state 182). The free faces that FAMILIES does not map either
+        (cm-super, newtx, bbold, esint) are settable and stay measured."""
         for name in ("QtxpctLqshvdMTMI", "HcxldrTdxpbjMTMIB", "JnskryTvgfgxMTSYN", "YtllkcRjyfrxMTEX", "MT2SYT",
                      "ABCDEF+Optima-Bold", "MyriadPro-Bold", "PDBEHA+HelveticaNeueLTStd-LtCn",
-                     "PDBEAN+HelveticaNeueLTStd-BdCn", "HelveticaNeue-CondensedBold"):     # J8: Neue condensed
+                     "PDBEAN+HelveticaNeueLTStd-BdCn", "HelveticaNeue-CondensedBold",     # J8: Neue condensed
+                     "BLEX"):
             self.assertTrue(judge.unsettable(name), name)
-        for name in ("BLEX", "SFBX1000", "txsys", "rtxr", "BBOLD7", "Gdvdkgesint10", "MTimes-Roman",
+        for name in ("SFBX1000", "txsys", "rtxr", "BBOLD7", "Gdvdkgesint10", "MTimes-Roman",
                      "HffcmrYvygwvTimes-Roman", "CMMI10", "HelveticaNeueLTStd-Roman", "HelveticaNeue-Bold",
                      "Helvetica-Narrow"):
             self.assertFalse(judge.unsettable(name), name)
@@ -9860,6 +9862,13 @@ class BoardStyleFaults(unittest.TestCase):
         self.assertEqual(judge.style("Blexx"), "")
         self.assertTrue(re.search(judge.MATHTIME, "FkbwrdBLEX"), "a MathTime face: its delimiters are excused")
         self.assertEqual(judge.excused("[", "[", "x", "x", "FkbwrdBLEX", "g"), "delimiter")
+        # and a face TeX cannot set: Belleek has no metrics, so its ink against the stand-in's says nothing (board
+        # lib:3fe71b4ef018 p328: 7 such glyph findings cost 2 of its 5 formulas in board state 182)
+        self.assertTrue(judge.unsettable("FkbwrdBLEX"))
+        self.assertTrue(judge.unsettable("ABCDEF+BLEX"))
+        self.assertFalse(judge.unsettable("CMEX10"))
+        self.assertEqual(subprocess.run(["kpsewhich", "blex.tfm"], capture_output=True, text=True).stdout, "",
+                         "if TeX gains Belleek's metrics, set it instead")
         self.assertEqual(judge.style("ABCDEF+NewTXBMI"), "xbi")
         self.assertEqual(judge.style("NewTXBMI7"), "xbi")
         self.assertEqual(judge.style("NewTXMI"), "", "newtx's regular maths italic as before")

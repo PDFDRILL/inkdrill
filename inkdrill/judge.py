@@ -189,7 +189,9 @@ SIZEVOTE_SKIP = r"CMEX|MSBM|MSAM|EU[RFSE]|" + OTFMATH
 #: faces TeX cannot set: no font program in the TeX tree (kpsewhich, 2026-11-21), so a glyph in one is unmeasurable --
 #: its shape against the stand-in face measures the judge, not the reading (coordinator, 2026-11-21: the per-glyph
 #: form of FONT_UNMAPPED). A list, not "what FAMILIES does not map": on the board18 pages that complement also held
-#: SFBX/SFTI (cm-super), txsys/rtxr (newtx), BBOLD, esint and BLEX (Belleek, MathTime's free relative), all settable.
+#: SFBX/SFTI (cm-super), txsys/rtxr (newtx), BBOLD and esint, all settable. Not BLEX, MathTime's big extension: TeX
+#: has Belleek's blex.pfb and no metrics for it, and its \\biggl[ against the stand-in's cost board lib:3fe71b4ef018
+#: p328 two of its five formulas (board state 182, 3f8248e)
 #: Helvetica Neue's condensed cuts (J8, lib:44e3840fd17e p378's running head, -LtCn / -BdCn): TeX's only condensed
 #: Helvetica is URW's Helvetica Narrow (phv, series c), regular and bold only, and not metric-compatible -- the page's
 #: Light Condensed digits advance 480/1000 where Narrow's are 456, its Bold Condensed I 258 where Narrow Bold's is 228
@@ -197,7 +199,7 @@ SIZEVOTE_SKIP = r"CMEX|MSBM|MSAM|EU[RFSE]|" + OTFMATH
 #: lib:7e9f02b4f39f p287, 715): each finding the same letter, the shape of another design. Times New Roman's metric
 #: clone Tinos is no twin either: that page set in it flagged 1415 of 1550
 UNSETTABLE = re.compile(r"^R?MT2?(?:MI|SY|EX|MS)[A-Z0-9]{0,3}$|^Optima|^MyriadPro|^HelveticaNeue\w*-\w*(?:Cn|Cond)"
-                        r"|^TimesNewRoman|^TimesTen|^QuadraatSans", re.I)
+                        r"|^TimesNewRoman|^TimesTen|^QuadraatSans|^BLEX$", re.I)
 
 
 def unsettable(font: str) -> bool:
