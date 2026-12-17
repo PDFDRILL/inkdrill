@@ -110,6 +110,24 @@ def ligtable(tfm: str, afm: str | None = None) -> None:
     tool.run(["pltotf", plf, tfm], made=(tfm,), capture_output=True, text=True, timeout=60)
 
 
+#: U+2026 in a face whose program draws an ellipsis is that glyph, not LaTeX's three periods and two kerns (held-out
+#: lib:6e29eb223a57 p8: TimesNewRomanPS-BoldMT's "Erik Watts", two ellipses, "is the son of Bill": every glyph after them
+#: 2.68 bp left of the page's, 51 glyph findings in ours). T1 has no ellipsis: such a face's encoding is ec.enc with
+#: the ellipsis at slot 23, T1's compound word mark, which no reading asks for (a zero-width glyph LaTeX puts between
+#: two letters to break a ligature); \\textellipsis takes slot 23 in that face and only there
+ELLIPSIS_SLOT = 23
+
+
+def encoding(tag: str, cache: str) -> tuple[str, str]:
+    """the encoding file and name a face was made with: ec.enc, or its own copy with the ellipsis (ELLIPSIS_SLOT)"""
+    own = os.path.join(os.path.abspath(cache), tag + ".enc")
+    if os.path.exists(own):
+        with open(own, encoding="latin-1") as fh:
+            m = re.search(r"/(\S+)\s*\[", fh.read())
+        return own, m[1] if m else enc()[1]
+    return enc()
+
+
 def available() -> bool:
     return bool(shutil.which("fontforge") and shutil.which("afm2tfm") and enc()[0])
 
@@ -126,7 +144,7 @@ def make(src: str, face: str, mono: bool, cache: str, kern: str | None = None,
     for xs, xg in extra or []:                       # the face's other subsets: part of what is made
         with open(xs, "rb") as fh:
             body += fh.read() + repr(sorted((xg or {}).items())).encode()
-    h = hashlib.sha256(body).hexdigest()[:6]
+    h = hashlib.sha256(body + b"ellipsis").hexdigest()[:6]   # a cache made before ELLIPSIS is not reused
     # short: a font name in a PDF trace is cut at 31 characters with its subset tag (XXXXXX+), and a cut name finds
     # no program ("Ownb3fa0bf0e0-MonoRegula", held-out lib:840d3e7b6fef p242's typewriter lines)
     tag = "O%s-%s%s" % (h, "Mono" if mono else "", WORD.get(face, "Regular"))
@@ -160,7 +178,19 @@ def make(src: str, face: str, mono: bool, cache: str, kern: str | None = None,
         if kern:
             kerning(afm, kern)
         space(afm, kern, mono, name)
-        tool.run(["afm2tfm", afm, "-T", enc()[0], tfm], made=(tfm,), capture_output=True, text=True, cwd=cache, timeout=60)
+        with open(afm, encoding="latin-1") as fh:
+            has_ellipsis = bool(re.search(r"; N ellipsis ;", fh.read()))
+        if has_ellipsis:                             # ELLIPSIS: its own glyph at T1's slot 23
+            with open(enc()[0], encoding="latin-1") as fh:
+                ev = fh.read()
+            head, _, body = ev.partition("[")
+            body, n = re.subn(r"/cwm\b", "/ellipsis", body, count=1)
+            head = re.sub(r"/\S+(\s*)$", "/InkECEllipsis\\1", head) if n else head
+            if n:
+                with open(os.path.join(cache, tag + ".enc"), "w", encoding="latin-1") as fh:
+                    fh.write(head + "[" + body)
+        tool.run(["afm2tfm", afm, "-T", encoding(tag, cache)[0], tfm], made=(tfm,), capture_output=True, text=True,
+                 cwd=cache, timeout=60)
         if os.path.exists(tfm):
             ligtable(tfm, afm)
         # a TFM TeX refuses ("Bad metric (TFM) file": held-out DE102006022948B4 p1's ArialUnicodeMS) fails the whole
@@ -428,9 +458,9 @@ def preamble(counts: collections.Counter, program, style, mathfont: str, sans: b
     # p130, lib:840d3e7b6fef p242 at a76b10c); the families this is for are Formata, Arial, Times LT Std, Aperto
     for key in [k for k, (_, name) in chosen.items() if k[0] not in ("", main) and same_tex_font(name)]:
         del chosen[key]
-    path, ename = enc()
     pre = []
     for tag, _ in chosen.values():
+        path, ename = encoding(tag, os.path.dirname(TFM[tag]))
         pre.append("\\pdfmapline{+%s %s \" %s ReEncodeFont \" <%s <%s}"
                    % (tag, tag, ename, path, os.path.join(os.path.dirname(TFM[tag]), tag + ".pfb")))
     families = {}
@@ -453,6 +483,17 @@ def preamble(counts: collections.Counter, program, style, mathfont: str, sans: b
         for (g, m, _), (_, name) in chosen.items():
             if m == mono and g == grp:
                 families[name.split("+")[-1]] = fam
+    ell = [(fam, face) for fam, grp, mono in fams for (g, m, face), (tag, _) in chosen.items()
+           if m == mono and g == grp and encoding(tag, os.path.dirname(TFM[tag]))[0] != enc()[0]]
+    if ell:                                          # ELLIPSIS: by family, series and shape, as NFSS chose them
+        pre.append("\\expandafter\\let\\expandafter\\inkellold\\csname ?\\string\\textellipsis\\endcsname")
+        pre.append("\\DeclareTextCommand{\\textellipsis}{T1}{\\ifcsname inkell@\\csname f@family\\endcsname/"
+                   "\\csname f@series\\endcsname/\\csname f@shape\\endcsname\\endcsname\\char%d \\else\\inkellold\\fi}"
+                   % ELLIPSIS_SLOT)
+        for fam, face in ell:
+            for series in (("b", "bx") if "b" in face else ("m",)):
+                pre.append("\\expandafter\\def\\csname inkell@%s/%s/%s\\endcsname{}"
+                           % (fam, series, "it" if "i" in face else "n"))
     if main is not None:
         pre.append("\\renewcommand{\\%s}{%s}" % ("sfdefault" if sans else "rmdefault", FAMILY))
     if any(m for _, m, _ in chosen):

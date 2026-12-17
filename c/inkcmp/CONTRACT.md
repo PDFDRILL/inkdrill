@@ -694,6 +694,10 @@ thin-stroke miss, and an expected-failure test holds it open.
     takes the nearest such font for a size none has, so its size says which fonts exist: on arxiv.2002.06055,
     mathpazo's 7.6 pt scripts were outvoted 8 to 2 by \mathsf's cmss8, 1b declared 8 pt, and eqlists-26's 15 T1
     records went from exact on a375f15 to 193 glyph findings on 5fd1714.
+  - **changed 2026-12-17 (coordinator, held-out lib:6e29eb223a57 p8).** U+2026 is set as \\dots, not NFKC's
+    three periods (latex_text), and in an own
+    face whose program draws an ellipsis as that glyph: its encoding is ec.enc with the ellipsis at slot 23 (T1's
+    compound word mark), and \\textellipsis takes slot 23 in that face only (ownfont ELLIPSIS).
   - **changed 2026-12-17 (coordinator, red on board state 182).** BLEX (MathTime's big extension) is UNSETTABLE: TeX
     has Belleek's blex.pfb and no metrics for it. 3f8248e made it a maths face, so its pairs were judged on ink
     against the stand-in, and those glyph findings, excused as delimiters, still failed "formulas exact": board

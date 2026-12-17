@@ -10008,6 +10008,37 @@ class OwnBoldAtLineHead(unittest.TestCase):
         self.assertTrue({("L2", "U"), ("L4", "Q")} <= {(g[1], g[2]) for g in cm}, "paired, in CMBX: only the first")
 
 
+class EllipsisAsItsGlyph(unittest.TestCase):
+    """U+2026 is set as an ellipsis, not NFKC's three periods, and in an own face with an ellipsis glyph as that
+    glyph (held-out lib:6e29eb223a57 p8's "Erik Watts", two ellipses, "is the son of Bill")"""
+
+    def test_the_ellipsis_is_not_three_periods(self):
+        self.assertIn("\\dots", judge.latex_text("Watts …… is"))
+        self.assertNotIn("...", judge.latex_text("Watts …… is"))
+        self.assertEqual(judge.latex_text("％"), "\\%", "a full-width percent still goes through NFKC")
+
+    def test_an_own_face_with_an_ellipsis_draws_it(self):
+        ttf = subprocess.run(["kpsewhich", "DejaVuSans.ttf"], capture_output=True, text=True).stdout.strip()
+        if not ttf or not judge.ownfont.available():
+            self.skipTest("no DejaVuSans.ttf or no fontforge")
+        with tempfile.TemporaryDirectory(prefix="test-judge-ellipsis-") as d:
+            tag = judge.ownfont.make(ttf, "", False, d, name="InkTestSans")
+            self.assertTrue(tag)
+            path, name = judge.ownfont.encoding(tag, d)
+            self.assertNotEqual(path, judge.ownfont.enc()[0], "its own encoding")
+            with open(path, encoding="latin-1") as fh:
+                vec = re.findall(r"/([^\s\[\]/]+)", fh.read().partition("[")[2])
+            self.assertEqual(vec[judge.ownfont.ELLIPSIS_SLOT], "ellipsis")
+            pl = subprocess.run(["tftopl", judge.ownfont.TFM[tag]], capture_output=True, text=True).stdout
+            self.assertRegex(pl, r"\(CHARACTER O 27\s*\n\s*\(CHARWD R (?:0\.[3-9]|1\.0)")
+            pre, fams = judge.ownfont.preamble(collections.Counter({"ABCDEF+InkTestSans": 50}), lambda n: ttf,
+                                               lambda n: "", "CMMI", True, "cmss", d)
+            self.assertIn("\\DeclareTextCommand{\\textellipsis}{T1}", pre)
+            self.assertIn("inkell@inkown/m/n", pre)
+            # and only there: a face without one keeps LaTeX's three periods
+            self.assertNotIn("inkell@inkown/b/n", pre)
+
+
 class ChanceryMathcal(unittest.TestCase):
     """a page whose only script face is Zapf Chancery sets \\mathcal from pzc (`script_preamble`), at the scale the page
     draws it against its text (`chancery_scale`, measured per page): held-out lib:81173ff3c8a2 p219, \\mathcal{H} at

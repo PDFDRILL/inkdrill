@@ -3526,8 +3526,11 @@ def latex_text(s: str, drop: frozenset = frozenset()) -> str:
     """A reading's line as pdflatex input: raw % and # (and & outside maths) escaped, mapped characters (maths mode
     tracked through $, \\( \\), \\[ \\] and the display environments, DISPLAY_ENV), compatibility forms through NFKC, characters in UNMAPPABLE or `drop`
     (those pdflatex reported it cannot set) removed, everything else unchanged."""
+    # not a character UNI_TEX maps: U+2026's compatibility form is three periods, and the ellipsis a page draws
+    # became them before UNI_TEX's \\dots could set it (held-out lib:6e29eb223a57 p8, ownfont.ELLIPSIS)
     s = "".join(unicodedata.normalize("NFKC", ch)              # compatibility forms first, so a full-width ％
-                if ord(ch) > 126 and unicodedata.decomposition(ch).startswith(("<compat>", "<wide>", "<narrow>"))
+                if ord(ch) > 126 and ch not in UNI_TEX
+                and unicodedata.decomposition(ch).startswith(("<compat>", "<wide>", "<narrow>"))
                 else ch for ch in s)                           # is escaped like any %
     s = "".join(ch for ch in s if ch not in UNMAPPABLE and ch not in drop)
     # a line's own \\begin{document} or \\end{document} would end the snippet's document inside its pline: pdflatex
