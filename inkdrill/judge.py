@@ -1689,12 +1689,16 @@ def script_preamble(names, cmsy_letters: bool = True) -> list:
     (`cmsy_letters` False): a reader cannot know which alphabet command the author named, and a page with a single
     script alphabet shows only its shape (coordinator 2026-12-16; arxiv.2103.01507's \\mathstscr{F}, read as
     \\mathcal{F}: T1 0.35 to 0.59 on the F's shape alone; board: EUSM10 under \\mathcal readings, 28 glyph findings on
-    4 pages). A page with capitals in CMSY as well prints two alphabets, and its \\mathcal stays CMSY's"""
+    4 pages). A page with capitals in CMSY as well prints two alphabets, and its \\mathcal stays CMSY's. Zapf Chancery
+    (pzc) is one such face: held-out lib:81173ff3c8a2 p219 draws its \\mathcal{H}, \\mathcal{C} in
+    ZapfChancery-MediumItalic, 29 glyph findings of the same character in ours, 28 in MathPix, against CMSY"""
     bare = [PREFIX.sub("", n) for n in names]
     has = lambda r: any(re.search(r, n) for n in bare)
     slanted, upright = has(r"rsfs\d+-Slant"), any(re.search(r"(?i)rsfs\d+$", n) for n in bare)
     eus, stix = has(r"EUS[MB]\d"), has(r"STIX\w*Script")
-    faces = [f for f, on in (("rsfso", slanted), ("rsfs", upright and not slanted), ("eus", eus), ("stix", stix)) if on]
+    chancery = has(r"ZapfChancery|URWChanceryL")    # psnfss's pzc: Zapf Chancery, URW's metric copy in the TeX tree
+    faces = [f for f, on in (("rsfso", slanted), ("rsfs", upright and not slanted), ("eus", eus), ("stix", stix),
+                             ("pzc", chancery)) if on]
     if slanted:
         out = [SCR_RSFSO]
     elif eus and not upright:
@@ -1705,9 +1709,42 @@ def script_preamble(names, cmsy_letters: bool = True) -> list:
         out = []
     if len(faces) == 1 and not cmsy_letters:     # (the encoding is declared once, with \\mathscr's)
         out.append({"rsfso": SCR_RSFSO, "rsfs": r"\DeclareMathAlphabet{\mathscr}{U}{rsfs}{m}{n}", "eus": SCR_EUS,
-                    "stix": r"\DeclareMathAlphabet{\mathscr}{LS1}{stixscr}{m}{n}"}[faces[0]].replace(r"{\mathscr}",
+                    "stix": r"\DeclareMathAlphabet{\mathscr}{LS1}{stixscr}{m}{n}",
+                    "pzc": r"\DeclareMathAlphabet{\mathscr}{OT1}{pzc}{m}{it}"}[faces[0]].replace(r"{\mathscr}",
                                                                                                 r"{\mathcal}"))
     return out
+
+
+def chancery_scale(cs: list) -> float:
+    """the size the page draws its Zapf Chancery letters at, over the size of the text on their baseline (`cs`: J.chars
+    tuples); 1.0 where it draws none, or within TeX's own size precision (1%) of the text. Measured per page, never
+    fixed: held-out lib:81173ff3c8a2 p219 draws \\mathcal{H} at 12.26 pt in 10.91 pt text, an author's scaled pzc
+    (psnfss's ot1pzc.fd scales nothing)"""
+    lines = collections.defaultdict(list)
+    for c in cs:
+        lines[round(c[2])].append(c)
+    ratios = []
+    for xs in lines.values():
+        text = collections.Counter(round(c[8], 2) for c in xs if not re.search(r"ZapfChancery|URWChanceryL", c[7])
+                                   and "x" not in style(c[7]))
+        if text:
+            base = text.most_common(1)[0][0]
+            ratios += [c[8] / base for c in xs if re.search(r"ZapfChancery|URWChanceryL", c[7])]
+    if not ratios:
+        return 1.0
+    r = sorted(ratios)[len(ratios) // 2]
+    return 1.0 if abs(r - 1) < 0.01 else round(r, 3)
+
+
+def chancery_preamble(pre: str, cs: list) -> str:
+    """\\mathcal from Zapf Chancery scaled as the page draws it (`chancery_scale`), where the preamble takes it from pzc"""
+    if r"\DeclareMathAlphabet{\mathcal}{OT1}{pzc}{m}{it}" not in pre:
+        return ""
+    r = chancery_scale(cs)
+    if r == 1.0:
+        return ""
+    return (r"\DeclareFontFamily{OT1}{inkpzc}{}\DeclareFontShape{OT1}{inkpzc}{m}{it}{<-> s*[%s] pzcmi7t}{}"
+            r"\DeclareMathAlphabet{\mathcal}{OT1}{inkpzc}{m}{it}" % r)
 
 
 #: Symbol's slot of each lowercase Greek letter TeX names (psnfss's U/psy): \\phi is its phi1, \\varphi its phi,
@@ -6536,6 +6573,9 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     ops = opnames_preamble(fam, otf_maths(ac))       # its operator names in its text face, at the text size
     if ops:
         pre = pre + "\n" + ops if pre else ops
+    zc = chancery_preamble(pre or "", ac)            # an author's scaled \\mathcal in Zapf Chancery
+    if zc and fam != "unmapped":
+        pre = pre + "\n" + zc
     ls = line_spread(ac)                             # the page's own line spacing, which arrays and matrices take
     if ls and fam != "unmapped":
         pre = pre + "\n" + ls if pre else ls

@@ -9863,6 +9863,53 @@ class BoardStyleFaults(unittest.TestCase):
         self.assertEqual(judge.style("ABCDEF+NewTXBMI"), "xbi")
         self.assertEqual(judge.style("NewTXBMI7"), "xbi")
         self.assertEqual(judge.style("NewTXMI"), "", "newtx's regular maths italic as before")
+class ChanceryMathcal(unittest.TestCase):
+    """a page whose only script face is Zapf Chancery sets \\mathcal from pzc (`script_preamble`), at the scale the page
+    draws it against its text (`chancery_scale`, measured per page): held-out lib:81173ff3c8a2 p219, \\mathcal{H} at
+    12.26 pt in 10.91 pt text, 28 glyph findings of the same character in MathPix"""
+    #: several letters along one line, as lib:81173ff3c8a2 p219 sets them: at 1.0 a later \\mathcal letter
+    #: drifts from its place by the narrower ones before it (that page: 14 of 29 flagged unscaled, 1 scaled)
+    LINE = ("Let $\\mathcal{H}\\mathcal{C}\\mathcal{H}$ be $\\mathcal{HHC}$ and $\\mathcal{C}\\mathcal{H}$ its $\\mathcal{HCH}$, with $\\mathcal{H}$ in $\\mathcal{C}$ here.")
+
+    def run_page(self, d, name, shape, read):
+        return _accent_case(d, name, self.LINE, read, "\\usepackage{times}\\DeclareFontFamily{OT1}{zc}{}"
+                            "\\DeclareFontShape{OT1}{zc}{m}{it}{<-> " + shape + "pzcmi7t}{}"
+                            "\\DeclareMathAlphabet{\\mathcal}{OT1}{zc}{m}{it}\n", route="glyph", setter=False)
+
+    def test_a_scaled_chancery_mathcal_is_set_as_the_page_scales_it(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-pzc-") as d:
+            res, out = self.run_page(d, "scaled", "s*[1.12] ", self.LINE)
+            zc = [ln.split() for ln in out if ln.startswith("G ") and "Chancery" in ln.split()[11]]
+            self.assertEqual("".join(g[2] for g in zc), "HCHHHCCHHCHHC", out)
+            self.assertEqual([g for g in zc if g[-1] != "-"], [], "\\\\mathcal{H} set as the page sets it")
+            cs = judge.chars(os.path.join(d, "scaled", "page.pdf"), 1, 1)[0]
+            self.assertAlmostEqual(judge.chancery_scale(cs), 1.12, delta=0.005)
+            tex = open(os.path.join(d, "scaled", "w", "lines.tex")).read()
+            self.assertRegex(tex, r"\{inkpzc\}\{m\}\{it\}\{<-> s\*\[1\.1[12]\d*\] pzcmi7t\}",
+                             "the reading's \\mathcal is set at the page's scale")
+            # a plain H for the page's \\mathcal{H} stays a finding
+            res, out = self.run_page(d, "plain", "s*[1.12] ", self.LINE.replace("\\mathcal{H}", "H"))
+            self.assertGreaterEqual(res["glyph"] + res["style"], 1)
+
+    def test_an_unscaled_chancery_takes_pzc_alone(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-pzc-") as d:
+            res, out = self.run_page(d, "plain", "", self.LINE)
+            self.assertEqual([ln for ln in out if ln.startswith("G ") and ln.split()[-1] == "g"], [])
+            cs = judge.chars(os.path.join(d, "plain", "page.pdf"), 1, 1)[0]
+            self.assertEqual(judge.chancery_scale(cs), 1.0)
+            self.assertEqual(judge.chancery_preamble(r"\DeclareMathAlphabet{\mathcal}{OT1}{pzc}{m}{it}", cs), "")
+
+    def test_the_scale_is_the_pages_own(self):
+        t = lambda font, size, base=100.0: ("H", 0, base, 0, 0, 1, 1, font, size)
+        self.assertEqual(judge.chancery_scale([t("Times-Roman", 10.0)] * 3), 1.0, "no Chancery")
+        self.assertEqual(judge.chancery_scale([t("Times-Roman", 10.0)] * 3 + [t("ZapfChancery-MediumItalic", 10.05)]),
+                         1.0, "within TeX's 1%")
+        self.assertEqual(judge.chancery_scale([t("Times-Roman", 10.0)] * 3 + [t("ZapfChancery-MediumItalic", 9.0)]), 0.9)
+        # maths on the baseline does not vote: scripts at 6.974 bp in 9.96 bp text (board lib:3fe71b4ef018 p328's)
+        self.assertEqual(judge.chancery_scale([t("Times-Roman", 9.96)] * 2 + [t("CMMI7", 6.974)] * 5
+                                              + [t("ZapfChancery-MediumItalic", 11.16)]), 1.12)
+        self.assertEqual(judge.chancery_preamble("", [t("Times-Roman", 10.0), t("ZapfChancery-MediumItalic", 9.0)]), "",
+                         "only where \\\\mathcal is pzc")
 
 
 class CMCalUnderMathptmx(unittest.TestCase):

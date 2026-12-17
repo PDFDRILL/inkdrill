@@ -694,6 +694,10 @@ thin-stroke miss, and an expected-failure test holds it open.
     takes the nearest such font for a size none has, so its size says which fonts exist: on arxiv.2002.06055,
     mathpazo's 7.6 pt scripts were outvoted 8 to 2 by \mathsf's cmss8, 1b declared 8 pt, and eqlists-26's 15 T1
     records went from exact on a375f15 to 193 glyph findings on 5fd1714.
+  - **changed 2026-12-17 (coordinator, census: ZapfChancery -> pzc, a font fact).** A page that draws Zapf Chancery
+    (ZapfChancery or URW's URWChanceryL) sets \mathcal in pzc, scaled as the page draws it against the text on its
+    baseline (`chancery_scale`, measured per page, maths not voting, 1.0 within TeX's 1%): held-out lib:81173ff3c8a2
+    p219 draws it at 12.26 pt in 10.91 pt text. Glyph findings MathPix 29 -> 1, ours 33 -> 14.
   - **changed 2026-12-17 (coordinator, three board faults from pdfdrill-85's check).** (a) A scaled CM family
     (`scaled_preamble`, 31c709b) declares its design's bold, italic, slanted and small-caps shapes too: only m/n was
     declared, so a reading's \textbf in such a line was set regular (board lib:b21e554b9232 p201 \textbf{SGA3}: ours
