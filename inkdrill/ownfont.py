@@ -415,7 +415,11 @@ def preamble(counts: collections.Counter, program, style, mathfont: str, sans: b
     if main is None or (main, False, "") not in chosen:
         # the typewriter alone where it is a design TeX has not: held-out lib:53c1befd6df2 p231, Times (TeX's own)
         # with Adobe's Courier Std, set in URW's Nimbus Mono, 60 glyph findings of the same character in ours
-        chosen = {k: v for k, v in chosen.items() if k[1]}
+        # and a named face TeX has no copy of beside it (those with a copy go below): held-out lib:5fd87021b5be p166's
+        # LinotypeAperto headings on a CM page, lib:2ffb2566c9f4 p78's OfficinaSans-Bold on a Times page, set in the
+        # page's family before. Not a nameless one (CIDFont+F1: a figure's text, its subset short of the reading's
+        # characters; atc24-zhong p4, 90 more reading glyphs drawn as nothing)
+        chosen = {k: v for k, v in chosen.items() if k[1] or not re.fullmatch(r"F\d+", v[1].split("+")[-1])}
         if not chosen:
             return "", {}
         main = None

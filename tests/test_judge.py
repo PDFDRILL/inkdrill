@@ -8150,6 +8150,79 @@ class ScaledDisplayScripts(unittest.TestCase):
         self.assertEqual(judge.line_math_sizes([{"type": "text", "text": "x"}], [body + subs], [9.6], ""), "")
 
 
+class OwnFaceBesideTeXFamily(unittest.TestCase):
+    """a named face TeX has no copy of is set from the page's own program also where the page's main family is TeX's
+    own (ownfont.preamble): held-out lib:5fd87021b5be p166's LinotypeAperto headings on a CM page (ours 80 glyph
+    findings -> 45), lib:2ffb2566c9f4 p78's OfficinaSans-Bold on a Times page (49 -> 12). A nameless face (F7, a
+    figure's CIDFont+F1) is not taken. The fixture: Bera Sans renamed InkHeadSans and F7, headings on a CM page"""
+    HEAD = "Results of the second experiment"
+    FIG = "Figure label words"
+    BODY = "We measured the time each reader took to finish a whole page of mixed text."
+
+    @classmethod
+    def setUpClass(cls):
+        src = subprocess.run(["kpsewhich", "fvsr8a.pfb"], capture_output=True, text=True).stdout.strip()
+        if not src:
+            raise unittest.SkipTest("needs Bera Sans (fvsr8a.pfb)")
+        cls.tmp = tempfile.TemporaryDirectory(prefix="test-judge-own-beside-")
+        d = cls.tmp.name
+        for name, fn in (("InkHeadSans", "inkhead"), ("F7", "inkfseven")):
+            subprocess.run(["fontforge", "-lang=ff", "-c", 'Open($1); SetFontNames("%s", "%s", "%s"); Generate("%s.pfb")'
+                            % (name, name, name, fn), src], cwd=d, capture_output=True, check=True)
+            subprocess.run(["afm2tfm", fn + ".afm", fn + ".tfm"], cwd=d, capture_output=True, check=True)
+        with open(os.path.join(d, "page.tex"), "w") as fh:
+            fh.write("\\documentclass[10pt]{article}\\pagestyle{empty}"
+                     "\\pdfmapline{+inkhead InkHeadSans <inkhead.pfb}\\pdfmapline{+inkfseven F7 <inkfseven.pfb}"
+                     "\\font\\head=inkhead at 12pt \\font\\fig=inkfseven at 10pt "
+                     "\\begin{document}\\noindent{\\head " + cls.HEAD + "}\\par\\noindent " + cls.BODY
+                     + "\\par\\noindent{\\fig " + cls.FIG + "}\\par\\noindent " + cls.BODY + "\\end{document}\n")
+        subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                       capture_output=True, check=True)
+        cls.pdf = os.path.join(d, "page.pdf")
+        x = subprocess.run(["pdftotext", "-bbox-layout", cls.pdf, "-"], capture_output=True, text=True, check=True).stdout
+        cls.boxes = [tuple(float(v) for v in m) for m in LINE_BOX.findall(x)]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def run_judge(self, name, texts):
+        """by pdflatex, as the pages it is for are set (their formulas): the setter sets a page in its one family"""
+        d = os.path.join(self.tmp.name, name)
+        os.makedirs(d)
+        wpt, hpt = judge.page_size(self.pdf, 1)
+        k = 200 / 72
+        lines = [{"type": "text", "text": t, "region": RowsMatchedAsRows.region(b, k)} for t, b in zip(texts, self.boxes)]
+        lj = os.path.join(d, "r.lines.json")
+        with open(lj, "w") as fh:
+            json.dump({"pages": [{"page": 1, "page_width": round(wpt * k), "page_height": round(hpt * k),
+                                  "lines": lines}]}, fh)
+        out = io.StringIO()
+        res = judge.judge(self.pdf, 1, lj, os.path.join(d, "w"), out=out, route="glyph", setter=False)
+        return res, out.getvalue()
+
+    def findings(self, out, font):
+        return [ln.split()[2:4] for ln in out.splitlines() if ln.startswith("G ") and ln.split()[-1] in ("g", "s")
+                and ln.split()[11].endswith(font)]
+
+    def test_the_fixture_is_a_cm_page_with_two_faces_beside(self):
+        self.assertEqual(len(self.boxes), 4)
+        self.assertEqual(judge.font_preamble(self.pdf, 1)[0], "cm")
+        names = {c[7].split("+")[-1] for c in judge.chars(self.pdf, 1, 1)[0]}
+        self.assertTrue({"InkHeadSans", "F7"} <= names, names)
+
+    def test_the_named_face_is_the_pages_own_and_the_nameless_is_not(self):
+        res, out = self.run_judge("right", [self.HEAD, self.BODY, self.FIG, self.BODY])
+        head = next(ln for ln in out.splitlines() if ln.startswith("# page"))
+        self.assertTrue(head.endswith("own: InkHeadSans"), head)  # not F7, not the page's own CM
+        self.assertEqual(self.findings(out, "InkHeadSans"), [])
+        self.assertGreaterEqual(len(self.findings(out, "F7")), 5, "the nameless face stays in the page's family")
+
+    def test_a_wrong_letter_in_the_heading_stays_a_finding(self):
+        res, out = self.run_judge("wrong", [self.HEAD.replace("second", "sccond"), self.BODY, self.FIG, self.BODY])
+        self.assertIn(["e", "c"], self.findings(out, "InkHeadSans"))
+
+
 class TypewriterInThePagesOwnProgram(unittest.TestCase):
     """a typewriter face TeX has no copy of is set from the page's own program even where the text face is TeX's
     (held-out lib:53c1befd6df2 p231: Times with Adobe's Courier Std, set in Nimbus Mono, ours 60 glyph findings of the

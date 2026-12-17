@@ -694,6 +694,12 @@ thin-stroke miss, and an expected-failure test holds it open.
     takes the nearest such font for a size none has, so its size says which fonts exist: on arxiv.2002.06055,
     mathpazo's 7.6 pt scripts were outvoted 8 to 2 by \mathsf's cmss8, 1b declared 8 pt, and eqlists-26's 15 T1
     records went from exact on a375f15 to 193 glyph findings on 5fd1714.
+  - **changed 2026-12-17 (coordinator, census 2c: faces TeX has no copy of): where the page's family is TeX's own
+    or cannot be made, a named text face TeX has no copy of beside it is still set from the page's own program
+    (`ownfont.preamble`), not only the typewriter; a nameless one (F1, a figure's CIDFont subset) is not.** Held-out
+    lib:5fd87021b5be p166's LinotypeAperto headings on a CM page and lib:2ffb2566c9f4 p78's OfficinaSans-Bold on a
+    Times page were set in the page's family: ours 80 -> 45 and 49 -> 12 glyph findings. Pages that were mostly
+    unmeasurable for lack of such a face are now measured (334 columns: 1896 -> 181 unmeasurable glyphs).
   - **changed 2026-12-16 (coordinator, rule 4: italic context regression): a formula's \text words that the page
     draws upright in the line (`text_words_shape`) are no italic context, whatever the line's letters and the text
     above say.** On a mathpazo page the maths italic is a text face (URWPalladioL-Ital), so a display's own letters
