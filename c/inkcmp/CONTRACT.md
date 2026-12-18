@@ -702,6 +702,11 @@ thin-stroke miss, and an expected-failure test holds it open.
     `math_sizes` declares the OpenType maths sizes for that text size, not for its own body size, which was the maths
     size there and named no text line (outside Chats-5 p7, MathPix: flagged 202 -> 62, k 33 -> 0 findings; p4: 127 ->
     125). Latin Modern's 10 pt designs at 13.19 pt draw LatinModernMath's =, 1, k and script n to 0-1 px at 400 dpi.
+  - **changed 2026-12-18 (coordinator 323dfc80: upgreek's forms).** The preamble defines upgreek's upright Greek
+    (`UPGREEK`: \upalpha .. \upomega, \upvar*, \Upgamma .. \Upomega) as upgreek's default sets it, Euler Roman at
+    its code points, as text-mode glyphs (no maths family taken) and with \providecommand after the page's packages
+    (newtxmath's own are kept). A reading may write a page's upright Greek so. Euler and [Symbol] are equally far from
+    STIX's upright Greek (16 letters at 10 pt, 400 dpi: xor 2952 against 2932 px).
   - **changed 2026-12-18 (coordinator b948382c, eqlists T1 under 99b06ef).** An older newtxmath[libertine] page
     (LinLibertineI with its 7 and 5 pt designs) declares its maths sizes from its designs, for the size of its maths
     lines (`legacy_sizes`): script = its LinLibertineI7 glyphs' size, scriptscript = its LinLibertineI5's (else 0.75 of

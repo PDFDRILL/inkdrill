@@ -683,6 +683,37 @@ UNI = [
 
 
 @unittest.skipUnless(all(map(shutil.which, ("pdflatex", "mutool"))), "needs pdflatex and mutool")
+class UpgreekForms(unittest.TestCase):
+    """a reading's upgreek forms set (coordinator 323dfc80): in Euler Roman at the line's sizes, and beside
+    newtxmath, which has its own \\upalpha"""
+
+    def fonts(self, pre):
+        with tempfile.TemporaryDirectory(prefix="test-judge-upgreek-") as d:
+            pdf, err, dropped = judge.compile_lines(["$\\upeta_{\\uptheta} + \\Upgamma \\upvarphi$"], [10.0], pre, d)
+            self.assertEqual((err, dropped), ({}, set()))
+            info = subprocess.run(["mutool", "info", "-F", pdf], capture_output=True, text=True).stdout
+            return {line.split('"')[1].split("+")[-1] for line in info.splitlines() if '"' in line}
+
+    def test_set_in_euler_with_its_script_size(self):
+        self.assertTrue({"EURM10", "EURM7"} <= self.fonts(""))
+
+    def test_newtxmath_keeps_its_own(self):
+        self.assertIn("LibertineMathMI", self.fonts("\\usepackage[libertine]{newtxmath}"))
+
+    def test_an_error_stays_on_its_line(self):
+        """the definitions add no preamble line: the error of the second line is the second line's (a line more moved
+        every error to the next line: 35 columns of the 181-set gate)"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-upgreek-") as d:
+            pdf, err, dropped = judge.compile_lines(["$\\upeta$", "$\\inknosuchmacro$", "$x$"], [10.0] * 3, "", d)
+        self.assertEqual(set(err), {1})
+
+    def test_every_form(self):
+        self.assertEqual(len(judge.UPGREEK_CODES), 38)
+        for name in ("upeta", "upvarphi", "Upgamma", "Upomega", "upvarrho", "upvarsigma"):
+            self.assertIn("\\providecommand\\%s{" % name, judge.UPGREEK)
+
+
+@unittest.skipUnless(all(map(shutil.which, ("pdflatex", "mutool"))), "needs pdflatex and mutool")
 class JudgeArrowKinds(unittest.TestCase):
     """a drawn \\Rightarrow and \\twoheadrightarrow were plain arrows to drawn_arrows (held-out lib:45f88c7592a6 p159): a
     reading's plain arrow for one read exact"""

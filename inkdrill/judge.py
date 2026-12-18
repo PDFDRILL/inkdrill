@@ -323,6 +323,20 @@ NARROW_COURIER = (r"\DeclareFontFamily{OT1}{inkpcrn}{\hyphenchar\font=-1}"
                   r"\DeclareFontFamily{T1}{inkpcrn}{\hyphenchar\font=-1}"
                   r"\DeclareFontShape{T1}{inkpcrn}{m}{n}{<-> pcrr8tn}{}\renewcommand{\ttdefault}{inkpcrn}")
 BOLD_TT = r"\DeclareFontShape{T1}{cmtt}{bx}{n}{<-> t1xbtt}{}\DeclareFontShape{OT1}{cmtt}{bx}{n}{<-> txbtt}{}"
+#: upgreek's upright Greek (\\upeta, \\Upgamma; coordinator 323dfc80, 2026-12-18: a reading writes a page's upright
+#: Greek in upgreek's forms), as upgreek's default sets it, in Euler Roman, at upgreek's code points. Text-mode
+#: glyphs, not upgreek's \\DeclareMathSymbol: its symbol font takes one of pdfTeX's 16 maths families on every line
+#: whether used or not. \\providecommand, after the page's packages: newtxmath's own \\upalpha (a page set in it) is
+#: kept. Euler and upgreek's [Symbol] differ from the outside page's STIX upright Greek alike (lib:a5bfafbb1e44 p9's
+#: face, 16 letters at 10 pt, 400 dpi: xor 2952 against 2932 px of ~4800), so the package default
+UPGREEK_CODES = dict(zip(
+    ("alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi pi rho sigma tau upsilon phi chi psi "
+     "omega varepsilon vartheta varpi").split(), range(0x0B, 0x25)), varphi=0x27,
+    **{"U" + n: k for k, n in enumerate("gamma Delta Theta Lambda Xi Pi Sigma Upsilon Phi Psi Omega".split())})
+UPGREEK = "".join(
+    "\\providecommand\\%s{\\mathord{\\text{\\usefont{U}{eur}{m}{n}\\symbol{%d}}}}"
+    % (("Up" + n[1:].lower()) if n.startswith("U") else "up" + n, k) for n, k in UPGREEK_CODES.items()) \
+    + "\\providecommand\\upvarrho{\\uprho}\\providecommand\\upvarsigma{\\upsigma}"
 #: \textsl on a page whose slanted faces are OT1 Computer Modern (CMSL8 at 6.97 pt -> cmsl8; cmbxsl, cmsltt, and the
 #: sans's slant cmssi likewise): the judge's T1 sets cm-super's SFSL0700, the 7 pt design, where the page has the 8 pt
 #: one (board lib:d68e0271bd4d p334 L18: a reading's correct \textsl{CMel}, C solid 13, M solid 22)
@@ -4819,7 +4833,9 @@ def compile_group(jobs: list, pre: str, wd: str, passes: int = 12) -> tuple[str,
                      + BOLD_TT +
                      # \mathscr: RSFS, as a page that prints it sets it (board lib:b21e554b9232's rsfs10); it only
                      # declares the alphabet, a line without it is set as before (glyphdrill3-e4, 2026-11-26)
-                     "\\usepackage{mathrsfs}" + FIRSTCHAR + MATHMARK + GEOMETRY + "\n" + pre_run + "\n\\begin{document}\n" + "\n".join(body)
+                     "\\usepackage{mathrsfs}" + FIRSTCHAR + MATHMARK + GEOMETRY + "\n" + pre_run + UPGREEK   # on pre_run's line: a line
+                     # more here moved every error to the next line (`starts`)
+                     + "\n\\begin{document}\n" + "\n".join(body)
                      + "\n\\end{document}\n")
         env = None
         if PK_PRE in pre_run:                        # its map beside lines.tex; METAFONT's bitmaps in the job's folder
