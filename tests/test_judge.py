@@ -10238,6 +10238,59 @@ class LasyTriangles(unittest.TestCase):
         self.assertEqual(self.face(""), {"MSAM10"})
 
 
+class GlyphsWithoutUnicode(unittest.TestCase):
+    """a page glyph with no Unicode is read by its name (`name_drawn`), or counted as drawing where it draws a picture
+    (`picture_glyphs`): state 182's 36 page-side unpaired U+FFFD records"""
+
+    g = staticmethod(lambda ch, x, font: (ch, x, 20.0, 0, 0, 1, 1, font, 9.0))
+
+    def test_tex_names(self):
+        self.assertEqual(judge.name_drawn("prime", "CMSY10"), "&#x2032;")
+        self.assertEqual(judge.name_drawn("lscript", "CMMI10"), "&#x2113;")
+        self.assertEqual(judge.name_drawn("bardbl", "CMSY10"), "&#x2016;")
+        self.assertEqual(judge.name_drawn("emptysetAlt2", "pxsys"), "&#x2205;")
+        self.assertEqual(judge.name_drawn("summationtext", "CMEX7"), "&#x2211;")
+        self.assertEqual(judge.name_drawn("uni2254"), "&#x2254;")
+        self.assertEqual(judge.name_drawn("d69", "XYDASH10"), "", "a picture piece's name says nothing")
+
+    def test_mathtime_control_names_are_cmsy_and_cmex_codes(self):
+        """board lib:3c16fac66fdd p370: MT2SYT's SI is the list bullet; MT2EXA's NUL cmex's \\bigl("""
+        self.assertEqual(judge.name_drawn("SI", "ABCDEF+MT2SYT"), "&#x2022;")
+        self.assertEqual(judge.name_drawn("SOH", "MT2SYS"), "&#xb7;")
+        self.assertEqual(judge.name_drawn("NUL", "MT2EXA"), "(")
+        self.assertEqual(judge.name_drawn("SI", "ABCDEF+SomeFont"), "", "not another font's control name")
+
+    def test_identified_reads_a_blank_glyph_by_name(self):
+        tr = [("&#xfffd;", "lscript", 10.0, 20.0, "CMMI10")]
+        self.assertEqual(judge.identified([self.g("&#xfffd;", 10.0, "CMMI10")], tr)[0][0], "&#x2113;")
+
+    def test_picture_fonts_are_drawing(self):
+        g = self.g
+        cs = [g("&#xfffd;", 10.0, "ABCDEF+XYDASH10"), g("&#xfffd;", 20.0, "XYATIP10"), g("a", 30.0, "CMMI10"),
+              g("&#xfffd;", 40.0, "CMEX10")]
+        tr = [("&#xfffd;", "d69", 10.0, 20.0, "XYDASH10"), ("&#xfffd;", "d47", 20.0, 20.0, "XYATIP10"),
+              ("a", "a", 30.0, 20.0, "CMMI10"), ("&#xfffd;", "radicalvertex", 40.0, 20.0, "CMEX10")]
+        keep, drawn = judge.picture_glyphs(cs, tr, set())
+        self.assertEqual([c[1] for c in drawn], [10.0, 20.0])
+        self.assertEqual([c[1] for c in keep], [30.0, 40.0], "a letter and a TeX piece stay")
+
+    def test_type3_marks_are_drawing_and_a_type3_text_font_is_not(self):
+        """outside arxiv.1507.08039 p11: nameless Type 3 fonts drawing marks named "0"; a Type 3 font with one letter
+        that names itself is a text font, and its blank glyphs stay"""
+        g = self.g
+        cs = [g("&#xfffd;", 10.0, "Type3 (201 0 R)"), g("&#xfffd;", 20.0, "Type3 (201 0 R)"),
+              g("&#xfffd;", 30.0, "Type3 (99 0 R)"), g("e", 40.0, "Type3 (99 0 R)"),
+              g("&#xfffd;", 50.0, "Marks")]
+        tr = [("&#xfffd;", "0", 10.0, 20.0, "Type3 (201 0 R)"), ("&#xfffd;", "0", 20.0, 20.0, "Type3 (201 0 R)"),
+              ("&#xfffd;", "a12", 30.0, 20.0, "Type3 (99 0 R)"), ("e", "e", 40.0, 20.0, "Type3 (99 0 R)"),
+              ("&#xfffd;", "g3", 50.0, 20.0, "Marks")]
+        keep, drawn = judge.picture_glyphs(cs, tr, {"Marks"})
+        self.assertEqual([c[1] for c in drawn], [10.0, 20.0, 50.0])
+        self.assertEqual([c[1] for c in keep], [30.0, 40.0])
+        keep, drawn = judge.picture_glyphs(cs, tr, set())
+        self.assertEqual([c[1] for c in drawn], [10.0, 20.0], "a named font only where pdffonts says Type 3")
+
+
 class ChanceryMathcal(unittest.TestCase):
     """a page whose only script face is Zapf Chancery sets \\mathcal from pzc (`script_preamble`), at the scale the page
     draws it against its text (`chancery_scale`, measured per page): held-out lib:81173ff3c8a2 p219, \\mathcal{H} at

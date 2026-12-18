@@ -694,6 +694,15 @@ thin-stroke miss, and an expected-failure test holds it open.
     takes the nearest such font for a size none has, so its size says which fonts exist: on arxiv.2002.06055,
     mathpazo's 7.6 pt scripts were outvoted 8 to 2 by \mathsf's cmss8, 1b declared 8 pt, and eqlists-26's 15 T1
     records went from exact on a375f15 to 193 glyph findings on 5fd1714.
+  - **changed 2026-12-17 (coordinator, state 182's page-side U+FFFD records).** A page glyph with no Unicode is
+    read by its name (`name_drawn`): a TeX extension name, a TeX maths name from the fonts' own tables
+    (`TEX_GLYPH_NAMES`: prime, bardbl, lscript, ...; pieces stay U+FFFD), uniXXXX, else Adobe's glyph list
+    (Apache-2.0; not pdftex's glyphtounicode.tex, whose TeX names come from a GPL package). MathTime Pro 2's symbol
+    and extension fonts name each code by its ASCII position and are read through cmsy's and cmex's layout (MT2SYT's
+    SI is the bullet). A U+FFFD glyph that draws a picture is drawing, not a character, and is counted in the new
+    JUDGE1 field `picture_glyphs_a`: in a picture font (Xy-pic, LaTeX's line and circle fonts) or in a Type 3 font
+    all of whose glyphs on the page are blank (`picture_glyphs`; held-out arxiv.1102.1889 p37: 44, ours unpaired_A
+    27 -> 8, flagged 38 -> 21).
   - **changed 2026-12-17 (coordinator, held-out lib:b5bb54d3f554 p163).** A page whose scripts of scripts sit at the
     script size (k^2 in a \\tfrac's denominator, at 5.98 bp beside its k), with no glyph below the script size, has its
     scriptscript size declared as its script size (`nested_at_script`): LaTeX's 5 pt set the 2 at 4.98, 3 glyph

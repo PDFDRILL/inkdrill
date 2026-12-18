@@ -682,6 +682,99 @@ def glyph_named(name: str) -> str:
     return GLYPH_NAMED.get(GLYPH_SIZE.sub("", name or "", count=1), "")
 
 
+#: TeX maths glyph names Adobe's glyph list does not have, with the character each draws: written from the fonts' own
+#: tables (cmsy10, cmmi10, cmex10 in The TeXbook's appendix F; lmsy10's two slanted relations), not from any reading's
+#: map. A piece that draws no one character (a hook of \\hookrightarrow, an extensible's pieces, \\vec's and a tie's
+#: accents, cmsy's mapsto, which is \\mapsto's bar before its arrow) is left out and stays U+FFFD: as U+21A6 the bar competed
+#: as a whole character (held-out lib:2e7715ad935a p202: 2 bars flagged and their arrows' ink worse)
+TEX_GLYPH_NAMES = {
+    "diamondmath": "&#x22c4;", "circleminus": "&#x2296;", "circledivide": "&#x2298;", "circlecopyrt": "&#x25ef;",
+    "equivasymptotic": "&#x224d;", "precedesequal": "&#x2aaf;", "followsequal": "&#x2ab0;", "lessmuch": "&#x226a;",
+    "greatermuch": "&#x226b;", "follows": "&#x227b;", "arrownortheast": "&#x2197;", "arrowsoutheast": "&#x2198;",
+    "similarequal": "&#x2243;", "arrownorthwest": "&#x2196;", "arrowsouthwest": "&#x2199;", "prime": "&#x2032;",
+    "owner": "&#x220b;", "triangle": "&#x25b3;", "triangleinv": "&#x25bd;", "negationslash": "&#x338;",
+    "Rfractur": "&#x211c;", "Ifractur": "&#x2111;", "latticetop": "&#x22a4;",
+    "turnstileleft": "&#x22a2;", "turnstileright": "&#x22a3;", "bardbl": "&#x2016;", "arrowbothv": "&#x2195;",
+    "arrowdblbothv": "&#x21d5;", "wreathproduct": "&#x2240;", "unionsq": "&#x2294;", "intersectionsq": "&#x2293;",
+    "subsetsqequal": "&#x2291;", "supersetsqequal": "&#x2292;", "lessorequalslant": "&#x2a7d;",
+    "greaterorequalslant": "&#x2a7e;",
+    "epsilon1": "&#x3b5;", "pi1": "&#x3d6;", "rho1": "&#x3f1;", "arrowlefttophalf": "&#x21bc;",
+    "arrowleftbothalf": "&#x21bd;", "arrowrighttophalf": "&#x21c0;", "arrowrightbothalf": "&#x21c1;",
+    "triangleright": "&#x25b7;", "triangleleft": "&#x25c1;", "star": "&#x22c6;", "flat": "&#x266d;",
+    "natural": "&#x266e;", "sharp": "&#x266f;", "slurbelow": "&#x2323;", "slurabove": "&#x2322;",
+    "lscript": "&#x2113;",
+    "unionsqtext": "&#x2a06;", "unionsqdisplay": "&#x2a06;",
+    "colonequal": "&#x2254;",                                           # txfonts' and pxfonts' \\coloneqq
+}
+#: MathTime Pro 2's symbol and extension fonts name each code by its ASCII position (NUL, SOH, ..., SI below 32,
+#: "seven" for 55) and lay them out as cmsy and cmex do: SI is cmsy's code 15, the bullet (board lib:3c16fac66fdd p370: 6 list
+#: bullets in MT2SYT unpaired; held-out lib:2e7715ad935a p202: MT2EXA's NUL and SOH, cmex's \\bigl( and \\bigr))
+CONTROL_NAMES = ("NUL SOH STX ETX EOT ENQ ACK BEL BS HT LF VT FF CR SO SI "
+                 "DLE DC1 DC2 DC3 DC4 NAK SYN ETB CAN EM SUB ESC FS GS RS US").split()
+MT2_LAYOUT = (("MT2SY", "cmsy10"), ("MT2EX", "cmex10"))
+
+
+@functools.lru_cache(maxsize=None)
+def afm_names(font: str) -> dict:
+    """code -> glyph name of a TeX font's AFM in the TeX tree; {} where it has none"""
+    path = kpse.which(font + ".afm").strip()
+    if not path:
+        return {}
+    with open(path, encoding="latin-1") as fh:
+        return {int(m[1]): m[2] for m in re.finditer(r"^C (\d+) ; WX \S+ ; N (\S+)", fh.read(), re.M)}
+
+
+def name_drawn(name: str, font: str = "") -> str:
+    """the character a glyph with no Unicode draws, by its name, or "": a TeX extension glyph's (`glyph_named`), a TeX
+    maths name (`TEX_GLYPH_NAMES`), uniXXXX, else Adobe's glyph list. A MathTime Pro 2 control name is first read as
+    the cmsy or cmex glyph at its code (`MT2_LAYOUT`)"""
+    name = name or ""
+    ref = next((r for p, r in MT2_LAYOUT if font.split("+")[-1].startswith(p)), None)
+    if ref:                                          # every name is a code position, "seven" too (code 55)
+        u = name_char(name) or ""
+        code = CONTROL_NAMES.index(name) if name in CONTROL_NAMES else ord(u) if len(u) == 1 and ord(u) < 128 else None
+        name = afm_names(ref).get(code, "") if code is not None else name
+        if not name:
+            return ""
+    elif name in CONTROL_NAMES:
+        return ""
+    name = re.sub(r"(?<=[a-z])Alt\d*$", "", name)      # a font's alternate form of a named glyph (pxsys emptysetAlt2)
+    ch = glyph_named(name) or TEX_GLYPH_NAMES.get(name, "")
+    if ch:
+        return ch
+    u = name_char(name) or ""                        # Adobe's glyph list, uniXXXX; not its private-use pieces
+    if len(u) != 1 or not u.strip() or 0xe000 <= ord(u) <= 0xf8ff:
+        return ""
+    return html.escape(u, quote=True) if 32 < ord(u) < 127 else "&#x%x;" % ord(u)
+
+
+#: fonts that draw a picture, not characters: Xy-pic's diagram pieces (XYDASH, XYATIP, XYBTIP, ...) and LaTeX's
+#: picture-mode lines and circles. A glyph of theirs with no Unicode is drawing, as a Type 3 mark with no usable name
+#: is (`picture_glyphs`; held-out arxiv.1102.1889 p37: 20 Xy-pic pieces unpaired a column)
+PICTURE_FONT = re.compile(r"^(?:XY[A-Z]+\d+|LINEW?10|LCIRCLEW?10)$")
+
+
+def picture_glyphs(cs: list, traced: list, type3: set) -> tuple:
+    """(characters, the page's U+FFFD glyphs that draw a picture): in a picture font (`PICTURE_FONT`), or in a Type 3
+    font (`type3`: its names without the subset prefix; or nameless, "Type3 (201 0 R)") all of whose glyphs on the page
+    are U+FFFD under names that say no character (`name_drawn`): a text font's letters name themselves (outside
+    arxiv.1507.08039 p11: four nameless Type 3 fonts, 162 marks named "0")"""
+    TA = Origins(traced)
+    face = lambda c: str(c[7]).split("+")[-1]
+    name = lambda c: (TA.get(c[1], c[2], c[0]) or ("", ""))[1]
+    # a bare number is a glyph's index, not a digit: mutool reads it as no character (the marks named "0")
+    blank = lambda c: c[0] == "&#xfffd;" and (re.fullmatch(r"\d+", name(c)) or not name_drawn(name(c), str(c[7])))
+    t3 = collections.defaultdict(list)
+    for c in cs:
+        if face(c) in type3 or re.fullmatch(r"Type3 \(\d+ \d+ R\)", face(c)):
+            t3[face(c)].append(c)
+    marks = {f for f, g in t3.items() if all(blank(c) for c in g)}  # every glyph of the font: no text font's
+    keep, drawn = [], []
+    for c in cs:
+        (drawn if c[0] == "&#xfffd;" and (PICTURE_FONT.match(face(c)) or face(c) in marks) else keep).append(c)
+    return keep, drawn
+
+
 #: the extension fonts whose | and ‖ are pieces of an extensible bar (`stacked_pieces`)
 EXT_FONT = re.compile(r"CMEX|MTEX|MT2EX|txex|BLEX|esint|LMMathExtension|cmex")
 STACKED = ("|", "&#x2016;")
@@ -1297,7 +1390,7 @@ def identified(cs: list, traced: list) -> list:
     out = []
     for c in cs:
         g = TA.get(c[1], c[2], c[0]) if named(c) else None
-        ch = glyph_named(g[1]) if g is not None else ""
+        ch = (name_drawn(g[1], str(c[7])) if c[0] == "&#xfffd;" else glyph_named(g[1])) if g is not None else ""
         # a character the PDF gives is replaced by a Greek letter only: MathTime's other names are codes as well
         # (held-out lib:a9db7ec66ffd p2: MTSYN's U+2227 named as U+22C0, the n-ary and, 10 pairs undecided)
         if ch and c[0] != "&#xfffd;" and not 0x370 <= ord(html.unescape(ch)[0]) <= 0x3ff:
@@ -6688,6 +6781,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     ac = spec_a.chars(pno, ac)                       # origins as the PDF places
     tr_a = spec_a.traced(pno, trace(a_pdf, pno, pno, spec_a.trace_text).get(pno, []))
     ac = spelled(variant_letters(identified(inkless(ac, tr_a), tr_a), tr_a), tr_a)
+    ac, pictures = picture_glyphs(ac, tr_a, type3_names(a_pdf, pno))   # drawing, not characters
     scanned = no_drawn_text(ac, tr_a)
     read_by = peer_reads(a_pdf, pno, [p for p in peers or [] if os.path.abspath(p) != os.path.abspath(lines_json)],
                          wd, route, setter) if scanned else []
@@ -7004,7 +7098,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         bc = [by_outline(spelled(identified(spec_b.chars(bo + n + 1, cs), t), t))
               for n, cs in enumerate(bc) for t in (spec_b.traced(bo + n + 1, tr_b.get(bo + n + 1, [])),)]
     res = collections.Counter(lines=0, glyphs=0, flagged=0, style=0, glyph=0, not_compiled=0, unpaired_A=0,
-                              unpaired_B=0, arrows_drawn=0, arrows_a=0, arrows_b=0, drawn_other_a=0, drawn_other_b=0, accents_on_ink=0, bars_on_ink=0, accents_folded=0, lines_flat=0, misplaced=0, misspaced=0, maths_style=0, wildcard=0, wildcard_flagged=0, unmappable=0, unmeasurable=0, letters_unnamed=0, rules_a=0,
+                              unpaired_B=0, arrows_drawn=0, arrows_a=0, arrows_b=0, drawn_other_a=0, drawn_other_b=0, picture_glyphs_a=len(pictures), accents_on_ink=0, bars_on_ink=0, accents_folded=0, lines_flat=0, misplaced=0, misspaced=0, maths_style=0, wildcard=0, wildcard_flagged=0, unmappable=0, unmeasurable=0, letters_unnamed=0, rules_a=0,
                               rules_missing=0, rules_invented=0, strokes_a=0, strokes_missing=0, strokes_invented=0, own_faces=len(own_fams), delimiter=0, maths_text=0)
     if faces_off:
         res["own_faces_off"] = 1
