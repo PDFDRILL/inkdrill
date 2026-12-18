@@ -2122,6 +2122,34 @@ class InklessPageGlyphs(unittest.TestCase):
         self.assertEqual(judge.inkless(cs[:1], [g("x", "space", 62.0)]), cs[:1], "a space name drawing a letter")
 
 
+class LegacyLibertineSizes(unittest.TestCase):
+    """legacy_sizes: an older newtxmath[libertine] page's script sizes from its designs, declared for its maths lines'
+    size (eqlists T1 arxiv.2006.07859 p1, 1705.09391 p14, 1709.03544 p3: LinLibertineI7 at 7.273 bp in 8.966 bp
+    maths, set at today's 6.58 and flagged)"""
+
+    @staticmethod
+    def g(font, size, x):
+        return ("M", x, 100.0, x, 92.0, x + 6.0, 100.0, "ABCDEF+" + font, size)
+
+    def page(self, script="LinLibertineI7", body="LinLibertineI"):
+        return ([self.g("LinLibertineT", 8.049, 10.0 * k) for k in range(40)]
+                + [self.g(body, 8.966, 10.0 * k) for k in range(11)] + [self.g(script, 7.273, 500.0 + k) for k in (0, 9)])
+
+    def test_two_script_letters_declare_the_scripts_for_the_maths_size(self):
+        ac = self.page()
+        self.assertEqual(judge.math_sizes(ac), "", "too few to vote: nothing declared before")
+        self.assertEqual(judge.legacy_sizes(ac, ""), "\\DeclareMathSizes{9.0000}{9.0000}{7.3}{5.48}")
+
+    def test_its_5_design_is_the_scriptscript(self):
+        ac = self.page() + [self.g("LinLibertineI5", 5.479, 600.0)]
+        self.assertEqual(judge.legacy_sizes(ac, ""), "\\DeclareMathSizes{9.0000}{9.0000}{7.3}{5.5}")
+
+    def test_todays_newtxmath_and_a_declared_size_are_left(self):
+        self.assertEqual(judge.legacy_sizes(self.page("LibertineMathMI7", "LibertineMathMI"), ""), "")
+        self.assertEqual(judge.legacy_sizes(self.page(script="LinLibertineI"), ""), "", "no 7 pt design")
+        self.assertEqual(judge.legacy_sizes(self.page(), "\\DeclareMathSizes{9.0000}{9.0000}{7}{5}"), "")
+
+
 class TextSizeStep(unittest.TestCase):
     """resized: a text line's page glyph a size step from the size the judge set the line at is compared at its own
     size; a script's size, a rendered glyph the reading set at another size, or a rounding are not"""

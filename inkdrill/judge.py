@@ -3987,6 +3987,34 @@ NEWTX_SCRIPTSCRIPT = {5.5: 5.5, 6: 5.5, 6.6: 5.5, 7.3: 5.5, 8: 6.1, 8.8: 6.6, 10
                       18.2: 13.7}
 #: newtxmath's maths letters: Times-like NewTXMI, its libertine option's LinLibertineI 5 7 (older) and LibertineMathMI
 NEWTX_LETTERS = r"(?:LinLibertineI|LibertineMathMI)\d*$|NewTXMI|ntxmi"
+
+
+def legacy_sizes(ac: list, declared: str) -> str:
+    """an older newtxmath[libertine] page (LEGACY_ITALIC): its maths sizes as its designs state them, declared for the
+    size of its maths lines, those of its body italic LinLibertineI. The script size is the size of its 7 pt design's
+    glyphs, the scriptscript its 5's (else 0.75 of the script: the older package's 9/7.3/5.5). Today's newtxmath sets
+    9 pt scripts at 6.6 pt, and `math_sizes` declares the page's own for its commonest size only, from five letters:
+    eqlists T1 t-ada1732f43f3ec89 arxiv.2006.07859 p1, t-1a0af95c2d7b04e0 1705.09391 p14 (2 LinLibertineI7 at 7.273 bp
+    in 8.966 bp maths, nothing declared) and t-117207698ab22a31 1709.03544 p3 (declared for its 8 pt text only): the
+    script letters set in LibertineMathMI7 at 6.58 bp, glyph findings once 7ae9fde read them as maths. A size
+    `declared` already names is kept"""
+    by = collections.defaultdict(collections.Counter)
+    for c in ac:
+        m = re.fullmatch(r"LinLibertineI(\d*)", c[7].split("+")[-1])
+        if m and c[8] > 0:
+            by[m.group(1)][round(c[8], 3)] += 1
+    if not by[""] or not by["7"]:
+        return ""
+    body = by[""].most_common(1)[0][0]
+    s1 = by["7"].most_common(1)[0][0]
+    s2 = by["5"].most_common(1)[0][0] if by["5"] else 0.75 * s1
+    if not 0.62 * body <= s1 < 0.95 * body or not s2 < s1:
+        return ""
+    pt = lambda z: round(z * 72.27 / 72, 2)
+    names = sorted({"%.4f" % set_size(round(c[8], 4)) for c in ac
+                    if re.fullmatch(r"LinLibertineI", c[7].split("+")[-1]) and round(c[8], 3) == body})
+    return "".join("\\DeclareMathSizes{%s}{%s}{%g}{%g}" % (z, z, pt(s1), pt(s2)) for z in names
+                   if "\\DeclareMathSizes{%s}" % z not in declared)
 #: a font that names its design size (CMMI10, CMSY6, EURM7): Computer Modern's, the AMS's and Euler's
 DESIGN = re.compile(r"^(?:CM[A-Z]{1,6}|EU[A-Z]{2,3}|MSAM|MSBM)(\d{1,2})$")
 
@@ -6792,6 +6820,7 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
     flagged, counted = set(), set()                # (line, pair) of each pair that does not match; that is a finding
     seen_a, seen_b = [], {}                         # the visible drawn paths: the page's (read once), each line's
     ms = math_sizes(ac)                              # the page's maths sizes, after its packages' own
+    ms += legacy_sizes(ac, ms)                       # an older newtxmath[libertine]'s, by its designs
     if ms and fam != "unmapped":
         pre = pre + "\n" + ms if pre else ms
     ops = opnames_preamble(fam, otf_maths(ac))       # its operator names in its text face, at the text size

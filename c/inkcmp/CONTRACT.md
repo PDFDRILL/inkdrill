@@ -694,6 +694,14 @@ thin-stroke miss, and an expected-failure test holds it open.
     takes the nearest such font for a size none has, so its size says which fonts exist: on arxiv.2002.06055,
     mathpazo's 7.6 pt scripts were outvoted 8 to 2 by \mathsf's cmss8, 1b declared 8 pt, and eqlists-26's 15 T1
     records went from exact on a375f15 to 193 glyph findings on 5fd1714.
+  - **changed 2026-12-18 (coordinator b948382c, eqlists T1 under 99b06ef).** An older newtxmath[libertine] page
+    (LinLibertineI with its 7 and 5 pt designs) declares its maths sizes from its designs, for the size of its maths
+    lines (`legacy_sizes`): script = its LinLibertineI7 glyphs' size, scriptscript = its LinLibertineI5's (else 0.75 of
+    the script). `math_sizes` declared for the commonest size only and from five letters, so 2 script letters in
+    9 pt maths beside 8 pt text declared nothing (or 8 pt only) and today's newtxmath set them in LibertineMathMI7 at
+    6.58 bp against 7.27: style findings until 7ae9fde read LinLibertineI7 as maths, glyph findings after
+    (t-ada1732f43f3ec89, t-1a0af95c2d7b04e0, t-117207698ab22a31). With the library's MathPix readings, LinLibertineI7
+    flagged: 2006.07859 p1 2/2 -> 0/2, 1705.09391 p14 2/2 -> 0/2, 1709.03544 p3 29/30 -> 0/30.
   - **changed 2026-12-17 (coordinator, state 182's page-side U+FFFD records).** A page glyph with no Unicode is
     read by its name (`name_drawn`): a TeX extension name, a TeX maths name from the fonts' own tables
     (`TEX_GLYPH_NAMES`: prime, bardbl, lscript, ...; pieces stay U+FFFD), uniXXXX, else Adobe's glyph list
