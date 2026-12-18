@@ -10332,6 +10332,21 @@ class LasyTriangles(unittest.TestCase):
         self.assertEqual(self.face(""), {"MSAM10"})
 
 
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+class PictureGlyphsBothSides(unittest.TestCase):
+    """a reading that draws the page's picture sets the same picture fonts: its copies leave pairing as the page's do
+    (eqlists T1 arxiv.2004.05631v1 p70, t-d64c8fcb58f61e65: 12 "U B U+FFFD" under d402747, residual 0 -> 0.0659)"""
+    LINE = "so $\\cancel{\\langle F|V\\rangle} + \\cancel{xy}$ here"
+
+    def test_the_readings_copies_are_not_unpaired(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-picture-") as d:
+            res, out = _accent_case(d, "pic", self.LINE, self.LINE, "\\usepackage{cancel}\n", route="glyph",
+                                    extra_pre="\\usepackage{cancel}")
+        self.assertGreater(res["picture_glyphs_a"], 0, "the page draws its lines in LINE10")
+        self.assertEqual([x for x in out if x.startswith("U ")], [])
+        self.assertEqual((res["unpaired_A"], res["unpaired_B"]), (0, 0))
+
+
 class GlyphsWithoutUnicode(unittest.TestCase):
     """a page glyph with no Unicode is read by its name (`name_drawn`), or counted as drawing where it draws a picture
     (`picture_glyphs`): state 182's 36 page-side unpaired U+FFFD records"""

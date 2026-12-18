@@ -7154,7 +7154,11 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route:
         for m in re.finditer(r'<page number="(\d+)".*?</page>', spec_b.trace_text, re.S):
             drawn_b[int(m[1]) - bo - 1], other_b[int(m[1]) - bo - 1] = drawn_arrows(m[0])
             seen_b[int(m[1]) - bo - 1] = drawn_paths(visible(m[0]))
-        bc = [by_outline(spelled(identified(spec_b.chars(bo + n + 1, cs), t), t))
+        # the rendering's picture glyphs leave pairing as the page's do (`picture_glyphs`): a reading that draws the
+        # page's picture sets the same fonts, and its copies came back unpaired (eqlists T1 arxiv.2004.05631v1 p70,
+        # t-d64c8fcb58f61e65: 6 "U B U+FFFD", residual 0 -> 0.0659 under d402747)
+        t3b = type3_names(bpdf, None) if bc else set()     # the snippet's Type 3 fonts, every line's
+        bc = [picture_glyphs(by_outline(spelled(identified(spec_b.chars(bo + n + 1, cs), t), t)), t, t3b)[0]
               for n, cs in enumerate(bc) for t in (spec_b.traced(bo + n + 1, tr_b.get(bo + n + 1, [])),)]
     res = collections.Counter(lines=0, glyphs=0, flagged=0, style=0, glyph=0, not_compiled=0, unpaired_A=0,
                               unpaired_B=0, arrows_drawn=0, arrows_a=0, arrows_b=0, drawn_other_a=0, drawn_other_b=0, picture_glyphs_a=len(pictures), accents_on_ink=0, bars_on_ink=0, accents_folded=0, lines_flat=0, misplaced=0, misspaced=0, maths_style=0, wildcard=0, wildcard_flagged=0, unmappable=0, unmeasurable=0, letters_unnamed=0, rules_a=0,

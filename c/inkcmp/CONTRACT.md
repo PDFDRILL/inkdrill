@@ -702,6 +702,10 @@ thin-stroke miss, and an expected-failure test holds it open.
     `math_sizes` declares the OpenType maths sizes for that text size, not for its own body size, which was the maths
     size there and named no text line (outside Chats-5 p7, MathPix: flagged 202 -> 62, k 33 -> 0 findings; p4: 127 ->
     125). Latin Modern's 10 pt designs at 13.19 pt draw LatinModernMath's =, 1, k and script n to 0-1 px at 400 dpi.
+  - **changed 2026-12-18 (coordinator, eqlists T1 under d402747).** The rendering's picture glyphs leave pairing as
+    the page's do (`picture_glyphs` on both sides): a reading that draws the page's picture (\cancel's LINE10) sets
+    the same fonts, and since d402747 its copies came back unpaired. t-d64c8fcb58f61e65 (arxiv.2004.05631v1 p70)
+    residual 0.0659 -> 0, unpaired B 12 -> 0; t-31931313873caf52 (p71) 0.1071 -> 0, 18 -> 0.
   - **changed 2026-12-18 (coordinator 323dfc80: upgreek's forms).** The preamble defines upgreek's upright Greek
     (`UPGREEK`: \upalpha .. \upomega, \upvar*, \Upgamma .. \Upomega) as upgreek's default sets it, Euler Roman at
     its code points, as text-mode glyphs (no maths family taken) and with \providecommand after the page's packages
