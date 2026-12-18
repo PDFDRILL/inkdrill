@@ -8435,6 +8435,41 @@ class OperatorNamesInTheTextFace(unittest.TestCase):
 
 
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS + ("xelatex",)), "needs " + ", ".join(TOOLS + ("xelatex",)))
+class MathrmInTheTextFace(unittest.TestCase):
+    """unicode-math sets \\mathrm in the page's main font, as it sets the operator names (`OPNAMES`; outside Chats-5
+    p4: \\mathrm letters set in Latin Modern against the page's DejaVuSerif)"""
+    RIGHT = ["Es gilt $I_{\\mathrm{unten}} \\leq x$ und $\\operatorname{Var}(x) \\leq 1$ hier.",
+             "Wir setzen $\\mathrm{d}x = y$ für kleine Werte."]
+    setUpClass = classmethod(lambda cls: OperatorNamesInTheTextFace.setUpClass.__func__(cls))
+    tearDownClass = classmethod(lambda cls: cls.tmp.cleanup())
+    run_judge = lambda self, name, texts: JudgeSetterTrueType.run_judge(self, name, texts)
+    findings = OperatorNamesInTheTextFace.findings
+
+    def test_a_right_reading_has_no_finding(self):
+        res, out = self.run_judge("right", self.RIGHT)
+        self.assertEqual(res["glyph"] + res["style"], 0, self.findings(out))
+
+    def test_the_text_size_is_the_texts_on_a_page_of_displays(self):
+        """outside Chats-5 p7: 292 LatinModernMath glyphs at 13.14 bp outnumber DejaVuSerif at any one of its sizes
+        (255 at 10.8, 252 at 10.91, 148 at 11.0); the maths size was read as the text size"""
+        g = lambda f, z: ("x", 0.0, 0.0, 0, 0, 1, 1, f, z)
+        ac = [g("ABCDEF+LatinModernMath-Regular", 13.14)] * 292 + [g("DejaVuSerif", 10.8)] * 255 + \
+            [g("DejaVuSerif", 10.91)] * 252 + [g("DejaVuSerif", 11.0)] * 148
+        t, m = judge.otf_maths(ac)
+        self.assertEqual(t, 10.95)
+        self.assertAlmostEqual(m * 72 / 72.27, 13.14, delta=0.05)
+        # and the maths sizes are declared for that text size, where the text lines find them (p7: for 13.1867)
+        self.assertTrue(judge.math_sizes(ac).startswith("\\DeclareMathSizes{10.9500}{13.19}"), judge.math_sizes(ac))
+        ac = [g("ABCDEF+LatinModernMath-Regular", 13.14)] * 249 + [g("DejaVuSerif", 11.02)] * 469 + \
+            [g("DejaVuSerif", 10.8)] * 437 + [g("DejaVuSerif", 10.91)] * 433
+        self.assertAlmostEqual(judge.otf_maths(ac)[1] * 72 / 72.27, 13.14, delta=0.05, msg="text the commonest")
+
+    def test_italic_letters_for_mathrm_stay_findings(self):
+        res, out = self.run_judge("wrong", [self.RIGHT[0].replace("\\mathrm{unten}", "unten"), self.RIGHT[1]])
+        self.assertGreater(res["glyph"] + res["style"], 0, self.findings(out))
+
+
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS + ("xelatex",)), "needs " + ", ".join(TOOLS + ("xelatex",)))
 class JudgeSetterTrueType(unittest.TestCase):
     """a page in TrueType fonts no TeX family sets (held-out lib:f3fa5addf076 p10, CharisSIL as CID TrueType; DH2017
     p433, Cambria with Arial headings): the setter sets the reading from the page's own programs by glyph id, each

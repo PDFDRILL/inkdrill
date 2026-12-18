@@ -2003,11 +2003,15 @@ def mathpazo_page(kinds: dict) -> bool:
 
 #: a page set with unicode-math (an OpenType maths font) takes its operator names, \\ln, \\sin, from its text family
 #: at the text size, where its maths is set at the maths font's (board Chats-5 p6: DejaVuSerif's l and n at 10.91 pt in
-#: every \\ln, in maths at 13.19, set in Latin Modern: 4 formulas not exact in each column)
+#: every \\ln, in maths at 13.19, set in Latin Modern: 4 formulas not exact in each column). \\mathrm too, which
+#: unicode-math sets in the main font (outside Chats-5 p4: a reading's \\mathrm letters set in Latin Modern against the
+#: page's DejaVuSerif, 15 findings)
 OPNAMES = ("\\DeclareFontFamily{T1}{inkopnames}{}\\DeclareFontShape{T1}{inkopnames}{m}{n}{<-> s*[%.4f] %s}{}"
            "\\DeclareFontShape{T1}{inkopnames}{b}{n}{<-> s*[%.4f] %s}{}\\makeatletter"
            "\\DeclareSymbolFont{inkopnames}{T1}{inkopnames}{m}{n}\\SetSymbolFont{inkopnames}{bold}{T1}{inkopnames}{b}{n}"
-           "\\renewcommand\\operator@font{\\mathgroup\\syminkopnames}\\makeatother")
+           "\\renewcommand\\operator@font{\\mathgroup\\syminkopnames}"
+           "\\SetMathAlphabet\\mathrm{normal}{T1}{inkopnames}{m}{n}\\SetMathAlphabet\\mathrm{bold}{T1}{inkopnames}{b}{n}"
+           "\\makeatother")
 
 
 def fd_shapes(family: str) -> dict:
@@ -4152,11 +4156,18 @@ OWN_LEAST = 0.55
 def otf_maths(ac: list):
     """(text size, maths size) as the line is set, on a page whose formulas are an OpenType maths font's (the maths
     size the text size where the two are within OTFMATH_SCALED); None on any other page"""
-    body = collections.Counter(round(c[8], 3) for c in ac if c[8] > 0)
+    # the text size from the text's glyphs: a page of displays has more maths glyphs at one size than text glyphs at
+    # any one of its sizes (outside Chats-5 p7: 292 LatinModernMath at 13.14 bp over DejaVuSerif's 255 at 10.8 and
+    # 252 at 10.91; the maths size read as the text size, set in CM's optical sizes, k flagged 28 of 28)
+    body = collections.Counter(round(c[8], 3) for c in ac if c[8] > 0 and not re.search(OTFMATH, c[7]))
     if not body:
         return None
     T = body.most_common(1)[0][0]
     t = set_size(collections.Counter(c[8] for c in ac if round(c[8], 3) == T).most_common(1)[0][0])
+    # the ratio over the text's median size near the commonest: DejaVuSerif's glyphs read 10.8 to 11.02 bp under one
+    # 10.95 pt (p7: 13.32 pt over the commonest 10.8 where the page sets 13.14)
+    near = sorted(z for z, n in body.items() for _ in range(n) if abs(z / T - 1) < 0.03)
+    T = near[len(near) // 2]
     otf = collections.Counter(round(c[8], 3) for c in ac if c[8] > 0 and re.search(OTFMATH, c[7]))
     classic = sum(1 for c in ac if re.search(MATHLETTER, c[7].split("+")[-1]))
     if not otf or sum(otf.values()) < 5 or sum(otf.values()) <= classic:
@@ -4340,7 +4351,10 @@ def math_sizes(ac: list, least: float = 0.62) -> str:
     tm = otf_maths(ac)
     if tm and tm[1] != tm[0]:
         m = tm[1]
-        return ("\\DeclareMathSizes{%.4f}{%g}{%g}{%g}" % (t, m, round(0.7 * m, 2), round(0.5 * m, 2))
+        # declared for the text size `otf_maths` reads from the text's glyphs, not this function's body size, which
+        # is the maths size on a page of displays (outside Chats-5 p7: declared for 13.1867, its 18 text lines at
+        # 10.95 set their maths at 10.95 in lmmi10 against the page's 13.14 bp; = 19, 1 15, k 11 findings)
+        return ("\\DeclareMathSizes{%.4f}{%g}{%g}{%g}" % (tm[0], m, round(0.7 * m, 2), round(0.5 * m, 2))
                 + otf_designs(m, round(0.7 * m, 2), round(0.5 * m, 2)))
     letters = [c for c in ac if re.search(MATHLETTER, c[7].split("+")[-1])]
     scripts = mathtime_scripts(ac, T)

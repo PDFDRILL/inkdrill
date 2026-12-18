@@ -694,6 +694,14 @@ thin-stroke miss, and an expected-failure test holds it open.
     takes the nearest such font for a size none has, so its size says which fonts exist: on arxiv.2002.06055,
     mathpazo's 7.6 pt scripts were outvoted 8 to 2 by \mathsf's cmss8, 1b declared 8 pt, and eqlists-26's 15 T1
     records went from exact on a375f15 to 193 glyph findings on 5fd1714.
+  - **changed 2026-12-18 (coordinator, outside Chats-5 p4).** On a unicode-math page whose operator names are set
+    in its text face (`OPNAMES`), \\mathrm is set in that face too, as unicode-math sets it in the main font: a
+    reading's \\mathrm letters were set in Latin Modern against the page's DejaVuSerif. `otf_maths` reads the text
+    size from the text's glyphs, at their median near the commonest: on a page of displays the maths font's one size
+    outnumbered any one text size, the two read as equal, and the formulas were set in CM's optical sizes; and
+    `math_sizes` declares the OpenType maths sizes for that text size, not for its own body size, which was the maths
+    size there and named no text line (outside Chats-5 p7, MathPix: flagged 202 -> 62, k 33 -> 0 findings; p4: 127 ->
+    125). Latin Modern's 10 pt designs at 13.19 pt draw LatinModernMath's =, 1, k and script n to 0-1 px at 400 dpi.
   - **changed 2026-12-18 (coordinator b948382c, eqlists T1 under 99b06ef).** An older newtxmath[libertine] page
     (LinLibertineI with its 7 and 5 pt designs) declares its maths sizes from its designs, for the size of its maths
     lines (`legacy_sizes`): script = its LinLibertineI7 glyphs' size, scriptscript = its LinLibertineI5's (else 0.75 of
