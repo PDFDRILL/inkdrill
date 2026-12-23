@@ -7591,9 +7591,12 @@ def _judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route
             line_tcs.append(tc)
             line_gaps.append((sorted(gaps)[len(gaps) // 2] if gaps else 0.25) - tc)
         os.makedirs(d2, exist_ok=True)
+        # each line in its own font's family on every page, not only an unmapped one: a helvetica page whose most traced
+        # regular font was URW Bookman set every right Helvetica line in Bookman (held-out, MathPix: 699 glyph findings
+        # NimbusSanL-Regu -> URWBookmanL-Ligh; SetterLineFonts, constructed, 2026-12-23)
         return setter_mod.build(spec_a.trace_text, traced, Fonts(a_pdf, spec_a.fontdir, 0, extract=False),
                                 [x["text"] for x in l2], s2, d2, style, MATHFONT, sst, line_ligs, line_gaps, line_tcs,
-                                line_fonts if fam == "unmapped" else None, truetype=fam == "unmapped")
+                                line_fonts, truetype=fam == "unmapped")
 
     # the route is the page's, not the reading's: every judged reading of this page (this one and its peers) must be
     # free of formula lines and settable, or pdflatex sets them all (coordinator, 2026-11-17: one instrument per page)

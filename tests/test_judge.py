@@ -11946,3 +11946,65 @@ class SameDesign(unittest.TestCase):
                                         typ="math")
                 n = [ln.split() for ln in out if ln.startswith("G L0 n ")]
                 self.assertEqual([r[17] for r in n], ["u"], out)
+
+
+class SetterLineFonts(unittest.TestCase):
+    """the setter sets each line in its own font's family on every page, not only on an unmapped one (2026-12-23,
+    coordinator; constructed: the held-out fault is counts only). A Helvetica page (family helvetica by its mapped
+    glyphs) whose most traced regular font is URW Bookman set every right Helvetica line in Bookman (MathPix: 699
+    glyph findings, NimbusSanL-Regu -> URWBookmanL-Ligh on one page); its Bookman headings were set in Helvetica"""
+    PRE = ("\\usepackage[T1]{fontenc}\\usepackage[margin=2.5cm]{geometry}\n"
+           "\\usepackage{helvet}\\renewcommand{\\familydefault}{\\sfdefault}\n")
+    BK = "{\\fontfamily{pbk}\\selectfont %s}"
+
+    def judge_page(self, page_lines, read_lines):
+        with tempfile.TemporaryDirectory(prefix="test-judge-linefonts-", dir=os.environ.get("TMPDIR")) as d:
+            with open(os.path.join(d, "page.tex"), "w") as fh:
+                fh.write("\\documentclass[10pt]{article}\n" + self.PRE + "\\pagestyle{empty}\n\\begin{document}\n\\noindent "
+                         + "\\\\\n".join(page_lines) + "\n\\end{document}\n")
+            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                           capture_output=True, check=True)
+            pdf = os.path.join(d, "page.pdf")
+            x = subprocess.run(["pdftotext", "-bbox-layout", pdf, "-"], capture_output=True, text=True, check=True).stdout
+            bs = [tuple(float(v) for v in m) for m in re.findall(
+                r'<line xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)"', x)]
+            self.assertEqual(len(bs), len(read_lines))
+            wpt, hpt = judge.page_size(pdf, 1)
+            k = 200 / 72
+            doc = {"pages": [{"page": 1, "page_width": round(wpt * k), "page_height": round(hpt * k), "lines": [
+                {"type": "text", "text": t, "region": {"top_left_x": int(b[0] * k) - 2, "top_left_y": int(b[1] * k) - 2,
+                                                      "width": int((b[2] - b[0]) * k) + 4,
+                                                      "height": int((b[3] - b[1]) * k) + 4}}
+                for t, b in zip(read_lines, bs)]}]}
+            lj = os.path.join(d, "r.lines.json")
+            with open(lj, "w") as fh:
+                json.dump(doc, fh)
+            out = io.StringIO()
+            os.makedirs(os.path.join(d, "w"))
+            res = judge.judge(pdf, 1, lj, os.path.join(d, "w"), out=out, route="glyph")
+        return res, out.getvalue().splitlines()
+
+    @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+    def test_a_bookman_leader_does_not_set_the_helvetica_lines(self):
+        bk = ["Chapter Seven: a long Bookman heading over the width", "Another Bookman line with letters in it here"]
+        bf = ["A bold Helvetica line that is long and has many letters in it",
+              "Another bold Helvetica line which is also long with letters", "A third bold Helvetica line to keep the family on top"]
+        body = "Body text in Helvetica 1 with words."
+        res, out = self.judge_page([self.BK % t for t in bk] + ["\\textbf{%s}" % t for t in bf] + [body],
+                                   bk + ["\\textbf{%s}" % t for t in bf] + [body])
+        self.assertIn("family helvetica", out[0])
+        self.assertIn("set by setter", out[0])
+        self.assertEqual(res["glyph"], 0, [l for l in out if l.startswith(("G ", "F ")) and (l[0] == "F" or l.split()[8] == "1")])
+        self.assertGreater(res["glyphs"], 200)
+
+    @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+    def test_a_bookman_line_is_set_in_bookman_and_a_mixed_line_keeps_its_findings(self):
+        res, out = self.judge_page(
+            [self.BK % "Chapter Seven: Bookman Heading Here", "Body text in Helvetica number 1 with words and 2345 digits here.",
+             "Second line of body text in the Helvetica clone, page 195.",
+             self.BK % "Bookman" + " words then Helvetica words in one line 1 2 3."],
+            ["Chapter Seven: Bookman Heading Here", "Body text in Helvetica number 1 with words and 2345 digits here.",
+             "Second line of body text in the Helvetica clone, page 195.", "Bookman words then Helvetica words in one line 1 2 3."])
+        flagged = [l.split() for l in out if l.startswith("G ") and l.split()[8] == "1"]
+        self.assertEqual({r[1] for r in flagged}, {"L3"}, "the heading in Bookman, the body in Helvetica: no finding")
+        self.assertEqual("".join(r[2] for r in flagged), "Bookman", "a word the reading did not mark is its own finding")
