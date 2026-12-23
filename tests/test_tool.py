@@ -224,6 +224,26 @@ class ToolCached(unittest.TestCase):
             self.render(20)
         self.assertEqual(len(self.calls), 2, "the binary PATH finds now is part of the key")
 
+    def test_the_memo_keeps_what_was_used_last_and_no_failure(self):
+        os.makedirs(os.path.join(self.d, "wd"))
+        inner = os.path.join(self.d, "wd", "lines.pdf")
+        shutil.copy(self.PDF, inner)
+        with mock.patch.object(tool, "_MEMO", tool.collections.OrderedDict()), \
+                mock.patch.object(tool, "MEMO_SIZE", 2):
+            self.render(20, inner)
+            self.render(30, inner)
+            self.render(20, inner)                               # a hit: 20 is now the last used
+            self.render(40, inner)                               # over the bound: 30 goes, not 20
+            n = len(self.calls)
+            self.render(20, inner)
+            self.assertEqual(len(self.calls), n, "the entry hit last stayed")
+            self.render(30, inner)
+            self.assertEqual(len(self.calls), n + 1, "the one used longest ago went")
+            for _ in range(2):
+                r = tool.cached(["pdffonts", "-f", "9", "-l", "9", inner], (inner,), capture_output=True, text=True)
+                self.assertNotEqual(r.returncode, 0)
+            self.assertEqual(len(self.calls), n + 3, "a failed call is run again, never kept")
+
     def test_a_font_installed_is_another_key(self):
         fc = os.path.join(self.d, "fontconfig")                  # fc-cache rewrites its cache when fonts change
         os.makedirs(fc)
@@ -243,9 +263,25 @@ class ToolCached(unittest.TestCase):
         os.makedirs(os.path.join(self.d, "wd"))
         inner = os.path.join(self.d, "wd", "lines.pdf")
         shutil.copy(self.PDF, inner)
-        self.render(20, inner)
-        self.render(20, inner)
-        self.assertEqual(len(self.calls), 2, "a PDF in the judge's wd is run each time")
+        with mock.patch.object(tool, "_MEMO", tool.collections.OrderedDict()):
+            first = self.render(20, inner)
+            self.assertEqual(self.render(20, inner), first)
+            self.assertEqual(len(self.calls), 1, "the same call on the same content: once per process (G8)")
+            self.assertFalse(os.path.exists(tool.DIR) and os.listdir(tool.DIR), "and never on disk")
+            st = os.stat(inner)
+            with open(inner, "ab") as fh:                       # rewritten under the same path
+                fh.write(b"\n%\n")
+            os.utime(inner, ns=(st.st_atime_ns, st.st_mtime_ns))    # even with the same mtime
+            self.render(20, inner)
+            self.assertEqual(len(self.calls), 2, "another content is another key")
+            self.render(30, inner)
+            self.assertEqual(len(self.calls), 3, "another dpi is another key")
+            for dpi in range(40, 40 + tool.MEMO_SIZE + 1):         # more than MEMO_SIZE calls: the oldest goes
+                self.render(dpi, inner)
+            self.assertLessEqual(len(tool._MEMO), tool.MEMO_SIZE)
+            n = len(self.calls)
+            self.render(30, inner)
+            self.assertEqual(len(self.calls), n + 1, "the call used longest ago was dropped")
         self.assertFalse(os.path.exists(tool.DIR) and os.listdir(tool.DIR))
         self.render(20)
         self.assertEqual(len(os.listdir(tool.DIR)), 1, "the page's own PDF is kept")

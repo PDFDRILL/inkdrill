@@ -27,12 +27,17 @@ G5  a hit gives the stdout, stderr and exit code the run gave; only an exit 0 is
     not at all (written beside, then renamed)
 G6  off unless ON is set (judge() sets it), and never for an input under SCRATCH (the judge's own work folder, whose
     PDFs are made once): any other caller runs as before
+G8  a call on a file under SCRATCH is never kept on disk, but within one process the same call on the same content
+    is answered once (MEMO, the last MEMO_SIZE calls): a batch asked the same pdffonts of its group PDF for every
+    job, and twice per job (a63d236, board batch of 63 jobs: 162 pdffonts calls on 22 group PDFs). The key is the
+    content's sha256 taken at each call, so a file rewritten under the same path is another key
 G7  DIR stays near LIMIT bytes: a hit marks its entry used (mtime), and when a scan finds more than LIMIT the entries
     used longest ago go first, down to 90% of it. An entry removed under a reader is a miss, never a wrong answer
 """
 
 from __future__ import annotations
 
+import collections
 import hashlib
 import json
 import os
@@ -99,8 +104,12 @@ SCRATCH = []
 #: fontconfig's caches: fc-cache rewrites them when a font is installed or removed
 FONTCONFIG = ("/var/cache/fontconfig", os.path.expanduser("~/.cache/fontconfig"))
 
+#: G8: how many calls on SCRATCH files one process keeps
+MEMO_SIZE = 64
+
 _VERSION = {}
 _DIGEST = {}
+_MEMO = collections.OrderedDict()
 _WRITES = [0]
 
 
@@ -147,9 +156,10 @@ def cached(args: list, inputs: tuple, **kw) -> subprocess.CompletedProcess:
     """run(args, **kw) for a call whose only output is stdout and stderr, answered from DIR where the same key ran
     before (G4-G6). `inputs`: the files of `args` it reads"""
     args = [str(a) for a in args]
-    if (not ON or not kw.get("capture_output") or any(_scratch(f) for f in inputs)
-            or set(kw) - {"capture_output", "text", "check"}):
+    if not ON or not kw.get("capture_output") or set(kw) - {"capture_output", "text", "check"}:
         return run(args, **kw)
+    if any(_scratch(f) for f in inputs):
+        return _memo(args, inputs, **kw)
     files = {os.path.abspath(f) for f in inputs}
     key = json.dumps([FORMAT, version(args[0]), ["sha256:" + digest(a) if os.path.abspath(a) in files else a for a in args],
                       sorted(files - {os.path.abspath(a) for a in args})], sort_keys=True)
@@ -183,6 +193,31 @@ def cached(args: list, inputs: tuple, **kw) -> subprocess.CompletedProcess:
             _WRITES[0] += 1
         except OSError:
             pass
+    return r
+
+
+def _sha(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for b in iter(lambda: fh.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def _memo(args: list, inputs: tuple, **kw) -> subprocess.CompletedProcess:
+    """G8: a call on SCRATCH files, answered from this process's MEMO where the same call met the same content"""
+    files = {os.path.abspath(f) for f in inputs}
+    key = (tuple("sha256:" + _sha(a) if os.path.abspath(a) in files else a for a in args),
+           tuple(sorted(_sha(f) for f in files - {os.path.abspath(a) for a in args})), bool(kw.get("text")))
+    if key in _MEMO:
+        _MEMO.move_to_end(key)
+        out, err = _MEMO[key]
+        return subprocess.CompletedProcess(args, 0, out, err)
+    r = run(args, **kw)
+    if r.returncode == 0:
+        _MEMO[key] = (r.stdout, r.stderr)
+        while len(_MEMO) > MEMO_SIZE:
+            _MEMO.popitem(last=False)
     return r
 
 
