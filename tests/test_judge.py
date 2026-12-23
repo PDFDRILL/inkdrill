@@ -24,7 +24,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from inkdrill import judge, ownfont, rects, scanjudge, setter
+from inkdrill import judge, ownfont, rects, scanjudge, setter, tool
 
 TOOLS = ("pdflatex", "mutool", "pdftoppm", "pdfinfo", "pdftotext")
 LINES = [
@@ -1377,6 +1377,34 @@ class JudgeBatch(unittest.TestCase):
             self.assertIn("D U+", single["broken"], "the character pdflatex cannot set is dropped there")
             self.assertNotIn("NOT_COMPILED", single["clean"] + single["accent"])
             self.assertNotIn("D U+", single["clean"] + single["accent"], "and nowhere else")
+
+    def test_the_groups_pdfs_are_not_cached(self):
+        # the groups' PDFs are made once, in bwd: kept out of tool's cache, while the pages' own PDFs are kept for
+        # their other columns (a warm board batch wrote 184 entries no run asks again, 30e9190)
+        with tempfile.TemporaryDirectory(prefix="test-judge-batch-cache-") as d:
+            jobs = []
+            for name, page, read in (("a", "The mean value of the sample.", "The mean value of the sample."),
+                                     ("b", "A second page of the sample.", "A second page of the sample.")):
+                _accent_case(d, name, page, read)
+                jobs.append((os.path.join(d, name, "page.pdf"), 1, os.path.join(d, name, "r.lines.json"),
+                             os.path.join(d, name, "batch")))
+            bwd, cache = os.path.join(d, "b"), os.path.join(d, "cache")
+            wrote = {"bwd": 0, "page": 0}
+            real = tool.cached
+
+            def watch(args, inputs, **k):
+                n = len(os.listdir(cache)) if os.path.isdir(cache) else 0
+                r = real(args, inputs, **k)
+                if (len(os.listdir(cache)) if os.path.isdir(cache) else 0) > n:
+                    wrote["bwd" if any(os.path.abspath(f).startswith(bwd + os.sep) for f in inputs) else "page"] += 1
+                return r
+            with mock.patch.object(tool, "DIR", cache), mock.patch.object(tool, "SCRATCH", []), \
+                    mock.patch.object(tool, "cached", side_effect=watch):
+                st = judge.judge_batch(jobs, bwd=bwd, setter=False)
+                self.assertEqual(tool.SCRATCH, [])
+            self.assertEqual(st["groups"], 1)
+            self.assertEqual(wrote["bwd"], 0, "a group's PDF kept in the cache")
+            self.assertGreater(wrote["page"], 0, "the pages' own calls are kept")
 
     def test_trailing_backslash_does_not_leak(self):
         """a reading line that ends in a backslash (MathPix "(solution*\\") swallowed its own \\end{pline}: the group

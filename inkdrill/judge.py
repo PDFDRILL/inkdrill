@@ -8061,6 +8061,9 @@ def judge_batch(jobs: list, route: str = "render", bwd: str | None = None, sette
             if err:
                 fh.write("\n--- stderr ---\n" + err)
         release(j)
+    # the groups' PDFs are made once, in bwd and not in a job's wd: kept out of tool's cache (a warm board batch wrote
+    # 184 entries no run asks again, 30e9190)
+    tool.SCRATCH.append(os.path.abspath(bwd))
     try:
         reqs = {}
         for j, job in enumerate(jobs):
@@ -8108,6 +8111,7 @@ def judge_batch(jobs: list, route: str = "render", bwd: str | None = None, sette
             stats["batched" if j in given else "alone"] += 1
     finally:
         _MEMO = None
+        tool.SCRATCH.remove(os.path.abspath(bwd))
         for job in jobs:                            # the page renders the jobs shared (glyph route)
             if os.path.isdir(job[3]):
                 for f in os.listdir(job[3]):
