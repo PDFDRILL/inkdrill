@@ -6614,10 +6614,57 @@ def maths_face(t: str, sa: str, sb: str, fa: str, fb: str) -> bool:
     return bool(marked or re.search(MATHLETTER + "|LMMathItalic", fa.split("+")[-1]))
 
 
+#: one design in several programs: the judge sets a reading in the program TeX has, the page prints another (cm-super's
+#: SFRM for CMR under T1, URW's clones for Times and Helvetica). A same-character pair's ink then measures the two
+#: programs, not the reading (2026-12-23, coordinator: 249 of 1884 "face" findings on states 188/189q, four columns,
+#: e.g. CMR10 -> SFRM1000, Times-Italic -> NimbusRomNo9L-ReguItal). (regex, design); a face's weight and slant are
+#: part of its key, so bold read as regular stays a finding. NOT here: CMSS -> SFRM (sans against roman) and Times
+#: against CM, which are two designs
+DESIGNS = [(r"^(?:CMR|SFRM)$", "cm-r"), (r"^(?:CMBX|SFBX)$", "cm-bx"), (r"^(?:CMTI|SFTI)$", "cm-ti"),
+           (r"^(?:CMBXTI|SFBI)$", "cm-bxti"), (r"^(?:CMSL|SFSL)$", "cm-sl"), (r"^(?:CMTT|SFTT)$", "cm-tt"),
+           (r"^(?:CMSS|SFSS)$", "cm-ss"), (r"^(?:CMSSBX|SFSX)$", "cm-ssbx"), (r"^(?:CMSSI|SFSI)$", "cm-ssi"),
+           (r"^(?:Times-Roman|TimesNewRoman(?:PSMT)?|NimbusRomNo9L-Regu|NimbusRoman-Regular|AdvTimes)$", "times-r"),
+           (r"^(?:Times-Italic|TimesNewRoman(?:PS)?-ItalicMT|NimbusRomNo9L-ReguItal|NimbusRoman-Italic|AdvTimes-i)$",
+            "times-i"),
+           (r"^(?:Times-Bold|TimesNewRoman(?:PS)?-BoldMT|NimbusRomNo9L-Medi|NimbusRoman-Bold|AdvTimes-b)$", "times-b"),
+           (r"^(?:Times-BoldItalic|TimesNewRoman(?:PS)?-BoldItalicMT|NimbusRomNo9L-MediItal|NimbusRoman-BoldItalic)$",
+            "times-bi"),
+           (r"^(?:Helvetica|Arial(?:MT)?|NimbusSanL-Regu|NimbusSans-Regular)$", "helv-r"),
+           (r"^(?:Helvetica-Bold|Arial-Bold(?:MT)?|NimbusSanL-Bold|NimbusSans-Bold)$", "helv-b"),
+           (r"^(?:Symbol|StandardSymL)$", "symbol"), (r"^LinLibertine[OT]$", "libertine-r"),
+           (r"^LinLibertine[OT]I$", "libertine-i"), (r"^LinLibertine[OT]B$", "libertine-b")]
+#: two font sizes are one where their ratio is within this of 1 (the F line's size test; a script level is 0.7)
+SAME_SIZE = 0.1
+#: a subset tag glued to the name, without its "+" (PygvssCMSY9, KhnwyxTimes-Roman)
+GLUED_TAG = re.compile(r"^[A-Z][a-z]{5}(?=[A-Z])")
+
+
+def same_design(fa: str, fb: str, za: float = 0.0, zb: float = 0.0) -> bool:
+    """the page's font and the font the reading was set in are two programs of one design (DESIGNS), and not one
+    program: a pair in one program is measured as before (its ink says the reading's glyph is another). `za`, `zb`:
+    the two font sizes (stext, bp), given: they must agree within SAME_SIZE, so a reading's wrong size stays its finding
+    ({\\Large glyph} in SFRM against the page's CMR10)"""
+    if (za or zb) and not (za and zb and abs(zb / za - 1) <= SAME_SIZE):
+        return False
+    def names(f):
+        f = re.sub(r"\d+$", "", f.split("+")[-1])
+        return (f, GLUED_TAG.sub("", f))
+    def key(f):
+        for g in names(f):
+            for r, d in DESIGNS:
+                if re.match(r, g):
+                    return d
+        return None
+    if set(names(fa)) & set(names(fb)):
+        return False
+    ka = key(fa)
+    return ka is not None and ka == key(fb)
+
+
 def count(res, t: str, tb: str, sa: str, sb: str, fa: str, flag: bool, pl: float, stand: bool = False,
           maths: bool = False, shape: int | None = None, trusted: bool = False, own: bool = False,
           hpl: float = 0.0, unmapped: bool = False, right: bool = False, word: str = "", scanned: bool = False,
-          peer: bool = False) -> str:
+          peer: bool = False, design: bool = False) -> str:
     """one judged pair into the page's counts: flagged by its ink, a glyph or style finding by `finding`; a pair
     whose ink agrees but which sits more than PLACE of its size off its place (`placed`) is a glyph finding and
     `misplaced`, in an unmeasurable face too: its place is read from the page's text, not from a font program; one
@@ -6646,6 +6693,10 @@ def count(res, t: str, tb: str, sa: str, sb: str, fa: str, flag: bool, pl: float
     scanned page a glyph finding of another character is then undecided by ink too: two readings agree against the
     text layer, which is an OCR's (coordinator, 2026-12-16: by eye, BH3 p91 MathPix 41 of 41 and BH1-9add65ca p113
     59 of 61 such findings were the layer's error). Two readings that share one error become undecided, not right
+    `design`: the page's font and the reading's are two programs of one design (same_design). A glyph finding there
+    with the same character and style is undecided (kind u, `undecided`, out of the residual): its ink measures the two
+    programs (2026-12-23, coordinator: "a stand-in face is not the reader's face error"). Only a flagged pair: an
+    unflagged one was measured and agreed, and stays in the denominator
     Returns what was counted for the pair, the G line's last field: g (glyph finding), s (style finding), u (undecided:
     `finding`; JUDGE1 carries its count where there is one), - (none; so a flagged pair of one character in a face TeX
     cannot set, J4)"""
@@ -6677,6 +6728,9 @@ def count(res, t: str, tb: str, sa: str, sb: str, fa: str, flag: bool, pl: float
             kind = "glyph"
         if scanned and kind == "glyph" and (html.unescape(t) == html.unescape(tb) or peer):
             res["undecided_ink"] += 1
+            return "u"
+        if design and kind == "glyph" and sa == sb and html.unescape(t) == html.unescape(tb):
+            res["undecided"] += 1
             return "u"
         if kind:
             res[kind] += 1
@@ -7882,7 +7936,8 @@ def _judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route
                 kind = count(res, t, tb, sa, sb, fa, flag, pl, stand, maths_face(t, sa, sb, fa, fb), shape, trusted,
                              own, hpl=hpl, unmapped=unmapped_face(fa), right=told < 0,
                              word=wild_word(r, near.get((i, k), ()), t, tb) if shape is not None else "",
-                             scanned=scanned, peer=peer_has((t, ax, ay, qx0, qy0, qx1, qy1), t, tb))
+                             scanned=scanned, peer=peer_has((t, ax, ay, qx0, qy0, qx1, qy1), t, tb),
+                             design=same_design(fa, fb, pairs[k][0][8], pairs[k][1][8]))
                 if flag or abs(pl) > PLACE or abs(hpl) > HPLACE:
                     flagged.add((i, k))
                 if kind == "g":
@@ -7952,6 +8007,7 @@ def _judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route
             sa, sb = style(fa) or "-", style(fb) or "-"
             pl, hpl = places[i][k], hplaces[i][k]
             kind = count(res, t, tb, sa, sb, fa, flag, pl, maths=maths_face(t, sa, sb, fa, fb), hpl=hpl,
+                         design=same_design(fa, fb, pairs[k][0][8], pairs[k][1][8]),
                          unmapped=unmapped_face(fa), scanned=scanned,
                          peer=peer_has((t, ax, ay, qx0, qy0, qx1, qy1), t, tb))
             print(f"G L{i} {t} {tb} {int(t == tb)} {xo} {so} {pc} {int(flag or abs(pl) > PLACE or abs(hpl) > HPLACE)} "

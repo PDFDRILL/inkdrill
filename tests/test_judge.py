@@ -11902,3 +11902,47 @@ class ReadFace(unittest.TestCase):
         self.assertAlmostEqual(float(n[4]), 10 / 7, delta=0.02)
         g = [k for k, r in enumerate(rows) if r[0] == "G" and r[2] == "n"][0]
         self.assertEqual(rows[g + 1 + sum(1 for r in rows[g + 1:g + 3] if r[0] in ("H", "E"))][0], "F", "after its G, H and E")
+
+
+class SameDesign(unittest.TestCase):
+    """a flagged pair of one character and style in two programs of one design (same_design) is undecided, not the
+    reading's glyph finding (2026-12-23); an unflagged one and another character are counted as before"""
+
+    def test_two_programs_of_one_design(self):
+        for a, b in (("CMR10", "SFRM1000"), ("ABCDEF+CMR10", "SFRM1000"), ("Times-Italic", "NimbusRomNo9L-ReguItal"),
+                     ("KhnwyxTimes-Roman", "NimbusRomNo9L-Regu"), ("Arial", "NimbusSanL-Regu"),
+                     ("CMSSBX10", "SFSX1000"), ("LinLibertineO", "LinLibertineT")):
+            self.assertTrue(judge.same_design(a, b), (a, b))
+        self.assertTrue(judge.same_design("CMR10", "SFRM1000", 9.96, 9.96))
+        self.assertTrue(judge.same_design("CMR10", "SFRM1000", 10.0, 10.9), "within SAME_SIZE")
+        self.assertFalse(judge.same_design("CMR10", "SFRM1000", 10.0, 11.2), "a size the reading got wrong")
+        self.assertFalse(judge.same_design("CMR10", "SFRM1000", 10.0, 0.0), "a size not known on one side")
+
+    def test_one_program_or_two_designs(self):
+        for a, b in (("CMR10", "CMR10"), ("DlgbwdCMR10", "CMR10"), ("CMSS8", "SFRM0800"), ("NimbusRomNo9L-Regu", "CMR9"),
+                     ("NimbusRomNo9L-Medi", "NimbusRomNo9L-Regu"), ("NimbusSanL-Regu", "URWBookmanL-Ligh"),
+                     ("TimesNewRomanPSMT", "Obc0f26-Regular")):
+            self.assertFalse(judge.same_design(a, b), (a, b))
+
+    def test_count(self):
+        def one(t, tb, sa, sb, flag, design):
+            res = collections.Counter()
+            return judge.count(res, t, tb, sa, sb, "CMR10", flag, 0.0, design=design), res["undecided"], res["glyph"]
+        self.assertEqual(one("a", "a", "-", "-", True, True), ("u", 1, 0))
+        self.assertEqual(one("a", "a", "-", "-", True, False), ("g", 0, 1))
+        self.assertEqual(one("a", "b", "-", "-", True, True), ("g", 0, 1), "another character is the reading's")
+        self.assertEqual(one("a", "a", "-", "-", False, True), ("-", 0, 0), "measured and agreed")
+        self.assertEqual(one("a", "a", "b", "-", True, True)[0], "s", "a style finding stays one")
+        res = collections.Counter()
+        self.assertEqual(judge.count(res, "a", "a", "xi", "-", "CMMI10", True, 0.0, maths=True, design=True), "g",
+                         "a maths letter in the wrong face is the reading's (S2), whatever the programs")
+
+    @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+    def test_the_judge_asks_it_for_every_pair(self):
+        for route in ("glyph", "render"):
+            with self.subTest(route=route), mock.patch.object(judge, "same_design", return_value=True), \
+                    tempfile.TemporaryDirectory(prefix="test-judge-design-", dir=os.environ.get("TMPDIR")) as d:
+                res, out = _accent_case(d, "s", "We have $a^{n}$ there.", "We have \\(a n\\) there.", route=route,
+                                        typ="math")
+                n = [ln.split() for ln in out if ln.startswith("G L0 n ")]
+                self.assertEqual([r[17] for r in n], ["u"], out)
