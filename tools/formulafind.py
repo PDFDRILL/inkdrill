@@ -43,6 +43,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from inkdrill.pnmio import load_mask                      # noqa: E402
+from inkdrill.linecontent import line_content            # noqa: E402
 from inkdrill.sweep import sweep                          # noqa: E402
 
 STANDALONE = r"""\documentclass[border=0pt]{standalone}
@@ -303,6 +304,11 @@ def first_occurrence_lines(library, bibkey):
         reads. 139,152 non-math lines carry a differing `text_display`,
         1,828 spans live only in it.
 
+    Since 2026-12-23 (reading.md section 7, coordinator) the scan reads
+    `linecontent.line_content`: `text`, and `text_display` only on the
+    four kinds of line MathPix leaves `text` empty on. A reader that
+    writes `text_display` on every line no longer moves a host.
+
     A mark measured on any other line cannot be drawn on pdfdrill's
     crop, so `formulamarks` refuses a row whose region differs from the
     host region pdfdrill reports.
@@ -315,7 +321,7 @@ def first_occurrence_lines(library, bibkey):
         for ln in pg.get("lines") or []:
             if ln.get("type") == "math" or ln.get("type") in NO_TRANSCLUDE:
                 continue
-            text = ln.get("text_display") or ln.get("text") or ""
+            text = line_content(ln)
             for m in INLINE.finditer(text):
                 body = (m.group(1) or m.group(2) or "").strip()
                 if body:

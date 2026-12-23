@@ -190,10 +190,13 @@ class TF_2_HostLineRule(unittest.TestCase):
                 {"type": "text", "region": A,
                  "text": r"see \(G\) and $x$, costs \$5 and \$6"},
                 {"type": "math", "region": M, "text": r"\(H\)"},
-                # the span pdfdrill sees is in `text_display` (their 676):
-                # a line whose `text` is empty carries its content there
+                # a span only in `text_display` is not read: reading.md
+                # section 7 (2026-12-23) -- `text`, never `text_display`,
+                # but on the four types MathPix leaves `text` empty on
                 {"type": "list_item", "region": T, "text": "",
                  "text_display": r"\(D\)"},
+                {"type": "list_item", "region": T, "text": r"\(L\)",
+                 "text_display": r"\(L\)"},
                 # the figure ITSELF hosts nothing since 2026-09-16, and a
                 # reading printed only inside one has no host at all
                 {"type": "diagram", "region": T, "text": "",
@@ -204,6 +207,7 @@ class TF_2_HostLineRule(unittest.TestCase):
                 {"type": "text", "region": Bx,
                  "text": r"\(G\) again, \(H\) and \( y \)"}]}]}))
         cls.first = ff.first_occurrence_lines(lib, "B")
+        cls.lib = lib
 
     def test_the_first_occurrence_wins(self):
         self.assertEqual(self.first["G"], (1, self.A))
@@ -226,15 +230,34 @@ class TF_2_HostLineRule(unittest.TestCase):
         self.assertNotIn("K", self.first)                  # cell only
         self.assertNotIn("S", self.first)                  # heading only
 
-    def test_a_span_only_in_text_display_is_found(self):
-        self.assertEqual(self.first["D"], (1, self.T))
+    def test_a_span_only_in_text_display_is_not_read(self):
+        """reading.md section 7 (coordinator, 2026-12-23): parsers read
+        `text`. This was `text_display or text` (pdfdrill's 676)."""
+        self.assertNotIn("D", self.first)
+        self.assertEqual(self.first["L"], (1, self.T))
+
+    def test_a_differing_text_display_changes_nothing(self):
+        """The section 7 test: the same lines.json with `text_display`
+        rewritten on every other line gives the same hosts. pdfreader
+        will write `text_display` on every line."""
+        lj = json.loads(self.lib.joinpath("B", "B.lines.json").read_text())
+        i = 0
+        for pg in lj["pages"]:
+            for ln in pg["lines"]:
+                if i % 2 == 0:
+                    ln["text_display"] = "\\title{" + r"\(Q\) " + (ln.get("text") or "") + "}"
+                i += 1
+        (self.lib / "B2").mkdir(exist_ok=True)
+        (self.lib / "B2" / "B2.lines.json").write_text(json.dumps(lj))
+        self.assertEqual(ff.first_occurrence_lines(self.lib, "B2"), self.first)
+        self.assertNotIn("Q", self.first)
 
     def test_a_figure_or_an_annotation_hosts_nothing(self):
         """2026-09-16: the figure itself (`diagram`, `chart`) and the
         page's furniture (`page_info`, ...) joined the excluded set."""
         for reading in ("F", "C", "P"):
             self.assertNotIn(reading, self.first, reading)
-        self.assertEqual(self.first["D"], (1, self.T))   # the list item still hosts
+        self.assertEqual(self.first["L"], (1, self.T))   # the list item still hosts
 
     def test_the_forbidden_set_is_pdfdrills(self):
         src = os.environ.get("INKDRILL_PDFDRILL_SRC")

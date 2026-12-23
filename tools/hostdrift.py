@@ -10,6 +10,13 @@ headings, titles, TOC entries and figure labels excluded), and the span
 scan reads `text_display or text`. Nothing here noticed, because a mark
 whose host differs is REFUSED by pdfdrill, not drawn wrong (out/673).
 
+Since 2026-12-23 (reading.md section 7) formulafind's scan reads
+`inkdrill.linecontent.line_content` -- `text`, and `text_display` only on
+the four kinds of line MathPix leaves `text` empty on -- and pdfdrill's
+reads its own `line_content`. A host this reports as moved, on a line
+whose `text` and `text_display` differ, is that rule not yet reached on
+one side.
+
 This imports pdfdrill's own `inlinectx.load_spans` / `first_occurrences`
 read-only and compares, per published formula row, the host each rule
 gives -- by MathPix's reading where the shown one was refined, as

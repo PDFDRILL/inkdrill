@@ -39,6 +39,8 @@ OFF_THE_CLI_PATH = {
                  "(bin/inkcmp-judge --route scan, through judge)",
     "reference": "a compiled reference (Gemini's LaTeX) judged against a scan beside MathPix: its own command "
                  "bin/inkcmp-reference, through judge's scan route (coordinator, 2026-12-23)",
+    "linecontent": "the one reader of a line's content (reading.md section 7, 2026-12-23), for the tools "
+                   "formulafind and measure.py; the CLI reads a raster, not a lines.json",
     "formulaink": "a formula's readings against its image by ink, T-0179: "
                   "its own command bin/inkcmp-formula over pdfdrill's batch PDFs",
     "rects": "one residual per equation rectangle, T-0158 "

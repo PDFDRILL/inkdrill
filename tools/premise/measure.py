@@ -47,6 +47,7 @@ from __future__ import annotations
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.abspath(_os.path.join(_os.path.dirname(__file__), "..", "..")))
 from inkdrill import private  # the owner's private documents, dropped by folder name
+from inkdrill.linecontent import line_content  # reading.md section 7: never text_display
 import argparse
 import json
 import math
@@ -3914,8 +3915,7 @@ def _par_reader_lines(doc):
                         "h": reg.get("height", 0), "type": ln.get("type"),
                         "w": reg.get("width", 0),
                         "pw": pg.get("page_width") or 1,
-                        "n": _par_norm(ln.get("text_display")
-                                       or ln.get("text") or "")})
+                        "n": _par_norm(line_content(ln))})
     return out
 
 
