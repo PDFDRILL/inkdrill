@@ -7323,14 +7323,15 @@ def judge(a_pdf: str, pno: int, lines_json: str, wd: str, *a, **k) -> collection
 
 def _judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route: str = "render",
            compiler=None, setter: bool = True, peers: list | None = None,
-           rules_inside: bool = False, extra_pre: str = "") -> collections.Counter:
-    """one page. compiler(texts, sizes, preamble, wd) -> (snippet pdf, failed, dropped, first page) sets the
+           rules_inside: bool = False, extra_pre: str = "", snippet: str | None = None) -> collections.Counter:
+    """one page. snippet: (scan route) the reading's lines already set, one page per line (inkdrill/reference.py: a
+    compiled reference's own ink), instead of compiling them. compiler(texts, sizes, preamble, wd) -> (snippet pdf, failed, dropped, first page) sets the
     reading's lines; by default one pdflatex run of this page's lines alone (`judge_batch` sets many pages' lines
     in one run and hands each page its part). extra_pre: preamble lines after the judge's own (rects.py's author
     packages)"""
     if route == "scan":                              # a page without a glyph layer (inkdrill/scanjudge.py)
         from . import scanjudge
-        return collections.Counter(scanjudge.judge_scan(a_pdf, pno, lines_json, wd, out=out))
+        return collections.Counter(scanjudge.judge_scan(a_pdf, pno, lines_json, wd, out=out, snippet=snippet))
     if _MEMO is None:
         _STEXT.clear()
     with open(lines_json, encoding="utf-8") as fh:

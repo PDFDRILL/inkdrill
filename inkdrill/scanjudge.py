@@ -573,17 +573,19 @@ def verbatim_tex(text: str) -> str:
     return "{\\ttfamily\\fontencoding{T1}\\selectfont " + "".join(out) + "}"
 
 
-def judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout) -> dict:
+def judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, snippet: str | None = None) -> dict:
     """`_judge_scan`, leaving no image in `wd` (SCAN_IMAGES), whether it returns or raises"""
     try:
-        return _judge_scan(a_pdf, pno, lines_json, wd, out)
+        return _judge_scan(a_pdf, pno, lines_json, wd, out, snippet)
     finally:
         for pat in SCAN_IMAGES:
             for p in glob.glob(os.path.join(glob.escape(wd), pat)):
                 os.remove(p)
 
 
-def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout) -> dict:
+def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, snippet: str | None = None) -> dict:
+    """snippet: the lines already set, page i + 1 for line i (a compiled reference's own ink, inkdrill/reference.py):
+    nothing is compiled, and every line counts as set"""
     from . import judge as J                         # the reading's lines and their setting are the glyph route's
     os.makedirs(wd, exist_ok=True)
     with open(lines_json, encoding="utf-8") as fh:
@@ -610,7 +612,11 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout) 
     text_like = [j for j in text_like if j not in picture]
     texts = [bars(unface(J.line_tex(ln))) for ln in lv]
     failed, pages, bo, unset, snip = {}, [], 0, set(), ""
-    if texts:
+    if texts and snippet:
+        snip = snippet
+        if os.path.exists(snip):
+            pages = render(snip, os.path.join(wd, "scan-snip"), dpi=SNIP_DPI)
+    elif texts:
         snip, got = J.compile_group([(texts, [10.0] * len(texts))], "", wd)
         failed, dropped, bo = got[0]
         unset = {i for i, t in enumerate(texts) if any(ch in t for ch in dropped)}

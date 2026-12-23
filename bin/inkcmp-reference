@@ -1,0 +1,9 @@
+#!/usr/bin/env python3
+"""inkcmp-reference <scan.pdf> <reference.pdf> [--mathpix lines.json] [--pdfreader lines.json] [--work DIR]: see inkdrill/reference.py"""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+from inkdrill.reference import main  # noqa: E402
+
+sys.exit(main())
