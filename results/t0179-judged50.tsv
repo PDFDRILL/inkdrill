@@ -1,0 +1,51 @@
+n	batch	page	img_name	verdict	why
+1	batch-0002	328	EP24784821NWA1_imgb0008.tif	both	ref: last theta_s lost its s (5/24 theta,); p2t: theta_f read theta_s
+2	batch-0001	144	EP21882526NWB1_imgb0003.tif	p2t	p2t adds ]
+3	batch-0002	123	EP23160280NWB1_imgb0002.tif	neither	x as times: ref \times, image letter x
+4	batch-0001	68	EP25177814NWA2_imgb0003.tif	neither	hat/widehat
+5	batch-0001	357	EP20186275NWB1_imgb0016.tif	neither	cdot/bullet
+6	batch-0002	457	EP21716877NWB1_imgb0010.tif	p2t	1/2 read V2
+7	batch-0001	378	EP22185763NWB1_imgb0012.tif	ref	image varrho, ref g; p2t right
+8	batch-0001	330	EP24160556NWA1_imgb0007.tif	p2t	r read J
+9	batch-0001	97	EP25166452NWA2_imgb0001.tif	neither	bracket sizes
+10	batch-0002	281	EP24200382NWA1_imgb0005.tif	neither	spacing
+11	batch-0002	207	EP24196431NWA1_imgb0052.tif	neither	<< and \ll
+12	batch-0002	422	EP23810778NWA1_imgb0013.tif	neither	ceil/bracket ambiguous in image
+13	batch-0002	292	EP25196931NWA1_imgb0005.tif	p2t	malerial
+14	batch-0002	203	EP24195902NWA1_imgb0014.tif	both	ref: x^* set as x * (minor); p2t: Signat7erms, h_x
+15	batch-0002	451	EP21193711NWB1_imgb0006.tif	neither	font
+16	batch-0002	191	EP24825715NWA1_imgb0011.tif	neither	font
+17	batch-0002	372	EP21175670NWB1_imgb0001.tif	p2t	rho read p, adds dots
+18	batch-0002	226	EP19926299NWB1_imgb0002.tif	p2t	adds ..._(2)
+19	batch-0001	176	EP25186459NWA2_imgb0020.tif	p2t	primes lost
+20	batch-0001	338	EP23807716NWA1_imgb0001.tif	p2t	garbage
+21	batch-0002	466	EP21168449NWB1_imgb0023.tif	ref	ref lacks '=' after rho-hat; p2t right
+22	batch-0001	4	EP21855606NWB1_imgb0008.tif	ref	V_N for V_M (row 4); p2t right
+23	batch-0001	219	EP22164926NWB1_imgb0011.tif	p2t	label (1 up-arrow)
+24	batch-0001	107	EP24163833NWA1_imgb0010.tif	p2t	fft read epsilon
+25	batch-0002	485	EP18769416NWB1_imgb0009.tif	neither	size
+26	batch-0002	306	EP21808026NWB1_imgb0005.tif	neither	hat/widehat
+27	batch-0002	196	EP18179037NWB1_imgb0006.tif	p2t	Arfangsgewicht
+28	batch-0002	431	EP22763000NWB1_imgb0001.tif	p2t	truncated
+29	batch-0001	248	EP21193660NWB1_imgb0002.tif	p2t	underline Delta for _
+30	batch-0001	366	EP24153210NWB1_imgb0051.tif	p2t	= read -
+31	batch-0002	177	EP24795528NWA1_imgb0012.tif	p2t	subscripts garbled
+32	batch-0002	490	EP23190660NWA1_imgb0003.tif	p2t	omega read varpi
+33	batch-0001	406	EP25202558NWA2_imgb0007.tif	neither	layout of the brace block only
+34	batch-0001	286	EP23891587NWA1_imgb0007.tif	p2t	garbled
+35	batch-0001	83	EP22701930NWB1_imgb0011.tif	p2t	garbled
+36	batch-0002	377	EP23183110NWB1_imgb0073.tif	p2t	s-hat read S-hat
+37	batch-0002	419	EP18727910NWB1_imgb0020.tif	p2t	% read y_0
+38	batch-0002	118	EP23845624NWA1_imgb0011.tif	p2t	a read alpha
+39	batch-0002	53	EP25745488NWA1_imgb0010.tif	p2t	% read y_0
+40	batch-0002	106	EP24774076NWA1_imgb0003.tif	neither	font
+41	batch-0002	163	EP21863036NWB1_imgb0006.tif	neither	* and star
+42	batch-0001	36	EP25172468NWA1_imgb0001.tif	neither	font
+43	batch-0001	214	EP21210710NWB1_imgb0001.tif	p2t	^ placement
+44	batch-0001	425	EP24194088NWB1_imgb0012.tif	p2t	extra 0
+45	batch-0002	353	EP20875565NWB1_imgb0002.tif	p2t	/ lost
+46	batch-0001	351	EP24164816NWA1_imgb0008.tif	p2t	a_0 read alpha_0
+47	batch-0001	216	EP24182511NWB1_imgb0020.tif	neither	spacing
+48	batch-0001	190	EP24196200NWA1_imgb0002.tif	p2t	tau read r
+49	batch-0001	76	EP17850681NWB1_imgb0008.tif	p2t	label read 7 p o g
+50	batch-0002	438	EP25171802NWA1_imgb0001.tif	neither	bold v vs nu: ambiguous in the image
