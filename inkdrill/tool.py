@@ -27,6 +27,8 @@ G5  a hit gives the stdout, stderr and exit code the run gave; only an exit 0 is
     not at all (written beside, then renamed)
 G6  off unless ON is set (judge() sets it), and never for an input under SCRATCH (the judge's own work folder, whose
     PDFs are made once): any other caller runs as before
+G7  DIR stays near LIMIT bytes: a hit marks its entry used (mtime), and when a scan finds more than LIMIT the entries
+    used longest ago go first, down to 90% of it. An entry removed under a reader is a miss, never a wrong answer
 """
 
 from __future__ import annotations
@@ -86,6 +88,10 @@ DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
 #: an entry's layout, in its key: zlib (level 1) of two 12-digit lengths, stdout, stderr. A page's grey render is
 #: mostly white: 2.0 GB of renders for the 334 gate columns kept raw at a747ce6, 17.7x less so (40 sampled)
 FORMAT = "zlib1"
+#: DIR's bound in bytes (coordinator, 2026-12-23: a simple bound, oldest out). The 334 gate columns fill 147 MB
+LIMIT = 1 << 30
+#: a write scans DIR's size on a process's first and then every EVERY-th write
+EVERY = 64
 #: cached() answers from DIR only while ON (judge() sets it)
 ON = False
 #: folders whose files are never cached (judge(): its wd, and an outer judge()'s while it reads a peer)
@@ -95,6 +101,7 @@ FONTCONFIG = ("/var/cache/fontconfig", os.path.expanduser("~/.cache/fontconfig")
 
 _VERSION = {}
 _DIGEST = {}
+_WRITES = [0]
 
 
 def _stat(path: str):
@@ -154,6 +161,10 @@ def cached(args: list, inputs: tuple, **kw) -> subprocess.CompletedProcess:
         n, m = int(raw[:12]), int(raw[12:24])
         out, err = raw[24:24 + n], raw[24 + n:24 + n + m]
         if len(raw) == 24 + n + m:                    # a cut entry is no answer (G5)
+            try:
+                os.utime(path)                           # used now: the last to go (G7)
+            except OSError:
+                pass
             return subprocess.CompletedProcess(args, 0, out.decode() if text else out, err.decode() if text else err)
     except (OSError, ValueError, zlib.error):
         pass
@@ -167,6 +178,40 @@ def cached(args: list, inputs: tuple, **kw) -> subprocess.CompletedProcess:
             with open(part, "wb") as fh:
                 fh.write(zlib.compress(b"%012d%012d" % (len(out), len(err)) + out + err, 1))
             os.replace(part, path)
+            if _WRITES[0] % EVERY == 0:
+                trim()
+            _WRITES[0] += 1
         except OSError:
             pass
     return r
+
+
+def trim(limit: int | None = None) -> int:
+    """remove DIR's entries used longest ago while it holds more than `limit` (LIMIT) bytes, down to 90% of it;
+    returns the bytes removed (G7)"""
+    limit = LIMIT if limit is None else limit
+    ents = []
+    try:
+        with os.scandir(DIR) as it:
+            for e in it:
+                try:
+                    st = e.stat()
+                except OSError:
+                    continue
+                if ".part" not in e.name:
+                    ents.append((st.st_mtime_ns, st.st_size, e.path))
+    except OSError:
+        return 0
+    total = sum(x[1] for x in ents)
+    if total <= limit:
+        return 0
+    gone = 0
+    for _, size, path in sorted(ents):
+        if total - gone <= limit * 0.9:
+            break
+        try:
+            os.remove(path)
+            gone += size
+        except OSError:
+            pass
+    return gone

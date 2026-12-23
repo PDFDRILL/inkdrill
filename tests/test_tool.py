@@ -293,6 +293,29 @@ class ToolCached(unittest.TestCase):
         self.assertEqual(seen, [os.path.abspath(wd)])
         self.assertFalse(os.path.exists(tool.DIR) and os.listdir(tool.DIR), "the page's lines.pdf was kept")
 
+    def test_the_cache_is_bounded_oldest_used_out(self):
+        a, b, c = self.render(20), self.render(30), self.render(40)
+        ents = sorted(os.listdir(tool.DIR), key=lambda f: os.path.getmtime(os.path.join(tool.DIR, f)))
+        for i, f in enumerate(ents):                       # written 20, 30, 40 dpi, one second apart
+            os.utime(os.path.join(tool.DIR, f), ns=(i * 10**9, i * 10**9))
+        self.assertEqual(self.render(20), a)               # a hit: the 20 dpi entry is used now
+        self.assertEqual(len(self.calls), 3)
+        size = {f: os.path.getsize(os.path.join(tool.DIR, f)) for f in ents}
+        limit = int((size[ents[0]] + size[ents[2]]) / 0.9) + 1
+        self.assertGreater(tool.trim(limit), 0)
+        self.assertEqual(sorted(os.listdir(tool.DIR)), sorted([ents[0], ents[2]]), "30 dpi, used longest ago, went")
+        self.assertEqual(self.render(20), a)
+        self.assertEqual(self.render(40), c)
+        self.assertEqual(len(self.calls), 3)
+        self.assertEqual(self.render(30), b)               # gone: run again, same answer
+        self.assertEqual(len(self.calls), 4)
+        self.assertEqual(tool.trim(10**12), 0, "under the bound nothing goes")
+
+    def test_a_write_trims(self):
+        with mock.patch.object(tool, "LIMIT", 1), mock.patch.object(tool, "_WRITES", [0]):
+            self.render(20)
+            self.assertEqual(os.listdir(tool.DIR), [], "the first write of a process scans the bound")
+
     def test_a_cut_entry_is_run_again(self):
         a = self.render(20)
         (f,) = os.listdir(tool.DIR)
