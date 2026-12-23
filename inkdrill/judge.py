@@ -644,6 +644,25 @@ def line_family(fonts, fam: str, letters=None) -> str | None:
     return top if top is not None and top != NFSS.get(fam) else None
 
 
+
+def own_line_family(fonts, letters, own_fams: dict, lf: str | None) -> tuple:
+    """(the NFSS family a line is set in, the page's own family it is in or None) on a page with its own text
+    programs (`own_fams`: page font name -> family, `ownfont.preamble`). Most of the line's text glyphs (fonts: their
+    PDF font names) by count decide: in one of the page's own faces, that face's family (None for the page's main one,
+    \\rmdefault); else `lf`, `line_family`'s answer. Where the page's main family is its own, `line_family`'s "the
+    page's family" is no longer the default: a line of the page's TeX family names it (outside lib:908b2d15d647 p28: a
+    CMR8 caption under a figure in CIDFont+F1, the page's largest group, was set in the figure's program, 50 face
+    findings). Only the family is taken from the page, never a character or a size"""
+    if not own_fams:
+        return lf, None
+    of = collections.Counter(own_fams.get(f.split("+")[-1]) for f in fonts
+                             if not re.search(MATHFONT + r"|Symbol|Dingbat", f.split("+")[-1])).most_common(1)
+    if of and of[0][0] is not None:
+        return (None if of[0][0] == ownfont.FAMILY else of[0][0]), of[0][0]
+    if lf is None and ownfont.FAMILY in own_fams.values():
+        lf = line_family(fonts, "", letters)
+    return lf, None
+
 #: Computer Modern's text designs by the PDF font's name: CMR12 is cmr at its 12 pt design, CMSS17 cmss at 17.28
 CM_DESIGN = re.compile(r"^CM(R|SS|TT|BX|TI|SL|SSBX|SSI|SSDC|BXTI)(5|6|7|8|9|10|12|17)$")
 #: their T1 twins (EC, the judge's T1): CMR -> ecrm, CMSSBX -> ecsx
@@ -7492,14 +7511,10 @@ def _judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route
             t = page_geometry(t, cs, sz, ln["region"]["width"] * k / S)
         if TEXTWIDTH.search(t) and page_tw > 0:
             t = "{\\inkwidth{%.3fpt}%s}" % (page_tw * 72.27 / 72, t)
-        if own_fams:                                 # a line in one of the page's own faces: that face's family
-            of = collections.Counter(own_fams.get(f.split("+")[-1]) for f in fs
-                                     if not re.search(MATHFONT + r"|Symbol|Dingbat", f.split("+")[-1])).most_common(1)
-            if of and of[0][0] is not None:
-                lf = None if of[0][0] == ownfont.FAMILY else of[0][0]
-                # a character the face cannot draw, TeX would drop: it is set in the page's TeX face (`ownfont.lacks`)
-                miss = ownfont.lacks(pre, of[0][0], t)
-                t = ownfont.stand_in(t, miss) if miss else t
+        lf, of = own_line_family(fs, fl, own_fams, lf)
+        if of is not None:                           # a character the face cannot draw, TeX would drop: it is set
+            miss = ownfont.lacks(pre, of, t)         # in the page's TeX face (`ownfont.lacks`)
+            t = ownfont.stand_in(t, miss) if miss else t
         t = t if ln.get("type") in ("math", "equation", "code") else unligature(t, fp)
         ob = own_bold(cs, own_fams) if own_fams and "\\textbf" in t else None
         if ob:                                       # its \\textbf in the page's own bold (`own_bold`)

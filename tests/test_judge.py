@@ -6,6 +6,7 @@ MathPix-shaped lines.json: one region per printed line (pdftotext -bbox-layout, 
 holding the source text of that line. Needs pdflatex, mutool, pdftoppm, pdfinfo and pdftotext; skips when
 any of them is missing.
 """
+import inspect
 import collections
 import contextlib
 import copy
@@ -10159,6 +10160,25 @@ class OwnFontFamilies(unittest.TestCase):
             self.assertTrue(ownfont.is_sans(name), name)
         for name in ("TimesLTStd", "MinionPro", "TimesNewRoman", "TeXGyrePagellaX", ""):
             self.assertFalse(ownfont.is_sans(name), name)
+
+    def test_a_line_takes_its_majority_family_by_glyph_count_and_only_the_family(self):
+        """outside lib:908b2d15d647 p28: the page's largest group is a figure's CIDFont+F1 (its own program, inkown,
+        \\rmdefault), and the CMR8 caption under it was set in that program (50 face findings). A line's box holding
+        glyphs of two families is set in the one with more glyphs; nothing but the family comes from the page"""
+        own = {"F1": "inkown", "O104b34-Regular": "inkown"}
+        caption = ["CMR8"] * 50 + ["F1"] * 3           # a caption's box over three figure glyphs
+        label = ["F1"] * 30 + ["CMR8"] * 2
+        self.assertEqual(judge.own_line_family(caption, None, own, None), ("cmr", None), "the caption: CM, named")
+        self.assertEqual(judge.own_line_family(label, None, own, None), (None, "inkown"), "the label: the page's own")
+        # a page whose own programs are a further family only (\\rmdefault untouched): the page's family stays the
+        # default, as before
+        self.assertEqual(judge.own_line_family(caption, None, {"FormataOTF-Reg": "inkown2"}, None), (None, None))
+        self.assertEqual(judge.own_line_family(caption, None, {}, "ptm"), ("ptm", None), "no own programs: as given")
+        self.assertEqual(judge.own_line_family(["CMR8"] * 3 + ["F1"] * 2, None, own, "ptm"), ("ptm", None),
+                         "line_family's own answer stands")
+        # the family alone: the text set is the reading's, whatever the page's glyphs in the box say
+        sig = inspect.signature(judge.own_line_family)
+        self.assertEqual(list(sig.parameters), ["fonts", "letters", "own_fams", "lf"], "no text, no size")
 
     def test_the_traces_glyph_ids_name_their_characters(self):
         t = ('<page number="1"><span font="EAAAAF+ArialUnicodeMS"><g unicode="(" glyph="5" x="0"/>'
