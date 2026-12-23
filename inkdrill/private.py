@@ -50,10 +50,11 @@ def _read(path: str, mtime: int, size: int) -> frozenset:
 
 
 def doc_id(name: str) -> str:
-    """the document id drillgroup shares (board_draw.doc_id): the folder name if it is short, plain and has a digit,
-    else lib: and the first 12 hex digits of sha256 of the folder NAME"""
-    if len(name) <= 20 and re.fullmatch(r"[A-Za-z0-9._-]+", name) and re.search(r"\d", name):
-        return name
+    """lib: and the first 12 hex digits of sha256 of the folder NAME, for EVERY name (coordinator, 2026-12-23).
+
+    board_draw.doc_id gives a short, plain name with a digit as itself, and an id made that way put a folder name in
+    clear text into a commit (d084739). An id from here never names the folder; a caller matching ids someone else
+    made (board files, eqlists rows) compares the bare name as well."""
     return "lib:" + hashlib.sha256(name.encode("utf-8", "surrogateescape")).hexdigest()[:12]
 
 

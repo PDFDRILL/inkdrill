@@ -40,9 +40,10 @@ _ROOT = os.environ.get("INKDRILL_CORPUS")
 
 
 def _doc(doc_id: str) -> str | None:
-    """the library folder whose id is doc_id, found by name (private folders are dropped unopened)"""
+    """the library folder whose id is doc_id, found by name (private folders are dropped unopened); eqlists' rows give a
+    short arXiv folder as its bare name, which private.doc_id no longer returns"""
     for n in private.library_names(_ROOT):
-        if private.doc_id(n) == doc_id:
+        if doc_id in (n, private.doc_id(n)):
             return os.path.join(_ROOT, n)
     return None
 

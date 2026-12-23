@@ -37,9 +37,11 @@ class WithList(unittest.TestCase):
 
 
 class PrivateIds(WithList):
-    def test_doc_id_is_of_the_name_as_board_draw_makes_it(self):
-        self.assertEqual(private.doc_id("2004.05631v1"), "2004.05631v1")
-        self.assertEqual(private.doc_id("arxiv.2002.06055"), "arxiv.2002.06055")
+    def test_doc_id_always_hashes_even_a_short_name(self):
+        """coordinator, 2026-12-23: board_draw's short-name pass-through put a folder name into a commit"""
+        for n in ("2004.05631v1", "arxiv.2002.06055", "letter2"):
+            self.assertEqual(private.doc_id(n), "lib:" + hashlib.sha256(n.encode()).hexdigest()[:12], n)
+            self.assertNotIn(n, private.doc_id(n))
         long = "Infineon-motorcontrol_handbook-v01"
         self.assertEqual(private.doc_id(long), "lib:" + hashlib.sha256(long.encode()).hexdigest()[:12],
                          "over 20 characters: the hash of the NAME")
@@ -57,7 +59,7 @@ class PrivateIds(WithList):
             self.assertFalse(private.is_private(n), n)
             self.assertFalse(private.holds_private(n), n)
 
-    def test_an_id_matches_a_short_name_with_a_digit_too(self):      # doc_id gives such a name as itself
+    def test_an_id_matches_a_short_name_with_a_digit_too(self):
         self.write("lib:" + hashlib.sha256(b"letter2").hexdigest()[:12])
         self.assertTrue(private.is_private("letter2"))
 
