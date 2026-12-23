@@ -1,0 +1,26 @@
+__pycache__/
+*.py[cod]
+
+# CodeGraph index — machine-local
+.codegraph/
+
+# SDD scratch
+.superpowers/
+
+# local session-resume helper -- runs with --dangerously-skip-permissions,
+# must never be published in a public repo
+resume.sh
+
+# chat transcripts, exported locally
+inkdrillchat.txt
+
+# corpus run outputs: the harness is the reproducible artifact, the
+# run file is data (git add -f a specific run when it records a decision)
+results/
+
+# C build output (make, D-6)
+/build/
+/models/
+
+# local work folder: run files, the local document list
+/work/

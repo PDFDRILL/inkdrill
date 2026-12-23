@@ -1,0 +1,297 @@
+495 - does the separation survive more fonts, and how stable are holes
+========================================================================
+
+TWO ANSWERS, and the second is the one that reaches beyond this task.
+
+  \mathcal = 1 SURVIVES 8 of 9 font-glyph pairs and fails on the
+  ninth: txfonts G reads 3/2/2 junctions, not 1. The check the task
+  wanted therefore EXISTS but is not universal, and the exception is
+  a different design rather than an optical variant.
+
+  HOLE COUNT CHANGES WITH SIZE ON 12% OF GLYPHS -- 7 of 57 across 16
+  fonts. That is a caveat on holes as a channel, and holes carry 218,
+  91 and 336.
+
+--------------------------------------------------------------------
+0. TWO OF THE FIVE FAMILIES CANNOT BE MEASURED BY THIS CHAIN
+
+`type1.py` reads Type 1 font programs. STIX and XITS ship ONLY as
+OpenType, and TeX Gyre's MATH faces are OTF too -- only its text
+faces exist as .pfb. There is no CFF reader in this package, so those
+are outside what it can render rather than absent from the run.
+
+    Computer Modern   cmr10 cmmi10 cmsy10           Type 1  measured
+    Latin Modern      lmr10 lmmi10 lmsy10           Type 1  measured
+    TeX Gyre          qplr qplri (TEXT only)        Type 1  measured
+    STIX                                            OTF     NOT READABLE
+    XITS              fonts/opentype/public/xits    OTF     NOT READABLE
+
+Substituted, to widen the set where a second face exists at all:
+txsy (txfonts) as a third \mathcal, rsfs7 as a second \mathscr,
+eufb10 as bold fraktur, msbm7 and bbold10 as second and third \mathbb.
+txsy and bbold10 matter most -- they are independent designs, not
+optical sizes of the same drawing.
+
+16 fonts, 4 glyphs, 3 sizes, 57 renderable of 64.
+
+--------------------------------------------------------------------
+1. \mathcal ACROSS THREE INDEPENDENT SOURCES
+
+    font       L            G            J
+    CM         1/0 1/0 1/0  1/0 1/0 1/0  1/0 1/0 1/0
+    LM         1/0 1/0 1/0  1/0 1/0 1/0  1/0 1/0 1/0
+    txfonts    1/0 1/0 1/0  3/1 2/0 2/0  1/0 1/0 1/0
+
+EIGHT OF NINE HOLD AT EXACTLY 1/0. CM and LM agree on every letter at
+every size -- but LM's cmsy is a redrawing of CM's, so those two are
+not independent evidence. txfonts IS independent, and it agrees on L
+and J and DISAGREES ON G, reading 2-3 junctions and, at 40 px, a
+hole.
+
+So the flat-1 result is a property of the Computer Modern lineage
+plus two of three letters elsewhere, not of \mathcal as a notion.
+
+--------------------------------------------------------------------
+2. \mathscr, AND WHY THE CHECK STILL WORKS
+
+    font       L            G            J
+    rsfs10     4/2 4/2 4/2  3/1 3/1 3/1  5/1 5/2 8/4
+    rsfs7      4/2 4/2 4/2  7/3 3/1 5/2  5/4 5/2 7/3
+
+Every \mathscr reading is 3 or more junctions. Every \mathcal
+reading except txfonts G is exactly 1. The gap between the
+populations is 1 against 3-8 with ONE exception at 2-3.
+
+THE CHECK THE TASK DESCRIBED -- MathPix emits \mathcal, the crop
+reads 3+ junctions, therefore a \mathscr/\mathcal confusion -- SURVIVES
+on this evidence, with one qualification: a crop reading 2 or 3
+junctions could be txfonts \mathcal G rather than \mathscr. At 4 or
+more there is no \mathcal reading in this set that reaches it.
+
+That is a cut at 4, not at 3, and it is derived from the exception
+rather than from the gap.
+
+--------------------------------------------------------------------
+3. THE HOLE INSTABILITY, WHICH IS THE WIDER FINDING
+
+    glyphs measured                        57
+    HOLE count changes between 40/80/160    7   (12%)
+    junction count changes                 16   (28%)
+
+    holes [0, 1]        italic/CM J
+    holes [0, 1]        mathcal/txfonts G
+    holes [1, 2, 4]     mathscr/rsfs10 J
+    holes [1, 2, 3]     mathscr/rsfs7 G
+    holes [2, 3, 4]     mathscr/rsfs7 J
+    holes [4, 5]        mathbb/msbm10 G
+    holes [4, 5]        mathbb/msbm7 G
+
+ONE IN EIGHT GLYPHS CHANGES ITS HOLE COUNT WITH RESOLUTION. Not a
+rounding difference -- rsfs10 J goes 1 -> 2 -> 4 across a 4x size
+range, and italic CM J goes 0 -> 1 as its hook closes against the
+stem.
+
+WHY THIS MATTERS BEYOND 495. Holes are treated in this project as
+topological and therefore reliable:
+
+  218 separated a slashed zero from an O by hole count and called the
+      difference "an identity, not a tuned cut", because the classes
+      differ by an INTEGER.
+  91  selects the table region by hole count.
+  336 and every ink comparison read holes per component.
+
+218's claim survives -- a ring and a slashed ring differ by
+construction, and neither is near a closure threshold. But the
+general form, "hole count is stable because it is topological", does
+not. The topology is stable; the RASTERISATION of a near-touching
+stroke is not, and at 40 px a hook that closes at 160 px has not
+closed yet.
+
+The affected glyphs are the ones with near-tangent strokes -- script
+capitals, an italic J's hook, a double-struck G's inner counters. A
+figure quoted from a 40 px crop and compared against a 160 px render
+can differ in holes for that reason alone, and out/309's normaliser
+lesson applies: the instrument was fine and the unit was wrong.
+
+I am NOT proposing a fix. This is a caveat to attach to hole counts,
+and the measurement to take next is the one that would size it on
+real pages rather than on rendered glyphs.
+
+--------------------------------------------------------------------
+4. WHAT ELSE THE WIDER SET CHANGED
+
+TeX Gyre upright G reads 0, 1, 2 junctions at 40, 80, 160 -- a glyph
+whose junction count moves by TWO across the range. 491 measured 4 of
+20 glyphs moving; over 57 it is 16, or 28%. The instability is worse
+than the first sample suggested, and it is worse for junctions than
+for holes.
+
+eufb10 against eufm10 AGREES on every letter, so bold fraktur is the
+same family by this feature -- one of the two second-weight checks
+491 said was needed, and it passes.
+
+bbold10 does NOT agree with msbm10: 1/1 against 6/2 on L. Both are
+\mathbb. That family does not survive the addition of an independent
+design, and a rule keyed on \mathbb junction counts would be reading
+which package the author loaded.
+
+--------------------------------------------------------------------
+5. POPULATION
+
+16 Type 1 fonts from the TeX tree, 4 glyph names, 3 sizes, 57
+renderable combinations of 64. Seven absent: cmsy/lmsy/txsy/rsfs/msbm
+carry no lowercase g. Rendered by inkdrill's own type1 -> charstring
+-> scan chain, so no ghostscript and no PDF.
+
+STIX and XITS are unmeasured for the reason in section 0, and their
+absence is a gap in the answer rather than a null result.
+
+--------------------------------------------------------------------
+6. ADDENDUM -- XITS, after the gap in section 5 was closed by hand
+
+Section 0 recorded STIX and XITS as unmeasurable: they ship as
+OpenType, type1.py reads Type 1 programs, and this package has no CFF
+reader. A hand FontForge conversion of XITS-Regular to .pfb was then
+supplied, and inkdrill reads it: 2,517 charstrings, 1,000 units/em,
+all four test glyphs present.
+
+WHAT IT CAN AND CANNOT TEST. The conversion carries the TEXT face.
+There are 2,068 uniXXXX names and ZERO plane-1 math alphanumerics
+(U+1D4xx), so there is no script alphabet in it -- it cannot test the
+\mathcal-vs-\mathscr separation of sections 1 and 2, which is what the
+OTF gap was blocking. It tests the hole-stability half, as a
+seventeenth font and an independent design that is not a redrawing of
+Computer Modern.
+
+    upright  XITS  L   J [1, 2, 2]   H [0, 0, 0]
+    upright  XITS  G   J [1, 2, 2]   H [0, 0, 0]
+    upright  XITS  J   J [1, 1, 1]   H [0, 0, 0]
+    upright  XITS  g   J [3, 3, 3]   H [2, 2, 2]
+
+REVISED TOTALS, 17 fonts, 61 renderable of 68:
+
+    glyphs measured                        61   (was 57)
+    HOLE count changes between 40/80/160    7   (11%, was 12%)
+    junction count changes                 18   (30%, was 28%)
+
+XITS adds four glyphs, moves the hole count on NONE of them, and moves
+the junction count on two. It therefore strengthens both halves of
+section 3 in the same direction: holes are the more stable channel,
+junctions the less, and neither is stable. The L and G movement is the
+serif -- at 40 px it merges into the stem and reads as one site, at 80
+it resolves as a branch. The same mechanism as the hole instability,
+which is a near-tangent stroke closing or not closing at a given
+sampling density.
+
+The section 5 caveat is now narrower, not gone: STIX is still
+unmeasured, and XITS's SCRIPT alphabet -- the part that would test
+sections 1 and 2 -- is still outside what this chain can read.
+
+--------------------------------------------------------------------
+7. SECOND ADDENDUM -- XITSMath-Bold closes the gap section 6 left open
+
+Section 6 could not test sections 1 and 2 because the converted
+XITS-Regular is the TEXT face and carries no script alphabet. Three
+further conversions were then supplied, and one is the math face:
+
+    XITS-Regular.pfb       2,517 glyphs    11 plane-1
+    XITS-Bold.pfb          1,468 glyphs     3 plane-1
+    XITS-BoldItalic.pfb      885 glyphs     0 plane-1
+    XITSMath-Bold.pfb      2,154 glyphs   638 plane-1   <-- the math face
+
+638 mathematical alphanumerics, U+1D400 on, all read by type1.py. It
+carries the BOLD variant of every alphabet and no regular one, which is
+the caveat on all of the below: stroke weight is a confound against the
+10 pt regular faces of sections 1 to 4 and cannot be removed without
+the regular math face.
+
+    block                 L        G        J        g
+    bold-italic          2/0      2/0      1/0      3/2
+    BOLD-SCRIPT          4/2      3/1    5/3,2,3  4-7/2,3,3
+    bold-fraktur         1/0      2/0      0/0      1/1
+    bold-doublestruck    1/1      4/2      1/1      5/3
+
+THE SEPARATION SURVIVES AN INDEPENDENT, NON-TeX DESIGN.
+
+    glyph   rsfs10 J     XITSMath J     CM \mathcal J
+      L         4             4               1
+      G         3             3               1
+      J         5           5,5,5           1
+                          (rsfs 5,5,8)
+
+Junctions IDENTICAL to rsfs10 on L and G, and equal at two of three
+sizes on J. Nothing like CM's \mathcal, which is 1 on all three. XITS
+is a Times/STIX-derived design with no lineage to rsfs, so this is the
+independent confirmation section 1 could not give -- there CM and LM
+were one drawing and txfonts was the only independent test, and
+txfonts failed.
+
+AND IT REFRAMES WHAT IS BEING SEPARATED. Unicode has ONE script block;
+\mathcal and \mathscr are two FONTS for the same codepoints, not two
+codepoint ranges. So the channel does not separate two TeX commands --
+it separates a PLAIN script from a CHANCERY one as drawings. CM's cmsy
+calligraphic is a single-stroke form and reads 1; rsfs and XITS are
+looped chancery forms and read 3 or more. txfonts's \mathcal G at
+3/2/2 is then not an anomaly but the prediction: it is drawn more
+ornately than CM's, so it reads as the ornate class. The cut at 4 from
+section 2 stands, and it is a cut on ORNAMENT rather than on a command
+name. That is a better statement of it, because a document does not
+tell the reader which command produced a glyph.
+
+A CORRECTION TO SECTION 4. That section read bbold10's disagreement
+with msbm10 as "\mathbb does not survive an independent design", which
+casts bbold10 as the exception. A third design says the direction was
+wrong:
+
+    glyph   msbm10    bbold10    XITSMath bold-doublestruck
+      L      6/2        1/1                 1/1
+      G      8/4        2/1                 4/2
+      J      4/2        1/1                 1/1
+
+bbold10 and XITS agree EXACTLY on L and J. msbm10 is the outlier, and
+the drawing says why: AMS blackboard bold doubles every stroke, where
+bbold10 and XITS use an open double-struck form. Section 4's
+conclusion stands -- three designs do not agree, so a rule keyed on
+\mathbb junctions reads which package was loaded -- but the odd one
+out is msbm10, not bbold10.
+
+Bold fraktur gains a third design agreeing on 2 of 3: XITS reads 1/0
+and 0/0 on L and J as eufm10 and eufb10 both do, and differs on G
+(2/0 against 3-4/1).
+
+REVISED TOTALS, 20 font-block entries, 77 renderable of 84:
+
+    glyphs measured                        77   (was 61, was 57)
+    HOLE count changes between 40/80/160   10   (13%, was 11%, 12%)
+    junction count changes                 20   (26%, was 30%, 28%)
+
+Three of the four XITSMath SCRIPT glyphs move their hole count -- L
+[2,3], J [2,3], g [2,3] -- and none of its italic, fraktur or
+double-struck glyphs do. The ornate script is the least stable class
+in every font that has one, which is the same finding rsfs already
+gave and not a new one.
+
+Re-run: `INKDRILL_TYPE1=/usr/share/texmf-dist/fonts/type1 python3
+tools/famjunctions2.py out.json`, with the four XITS files under
+~/XITS. STIX remains unmeasured.
+
+--------------------------------------------------------------------
+8. SECTION 7 IS SUPERSEDED BY 497
+
+Section 7 concluded that the channel separates a plain script from a
+chancery one AS DRAWINGS rather than separating two TeX commands,
+reasoning that Unicode has a single script block so \mathcal and
+\mathscr are two fonts for the same codepoints.
+
+The premise holds and the inference does not. XITSMath-Regular, which
+section 7 did not have, carries the `.cal` OpenType alternates that
+\mathcal selects, kept by the conversion as suffixed charstrings.
+They read 1 junction on L, G and J at every size -- exactly cmsy. So
+the drawing distinction and the command distinction COINCIDE, and the
+flat 1 is a property of \mathcal rather than of Computer Modern.
+
+Section 7 reasoned from an absence: the Bold face carries one script
+block, therefore the distinction cannot be a command distinction. The
+absence was a property of the face that had been converted, not of the
+family. See out/497.txt for the measurement.
+
