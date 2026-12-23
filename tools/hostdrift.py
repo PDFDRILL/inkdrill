@@ -12,7 +12,7 @@ whose host differs is REFUSED by pdfdrill, not drawn wrong (out/673).
 
 Since 2026-12-23 (reading.md section 7) formulafind's scan reads
 `inkdrill.linecontent.line_content` -- `text`, and `text_display` only on
-the four kinds of line MathPix leaves `text` empty on -- and pdfdrill's
+the kinds of line MathPix leaves `text` empty on -- and pdfdrill's
 reads its own `line_content`. A host this reports as moved, on a line
 whose `text` and `text_display` differ, is that rule not yet reached on
 one side.

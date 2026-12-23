@@ -306,7 +306,7 @@ def first_occurrence_lines(library, bibkey):
 
     Since 2026-12-23 (reading.md section 7, coordinator) the scan reads
     `linecontent.line_content`: `text`, and `text_display` only on the
-    four kinds of line MathPix leaves `text` empty on. A reader that
+    kinds of line MathPix leaves `text` empty on. A reader that
     writes `text_display` on every line no longer moves a host.
 
     A mark measured on any other line cannot be drawn on pdfdrill's

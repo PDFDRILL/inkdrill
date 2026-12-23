@@ -8,10 +8,11 @@ that writes it on every line (pdfreader will) would silently change what
 a `text_display or text` parser sees.
 
 One named exception: MathPix writes `text: ""` and the content only in
-`text_display` on four kinds of line. For those alone the content comes
+`text_display` on a few kinds of line. For those alone the content comes
 from `text_display`, here and nowhere else:
 
-  * `table_spanning_cell`, `form_field` -- the words, stripped;
+  * `table_spanning_cell`, `table_split_cell`, `form_field` -- the
+    words, stripped;
   * `qed_symbol` -- the mark, `\\(\\square\\)`;
   * `diagram`, `chart` -- an image URL, which is not text: `""`.
 
@@ -24,7 +25,7 @@ from __future__ import annotations
 
 #: The types MathPix writes with `text: ""` and the content in
 #: `text_display` (reading.md section 7), and the parse of each.
-_WORDS = frozenset({"table_spanning_cell", "form_field", "qed_symbol"})
+_WORDS = frozenset({"table_spanning_cell", "table_split_cell", "form_field", "qed_symbol"})
 _IMAGE = frozenset({"diagram", "chart"})
 FROM_DISPLAY = _WORDS | _IMAGE
 

@@ -1,5 +1,5 @@
 """`linecontent.line_content`, reading.md section 7 (coordinator,
-2026-12-23): parsers read `text`, and `text_display` only on the four
+2026-12-23): parsers read `text`, and `text_display` only on the
 kinds of line MathPix leaves `text` empty on. Both sides of each rule
 are asserted, and every parse branch fires once."""
 import importlib.util
@@ -23,7 +23,7 @@ class LC_1_TextNeverDisplay(unittest.TestCase):
         self.assertEqual(line_content({"type": "text"}), "")
 
     def test_G2_the_words_of_a_spanning_cell_or_a_form_field(self):
-        for t in ("table_spanning_cell", "form_field"):
+        for t in ("table_spanning_cell", "table_split_cell", "form_field"):
             self.assertEqual(line_content({"type": t, "text": "", "text_display": "\n Total \n"}), "Total", t)
 
     def test_G2_a_qed_symbol(self):
@@ -39,8 +39,9 @@ class LC_1_TextNeverDisplay(unittest.TestCase):
         for t in sorted(FROM_DISPLAY):
             self.assertEqual(line_content({"type": t, "text": "a", "text_display": "b"}), "a", t)
 
-    def test_the_four_kinds_are_the_contracts(self):
-        self.assertEqual(FROM_DISPLAY, {"table_spanning_cell", "qed_symbol", "form_field", "diagram", "chart"})
+    def test_the_kinds_are_the_contracts(self):
+        self.assertEqual(FROM_DISPLAY, {"table_spanning_cell", "table_split_cell", "qed_symbol",
+                                        "form_field", "diagram", "chart"})
 
 
 def _measure():
