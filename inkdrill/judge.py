@@ -1943,6 +1943,16 @@ def pk_map() -> str:
 TYPE3_NAMELESS = re.compile(r"Type3 \(\d+ \d+ R\)|F\d+")
 
 
+def nameless(name: str, t3: set | None = None) -> bool:
+    """a nameless Type 3 font, whose stext size is its Tf size times its FontMatrix and so not the drawn size:
+    mutool's "Type3 (106 0 R)" always; an F<n> only where the page's font of that bare name is Type 3 (`t3`, its
+    `type3_names`; None: every F<n>, as before). A CID TrueType "CIDFont+F1" reads "F1" in stext too, and its sizes
+    are the drawn ones (outside lib:908b2d15d647 p28; held-out lib:aab23258d998 p4: 256 size findings at 1.32-1.48)"""
+    if not TYPE3_NAMELESS.fullmatch(name):
+        return False
+    return t3 is None or name.startswith("Type3 (") or name in t3
+
+
 #: a Times page whose maths is mathptmx's: its letters Times italic, its digits Times, Computer Modern only for symbols
 MATHPTMX = r"\usepackage{mathptmx}"
 #: \mathcal as CMSY draws it, where the preamble takes mathptmx (whose \mathcal is RSFS, rsfs10) and the page draws its
@@ -4394,12 +4404,12 @@ TEXTWIDTH = re.compile(r"\\textwidth(?![A-Za-z])")
 SCALED_BOX = re.compile(r"\\(?:resizebox|scalebox)\*?\s*\{")
 
 
-def letter_size(ac: list, default: float) -> float:
+def letter_size(ac: list, default: float, t3: set | None = None) -> float:
     """the page's text size, bp: its letters' commonest size, `default` with none. Not every glyph's: a page of
     scaled boxes prints most of its glyphs at their scale (outside arxiv.1910.05241 p26: seven \\resizebox matrices
     of digits, 3035 glyphs at 5.54 bp, its 252 letters at 10.91; a line set at 5.54 was scaled once more, to 3.1)"""
     got = collections.Counter(round(c[8], 4) for c in ac if c[8] > 0 and c[0].isalpha()
-                              and not TYPE3_NAMELESS.fullmatch(c[7]))
+                              and not nameless(c[7], t3))
     return got.most_common(1)[0][0] if got else default
 
 
@@ -4872,18 +4882,18 @@ PAZO_BIG_CHARS = frozenset("\u2211\u220f\u2210")
 #: Symbol's text \sum stands at its line's size and is one glyph: it need not vote either
 
 
-def size_voters(ac: list, pazo: bool = False) -> tuple:
+def size_voters(ac: list, pazo: bool = False, t3: set | None = None) -> tuple:
     """which page glyphs vote on their line's size (`vote_size`), and the page's size for a line none of whose glyphs
     votes: its commonest size among named fonts (10.0 with none). A nameless Type 3 font's size is the Tf size times
     its FontMatrix (dvips's bitmaps through Ghostscript 9.22: 0.12 for 10.95 pt CM, the glyph procedures 100 units to
     the em); the PDF defines no em for it, so it does not vote (T-0158 J2, arxiv.0910.1368 p12: its lines were set
-    at 0.12 pt, and 545 of 590 bitmap glyphs flagged)"""
-    voters = [not re.search(SIZEVOTE_SKIP, c[7]) and not TYPE3_NAMELESS.fullmatch(c[7])
+    at 0.12 pt, and 545 of 590 bitmap glyphs flagged). `t3`: the page's Type 3 names (`nameless`)"""
+    voters = [not re.search(SIZEVOTE_SKIP, c[7]) and not nameless(c[7], t3)
               and not (MSBM_FACE.search(c[7]) and not html.unescape(c[0]).isalpha())
               and not (re.search(SYMBOL_UPRIGHT, c[7].split("+")[-1]) and html.unescape(c[0]) in PAZO_BIG_CHARS)
               and not (pazo and (re.search(PAZO_SCALED, c[7])
                                  or PAZO_BIG.search(c[7]) and html.unescape(c[0]) in PAZO_BIG_CHARS)) for c in ac]
-    named = collections.Counter(round(c[8], 4) for c in ac if c[8] > 0 and not TYPE3_NAMELESS.fullmatch(c[7]))
+    named = collections.Counter(round(c[8], 4) for c in ac if c[8] > 0 and not nameless(c[7], t3))
     return voters, (named.most_common(1)[0][0] if named else 10.0)
 
 
@@ -7449,7 +7459,8 @@ def _judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route
     cgrid = collections.defaultdict(list)          # glyphs by the cell of their centre, in page order
     for ci, c in enumerate(ac):
         cgrid[(int((c[3] + c[5]) / 2 * S // 256), int((c[4] + c[6]) / 2 * S // 256))].append(ci)
-    nomath, page_size_pt = size_voters(ac, MATHPAZO in (pre or ""))
+    t3_page = type3_names(a_pdf, pno)               # an F<n> votes unless it is Type 3 (`nameless`)
+    nomath, page_size_pt = size_voters(ac, MATHPAZO in (pre or ""), t3_page)
     mo = maths_over_text(ac) if ms else None
     for ln in lv:
         b = box(ln)
@@ -7467,7 +7478,7 @@ def _judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route
     boxed = [li for li, ln in enumerate(lv) if SCALED_BOX.search(line_tex(ln))]
     if boxed:                                        # a line the reading scales itself (\\resizebox, \\scalebox) is
         for li in boxed:                             # set at the page's text size (`letter_size`): the size its
-            sizes[li] = letter_size(ac, page_size_pt)   # glyphs print at is the box's, which scaled it once more
+            sizes[li] = letter_size(ac, page_size_pt, t3_page)   # glyphs print at is the box's, which scaled it once more
     set_by = "pdflatex"
     own_group = {v: ownfont.group(k) for k, v in own_fams.items()}    # inkown2 -> FormataOTF
     texts, ops, plain, scaled = [], set(), {}, set()

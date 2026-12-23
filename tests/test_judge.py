@@ -5226,8 +5226,8 @@ class JudgeNamelessType3(unittest.TestCase):
 
     def test_names(self):
         self.assertTrue(judge.TYPE3_NAMELESS.fullmatch("Type3 (106 0 R)"))
-        # pdfTeX's own name for a PK bitmap font it embeds (held-out lib:6f8e6028000c p2's text in F28, F31, F32;
-        # in the sets no font of another kind is named so)
+        # pdfTeX's own name for a PK bitmap font it embeds (held-out lib:6f8e6028000c p2's text in F28, F31, F32).
+        # A CID TrueType "CIDFont+F1" reads F1 in stext too: `nameless` tells them apart by the page's font types
         self.assertTrue(judge.TYPE3_NAMELESS.fullmatch("F32"))
         for n in ("F32-Bold", "DejaVuSerif", "Type3", "CMR10"):
             self.assertFalse(judge.TYPE3_NAMELESS.fullmatch(n), n)
@@ -5240,6 +5240,23 @@ class JudgeNamelessType3(unittest.TestCase):
         self.assertEqual(voters, [False] * 5 + [True, True, True, False])
         self.assertEqual(page, 10.9091)
         self.assertEqual(judge.size_voters([g("Type3 (1 0 R)", 0.12)]), ([False], 10.0))
+
+    def test_a_cid_truetype_F_n_votes_its_own_size(self):
+        """mutool's stext drops the prefix of "CIDFont+F1", a CID TrueType font, so it reads "F1" like pdfTeX's PK
+        bitmaps; its sizes are the drawn ones (outside lib:908b2d15d647 p28: figure text at 4.85, 5.38 and 5.85 bp,
+        stext = trace trm x CTM, beside CMR8 at 7.97). Not voting, its lines were set at the page's 7.97: ratios 1.64,
+        1.48, 1.36 and 695 of 715 glyphs flagged. Where the page's F1 IS Type 3, it still does not vote"""
+        g = lambda f, z: ("a", 0, 0, 0, 0, 1, 1, f, z)
+        ac = [g("F1", 4.85)] * 6 + [g("F1", 5.38)] * 2 + [g("CMR8", 7.97)] * 3
+        voters, page = judge.size_voters(ac, t3=set())
+        self.assertEqual(voters, [True] * 11)
+        self.assertEqual(judge.vote_size([c[8] for c, v in zip(ac[:8], voters) if v], False, page), 4.85)
+        voters, page = judge.size_voters(ac, t3={"F1"})                # pdfTeX's PK bitmap font F1: Type 3
+        self.assertEqual((voters, page), ([False] * 8 + [True] * 3, 7.97))
+        self.assertEqual(judge.size_voters(ac)[0], [False] * 8 + [True] * 3)       # no list: as before
+        self.assertEqual(judge.size_voters([g("Type3 (1 0 R)", 0.12)], t3=set()), ([False], 10.0))   # always nameless
+        self.assertEqual(judge.letter_size(ac, 9.0, t3=set()), 4.85)
+        self.assertEqual(judge.letter_size(ac, 9.0, t3={"F1"}), 7.97)
 
     def test_a_line_with_no_size_takes_the_page_size(self):
         self.assertEqual(judge.vote_size([], False, 10.9091), 10.9091)
