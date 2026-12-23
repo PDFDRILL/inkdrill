@@ -68,6 +68,13 @@ class T9_8_RealFonts(unittest.TestCase):
             except FontNotType1 as exc:
                 cls.failed.append((p, exc))
 
+    def test_the_clear_text_name_is_the_parsed_name(self):
+        # ownfont.same_tex_font reads font_name first and parses only where it agrees (105b602 -> next)
+        # parse(raw).name, as same_tex_font read it: load() names a font after its file
+        from inkdrill.type1 import font_name, parse
+        bad = [p.name for p, f in self.parsed if font_name(p.read_bytes()) != parse(p.read_bytes()).name]
+        self.assertEqual(bad, [])
+
     def test_every_pfb_in_the_tree_parses(self):
         self.assertEqual(
             [(p.name, str(e)) for p, e in self.failed], [],

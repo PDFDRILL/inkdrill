@@ -344,6 +344,17 @@ def _binary_entries(priv: bytes, start: int, pattern, key):
         i = m.end() + n
 
 
+def font_name(raw: bytes) -> str:
+    """the FontName of a Type 1 program's clear-text header, read without decrypting it; the same checks as parse()
+    before eexec raise the same errors, so parse(raw).name is this name wherever parse succeeds"""
+    if not raw:
+        raise FontNotType1("empty file")
+    clear, _ = _split_pfb(raw) or _split_raw(raw)
+    if b"%!" not in clear[:4] and b"%!" not in clear[:64]:
+        raise FontNotType1("no PostScript header before eexec")
+    return _fontname(clear)
+
+
 def parse(raw: bytes, *, name: str = "") -> Type1Font:
     """Parse a Type 1 font program from PFB or PFA/raw bytes (G2, G6)."""
     if not raw:

@@ -475,12 +475,18 @@ def same_tex_font(name: str) -> str | None:
     path = setter.tex_type1(name)
     if not path:
         return None
+    base = name.split("+")[-1]
     try:
         with open(path, "rb") as fh:
-            fn = type1.parse(fh.read()).name
+            raw = fh.read()
+        # the name alone first: a whole parse decrypts every charstring, and most copies are another font (board
+        # batch of 63 jobs at 105b602: 139 parses here, 7.6 s profiled). Where the name agrees, the whole parse
+        # still decides, so a broken copy is refused as before
+        if type1.font_name(raw) not in (base, re.sub(r"\d+$", "", base)):
+            return None
+        fn = type1.parse(raw).name
     except (OSError, ValueError, type1.FontNotType1):
         return None
-    base = name.split("+")[-1]
     return path if fn in (base, re.sub(r"\d+$", "", base)) else None
 
 

@@ -11838,3 +11838,37 @@ class JudgeFlatRegion(unittest.TestCase):
             j1 = {j1[k]: int(j1[k + 1]) for k in range(0, len(j1), 2)}
             self.assertEqual(j1["a_unpaired"], j1["a_glyphs"], "its page glyphs stay unpaired, as before")
             self.assertGreater(j1["a_glyphs"], 30)
+
+
+class SameTexFont(unittest.TestCase):
+    """ownfont.same_tex_font reads a copy's FontName before parsing it whole: another font costs no decryption, and a
+    copy whose name agrees is still parsed, so a broken one is refused as before"""
+
+    def setUp(self):
+        from tests.test_type1 import as_pfb, build
+        self.d = tempfile.mkdtemp(prefix="test-same-tex-font-", dir=os.environ.get("TMPDIR"))
+        self.addCleanup(shutil.rmtree, self.d)
+        self.good = os.path.join(self.d, "good.pfb")
+        with open(self.good, "wb") as fh:
+            fh.write(as_pfb(*build()))
+        self.broken = os.path.join(self.d, "broken.pfb")
+        with open(self.broken, "wb") as fh:
+            fh.write(as_pfb(*build(charstrings_section=False)))
+
+    def ask(self, name, path):
+        from inkdrill import type1
+        calls = []
+        real = type1.parse
+        with mock.patch.object(setter, "tex_type1", return_value=path), \
+                mock.patch.object(type1, "parse", side_effect=lambda *a, **k: calls.append(1) or real(*a, **k)):
+            return ownfont.same_tex_font(name), len(calls)
+
+    def test_another_font_is_not_parsed(self):
+        self.assertEqual(self.ask("ABCDEF+OtherFont", self.good), (None, 0))
+
+    def test_the_same_font_is_parsed_and_found(self):
+        self.assertEqual(self.ask("ABCDEF+TestFont", self.good), (self.good, 1))
+        self.assertEqual(self.ask("TestFont2", self.good), (self.good, 1), "a trailing number off the page name")
+
+    def test_a_broken_copy_of_the_same_name_is_refused(self):
+        self.assertEqual(self.ask("TestFont", self.broken), (None, 1))

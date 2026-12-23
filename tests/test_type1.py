@@ -11,7 +11,7 @@ this parser against one font forever; the corpus module
 import unittest
 
 from inkdrill.type1 import (CHARSTRING_R, EEXEC_R, FontNotType1,
-                            STANDARD_ENCODING, decrypt, encrypt, parse)
+                            STANDARD_ENCODING, decrypt, encrypt, font_name, parse)
 
 # hsbw with two arguments: `0 500 hsbw` in Type 1 number encoding, where
 # a value v in -107..107 is the single byte v+139.
@@ -331,3 +331,27 @@ class T9_7_Oracle(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class T9_9_FontName(unittest.TestCase):
+    """font_name reads the clear-text FontName without decrypting: the name parse() gives wherever parse succeeds,
+    and parse's own errors before eexec"""
+
+    def test_the_name_parse_gives(self):
+        for wrap in (as_pfb, as_pfa):
+            raw = wrap(*build())
+            self.assertEqual(font_name(raw), parse(raw).name)
+            self.assertEqual(font_name(raw), "TestFont")
+
+    def test_a_program_parse_refuses_after_eexec_still_has_its_name(self):
+        raw = as_pfb(*build(charstrings_section=False))     # broken past eexec: the caller must still parse
+        with self.assertRaises(FontNotType1):
+            parse(raw)
+        self.assertEqual(font_name(raw), "TestFont")
+
+    def test_the_errors_before_eexec_are_parses(self):
+        for raw in (b"", as_pfa(*build(header=b"no header here\n" + b" " * 80))):
+            with self.assertRaises(FontNotType1):
+                parse(raw)
+            with self.assertRaises(FontNotType1):
+                font_name(raw)
