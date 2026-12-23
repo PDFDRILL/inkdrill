@@ -11872,3 +11872,33 @@ class SameTexFont(unittest.TestCase):
 
     def test_a_broken_copy_of_the_same_name_is_refused(self):
         self.assertEqual(self.ask("TestFont", self.broken), (None, 1))
+
+
+class ReadFace(unittest.TestCase):
+    """`F L<i> <A char> <B font> <B size / A size>` after each flagged pair (read_face, 2026-12-23): a script read as a
+    base letter is the size ratio of the two scripts' levels; an unflagged pair has no F line"""
+
+    def test_the_line(self):
+        self.assertEqual(judge.read_face(3, "n", "ABCDEF+CMMI10", 7.0, 10.0), "F L3 n ABCDEF+CMMI10 1.429")
+        self.assertEqual(judge.read_face(0, "n", "", 0.0, 10.0), "F L0 n - -")
+
+    @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+    def test_a_script_read_as_a_base_letter(self):
+        for route in ("glyph", "render"):
+            with self.subTest(route=route):
+                self.script(route)
+
+    def script(self, route):
+        with tempfile.TemporaryDirectory(prefix="test-judge-readface-", dir=os.environ.get("TMPDIR")) as d:
+            res, out = _accent_case(d, "s", "We have $a^{n}$ there.", "We have \\(a n\\) there.", route=route,
+                                    typ="math")
+        rows = [ln.split() for ln in out]
+        flagged = [(r[1], r[2]) for r in rows if r[0] == "G" and r[8] == "1"]
+        faces = [r for r in rows if r[0] == "F"]
+        self.assertIn(("L0", "n"), flagged, out)
+        self.assertEqual([(r[1], r[2]) for r in faces], flagged, "one F line per flagged pair, none for the others")
+        n = next(r for r in faces if r[2] == "n")
+        self.assertIn("CMMI10", n[3])
+        self.assertAlmostEqual(float(n[4]), 10 / 7, delta=0.02)
+        g = [k for k, r in enumerate(rows) if r[0] == "G" and r[2] == "n"][0]
+        self.assertEqual(rows[g + 1 + sum(1 for r in rows[g + 1:g + 3] if r[0] in ("H", "E"))][0], "F", "after its G, H and E")

@@ -34,6 +34,8 @@ After a G line whose finding is excused (`excused`, 2026-12-06): `E L<i> <char> 
 is right by text there and not by ink. The G line and JUDGE1's glyph and style counts stay as they were, so "formulas
 exact" (ink) is unchanged; a formula line is "right by text" where each of its findings is a G line with an E line and
 it has no U, R or N line. JUDGE1 counts them as delimiter and maths_text (subsets of glyph and style).
+After a flagged pair's G, H and E lines (`read_face`, 2026-12-23): `F L<i> <A char> <B font> <B size / A size>`,
+the reading's face and size, so a same-letter finding reads as a size or a face. In no count.
 `X L<i> A <char> <x0 y0 x1 y1>`: a page glyph the caller's `exclude` boxes took out of the line, in no count but
 JUDGE1's `excluded`; `X L<i> B <\\tag{..}>`: the reading's own tag, left out because it says what those glyphs say.
 Then `U L<i> A|B <char> <x0 y0 x1 y1>` for unpaired glyphs. The box is the glyph's quad box in the R lines' frame (the
@@ -6573,6 +6575,16 @@ LEGACY_ITALIC = re.compile(r"^LinLibertineI\d*$")
 LEGACY_SIZE = 0.1
 
 
+def read_face(i: int, t: str, fb: str, za, zb) -> str:
+    """`F L<i> <A char> <B font> <B size / A size>` after a flagged pair's G line and its H and E lines (2026-12-23,
+    coordinator): the reading's own face and size, which the G line does not carry, so a same letter and style whose ink
+    differs reads as a size (a script level, ratio far from 1) or a face (ratio near 1, another font). A line of its own,
+    not fields on G: eqlists and the board read G's kind as its last field. The ratio is of the two stext font sizes,
+    `-` where either side has none"""
+    ratio = f"{zb / za:.3f}" if za and zb else "-"
+    return f"F L{i} {t} {fb or '-'} {ratio}"
+
+
 def legacy_italic(t: str, tb: str, sa: str, sb: str, fa: str, za: float, zb: float) -> bool:
     """a pair whose ink cannot say whether the reading is right: one letter on both sides, faces that differ only by
     the maths mark, the page's in LEGACY_ITALIC, both at one size (within LEGACY_SIZE: a script read as a base letter
@@ -7884,6 +7896,8 @@ def _judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route
                 if why:                                  # E: right by text, not by ink (board: "right by text")
                     res[why] += 1
                     print(f"E L{i} {t} {why}", file=out)
+                if flag or abs(pl) > PLACE or abs(hpl) > HPLACE:
+                    print(read_face(i, t, fb, pairs[k][0][8], pairs[k][1][8]), file=out)
             if is_formula(ln) and pairs:
                 aw, ah, ab, _ = page400.get()
                 kept_b, known = [], ([], [], [], [])
@@ -7948,6 +7962,8 @@ def _judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route
             if why:
                 res[why] += 1
                 print(f"E L{i} {t} {why}", file=out)
+            if flag or abs(pl) > PLACE or abs(hpl) > HPLACE:
+                print(read_face(i, t, fb, pairs[k][0][8], pairs[k][1][8]), file=out)
         if is_formula(ln) and pairs:
             rule_ink(i, b, ca, cb, pairs, (aw, ah, ab, cx0, cy0), (pw, ph, pb), res, out, boxes=boxes,
                      glyphs=glyph_owners,
