@@ -26,7 +26,8 @@ The positive control (a born page against itself, outside lib:0002b8363d48 pp 1-
 0.0949, 0.1095 against MathPix's 0.0990, 0.1051, 0.1137. Nearly all of it is holes on the PAGE side: the route renders
 the page at 300 dpi, where small counters fill, and the snippet at SNIP_DPI (436 of p2's 446 "page 0 / set 1" findings
 have their hole at 600 dpi). That floor is every reading's alike (holes 426 / 427 on p1). The rest, missing + invented
-+ swaps, is 0.0066, 0.0057, 0.0047 of the components: the instrument's noise, and TIE.
++ swaps, is 0.0066, 0.0057, 0.0047 of the components. At DPI 600 the floor goes (p2: 0.0044, holes 1; MathPix
+0.0183) -- the scan route's DPI is a judge question, not this command's.
 
 Per page: the reference's residual, MathPix's (the board's scan route on the same page), the CER of the reference's text
 against MathPix's and against pdfreader's (a dinglehopper-style count: Levenshtein over the printed characters, white
@@ -64,10 +65,16 @@ from . import judge as J, scanjudge as SJ
 #: a page whose reference prints less than this share of what MathPix read there is another page's (a swap, a
 #: page dropped or merged): measured, the same text compiled reads CER 0.003, a foreign page well above 0.5
 SAME_PAGE_CER = 0.5
-#: residuals this close are a tie, and a tie counts: the instrument's own noise. The page judged against itself
-#: (positive control, outside born page lib:0002b8363d48 pp 1-3) has missing + invented + swaps of 0.0066, 0.0057,
-#: 0.0047 of its components, and came out 0.0007 above MathPix on p1 on that noise alone (holes equal, 426 / 427)
-TIE = 0.01
+#: residuals this close are a tie, and a tie counts: the instrument's own noise, measured as the 95th percentile of
+#: |reference - MathPix| where the reference is MathPix's own text compiled and REFLOWED (as Gemini's will be), on 20
+#: outside scan pages of 11 documents, judged at DPI 300 (coordinator 2026-12-23; set: every unreserved, non-private,
+#: non-heldout5 library scan with a MathPix page of 5+ lines, by lib id, its first such page and the next:
+#: lib:0f7b764c8d26 1 4, lib:23119429cc94 5 6, lib:27a4342aeb1e 2 16, lib:512ef92aeb49 5 6, lib:651638b87560 2 3,
+#: lib:92a6ffefe874 2 3, lib:9fda3a82f9d1 2 3, lib:b24048edce12 2 3, lib:bc9e5bd67b4f 1 3, lib:d8e9c89eed6a 1,
+#: lib:ebb6df9a6ae2 12; lib:ddb472e5680a is the same pages as lib:bc9e5bd67b4f and left out, lib:ebb6df9a6ae2 p11
+#: has no ink to count). p50 0.0036, p90 0.0325, p95 0.0483, max 0.0567; with line breaks kept p95 0.0250 (18
+#: pages). It was 0.01 from one born document, where the page against itself came out 0.0007 above MathPix
+TIE = 0.0483
 
 COMPOSE_JS = r"""// spec: {"src", "page" (0-based), "pages": [{"w", "h", "runs": [{"box": [x0,y0,x1,y1] (user space, y up),
 // "at": [x, y]}]}]}: each run a form XObject of the source page, clipped to its box

@@ -124,6 +124,8 @@ class Verdict(unittest.TestCase):
 
     def test_a_tie_counts(self):
         self.assertEqual(self.verdict("abcdef", "abcdef", 0.1007, 0.0990), "counts")
+        # the measured 95th percentile of MathPix's own text, reflowed, against MathPix (20 outside scan pages)
+        self.assertEqual(self.verdict("abcdef", "abcdef", 0.2000 + 0.0483, 0.2000), "counts")
 
     def test_above_by_more_than_a_tie(self):
         self.assertEqual(self.verdict("abcdef", "abcdef", 0.0990 + R.TIE + 0.001, 0.0990), "unchecked above-mathpix")
