@@ -5349,6 +5349,18 @@ class TexErrors(dict):
             self.log.append(e)
 
 
+#: TeX's error for a definition whose brace never closes (\\def\\endbox{\\egroup in a line of TeX source): it reads every
+#: later line into the definition and stops at the file's end with no PDF and no line named (open page
+#: lib:98f45db50a83 p396, scan route: the whole page NO_INK)
+RUNAWAY = "! File ended while scanning"
+
+
+def open_braces(src: str) -> int:
+    """a line's { less its } as TeX groups them: \\{ \\} and the escaped backslash \\\\ are none"""
+    t = re.sub(r"\\[\\{}]", "", src)
+    return t.count("{") - t.count("}")
+
+
 def compile_group(jobs: list, pre: str, wd: str, passes: int = 12) -> tuple[str, list]:
     """Several pages' lines, all set in one preamble, in one pdflatex run per pass (`inkcmp-judge --batch`: pdflatex's
     start-up is most of its time). Each job keeps its own rules: its own dropped characters (a character is dropped
@@ -5362,7 +5374,7 @@ def compile_group(jobs: list, pre: str, wd: str, passes: int = 12) -> tuple[str,
     setas = [(dict(), set()) for _ in jobs]          # what each job's lines are set with: a job stopped by its pass
     tfms, more = set(), True                          # the TFMs of the fonts' first page (HOLD), from the last run
     while any(live) or more:                          # limit keeps its last set lines (as a run of its own would)
-        body, starts, owner_of = [HOLD_FIRST], [], []
+        body, starts, owner_of, srcs = [HOLD_FIRST], [], [], {}
         pre_run = pre
         n = 5 + pre_run.count("\n") + 1 + 1               # fix-cm, documentclass, usepackage, pre, begin{document},
         #                                                   HOLD_FIRST
@@ -5375,6 +5387,7 @@ def compile_group(jobs: list, pre: str, wd: str, passes: int = 12) -> tuple[str,
                 line = "\\begin{pline}%s\\fontsize{%.4f}{%.4f}\\selectfont %s\\end{pline}" % (INKOFF, pt, latex_skip(pt), src)
                 starts.append(n)
                 owner_of.append((j, i))
+                srcs[j, i] = src
                 n += line.count("\n") + 1
                 body.append(line)
         ownfont.place(pre_run, wd)                   # the page's own faces' TFMs beside lines.tex
@@ -5474,6 +5487,11 @@ def compile_group(jobs: list, pre: str, wd: str, passes: int = 12) -> tuple[str,
                         new[j].setdefault(i, AFTERLINE.sub("after its line", INPUTLINE.sub("on its input line", msg)))
                 msg, uni = None, None
         unbooked()
+        if any(ln.startswith(RUNAWAY) for ln in log) and not any(new):
+            for (j, i), src in srcs.items():          # a definition left open reads to the file's end: its line,
+                if live[j] and i not in failed[j] and open_braces(src) > 0:   # which TeX does not name (`RUNAWAY`)
+                    failed[j].note("L%d ! File ended while scanning: an open brace of its own" % i)
+                    new[j][i] = "File ended while scanning: an open brace of its own"
         got_t = {m[1] for m in FONTLOG.finditer("\n".join(log))}
         more, tfms = False, got_t                    # the fonts' page is this run's own (HOLD)
         for j in range(len(jobs)):

@@ -2544,6 +2544,22 @@ class ScanVerbatimListing(unittest.TestCase):
         self.assertLess(int(re.search(r" missing (\d+)", summary)[1]), 0.2 * int(re.search(r" comps (\d+)", summary)[1]))
         self.assertLess(self.residual(out), self.residual(wrong), "and judged: a wrong listing costs more")
 
+    def test_a_definition_left_open_costs_its_line_not_the_page(self):
+        # open page lib:98f45db50a83 p396: a text line of TeX source, \\def\\endbox{..., read every later line into
+        # the definition, pdflatex stopped at the file's end with no PDF and named no line: the page was NO_INK
+        self.assertEqual(judge.open_braces("\\def\\endbox{\\egroup"), 1)
+        self.assertEqual(judge.open_braces("a \\{ b \\\\ {c} \\char123{}"), 0)
+        keep = self.LINE
+        self.LINE = "\\texttt{\\char92 def\\char92 endbox\\char123\\char92 egroup}"
+        try:
+            with tempfile.TemporaryDirectory(prefix="test-judge-scan-runaway-") as d:
+                _, out = self.run_scan(d, "open", "\\def\\endbox{\\egroup")
+        finally:
+            self.LINE = keep
+        self.assertIn("V L0 VERBATIM", out)
+        self.assertIn("STATUS OK", out)
+        self.assertNotIn("NOT_SET", out)
+
     def test_the_specials_are_set_by_code(self):
         self.assertEqual(scanjudge.verbatim_tex("a\\b{c}% --"),
                          "{\\ttfamily\\fontencoding{T1}\\selectfont a\\char92{}b\\char123{}c\\char125{}\\char37{}\\ "
