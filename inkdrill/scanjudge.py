@@ -591,6 +591,17 @@ def verbatim_tex(text: str) -> str:
     return "{\\ttfamily\\fontencoding{T1}\\selectfont " + "".join(out) + "}"
 
 
+def line_text(ln: dict) -> str:
+    """a reading's line as the scan judge sets it: a code line that is its characters (`judge.code_markup`) as written,
+    in typewriter (`verbatim_tex`; coordinator 2026-12-24: pdfreader's correct reading of a printed
+    "\\cmidrule(r){1-1}..." was set as LaTeX and drew table rules, +0.041); any other line as the glyph route sets it,
+    without faces (`unface`) and with its text bars (`bars`)"""
+    from . import judge as J
+    if ln.get("type") == "code" and not J.code_markup(ln.get("text", "")):
+        return verbatim_tex(ln.get("text", ""))
+    return bars(unface(J.line_tex(ln)))
+
+
 def judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, snippet: str | None = None) -> dict:
     """`_judge_scan`, leaving no image in `wd` (SCAN_IMAGES), whether it returns or raises"""
     try:
@@ -628,7 +639,7 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
     text_like = [j for j, c in enumerate(A) if c[3] - c[1] <= 2.5 * big and c[2] - c[0] <= 5 * big]
     picture = pictures(pnmio.read_pnm(page_pgm, dpi=DPI), A, text_like, big)
     text_like = [j for j in text_like if j not in picture]
-    texts = [bars(unface(J.line_tex(ln))) for ln in lv]
+    texts = [line_text(ln) for ln in lv]
     failed, pages, bo, unset, snip = {}, [], 0, set(), ""
     if texts and snippet:
         snip = snippet

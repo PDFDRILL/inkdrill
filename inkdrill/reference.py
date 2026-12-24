@@ -140,7 +140,7 @@ def reading_stream(lines_json: str, pno: int, wd: str) -> tuple[list, list]:
     if pg is None:
         return [], []
     lv = J.leaves(pg)
-    texts = [SJ.bars(SJ.unface(J.line_tex(ln))) for ln in lv]
+    texts = [SJ.line_text(ln) for ln in lv]
     if not texts:
         return [], lv
     os.makedirs(wd, exist_ok=True)

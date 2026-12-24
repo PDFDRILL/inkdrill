@@ -3951,18 +3951,34 @@ def display_style(s: str) -> str:
 CODE_SPECIAL = set("\\{}$&#^_%~")
 
 
+#: the commands a code line may carry as its face rather than as its text (open library pages, MathPix: 75 code lines
+#: in 5 documents are face markup only, \\texttt prompts and \\textbf keywords, against 1,708 listing lines in 63;
+#: pdfdrill marks its code-typed table rows with \\texttt)
+CODE_FACE = frozenset(("texttt", "textbf", "textit", "textsf", "textrm", "textup", "emph", "textbackslash", "nocorr"))
+
+
+def code_markup(t: str) -> bool:
+    """whether a code line's text is LaTeX markup over its characters: outside its $...$ it has a command, and every
+    such command is a face (CODE_FACE). Any other line is its characters, as printed (coordinator 2026-12-24: a code
+    line is verbatim text; pdfreader's correct reading of a printed "\\cmidrule(r){1-1}..." was set as LaTeX and drew
+    table rules). A line whose commands are all in $...$ is a listing too: pgfplots' xticklabels = {$-\\frac{1}{2}$,
+    TikZ's ($(0,0)!\\i!...$), 31 such lines on open pages"""
+    out = re.findall(r"\\([A-Za-z]+)", re.sub(r"\$[^$]*\$", "", t))
+    return bool(out) and all(c in CODE_FACE for c in out)
+
+
 def code_tex(t: str) -> str:
     """a code line's characters as pdflatex input (board RE4B-DE p559: C++ names, @TModule@ValidWindow$qp14..., did
-    not compile at their $ in either column). A line typed code says nothing sure about its face or its markup:
-    pdfdrill types table rows code and writes LaTeX in them (\\texttt{idt} 130 RT, $\\langle$: board
-    lib:d68e0271bd4d p334, some of them roman on the page). So only a line WITHOUT a LaTeX command is taken as its
-    characters, TeX's specials by \\char, in the line's own face; a line that is one \\texttt{...} with no command
-    inside is that, inside its own \\texttt (OT1_TT applies); any other line is LaTeX, unchanged."""
+    not compile at their $ in either column). A line typed code is taken as its characters, TeX's specials by \\char,
+    in the line's own face, unless it is markup (`code_markup`): pdfdrill types table rows code and writes LaTeX in
+    them (\\texttt{idt} 130 RT, $\\langle$: board lib:d68e0271bd4d p334, some of them roman on the page). A line that
+    is one \\texttt{...} with no command inside is that, inside its own \\texttt (OT1_TT applies); other markup is
+    LaTeX, unchanged."""
     esc = lambda x: "".join("\\char%d{}" % ord(c) if c in CODE_SPECIAL else c for c in x)
     m = re.fullmatch(r"\\texttt\{([^{}]*)\}", t.strip(), re.S)
     if m and not re.search(r"\\[A-Za-z]", m[1]):
         return "\\texttt{" + esc(re.sub(r"\\([\\{}$&#^_%~])", r"\1", m[1])) + "}"
-    if re.search(r"\\[A-Za-z]", t):
+    if code_markup(t):
         return t
     return esc(t)
 

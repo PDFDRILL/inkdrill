@@ -2450,8 +2450,8 @@ class JudgeScanRoute(unittest.TestCase):
     """--route scan (inkdrill/scanjudge.py): a page judged by its ink alone"""
     LINE = "Wenn also die Koefficienten gegeben sind, so findet man leicht die Wurzeln der Gleichung."
 
-    def run_scan(self, d, name, read):
-        _accent_case(d, name, self.LINE, read)                  # the fixture (its own glyph-route run included)
+    def run_scan(self, d, name, read, typ="text"):
+        _accent_case(d, name, self.LINE, read, typ=typ)                # the fixture (its own glyph-route run included)
         real = (judge.chars, judge.trace)
 
         page = os.path.join(d, name, "page.pdf")
@@ -2548,6 +2548,48 @@ class ScanVerbatimListing(unittest.TestCase):
         self.assertEqual(scanjudge.verbatim_tex("a\\b{c}% --"),
                          "{\\ttfamily\\fontencoding{T1}\\selectfont a\\char92{}b\\char123{}c\\char125{}\\char37{}\\ "
                          "\\char45{}\\char45{}}")
+
+
+class ScanCodeLine(unittest.TestCase):
+    """a line typed code is verbatim text (coordinator 2026-12-24): pdfreader's correct reading of a typewriter line
+    "\\cmidrule(r){1-1}\\cmidrule(lr){2-2}", printed on the page, was set as LaTeX and drew table rules (+0.041)"""
+    READ = "\\cmidrule(r){1-1}\\cmidrule(lr){2-2} % rules"
+    # the fixture's listing compiles as LaTeX into other ink than its printed characters (\\cmidrule, without
+    # booktabs, fails and is set verbatim either way)
+    RULE = "\\LaTeX{} % logo"
+    LINE = "\\texttt{\\char92 LaTeX\\char123\\char125\\ \\char37\\ logo}"
+
+    run_scan, residual = JudgeScanRoute.run_scan, JudgeScanRoute.residual
+
+    def test_which_lines_are_their_characters(self):
+        self.assertFalse(judge.code_markup(self.READ))
+        self.assertFalse(judge.code_markup("hint 209 QUIZ xml:id"))           # no command: its characters
+        for t in ("\\texttt{idt} 130 RT \\texttt{style,}", "\\textbf{m:math} 114 – $\\langle$CMel$\\rangle$+",
+                  "\\textbf{int} \\textbackslash{}n"):                       # pdfdrill's face markup
+            self.assertTrue(judge.code_markup(t), t)
+        self.assertFalse(judge.code_markup("xticklabels = {-1, $-\\frac{1}{2}$, 1},"))   # maths only: a listing
+        self.assertEqual(judge.code_tex("a = {$x$}"), "a = \\char123{}\\char36{}x\\char36{}\\char125{}")
+        self.assertEqual(judge.code_tex("\\cmidrule(r){1-1} 5%"),
+                         "\\char92{}cmidrule(r)\\char123{}1-1\\char125{} 5\\char37{}")
+        self.assertEqual(scanjudge.line_text({"type": "code", "text": self.READ}), scanjudge.verbatim_tex(self.READ))
+        mark = "\\texttt{idt} 130 | RT"
+        self.assertEqual(scanjudge.line_text({"type": "code", "text": mark}),
+                         scanjudge.bars(scanjudge.unface(judge.code_tex(mark))))
+        for typ in ("text", "math"):                                          # every other line as before
+            ln = {"type": typ, "text": self.READ}
+            self.assertEqual(scanjudge.line_text(ln), scanjudge.bars(scanjudge.unface(judge.line_tex(ln))))
+
+    @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+    def test_a_printed_listing_typed_code_is_judged_on_its_characters(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-scan-code-") as d:
+            _, code = self.run_scan(d, "code", self.RULE, typ="code")
+            _, text = self.run_scan(d, "text", self.RULE)
+        self.assertNotIn("VERBATIM", code)                                    # set as written at once
+        self.assertNotIn("NOT_SET", code)
+        summary = re.search(r"^SCAN1 .*$", code, re.M)[0]
+        self.assertLess(int(re.search(r" missing (\d+)", summary)[1]), 0.2 * int(re.search(r" comps (\d+)", summary)[1]))
+        self.assertNotIn("VERBATIM", text)                                    # typed text: LaTeX, a rule
+        self.assertLess(self.residual(code), self.residual(text), "the same characters typed text are set as LaTeX")
 
 
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
@@ -3256,7 +3298,7 @@ class CodeLineUnit(unittest.TestCase):
         self.assertEqual(judge.code_tex("\\texttt{x\\_y$z}"), "\\texttt{x\\char95{}y\\char36{}z}")
         self.assertEqual(judge.line_tex({"type": "code", "text": "a%b"}), "a\\char37{}b")
         # LaTeX in a code-typed line stays LaTeX (board lib:d68e0271bd4d p334's table rows)
-        for t in ("\\texttt{idt} 130 RT \\texttt{style,}", "m:math 114 – $\\langle$CMel$\\rangle$+"):
+        for t in ("\\texttt{idt} 130 RT \\texttt{style,}", "\\textbf{m:math} 114 – $\\langle$CMel$\\rangle$+"):
             self.assertEqual(judge.code_tex(t), t)
         self.assertEqual(judge.code_tex("hint 209 QUIZ xml:id, style, + CMP*"), "hint 209 QUIZ xml:id, style, + CMP*")
         self.assertEqual(judge.line_tex({"type": "text", "text": "a $x$ b"}), "a $x$ b")     # text lines unchanged
