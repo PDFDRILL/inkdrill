@@ -200,6 +200,8 @@ def normalise(mask: InkMask, grid: int = GRID) -> int:
     if w == 0 or h == 0:
         return 0
     data = mask.data
+    if not isinstance(data, (bytes, bytearray)):
+        data = bytes(data)
     v = 0
     bit = 0
     for j in range(grid):
@@ -207,15 +209,14 @@ def normalise(mask: InkMask, grid: int = GRID) -> int:
         y1 = max(y0 + 1, (j + 1) * h // grid)
         for i in range(grid):
             x0 = i * w // grid
-            x1 = max(x0 + 1, (i + 1) * w // grid)
-            hit = False
+            x1 = min(max(x0 + 1, (i + 1) * w // grid), w)
+            # any non-zero byte under the cell, one row at a time and C-speed: a row's zero count short of its
+            # length is ink. Still the same pixel probe with the same early exit per row as the docstring's table
             for y in range(y0, min(y1, h)):
                 row = y * w
-                if any(data[row + x] for x in range(x0, min(x1, w))):
-                    hit = True
+                if x1 > x0 and data.count(0, row + x0, row + x1) < x1 - x0:
+                    v |= 1 << bit
                     break
-            if hit:
-                v |= 1 << bit
             bit += 1
     return v
 

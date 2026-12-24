@@ -361,25 +361,31 @@ def disagreements(A: list, said: dict, mask) -> list:
         rows = [mask.data[y * mask.width + x0: y * mask.width + x1] for y in range(y0, y1)]
         feat[j] = (classify.normalise(InkMask(b"".join(rows), x1 - x0, y1 - y0)), (x1 - x0) / max(y1 - y0, 1))
         band[int(math.log(y1 - y0) / math.log(SHAPE_BAND))].append(j)
-    out = []
+    out, groups = [], {}
     for j in lab:
         b = int(math.log(A[j][3] - A[j][1]) / math.log(SHAPE_BAND))
-        cand = [o for d in (-1, 0, 1) for o in band.get(b + d, ()) if o != j]
-        same = [o for o in cand if said[o] == said[j]]
-        if not same:                                 # a character set once on the page has no class to be nearer to
+        if b not in groups:                          # the candidates of a band: its own and the two beside it, once
+            ids = [o for d in (-1, 0, 1) for o in band.get(b + d, ())]
+            pos = collections.defaultdict(list)
+            for p, o in enumerate(ids):
+                pos[frozenset(said[o])].append(p)
+            groups[b] = (ids, [feat[o][0] for o in ids], [feat[o][1] for o in ids], pos, {o: p for p, o in enumerate(ids)})
+        ids, bits, asp, pos, at = groups[b]
+        sj = said[j]
+        own = [p for p in pos.get(frozenset(sj), ()) if ids[p] != j]
+        if not own:                                  # a character set once on the page has no class to be nearer to
             continue
-        bj, aj, sj = feat[j][0], feat[j][1], said[j]
-        best = mine = None                           # (distance, component): the nearest, and the nearest of its own
-        for o in cand:                               # character, each distance computed once
-            fo = feat[o]
-            d = (_ONES(bj ^ fo[0]) + 20 * abs(aj - fo[1]), o)
-            if best is None or d < best:
-                best = d
-            if said[o] == sj and (mine is None or d < mine):
-                mine = d
-        o = best[1]
-        if said[o] != sj and best[0] < mine[0]:
-            out.append((j, o))
+        bj, aj = feat[j]
+        # every candidate's distance in one pass at C speed; j itself (in its own band) is left out by an infinite
+        # distance. The value is the same expression as before, so ties fall to the lower component id as the
+        # (distance, component) tuples did
+        ds = [n + 20 * abs(aj - a) for n, a in zip(map(_ONES, map(bj.__xor__, bits)), asp)]
+        ds[at[j]] = math.inf
+        least = min(ds)
+        best = (least, min(o for d, o in zip(ds, ids) if d == least))
+        mine = min((ds[p], ids[p]) for p in own)
+        if said[best[1]] != sj and best[0] < mine[0]:
+            out.append((j, best[1]))
     return out, len(lab)
 
 

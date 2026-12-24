@@ -51,6 +51,17 @@ class T13_1_NormalisationIsScaleInvariant(unittest.TestCase):
         rows[10] = "#" * 40
         self.assertGreater(normalise(m(rows)).bit_count(), 0)
 
+    def test_one_ink_pixel_sets_exactly_the_cell_over_it_at_any_byte_value(self):
+        """The cell probe counts a row's zero bytes (C speed); any non-zero byte is ink, as the per-pixel `any` it
+        replaced read it, and only the cell over the pixel is set. Pixel (37, 23) of a 48 x 48 mask lies in cell
+        (9, 5) at grid 12 -> bit 5 * 12 + 9; a byte that is neither 0x00 nor 0xFF reads the same"""
+        for ink in (0xFF, 0x01):
+            with self.subTest(ink=ink):
+                data = bytearray(48 * 48)
+                data[23 * 48 + 37] = ink
+                self.assertEqual(normalise(InkMask(bytes(data), 48, 48)), 1 << (5 * 12 + 9))
+        self.assertEqual(normalise(InkMask(bytes(48 * 48), 48, 48)), 0)
+
 
 class T13_2_DistancesAreMetrics(unittest.TestCase):
     """G2. Nearest neighbour only means something if 'nearest' does."""
