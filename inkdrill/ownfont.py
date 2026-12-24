@@ -757,6 +757,58 @@ print('DIFF', ' '.join(diff))
 """ % (SAME_TOL, SAME_TOL)
 
 
+#: SAME_NAME for several fonts in one fontforge: each job in a namespace of its own, its exit and its error its own,
+#: what it printed kept in its log. A fontforge started once a font cost 0.74 s a page (board 191, 20 born pages, 18
+#: starts a page)
+SAME_NAME_MANY = """import io, sys, traceback, contextlib
+code = compile(io.open(sys.argv[2], encoding='utf-8').read(), 'SAME_NAME', 'exec')   # (open is fontforge's here)
+for line in io.open(sys.argv[1], encoding='utf-8'):
+    src, mine, part, log = line.rstrip('\\n').split('\\t')
+    sys.argv = ['SAME_NAME', src, mine, part]
+    buf, ns = io.StringIO(), {'__name__': '__main__'}
+    with contextlib.redirect_stdout(buf):
+        try:
+            exec(code, ns)
+        except SystemExit:
+            pass
+        except Exception:
+            traceback.print_exc(file=buf)
+    for k in ('f', 't'):
+        try:
+            ns[k].close()
+        except Exception:
+            pass
+    with io.open(log, 'w', encoding='utf-8') as fh:
+        fh.write(buf.getvalue())
+"""
+
+
+def same_name_fonts(jobs: list, cache: str) -> None:
+    """SAME_NAME on each (page program, TeX's program, pfb) of `jobs`, in one fontforge: the pfb where it made one, else
+    pfb.none holding what it printed. A fontforge that dies leaves no verdict on any of them (tool.check)"""
+    os.makedirs(cache, exist_ok=True)
+    tag = "%s.p%d" % (os.path.join(cache, "many"), os.getpid())
+    parts = ["%s.p%d.pfb" % (pfb[:-4], os.getpid()) for _, _, pfb in jobs]   # written whole, then renamed: pages
+    logs = [p + ".log" for p in parts]                                       # share this folder
+    with open(tag + ".jobs", "w", encoding="utf-8") as fh:
+        fh.writelines("%s\t%s\t%s\t%s\n" % (src, mine, part, log) for (src, mine, _), part, log in zip(jobs, parts, logs))
+    with open(tag + ".py", "w", encoding="utf-8") as fh:
+        fh.write(SAME_NAME)
+    try:
+        r = tool.run(["fontforge", "-quiet", "-lang=py", "-c", SAME_NAME_MANY, tag + ".jobs", tag + ".py"],
+                     made=tuple(parts), capture_output=True, text=True, timeout=120 * len(jobs))
+        for (_, _, pfb), part, log in zip(jobs, parts, logs):
+            if os.path.exists(part):
+                os.replace(part, pfb)
+            elif os.path.exists(log):
+                with open(log, encoding="utf-8") as fh:
+                    write_whole(pfb + ".none", fh.read() + r.stderr, "utf-8")
+    finally:
+        for f in logs + [tag + ".jobs", tag + ".py"]:
+            if os.path.exists(f):
+                os.remove(f)
+
+
 def same_name_maps(names, program, cache: str) -> str:
     """\\pdfmapline entries that set each page font TeX also has by name (`tex_map`, `same_tex_font`) with the page's
     own outlines where they differ from TeX's: TeX's program, its metrics and encoding, with the page's outline pasted
@@ -766,7 +818,7 @@ def same_name_maps(names, program, cache: str) -> str:
     (c6cdfab regenerated the page's subset under TeX's name: its built-in encoding and its missing glyphs set RE4B-DE
     p559 at glyph 1971; reverted in efcbc7c)"""
     cache = os.path.abspath(cache)
-    out = []
+    jobs = []                                       # (ps, entries, src, mine, pfb)
     for ps in sorted(set(names)):
         entries = tex_map(ps)
         mine = same_tex_font(ps) if entries else None
@@ -775,17 +827,12 @@ def same_name_maps(names, program, cache: str) -> str:
             continue
         with open(src, "rb") as fh, open(mine, "rb") as fm:
             h = hashlib.sha256(fh.read() + fm.read() + ps.encode() + SAME_NAME.encode() + version()).hexdigest()[:10]
-        pfb = os.path.join(cache, "S%s-%s.pfb" % (h, re.sub(r"[^A-Za-z0-9-]", "_", ps)))
-        none = pfb + ".none"
-        if not os.path.exists(pfb) and not os.path.exists(none):
-            os.makedirs(cache, exist_ok=True)
-            part = "%s.p%d.pfb" % (pfb[:-4], os.getpid())     # written whole, then renamed: pages share this folder
-            r = tool.run(["fontforge", "-quiet", "-lang=py", "-c", SAME_NAME, os.path.abspath(src), mine, part],
-                               made=(part,), capture_output=True, text=True, timeout=120)
-            if os.path.exists(part):
-                os.replace(part, pfb)
-            else:
-                write_whole(none, r.stdout + r.stderr, "utf-8")
+        jobs.append((ps, entries, src, mine, os.path.join(cache, "S%s-%s.pfb" % (h, re.sub(r"[^A-Za-z0-9-]", "_", ps)))))
+    todo = [j for j in jobs if not os.path.exists(j[4]) and not os.path.exists(j[4] + ".none")]
+    if todo:
+        same_name_fonts([(os.path.abspath(src), mine, pfb) for _, _, src, mine, pfb in todo], cache)
+    out = []
+    for ps, entries, src, mine, pfb in jobs:
         if os.path.exists(pfb):
             out += ["\\pdfmapline{=%s <%s}" % (entry, pfb) for _, entry in entries]
     return "\n".join(out)

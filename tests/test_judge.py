@@ -11461,6 +11461,41 @@ class SameNameFromThePage(unittest.TestCase):
                 self.assertNotEqual(got["T"], ref["T"], ext)
                 self.assertAlmostEqual(got["T"][3], round(ref["T"][3] * 0.8), delta=2, msg=ext)
 
+    def test_one_fontforge_gives_each_font_its_own_verdict(self):
+        """same_name_fonts runs a page's fonts in one fontforge (18 starts a page cost 0.74 s, board 191): TeX's own
+        outlines get a .none and a redrawn subset its pasted program, from one start; a job that raises (a program
+        fontforge cannot open: it opens any file there is, so a missing one) gets its own .none with the error, and
+        the job after it still gets its verdict"""
+        tex = {n: subprocess.run(["kpsewhich", n + ".pfb"], capture_output=True, text=True).stdout.strip()
+               for n in ("cmsy10", "cmr10")}
+        with tempfile.TemporaryDirectory(prefix="test-same-", dir=os.environ.get("TMPDIR")) as d:
+            redrawn = os.path.join(d, "page.pfb")
+            subprocess.run(["fontforge", "-quiet", "-lang=py", "-c",
+                            "import fontforge, psMat, sys\nf = fontforge.open(sys.argv[1])\n"
+                            "f['T'].transform(psMat.scale(1.0, 0.8))\nf.generate(sys.argv[2])\n", tex["cmsy10"], redrawn],
+                           capture_output=True, check=True, timeout=120)
+            starts = []
+            real = ownfont.tool.run
+            def run(args, *a, **k):
+                starts.append(os.path.basename(str(args[0])))
+                return real(args, *a, **k)
+            own = os.path.join(d, "own")
+            with mock.patch.object(ownfont.tool, "run", run):
+                maps = ownfont.same_name_maps(["CMR10", "CMSY10"], {"CMR10": tex["cmr10"], "CMSY10": redrawn}.get, own)
+            self.assertEqual(starts.count("fontforge"), 1)
+            self.assertRegex(maps, r"^\\pdfmapline\{=cmsy10 CMSY10 <\S+-CMSY10\.pfb\}$")
+            files = sorted(re.sub(r"^S[0-9a-f]{10}-", "", f) for f in os.listdir(own)
+                           if not f.endswith(".afm"))          # (fontforge's metrics beside a pasted program, as before)
+            self.assertEqual(files, ["CMR10.pfb.none", "CMSY10.pfb"])
+            with open(next(os.path.join(own, f) for f in os.listdir(own) if f.endswith("CMR10.pfb.none"))) as fh:
+                self.assertIn("NONE", fh.read())
+            two = os.path.join(d, "two")
+            ownfont.same_name_fonts([(os.path.join(d, "missing.pfb"), tex["cmr10"], os.path.join(two, "A.pfb")),
+                                     (redrawn, tex["cmsy10"], os.path.join(two, "B.pfb"))], two)
+            self.assertEqual(sorted(f for f in os.listdir(two) if not f.endswith(".afm")), ["A.pfb.none", "B.pfb"])
+            with open(os.path.join(two, "A.pfb.none")) as fh:
+                self.assertIn("Traceback", fh.read())
+
 
 class ScriptAsPrinted(unittest.TestCase):
     """\\mathscr set as the page prints it (pdfdrill-98's \\mathscr{A} on held-out2 lib:f0f0b38843de p2, rsfso's slanted
