@@ -325,6 +325,29 @@ TIMES_ITALIC = r"^(?:NimbusRom\w*|Times\w*|TeXGyreTermes)-\w*Ital|^[pu]tmri"
 #: define their own, a macron over h, two glyphs against the page's one (board lib:3fe71b4ef018 p328: 6 page ℏ and 6
 #: rendered macrons unpaired in both columns, whose readings wrote \hbar)
 MSBM_HBAR = r'\AtBeginDocument{\let\hbar\relax\DeclareMathSymbol{\hbar}{\mathord}{AMSb}{"7E}}'
+#: readings are amssymb LaTeX (drillgroup D-17; coordinator 2026-12-24): after a page's maths package, each name its
+#: aliases set in ANOTHER name's glyph gets its amssymb shape back, in the package's design where it has one. Found by
+#: work/run-files/amsrestore/probe.py: the names amssymb alone sets in two glyphs that the package sets in one, or that
+#: it moves to another name's AMS glyph. mathabx.dcl's \leq is its slanted "A4 and \let's \leqslant to it, so a page's
+#: \varleq "A8 (amssymb's flat \leq) read \leq paired with nothing (pdfreader-fb, 0d07a4c8-12: 14 glyph findings).
+#: eulervm has no italic capitals, varrho or varsigma: those come from CMMI, as text so no maths family is taken
+#: (UPGREEK's reason). fdsymbol and MnSymbol alias the vert/var negations to the plain ones; MnSymbol also lets
+#: \lneq to \nleq before it redeclares \nleq, so \lneq drew AMS's ≰. Size and design variants these packages merge
+#: (\vartriangle, \smallsmile, \varnothing, \smallsetminus, \intercal, \circleddash) keep the package's one glyph
+AMS_CMMI = r"\providecommand\inkcmmi[1]{\mathord{\text{\usefont{OML}{cmm}{m}{it}\char#1}}}"
+AMS_MSBM = lambda pairs: "".join(r'\let\%s\relax\DeclareMathSymbol{\%s}{\mathrel}{AMSb}{"%02X}' % (n, n, c)
+                                 for n, c in pairs)
+AMS_VERT = (("lvertneqq", 0x00), ("gvertneqq", 0x01), ("varsubsetneq", 0x20), ("varsupsetneq", 0x21),
+            ("varsubsetneqq", 0x26), ("varsupsetneqq", 0x27))
+AMS_RESTORE = {
+    r"\usepackage{mathabx}": r"\let\leq\varleq\let\le\varleq\let\geq\vargeq\let\ge\vargeq\let\nleq\nvarleq"
+                             r"\let\ngeq\nvargeq",
+    r"\usepackage{eulervm}": AMS_CMMI + "".join(r"\renewcommand\var%s{\inkcmmi{%d}}" % (g, i) for i, g in enumerate(
+        "Gamma Delta Theta Lambda Xi Pi Sigma Upsilon Phi Psi Omega".split())) +
+             r"\renewcommand\varrho{\inkcmmi{37}}\renewcommand\varsigma{\inkcmmi{38}}",
+    r"\usepackage{fdsymbol}": AMS_MSBM(AMS_VERT),
+    r"\usepackage{MnSymbol}": AMS_MSBM(AMS_VERT + (("lneq", 0x0C), ("gneq", 0x0D), ("precneqq", 0x16),
+                                                   ("succneqq", 0x17)))}
 
 
 
@@ -2443,6 +2466,8 @@ def font_preamble(pdf: str, page: int, standin: bool = False) -> tuple[str, str]
         pre.append(CMEX_FIXED % one[0] if len(one) == 1 else CMEX_SCALED)
     if EULERVM in pre:
         pre.append(euler_sizes(pdf, page))
+    # each loaded package's overwritten amssymb names restored, after everything that declares them (AMS_RESTORE)
+    pre += [AMS_RESTORE[x] for x in list(pre) if x in AMS_RESTORE]
     return fam, "\n".join(x for x in pre if x)
 
 

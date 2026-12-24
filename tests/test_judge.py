@@ -3139,6 +3139,63 @@ class JudgeMsbmHbar(unittest.TestCase):
                     self.assertEqual(judge.MSBM_HBAR in fh.read(), want, name)
 
 
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and shutil.which("kpsewhich"), "needs " + ", ".join(TOOLS))
+class JudgeAmsRestore(unittest.TestCase):
+    """readings are amssymb LaTeX (D-17): after a page's maths package, a name its aliases set in another name's glyph
+    draws its amssymb shape again (AMS_RESTORE). mathabx's \\leq is its slanted "A4: a page's flat \\varleq "A8 read
+    \\leq was a glyph finding (pdfreader-fb, 0d07a4c8-12: 14 of them)"""
+
+    def glyphs(self, d, pre, lines):
+        os.makedirs(d)
+        _, got = judge.compile_group([([x], [10.0]) for x in lines], pre, d)
+        return [re.findall(r'(?:font|glyph)="([^"]*)"', judge.trace_text(os.path.join(d, "lines.pdf"), g[2] + 1,
+                                                                          g[2] + 1))[:2] for g in got]
+
+    def test_each_name_draws_its_amssymb_shape(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-amsr-") as d:
+            mx = r"\usepackage{mathabx}"
+            for name, want in (("leq", "varleq"), ("le", "varleq"), ("geq", "vargeq"), ("ge", "vargeq"),
+                               ("nleq", "nvarleq"), ("ngeq", "nvargeq"), ("nleqslant", "nleqslant")):
+                g = self.glyphs(os.path.join(d, "x" + name), mx + "\n" + judge.AMS_RESTORE[mx],
+                                ["$\\%s$" % name, "$\\%s$" % want])
+                self.assertEqual(g[0], g[1], name)
+                self.assertRegex(g[0][0], r"matha10$", name)
+            for name, slanted in (("leq", "leqslant"), ("geq", "geqslant")):
+                a = self.glyphs(os.path.join(d, "z" + name), mx, ["$\\%s$" % name, "$\\%s$" % slanted])
+                self.assertEqual(a[0], a[1], "mathabx alone: one glyph for both, the defect")
+                b = self.glyphs(os.path.join(d, "w" + name), mx + "\n" + judge.AMS_RESTORE[mx],
+                                ["$\\%s$" % name, "$\\%s$" % slanted, "$\\var%s$" % name])
+                self.assertNotEqual(b[0], b[1], name)
+                self.assertEqual(b[0], b[2], name)
+            for pk in (r"\usepackage{fdsymbol}", r"\usepackage{MnSymbol}"):
+                names = [n for n, _ in judge.AMS_VERT] + (["lneq", "gneq", "precneqq", "succneqq"] if "Mn" in pk else [])
+                ams = self.glyphs(os.path.join(d, "ams" + pk[12:-1]), "", ["$\\%s$" % n for n in names])
+                got = self.glyphs(os.path.join(d, "pk" + pk[12:-1]), pk + "\n" + judge.AMS_RESTORE[pk],
+                                  ["$\\%s$" % n for n in names])
+                for n, a, g in zip(names, ams, got):
+                    self.assertEqual([re.sub(r"^[A-Z]{6}\+", "", x) for x in g],
+                                     [re.sub(r"^[A-Z]{6}\+", "", x) for x in a], (pk, n))
+            ev = r"\usepackage{eulervm}"
+            got = self.glyphs(os.path.join(d, "ev"), ev + "\n" + judge.AMS_RESTORE[ev],
+                              ["$\\varrho$", "$\\varsigma$", "$\\varGamma$", "$\\rho$"])
+            self.assertTrue(all(re.search(r"CMMI10$", g[0]) for g in got[:3]), got)
+            self.assertTrue(re.search(r"EURM10$", got[3][0]), got)
+
+    def test_mathabx_page_read_in_amssymb_names(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-amsp-") as d:
+            mx = "\\usepackage{mathabx}\n"
+            for name, page, read, want in (
+                    ("flat", "Let $a \\varleq b \\varleq c$ hold.", "Let \\(a \\leq b \\leq c\\) hold.", 0),
+                    ("slanted", "Let $a \\leq b \\leq c$ hold.", "Let \\(a \\leqslant b \\leqslant c\\) hold.", 0),
+                    ("wrong", "Let $a \\varleq b \\varleq c$ hold.", "Let \\(a \\leqslant b \\leqslant c\\) hold.", 2)):
+                _accent_case(d, name, page, read, mx)
+                res = judge.judge(os.path.join(d, name, "page.pdf"), 1, os.path.join(d, name, "r.lines.json"),
+                                  os.path.join(d, name, "g"), out=io.StringIO(), route="glyph", setter=False)
+                with open(os.path.join(d, name, "g", "lines.tex")) as fh:
+                    self.assertIn(judge.AMS_RESTORE[mx.strip()], fh.read(), name)
+                self.assertEqual(res["glyph"], want, name)
+
+
 class RepairByPosition(unittest.TestCase):
     """the sequence pairing's leftovers matched again by character and place along the line (board
     lib:3fe71b4ef018 p328 L1: a fraction's numerator and denominator interleave differently on the two sides)"""
