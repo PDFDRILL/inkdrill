@@ -2351,7 +2351,7 @@ def font_preamble(pdf: str, page: int, standin: bool = False) -> tuple[str, str]
     if any(re.match(r"(?:LinLibertineI|LibertineMathMI)\d*$", n) for n in glyphs):
         pre = [x for x in pre if x != r"\usepackage{newtxmath}"] + [NEWTX_LIBERTINE]
     if (any(re.search(r"newtxmath", x) for x in pre)
-            and any(n for (f, k), n in kinds.items() if k == "D" and re.match(r"CMR\d", f))):
+            and cm_digits_typeset(pdf, page)):
         pre.append(CM_OPERATORS)
         pre.insert(next(j for j, x in enumerate(pre) if re.search(r"newtxmath", x)), NEWTX_NOOPT)
     if NEWTX_LIBERTINE in pre and any(LEGACY_ITALIC.match(n) for n in glyphs) and any(
@@ -2863,6 +2863,32 @@ def scaled_cmex(pdf: str, page: int) -> bool:
     """the page prints CMEX10 at a size other than 10 pt (stext's sizes are bp)"""
     return any(n.split("+")[-1] == "CMEX10" and abs(float(z) * 72.27 / 72 - 10) > .3
                for n, z in re.findall(r'<font name="([^"]*)" size="([^"]*)"', stext(pdf, str(page))))
+
+
+#: CM's text sizes (cmr5 ... cmr17): a CMR name's design size, read from the front of its digits where a producer
+#: appended more (CMR10323)
+CM_DESIGN_SIZES = (5, 6, 7, 8, 9, 10, 12, 17)
+#: a CM font drawn within these factors of its design size was set at that size; one drawn far from it was scaled
+#: with a picture (outside lib:aba2be33c0a6 p14: CMR17 digits at 4.4 pt in a figure, ratio 0.26)
+TYPESET_RATIO = (0.6, 1.6)
+
+
+def cm_digits_typeset(pdf: str, page: int) -> int:
+    """the page's digits in a CMR font drawn within TYPESET_RATIO of its design size: the evidence for CM_OPERATORS.
+    A figure's CMR digits, scaled with the picture, are not the page's maths digits (outside lib:aba2be33c0a6 p14: 23
+    CMR17 digits at 4.4 pt in a figure made every maths digit of a Libertine page CMR's, 17 glyph findings; eqlists
+    2107.03771's CMR9/7/5 scripts are drawn at 9/7.3/5.5 pt and still count)"""
+    n, font, ok = 0, "", False
+    for fn, z, c in re.findall(r'<font name="([^"]*)" size="([^"]*)"|<char c="(.*?)"', stext(pdf, str(page))):
+        if fn:
+            m = re.fullmatch(r"CMR(\d+)", fn.split("+")[-1])
+            ok = False
+            if m:
+                d = next((int(m[1][:k]) for k in (len(m[1]), 2, 1) if int(m[1][:k]) in CM_DESIGN_SIZES), None)
+                ok = d is None or TYPESET_RATIO[0] <= float(z) * 72.27 / 72 / d <= TYPESET_RATIO[1]
+        elif ok and html.unescape(c).isdigit():
+            n += 1
+    return n
 
 
 def cmsy_at_design(pdf: str, page: int) -> bool:

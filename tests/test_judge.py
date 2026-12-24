@@ -5980,6 +5980,29 @@ class JudgeMathFamilies(unittest.TestCase):
                          "a package that sets its own characters only stays")
 
     @unittest.skipUnless(shutil.which("pdflatex") and shutil.which("mutool"), "needs pdflatex and mutool")
+    def test_a_figure_s_scaled_cm_digits_do_not_make_the_maths_digits_cm_s(self):
+        """CM_OPERATORS (the maths digits from OT1 cmr) takes only CMR digits drawn near their design size: a figure's
+        CMR17 digits scaled to 4.4 pt (outside lib:aba2be33c0a6 p14) did set every maths digit of a Libertine page in
+        CMR, 17 glyph findings; CMR7 script digits at 7 pt (eqlists 2107.03771) still do"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-cmdigits-", dir=os.environ.get("TMPDIR")) as d:
+            def page(name, extra):
+                with open(os.path.join(d, name + ".tex"), "w") as fh:
+                    fh.write("\\documentclass{article}\\usepackage{libertine}\\usepackage[libertine]{newtxmath}"
+                             "\\usepackage{graphicx}\\pagestyle{empty}\\begin{document}"
+                             + "".join("Text $x_{12} + y_{34} = 56$ and more.\\par " for _ in range(4))
+                             + extra + "\\end{document}\n")
+                subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", name + ".tex"], cwd=d,
+                               capture_output=True, check=True)
+                return os.path.join(d, name + ".pdf")
+            cmr = lambda z: "{\\fontencoding{OT1}\\fontfamily{cmr}\\fontsize{%s}{%s}\\selectfont 0123456789}" % (z, z)
+            fig = page("fig", "\\scalebox{0.26}{%s}" % cmr("17.28"))
+            self.assertEqual(judge.cm_digits_typeset(fig, 1), 0)
+            self.assertNotIn(judge.CM_OPERATORS, judge.font_preamble(fig, 1)[1])
+            scripts = page("scripts", cmr("7"))
+            self.assertEqual(judge.cm_digits_typeset(scripts, 1), 10)
+            self.assertIn(judge.CM_OPERATORS, judge.font_preamble(scripts, 1)[1])
+
+    @unittest.skipUnless(shutil.which("pdflatex") and shutil.which("mutool"), "needs pdflatex and mutool")
     def test_a_cm_page_with_mnsymbol_s_double_angles_keeps_cm_s_symbols(self):
         """the entry: font_preamble on a CM page that draws only ⟪ ⟫ from MnSymbol does not load the package, and the
         angles still come from MnSymbol's font; a page set in MnSymbol keeps it"""
