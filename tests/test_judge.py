@@ -2593,6 +2593,37 @@ class ScanCodeLine(unittest.TestCase):
 
 
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+class BornCodeLine(unittest.TestCase):
+    """a printed listing typed code, on a born CM page: set as its characters, in cmtt itself (OT1), so its hyphens
+    are CMTT's and not cm-super's SFTT (made-up page tt-source, pdfreader-fb: 7 hyphens flagged)"""
+
+    def test_listing_characters_in_cmtt(self):
+        page = ("\\texttt{\\char92 cmidrule(lr)\\char123 2-2\\char125\\char92 cmidrule(lr)\\char123 3-4\\char125"
+                "\\ \\char37\\ a-b}")
+        for size in ("10pt", "11pt"):                                        # cmtt, and cmtt10 scaled to 10.95 pt
+            with tempfile.TemporaryDirectory(prefix="test-judge-code-") as d:
+                _, out = _accent_case(d, "p", page, "\\cmidrule(lr){2-2}\\cmidrule(lr){3-4} % a-b", route="glyph",
+                                      typ="code", size=size)
+            text = "\n".join(out)
+            self.assertNotIn("NOT_COMPILED", text, size)
+            j = re.search(r"^JUDGE1 .*$", text, re.M)[0]
+            self.assertEqual(re.search(r" a_unpaired (\d+)", j)[1], "0", size)
+            self.assertEqual(re.search(r" flagged (\d+)", j)[1], "0", size)
+            self.assertNotIn("SFTT", text, size)
+
+    def test_a_roman_code_line_stays_roman(self):
+        self.assertTrue(judge.tt_line(["AB+CMTT10", "CD+SFTT1000", "EF+CMR10"]))
+        self.assertFalse(judge.tt_line(["AB+CMR10", "CD+CMR10", "EF+CMTT10"]))
+        self.assertFalse(judge.tt_line([]))
+        with tempfile.TemporaryDirectory(prefix="test-judge-code-") as d:     # pdfdrill's code-typed table row, roman
+            _, out = _accent_case(d, "p", "hint 209 QUIZ xml:id, style", "hint 209 QUIZ xml:id, style", route="glyph",
+                                  typ="code")
+        j = re.search(r"^JUDGE1 .*$", "\n".join(out), re.M)[0]
+        self.assertEqual(re.search(r" flagged (\d+)", j)[1], "0")
+        self.assertEqual(re.search(r" a_unpaired (\d+)", j)[1], "0")
+
+
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
 class ScanBars(unittest.TestCase):
     """bars a reader types (alex1 p21, glyphdrill3-66): text '|' set as a stroke without CM's side white, so "||X||"
     is not cut into one-bar words; U+2223 set from the maths font, never a line dropped as unsettable"""

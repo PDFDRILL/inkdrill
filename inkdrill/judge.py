@@ -3983,6 +3983,16 @@ def code_tex(t: str) -> str:
     return esc(t)
 
 
+def tt_line(fonts) -> bool:
+    """whether most of a line's glyphs (fonts: their PDF font names) are Computer Modern's typewriter, CMTT or
+    cm-super's SFTT. line_family counts neither as a text face, so a code line in it was set in the page's roman at
+    its design size (made-up page tt-source, pdfreader-fb: at 10 pt every character flagged against CMTT10), and
+    at another size in cm-super's sftt (cm_scaled), whose - flags against CMTT10 (7 hyphens). As \\texttt it is set
+    in cmtt itself (OT1_TT)"""
+    n = sum(1 for f in fonts if re.match(r"(?:CMTT|SFTT)\d", f.split("+")[-1]))
+    return 2 * n > len(fonts) > 0
+
+
 def line_tex(ln: dict) -> str:
     """a reading's line as the judge sets it. A line typed math or equation is a DISPLAY (the lines.json schema)
     and is set in display style whatever its delimiters, for every column alike: ours writes displays as $...$, and
@@ -7614,6 +7624,8 @@ def _judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route
     page_tw = page_text_width(ac)
     for li, (ln, fs, fp, fl, cs, sz) in enumerate(zip(lv, lfams, lpairs, lletters, lglyphs, sizes)):
         t, lf = line_tex(ln), line_family(fs, fam, fl)
+        if ln.get("type") == "code" and not code_markup(ln["text"]) and tt_line(fs):
+            t = "\\texttt{%s}" % t                     # a listing printed in CMTT is set in it (`tt_line`)
         if is_formula(ln) and TEXT_IN_MATHS.search(t) and italic_context(li, lv, lglyphs, page_above(ac, box(ln), sz), t):
             t = italic_text_in_maths(t)              # a theorem body's \\text, italic as LaTeX sets it
         if ln.get("type") in ("math", "equation"):
