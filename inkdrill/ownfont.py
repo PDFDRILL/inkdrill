@@ -18,6 +18,7 @@ The files are derived from the page and stay in the judge's work folder; they ar
 from __future__ import annotations
 
 import collections
+import functools
 import hashlib
 import os
 import re
@@ -469,6 +470,7 @@ GYRE = {"Termes": "qtm", "Heros": "qhv", "Pagella": "qpl", "Bonum": "qbk", "Scho
 GYRE_FACE = {"Regular": "r", "Bold": "b", "Italic": "ri", "BoldItalic": "bi"}
 
 
+@functools.lru_cache(maxsize=None)
 def same_tex_font(name: str) -> str | None:
     """the TeX tree's own copy of a page font (its FontName is the page font's name), else None"""
     from . import setter, type1

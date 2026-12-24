@@ -798,6 +798,14 @@ def style(font: str) -> str:
             + ("c" if re.search(r"smallca|small-caps|csc\d", f) else ""))
 
 
+@functools.lru_cache(maxsize=None)
+def found(rx: str, s: str) -> bool:
+    """bool(re.search(rx, s)), remembered: the per-glyph tests ask it of a page's few font names, once per glyph
+    (board 191, 20 pages: 3.2 million re lookups, 0.16 s a page in re's own cache alone)"""
+    return bool(re.search(rx, s))
+
+
+@functools.lru_cache(maxsize=None)
 def glyph_face(glyph: str) -> str:
     """the face a glyph's NAME adds to its font's: a small capital (e.sc, q.sc_u.sc) is c. Libertine keeps its small
     caps in the text font's own program, so the font name reads plain (board 1805.01788 p3: 56 small capitals of an
@@ -1556,7 +1564,7 @@ def identified(cs: list, traced: list) -> list:
     MathTime face also where the PDF does give a character: its text layer is not its glyphs' (held-out
     lib:8148fa4df052 p3: RMTMI's Gamma1 is U+0174 there, 5 right \\Gamma undecided in ours), where its name is a Greek
     letter's"""
-    named = lambda c: c[0] == "&#xfffd;" or bool(re.search(MATHTIME, str(c[7]).split("+")[-1]))
+    named = lambda c: c[0] == "&#xfffd;" or found(MATHTIME, str(c[7]).split("+")[-1])
     if not any(named(c) for c in cs):
         return cs
     TA = Origins(traced)
@@ -4182,6 +4190,7 @@ def known_code(name: str, font: str, sa: str, sb: str) -> tuple:
     return c, sa, sb
 
 
+@functools.lru_cache(maxsize=None)
 def wild(font: str) -> bool:
     """a PDF font name in MathTime Pro 2 (WILD)"""
     return bool(re.search(WILD, font.split("+")[-1]))
@@ -4564,7 +4573,7 @@ def otf_maths(ac: list):
     # the text size from the text's glyphs: a page of displays has more maths glyphs at one size than text glyphs at
     # any one of its sizes (outside Chats-5 p7: 292 LatinModernMath at 13.14 bp over DejaVuSerif's 255 at 10.8 and
     # 252 at 10.91; the maths size read as the text size, set in CM's optical sizes, k flagged 28 of 28)
-    body = collections.Counter(round(c[8], 3) for c in ac if c[8] > 0 and not re.search(OTFMATH, c[7]))
+    body = collections.Counter(round(c[8], 3) for c in ac if c[8] > 0 and not found(OTFMATH, c[7]))
     if not body:
         return None
     T = body.most_common(1)[0][0]
@@ -4573,8 +4582,8 @@ def otf_maths(ac: list):
     # 10.95 pt (p7: 13.32 pt over the commonest 10.8 where the page sets 13.14)
     near = sorted(z for z, n in body.items() for _ in range(n) if abs(z / T - 1) < 0.03)
     T = near[len(near) // 2]
-    otf = collections.Counter(round(c[8], 3) for c in ac if c[8] > 0 and re.search(OTFMATH, c[7]))
-    classic = sum(1 for c in ac if re.search(MATHLETTER, c[7].split("+")[-1]))
+    otf = collections.Counter(round(c[8], 3) for c in ac if c[8] > 0 and found(OTFMATH, c[7]))
+    classic = sum(1 for c in ac if found(MATHLETTER, c[7].split("+")[-1]))
     if not otf or sum(otf.values()) < 5 or sum(otf.values()) <= classic:
         return None
     M = otf.most_common(1)[0][0]
@@ -4963,9 +4972,9 @@ def size_voters(ac: list, pazo: bool = False, t3: set | None = None) -> tuple:
     its FontMatrix (dvips's bitmaps through Ghostscript 9.22: 0.12 for 10.95 pt CM, the glyph procedures 100 units to
     the em); the PDF defines no em for it, so it does not vote (T-0158 J2, arxiv.0910.1368 p12: its lines were set
     at 0.12 pt, and 545 of 590 bitmap glyphs flagged). `t3`: the page's Type 3 names (`nameless`)"""
-    voters = [not re.search(SIZEVOTE_SKIP, c[7]) and not nameless(c[7], t3)
+    voters = [not found(SIZEVOTE_SKIP, c[7]) and not nameless(c[7], t3)
               and not (MSBM_FACE.search(c[7]) and not html.unescape(c[0]).isalpha())
-              and not (re.search(SYMBOL_UPRIGHT, c[7].split("+")[-1]) and html.unescape(c[0]) in PAZO_BIG_CHARS)
+              and not (found(SYMBOL_UPRIGHT, c[7].split("+")[-1]) and html.unescape(c[0]) in PAZO_BIG_CHARS)
               and not (pazo and (re.search(PAZO_SCALED, c[7])
                                  or PAZO_BIG.search(c[7]) and html.unescape(c[0]) in PAZO_BIG_CHARS)) for c in ac]
     named = collections.Counter(round(c[8], 4) for c in ac if c[8] > 0 and not nameless(c[7], t3))
@@ -5072,7 +5081,7 @@ def reading_line_size(cs: list, votes: list, ln: dict, default: float) -> float:
     its \\scriptstyle shrank it a second time (outside arxiv.1704.03940 p5, 11 pt: a \\scriptstyle display at 7.97
     bp was set at 8 pt and its \\scriptstyle took it to 6, ratio 0.75, 36 glyph findings)"""
     size = line_size(cs, votes, is_formula(ln), default,
-                     tuple(c[8] for c, v in zip(cs, votes) if v and re.search(MATHBASE, c[7])),
+                     tuple(c[8] for c, v in zip(cs, votes) if v and found(MATHBASE, c[7])),
                      bool(LARGER.search(line_tex(ln))))
     if is_formula(ln) and SCRIPTSTYLE_FIRST.search(ln.get("text", "")):
         pt = lambda z: z * 72.27 / 72
