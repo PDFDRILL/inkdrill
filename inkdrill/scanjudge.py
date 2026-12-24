@@ -74,10 +74,11 @@ BLIND = ("BLIND a substitution with the same topology other than t/n (l/1/I, n/u
 
 def components(pgm: str, dpi: int = DPI) -> list:
     """a rendered page's ink components: (x0, y0, x1, y1, holes), half-open, at least 4 px at 300 dpi"""
-    n = nest.nest(pnmio.load_mask(pgm, dpi=dpi))
+    # the ink half of nest() only: a hole COUNT is the component's cycle rank, and the background sweep that places
+    # the holes cost a third of a scan page (board 191, 7 scan pages: components 4.3-12.6 s of 12-51 s)
+    ink = nest.ink_only(pnmio.load_mask(pgm, dpi=dpi))
     least = 4 * (dpi / 300) ** 2                  # 4 px at 300 dpi, whatever the resolution
-    return [(r.x0, r.y0, r.x1 + 1, r.y1 + 1, len(n.holes_of(r.id)))
-            for r in n.regions.values() if r.kind is nest.Kind.INK and r.area >= least]
+    return [(r.x0, r.y0, r.x1 + 1, r.y1 + 1, holes) for r, holes in ink.pairs() if r.area >= least]
 
 
 def render(pdf: str, prefix: str, first: int | None = None, dpi: int = DPI) -> list:
@@ -339,6 +340,10 @@ def char_of(glyphs: list, c, field: int = 0) -> str | None:
     return min(hit, key=lambda g: (g[3] - g[1]) * (g[4] - g[2]))[field] if hit else None
 
 
+#: the set bits of an int: int.bit_count where there is one (3.10), else bin's
+_ONES = getattr(int, "bit_count", None) or (lambda x: bin(x).count("1"))
+
+
 def disagreements(A: list, said: dict, mask) -> list:
     """the page components whose reading contradicts the page's own shapes: of the components the reading set exactly
     one character on (SHAPE_MIN px and up), each one's nearest like-sized neighbour -- 12 x 12 bitmaps (classify's
@@ -363,10 +368,17 @@ def disagreements(A: list, said: dict, mask) -> list:
         same = [o for o in cand if said[o] == said[j]]
         if not same:                                 # a character set once on the page has no class to be nearer to
             continue
-        bj, aj = feat[j]
-        dist = lambda o: (bin(bj ^ feat[o][0]).count("1") + 20 * abs(aj - feat[o][1]), o)
-        o = min(cand, key=dist)
-        if said[o] != said[j] and dist(o)[0] < dist(min(same, key=dist))[0]:
+        bj, aj, sj = feat[j][0], feat[j][1], said[j]
+        best = mine = None                           # (distance, component): the nearest, and the nearest of its own
+        for o in cand:                               # character, each distance computed once
+            fo = feat[o]
+            d = (_ONES(bj ^ fo[0]) + 20 * abs(aj - fo[1]), o)
+            if best is None or d < best:
+                best = d
+            if said[o] == sj and (mine is None or d < mine):
+                mine = d
+        o = best[1]
+        if said[o] != sj and best[0] < mine[0]:
             out.append((j, o))
     return out, len(lab)
 

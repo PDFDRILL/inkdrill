@@ -11484,15 +11484,14 @@ class SameNameFromThePage(unittest.TestCase):
                 maps = ownfont.same_name_maps(["CMR10", "CMSY10"], {"CMR10": tex["cmr10"], "CMSY10": redrawn}.get, own)
             self.assertEqual(starts.count("fontforge"), 1)
             self.assertRegex(maps, r"^\\pdfmapline\{=cmsy10 CMSY10 <\S+-CMSY10\.pfb\}$")
-            files = sorted(re.sub(r"^S[0-9a-f]{10}-", "", f) for f in os.listdir(own)
-                           if not f.endswith(".afm"))          # (fontforge's metrics beside a pasted program, as before)
-            self.assertEqual(files, ["CMR10.pfb.none", "CMSY10.pfb"])
+            files = sorted(re.sub(r"^S[0-9a-f]{10}-", "", f) for f in os.listdir(own))
+            self.assertEqual(files, ["CMR10.pfb.none", "CMSY10.pfb"], "nothing else: no metrics left (.afm), no job file")
             with open(next(os.path.join(own, f) for f in os.listdir(own) if f.endswith("CMR10.pfb.none"))) as fh:
                 self.assertIn("NONE", fh.read())
             two = os.path.join(d, "two")
             ownfont.same_name_fonts([(os.path.join(d, "missing.pfb"), tex["cmr10"], os.path.join(two, "A.pfb")),
                                      (redrawn, tex["cmsy10"], os.path.join(two, "B.pfb"))], two)
-            self.assertEqual(sorted(f for f in os.listdir(two) if not f.endswith(".afm")), ["A.pfb.none", "B.pfb"])
+            self.assertEqual(sorted(os.listdir(two)), ["A.pfb.none", "B.pfb"])
             with open(os.path.join(two, "A.pfb.none")) as fh:
                 self.assertIn("Traceback", fh.read())
 

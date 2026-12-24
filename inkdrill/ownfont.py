@@ -804,7 +804,9 @@ def same_name_fonts(jobs: list, cache: str) -> None:
                 with open(log, encoding="utf-8") as fh:
                     write_whole(pfb + ".none", fh.read() + r.stderr, "utf-8")
     finally:
-        for f in logs + [tag + ".jobs", tag + ".py"]:
+        # fontforge writes the metrics beside each program it generates (<part>.afm); the map reads TeX's own, so
+        # they went unread, one more file in the shared folder for each font pasted
+        for f in logs + [p[:-4] + ".afm" for p in parts] + [tag + ".jobs", tag + ".py"]:
             if os.path.exists(f):
                 os.remove(f)
 
