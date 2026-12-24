@@ -5959,6 +5959,46 @@ class JudgeMathFamilies(unittest.TestCase):
         for f in ("CMMI10", "CMSY10", "Times-Roman", "NimbusRomNo9L-Regu", "TeX-matha10"):
             self.assertNotIn(r"\usepackage{mathptmx}", self.pick(f), f)
 
+    def test_a_symbol_package_needs_the_page_s_symbols(self):
+        """MnSymbol, fdsymbol and mathabx redeclare CM's symbols and delimiters: loaded only where their fonts draw
+        more of the page's symbols than CMSY and CMEX (outside 7b2e2096-53: MnSymbol10 for ⟪ ⟫ alone, CMSY 32
+        symbols; with the package its CMR10 ( ) were set in MnSymbol's, 96 of 122 glyph findings)"""
+        k = lambda *fk: collections.Counter({(f, kk): n for f, kk, n in fk})
+        mn, fd, ab = r"\usepackage{MnSymbol}", r"\usepackage{fdsymbol}", r"\usepackage{mathabx}"
+        few = k(("MnSymbol10", "O", 2), ("CMSY10", "O", 32), ("CMR10", "O", 92))
+        self.assertEqual(judge.symbol_packages([mn], few), [judge.MNSYMBOL_ANGLES])
+        many = k(("MnSymbol10", "O", 40), ("CMSY10", "O", 3), ("CMR10", "O", 92))
+        self.assertEqual(judge.symbol_packages(["\\usepackage{mathpazo}", mn], many), ["\\usepackage{mathpazo}", mn])
+        self.assertEqual(judge.symbol_packages([mn], k(("MnSymbol10", "O", 3), ("CMEX10", "O", 3))),
+                         [judge.MNSYMBOL_ANGLES], "a tie keeps CM")
+        self.assertEqual(judge.symbol_packages([fd], k(("FdSymbolA", "O", 1), ("CMSY10", "O", 5))), [])
+        self.assertEqual(judge.symbol_packages([fd], k(("FdSymbolA", "O", 6), ("CMSY10", "O", 5))), [fd])
+        self.assertEqual(judge.symbol_packages([ab], k(("TeX-matha10", "O", 1), ("LMMathSymbols10-Regular", "O", 4))),
+                         [])
+        self.assertEqual(judge.symbol_packages([ab], k(("TeX-mathb10", "O", 9), ("CMSY10", "O", 4))), [ab])
+        self.assertEqual(judge.symbol_packages(["\\usepackage{esint}"], few), ["\\usepackage{esint}"],
+                         "a package that sets its own characters only stays")
+
+    @unittest.skipUnless(shutil.which("pdflatex") and shutil.which("mutool"), "needs pdflatex and mutool")
+    def test_a_cm_page_with_mnsymbol_s_double_angles_keeps_cm_s_symbols(self):
+        """the entry: font_preamble on a CM page that draws only ⟪ ⟫ from MnSymbol does not load the package, and the
+        angles still come from MnSymbol's font; a page set in MnSymbol keeps it"""
+        with tempfile.TemporaryDirectory(prefix="test-judge-mnsymbol-", dir=os.environ.get("TMPDIR")) as d:
+            def page(name, pre, body):
+                with open(os.path.join(d, name + ".tex"), "w") as fh:
+                    fh.write("\\documentclass{article}" + pre + "\\pagestyle{empty}\\begin{document}" + body
+                             + "\\end{document}\n")
+                subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", name + ".tex"], cwd=d,
+                               capture_output=True, check=True)
+                return os.path.join(d, name + ".pdf")
+            body = "".join("$f(x) = (a+b) \\in [c, d] \\leq e \\to g \\times h$\\par " for _ in range(4))
+            cm = page("cm", judge.MNSYMBOL_ANGLES, body + "$\\llangle x \\rrangle$")
+            _, pre = judge.font_preamble(cm, 1)
+            self.assertNotIn(r"\usepackage{MnSymbol}", pre)
+            self.assertIn(judge.MNSYMBOL_ANGLES, pre)
+            mn = page("mn", "\\usepackage{MnSymbol}", body + "$\\llangle x \\rrangle$")
+            self.assertIn(r"\usepackage{MnSymbol}", judge.font_preamble(mn, 1)[1])
+
 
 class JudgeStyleNames(unittest.TestCase):
     """style() reads the face from the font's own name: a subset tag (ABCDEF+) and a producer's obfuscation prefix

@@ -297,6 +297,20 @@ MATHFAM = [(r"EURM", r"\usepackage{eulervm}"), (r"^tx(?:sy|ex)\d*$", r"\usepacka
            (r"PazoMath", r"\usepackage{mathpazo}"),
            (r"^MnSymbol", r"\usepackage{MnSymbol}"),
            (r"^LM(?:Roman|Sans)\d", r"\usepackage{lmodern}")]     # Latin Modern's own designs, not T1 cm-super's (J6)          # \mathbb from bbold, lowercase included (2103.01507 p118's k)
+#: the MATHFAM packages that redeclare CM's own symbols, delimiters included (MnSymbol's ( ) =, fdsymbol's symbols and
+#: largesymbols, mathabx.dcl's ( ): each is loaded only where its fonts draw more of the page's symbols than CMSY and
+#: CMEX do (`symbol_packages`). Outside 7b2e2096-53 (pdfdrill's t0218 list): MnSymbol10 drew ⟪ ⟫ only, CMSY 32 symbols,
+#: and the package set the page's CMR10 ( ) = ] and CMSY10 ∈ in MnSymbol's designs: 96 of its 122 glyph findings
+SYMBOL_PACKAGES = {r"\usepackage{MnSymbol}": r"^MnSymbol", r"\usepackage{fdsymbol}": r"^FdSymbol[A-F]",
+                   r"\usepackage{mathabx}": r"TeX-math[ab]\d|^math[ab]\d"}
+CM_SYMBOL_FONTS = r"^CM(?:SY|EX)\d|^LMMath(?:Symbols|Extension)"
+#: where MnSymbol is not loaded, its double angles still come from its own large symbols, as MnSymbol.sty declares
+#: them, under a symbol font of the judge's own name: CM's \langle\langle is another glyph
+MNSYMBOL_ANGLES = (r"\DeclareFontFamily{OMX}{MnSymbolE}{}\DeclareFontShape{OMX}{MnSymbolE}{m}{n}{<-6> MnSymbolE5 "
+                   r"<6-7> MnSymbolE6 <7-8> MnSymbolE7 <8-9> MnSymbolE8 <9-10> MnSymbolE9 <10-12> MnSymbolE10 "
+                   r"<12-> MnSymbolE12}{}\DeclareSymbolFont{inkmnlarge}{OMX}{MnSymbolE}{m}{n}"
+                   r"\DeclareMathDelimiter{\llangle}{\mathopen}{inkmnlarge}{'164}{inkmnlarge}{'164}"
+                   r"\DeclareMathDelimiter{\rrangle}{\mathclose}{inkmnlarge}{'171}{inkmnlarge}{'171}")
 #: maths letters in Libertine (LinLibertineI 5 7 from an older newtx, LibertineMathMI from today's): newtxmath with
 #: its libertine option. Plain newtxmath sets them in Times-like NewTXMI (board 1805.01788 p3: 20 maths italics
 #: flagged with equal styles)
@@ -2270,6 +2284,22 @@ def maths_packages(names) -> list:
     return pre
 
 
+def symbol_packages(pre: list, kinds) -> list:
+    """pre without each SYMBOL_PACKAGES package whose fonts draw no more of the page's symbols (kinds' "O") than CMSY
+    and CMEX: one embedded glyph of such a font set every symbol and delimiter of the page in its design. MnSymbol's
+    double angles stay declared from its own font (MNSYMBOL_ANGLES)"""
+    sym = lambda rx: sum(n for (f, k), n in kinds.items() if k == "O" and re.search(rx, f))
+    out = []
+    for x in pre:
+        rx = SYMBOL_PACKAGES.get(x)
+        if rx is not None and sym(rx) <= sym(CM_SYMBOL_FONTS):
+            if x == r"\usepackage{MnSymbol}":
+                out.append(MNSYMBOL_ANGLES)
+            continue
+        out.append(x)
+    return out
+
+
 def font_preamble(pdf: str, page: int, standin: bool = False) -> tuple[str, str]:
     """the page's text family, chosen by glyph count, plus any maths family it uses; "unmapped" when most text
     glyphs are in fonts no FAMILIES entry sets (the judge then sets the page in a stand-in family, STATUS OK_STANDIN).
@@ -2304,7 +2334,7 @@ def font_preamble(pdf: str, page: int, standin: bool = False) -> tuple[str, str]
     pre = [next(p for _, p, f in FAMILIES if f == fam)]
     if fam == "cm" and 2 * sum(n for f, n in glyphs.items() if re.search(CM_SANS_TEXT, f)) > fams["cm"]:
         pre.append(CM_SANS_DEFAULT)
-    pre += maths_packages(glyphs)
+    pre += symbol_packages(maths_packages(glyphs), kinds)
     if EULERVM in pre and any(n for (f, k), n in kinds.items() if k == "D" and re.match(r"EUR[MB]\d", f)):
         pre.insert(pre.index(EULERVM), EULER_DIGITS)
     if mathptmx_page(kinds) and MATHPTMX not in pre:
