@@ -2609,6 +2609,36 @@ class ScanCodeLine(unittest.TestCase):
 
 
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+class ScanLeaders(unittest.TestCase):
+    """dot leaders of a contents row, which no reader writes, are counted on their own (`leaders`), and missing and the
+    residual keep them (coordinator 2026-12-24); a row of decimals' points is not leaders (open scan contents pages
+    lib:96385cf82e22 p11, lib:df63d1c02d06 p15, lib:240f90bd7bcc p4: 799 of 854, 2602 of 2891, 1531 of 1608)"""
+    LINE = "Notes\\dotfill 388\\\\ 0.5\\quad 1.5\\quad 2.5\\quad 3.5\\quad 4.5\\quad 5.5"
+
+    run_scan, residual = JudgeScanRoute.run_scan, JudgeScanRoute.residual
+
+    def test_leaders_are_counted_beside_missing(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-scan-leaders-") as d:
+            _, out = self.run_scan(d, "toc", "Notes 388 05 15 25 35 45 55")
+            A = scanjudge.components(scanjudge.render(os.path.join(d, "toc", "page.pdf"), os.path.join(d, "pg"), 1)[0])
+        s1 = re.search(r"^SCAN1 .*$", out, re.M)[0]
+        missing, lead = int(re.search(r" missing (\d+)", s1)[1]), int(re.search(r" leaders (\d+)", s1)[1])
+        self.assertGreaterEqual(missing, 20)                                  # the dots the reading does not write
+        self.assertEqual(lead, missing)                                       # all of them leaders, and still missing
+        self.assertAlmostEqual(self.residual(out), missing / int(re.search(r" comps (\d+)", s1)[1]), places=5)
+        # both classes on the page: the leaders on the first row's baseline, the decimal points on the second's
+        hs = sorted(c[3] - c[1] for c in A)
+        taken = scanjudge.leaders(A, hs[int(scanjudge.LEADER_HEIGHT * len(hs))])
+        rows = sorted({c[3] for c in A if c[3] - c[1] <= 8})                 # dot-sized ink: two baselines
+        base = {A[j][3] for j in taken}
+        self.assertGreaterEqual(len(taken), 20)
+        self.assertEqual(len(base), 1, base)
+        points = [c for c in A if c[3] - c[1] <= 8 and c[3] > max(base) + 10]
+        self.assertEqual(len(points), 6, rows)                                # the six decimal points exist
+        self.assertFalse(any(A.index(c) in taken for c in points))
+
+
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
 class BornCodeLine(unittest.TestCase):
     """a printed listing typed code, on a born CM page: set as its characters, in cmtt itself (OT1), so its hyphens
     are CMTT's and not cm-super's SFTT (made-up page tt-source, pdfreader-fb: 7 hyphens flagged)"""

@@ -602,6 +602,51 @@ def line_text(ln: dict) -> str:
     return bars(unface(J.line_tex(ln)))
 
 
+#: a leader dot (contents pages: item ..... page number): a component at most LEADER_SIZE of the page's text height
+#: across, near square (LEADER_ASPECT), one of at least LEADER_MIN on one baseline (bottoms within LEADER_BASE of it),
+#: each under LEADER_GAP heights from the last, at an even pitch (spread under LEADER_PITCH of its mean). Open scan
+#: pages lib:96385cf82e22 p11, lib:df63d1c02d06 p15, lib:240f90bd7bcc p4 (gd3's readings): 799 of 854, 2602 of
+#: 2891, 1531 of 1608 missing components are leaders, which no reader writes (MathPix included); every one taken
+#: on p11 and p15 looked at, none of p15's halftone header; bold leaders (9 px dots) stay out
+LEADER_SIZE, LEADER_ASPECT, LEADER_MIN, LEADER_BASE, LEADER_GAP, LEADER_PITCH = 0.35, 2.5, 5, 0.15, 1.5, 0.2
+#: the text height leaders are measured in: this percentile of the page's component heights
+LEADER_HEIGHT = 0.9
+
+
+def leaders(boxes: list, big: float) -> set:
+    """the indices of the boxes (x0, y0, x1, y1, ...) that are leader dots (LEADER_*), in a page whose text height is `big`. Counted
+    beside the residual, never taken out of it (coordinator 2026-12-24: missing stays as it is; `leaders` its own
+    field, board_run shows missing - leaders)"""
+    small = sorted((tuple(b[:4]) + (n,) for n, b in enumerate(boxes)
+                    if max(b[2] - b[0], b[3] - b[1]) <= LEADER_SIZE * big
+                    and 1 / LEADER_ASPECT <= (b[2] - b[0]) / max(1, b[3] - b[1]) <= LEADER_ASPECT),
+                   key=lambda b: (b[3], b[0]))
+    rows, row = [], []
+    for b in small:                                  # one baseline: bottoms within LEADER_BASE of the row's first
+        if row and b[3] - row[0][3] > LEADER_BASE * big:
+            rows.append(row)
+            row = []
+        row.append(b)
+    if row:
+        rows.append(row)
+    out = set()
+    for row in rows:
+        row.sort(key=lambda b: b[0])
+        i = 0
+        while i < len(row):
+            j = i + 1
+            while j < len(row) and row[j][0] - row[j - 1][2] < LEADER_GAP * big:
+                j += 1
+            seg = row[i:j]
+            if len(seg) >= LEADER_MIN:
+                pitch = [seg[k + 1][0] - seg[k][0] for k in range(len(seg) - 1)]
+                mean = sum(pitch) / len(pitch)
+                if mean > 0 and (sum((x - mean) ** 2 for x in pitch) / len(pitch)) ** 0.5 <= LEADER_PITCH * mean:
+                    out.update(b[4] for b in seg)
+            i = j
+    return out
+
+
 def judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, snippet: str | None = None) -> dict:
     """`_judge_scan`, leaving no image in `wd` (SCAN_IMAGES), whether it returns or raises"""
     try:
@@ -779,6 +824,11 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
                shape_labelled=shape_labelled,
                capped_comps=capped_comps, swaps=len(swapped), swap_tested=swap_tested,
                swap_fit="NA" if swap_fit is None else "%.1f" % swap_fit)
+    # leaders are the page's, found among all its components (a run the reading partly covered stays whole), at
+    # the page's 90th height percentile: on a contents page the dots outnumber the letters and `big` drifts toward
+    # them (open lib:df63d1c02d06 p15: big 17 px, p90 24 px; 1,997 against 2,602 missing leader dots)
+    lead = leaders(A, hs[int(LEADER_HEIGHT * len(hs))] if hs else 1)
+    res["leaders"] = sum(1 for j in missing if j in lead)   # of `missing`, which keeps them
     # where the face fits CM for neither t nor n (page_fit), the residual cannot see a wrong letter: the
     # page's holes and extents are the setting's, alike for every reading (board lib:17bb8765932c p30, an 1880s
     # Antiqua: ~630 holes findings in every column; two garbage readings scored below a readable one). There the
