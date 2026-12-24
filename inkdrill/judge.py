@@ -3095,16 +3095,19 @@ def pgm_write(path: str, w: int, h: int, data: bytes) -> None:
         fh.write(b"P5\n%d %d\n255\n" % (w, h) + data)
 
 
-def pgms(pdf: str, pages: list, dpi: int, wd: str) -> dict:
-    """page -> (w, h, grey, file) for several pages, one poppler call over their range"""
+def pgms(pdf: str, pages: list, dpi: int, wd: str, tag: str = "b") -> dict:
+    """page -> (w, h, grey, file) for several pages, one poppler call over their range. `tag` prefixes the files:
+    two calls that run at once in one `wd` need two tags, or one lists and reads the other's half-written page
+    (glyph_scores' snippet renders in a thread beside its reading pages: JudgeNamelessType3 failed 2 of 3 runs
+    under load, a None header match)"""
     out, pages = {}, sorted(set(pages))
     for lo, hi in [(pages[0], pages[-1])] if pages else []:   # one call over the range: poppler's start-up costs
         want = set(pages)                                     # more than the small snippet pages between
-        pre = os.path.join(wd, f"b{lo}")
+        pre = os.path.join(wd, f"{tag}{lo}")
         tool.run(["pdftoppm", "-cropbox", "-r", str(dpi), "-gray", "-aa", "no", "-aaVector", "no",
                         "-hide-annotations", "-f", str(lo), "-l", str(hi), pdf, pre], capture_output=True, check=True)
         for f in os.listdir(wd):
-            m = re.fullmatch(rf"b{lo}-0*(\d+)\.pgm", f)
+            m = re.fullmatch(rf"{tag}{lo}-0*(\d+)\.pgm", f)
             if m and int(m[1]) in want:
                 with open(os.path.join(wd, f), "rb") as fh:
                     raw = fh.read()
@@ -3587,7 +3590,7 @@ def glyph_scores(side_a: tuple, side_b, spec_b, bpdf: str, ac: list, work: list,
     need = any(j[0] is None for j in jobs)        # an A side that is the page's ink from the start
 
     def reading_pages():                             # the reading's pages its ink sides read, at 400 dpi
-        got = pgms(bpdf, list(inkb), DPI, wd) if inkb else {}
+        got = pgms(bpdf, list(inkb), DPI, wd, "r") if inkb else {}   # its own tag: the snippet job may be rendering
         return [(k, got[p][3]) for p, k in inkb.items()]
     pagebs = reading_pages()
     r, _ = glyph_job([FA, FB] + ([FC] if FC else []), jobs, ink.get()[3] if need else None, pagebs, cand_jobs)
@@ -8146,7 +8149,7 @@ def _judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route
               % (res["unmapped_glyphs"] / len(ac) if ac else 0.0, res["unmapped_glyphs"], len(ac), fam), file=out)
     if route == "glyph" and _MEMO is None:         # the page renders were intermediate (about 15 MB a page); a
         for f in os.listdir(wd):                    # batch shares one page's render between jobs: removed at its end
-            if re.fullmatch(r"a400\.pgm|b\d+-\d+\.pgm", f):
+            if re.fullmatch(r"a400\.pgm|[br]\d+-\d+\.pgm", f):
                 os.remove(os.path.join(wd, f))
     print("JUDGE1 " + " ".join(f"{k} {v}" for k, v in sorted(res.items())), file=out)
     status = "OK" if res["glyphs"] else ("NOT_COMPILED" if res["not_compiled"] else "NO_TEXT")
@@ -8282,7 +8285,7 @@ def judge_batch(jobs: list, route: str = "render", bwd: str | None = None, sette
         for job in jobs:                            # the page renders the jobs shared (glyph route)
             if os.path.isdir(job[3]):
                 for f in os.listdir(job[3]):
-                    if re.fullmatch(r"a400\.pgm|b\d+-\d+\.pgm", f):
+                    if re.fullmatch(r"a400\.pgm|[br]\d+-\d+\.pgm", f):
                         os.remove(os.path.join(job[3], f))
     return stats
 

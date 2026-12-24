@@ -12142,3 +12142,22 @@ class SetterLineFonts(unittest.TestCase):
         flagged = [l.split() for l in out if l.startswith("G ") and l.split()[8] == "1"]
         self.assertEqual({r[1] for r in flagged}, {"L3"}, "the heading in Bookman, the body in Helvetica: no finding")
         self.assertEqual("".join(r[2] for r in flagged), "Bookman", "a word the reading did not mark is its own finding")
+
+
+@unittest.skipUnless(shutil.which("pdftoppm"), "needs pdftoppm")
+class PageRendersKeepToTheirTag(unittest.TestCase):
+    """glyph_scores renders the snippet pages in a thread while it renders the reading's pages into the same work
+    folder; with one file prefix each call could list and read the other's half-written page (JudgeNamelessType3: a
+    None header match, 2 of 3 runs under load). A tagged call reads only its own files"""
+
+    def test_a_call_ignores_another_tags_half_written_page(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-pgms-") as d:
+            with open(os.path.join(d, "b1-1.pgm"), "wb") as fh:
+                fh.write(b"P5\n")                                     # another call's page, mid-write
+            got = judge.pgms(FIXTURE_T3_DVIPS, [1], 100, d, "r")
+            self.assertEqual(set(got), {1})
+            w, h, grey, f = got[1]
+            self.assertEqual((len(grey), os.path.basename(f)), (w * h, "r1-1.pgm"))
+            os.remove(os.path.join(d, "b1-1.pgm"))
+            self.assertEqual(os.path.basename(judge.pgms(FIXTURE_T3_DVIPS, [1], 100, d)[1][3]), "b1-1.pgm",
+                             "the default tag keeps the name the end-of-page clean-up removes")
