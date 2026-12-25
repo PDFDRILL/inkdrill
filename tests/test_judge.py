@@ -8284,12 +8284,14 @@ class FakeSmallCapsDoNotVote(unittest.TestCase):
     SC = "[DVPSH14] \\textsc{Diamanti} O., \\textsc{Vaxman} A., \\textsc{Panozzo} D., \\textsc{Sorkine}-"
     CAPS = "[DVPSH14] DIAMANTI O., VAXMAN A., PANOZZO D., SORKINE-"
     SMALL = "Word {\\footnotesize ABCDE FGHIJ KLMNO PQRST}"
+    # a heading's run: one full capital, then small capitals over four words (open page 2ffb87b2-18, pdfdrill-85)
+    RUN = "\\textsc{Minimal rational curve with} more"
 
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory(prefix="test-judge-small-caps-")
         cls.pdf, cls.boxes = {}, {}
-        for name, body in (("sc", cls.SC), ("small", cls.SMALL)):
+        for name, body in (("sc", cls.SC), ("small", cls.SMALL), ("run", cls.RUN)):
             d = os.path.join(cls.tmp.name, name)
             os.makedirs(d)
             with open(os.path.join(d, "page.tex"), "w") as fh:
@@ -8345,6 +8347,14 @@ class FakeSmallCapsDoNotVote(unittest.TestCase):
         z = judge.line_size(ac, [True] * len(ac), False, 9.96)
         self.assertLess(z, 9)
 
+    def test_a_run_goes_on_across_its_words(self):
+        ac = judge.chars(self.pdf["run"], 1, 1)[0]
+        sc = judge.fake_small_caps(ac)
+        self.assertEqual("".join(ac[i][0] for i in sorted(sc, key=lambda i: ac[i][3])), "INIMALRATIONALCURVEWITH")
+        self.assertAlmostEqual(judge.line_size(ac, [True] * len(ac), False, 9.96), 9.96, places=2)
+        res, got = self.read("run", self.RUN)
+        self.assertEqual(res["glyph"] + res["style"] + res["resized"], 0, got)
+
     def test_the_rule_reads_font_word_and_ratio(self):
         g = lambda ch, x0, x1, bp, font="F", y=10: (ch, x0, y, x0, y - 8, x1, y, font, bp)
         self.assertEqual(judge.fake_small_caps([g("D", 0, 7, 10), g("I", 7, 10, 8), g("A", 10, 16, 8)]), {1, 2})
@@ -8356,6 +8366,11 @@ class FakeSmallCapsDoNotVote(unittest.TestCase):
         self.assertEqual(judge.fake_small_caps([g("D", 0, 7, 10), g("I", 7, 10, 8, y=6)]), set(), "a superscript")
         self.assertEqual(judge.fake_small_caps([g("D", 0, 7, 10), g("I", 7, 10, 8), g("A", 10, 15, 6.4)]), {1},
                          "a small capital's own 0.8 is not one")
+        run = [g("D", 0, 7, 10), g("I", 7, 10, 8), g("A", 10, 16, 8)]
+        self.assertEqual(judge.fake_small_caps(run + [g("B", 19, 25, 8)]), {1, 2, 3}, "the run's next word")
+        self.assertEqual(judge.fake_small_caps(run + [g("B", 23, 29, 8)]), {1, 2}, "past a word space")
+        self.assertEqual(judge.fake_small_caps(run + [g("B", 19, 25, 10)]), {1, 2}, "a full capital ends the run")
+        self.assertEqual(judge.fake_small_caps(run + [g("B", 19, 25, 8, "G")]), {1, 2}, "another font")
 
 
 class TextInATheoremBody(unittest.TestCase):

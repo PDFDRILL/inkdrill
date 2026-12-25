@@ -5109,6 +5109,8 @@ def vote_size(cs: list, formula: bool, default: float = 10.0, bases: tuple = ())
 
 #: the size PSNFSS's faked small capitals are drawn at, of the line's (ptmrc8t, phvrc8t: ptmr8r, phvr8r at FONTAT 0.8)
 SMALL_CAPS = 0.8
+#: a word space inside a run of small capitals, at most, in em of the line's size (Times' is 0.25, stretched)
+SC_WORD_SPACE = 0.6
 
 
 def fake_small_caps(cs: list) -> set:
@@ -5116,17 +5118,23 @@ def fake_small_caps(cs: list) -> set:
     capital of the same font directly before it in its word (\\textsc{Diamanti}: D, then IAMANTI from the same font
     at 0.8), or of the size of such a small capital before it. They are not the line's size (held-out
     lib:8dc6142e3c71 p10, a bibliography in Times whose author names are \\textsc: its lines set at 6.4 pt, the small
-    capitals' size, for the page's 8, and 226 glyph findings on the right characters). A run of small capitals with no
-    full capital before it in its word (\\footnotesize ABC) is not one"""
+    capitals' size, for the page's 8, and 226 glyph findings on the right characters). The run goes on across a word
+    space, in the same font, size and baseline: \\textsc{Minimal rational curve} draws R, C as small capitals too, with
+    no full capital in their words (open page 2ffb87b2-18, pdfdrill-85 2026-12-25: a heading's 23 small capitals at
+    9.56 bp, 6 of them found, the line set at 9.56 for the page's 11.96, 17 glyph findings). A run of small capitals
+    with no full capital before it in its word or its run (\\footnotesize ABC) is not one"""
     order = sorted((i for i, c in enumerate(cs) if c[0] and c[8] > 0), key=lambda i: cs[i][3])
     out = set()
     for p, i in zip(order, order[1:]):
         a, b = cs[p], cs[i]
-        if not (b[0].isupper() and a[7] == b[7] and abs(a[2] - b[2]) < 0.1 * a[8] and b[3] - a[5] < 0.12 * a[8]):
+        if not (b[0].isupper() and a[7] == b[7] and abs(a[2] - b[2]) < 0.1 * a[8]):
             continue
-        if (a[0].isupper() and p not in out and abs(SMALL_CAPS * a[8] / b[8] - 1) < 0.01
-                or p in out and abs(a[8] / b[8] - 1) < 0.001):
+        gap = b[3] - a[5]
+        if gap < 0.12 * a[8] and (a[0].isupper() and p not in out and abs(SMALL_CAPS * a[8] / b[8] - 1) < 0.01
+                                  or p in out and abs(a[8] / b[8] - 1) < 0.001):
             out.add(i)
+        elif p in out and gap < SC_WORD_SPACE * a[8] / SMALL_CAPS and abs(a[8] / b[8] - 1) < 0.001:
+            out.add(i)                                   # the run's next word
     return out
 
 
