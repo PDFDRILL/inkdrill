@@ -3106,6 +3106,16 @@ class ScanRouteSetting(unittest.TestCase):
             self.assertGreater(int(got["invented_paper"]), 0)
             self.assertAlmostEqual(float(got["residual"]),
                                    (int(got["comps"]) + int(got["invented_paper"])) / int(got["comps"]), places=5)
+            # an invented word's box is in page pixels, beside its line's box: it was printed in snippet pixels, and
+            # an overlay drew it at the page's corner (coordinator 2026-12-25, ibm50 lib:1b9dcd7d2590 L26)
+            pg = json.load(open(os.path.join(d, "g", "r.lines.json"), encoding="utf-8"))["pages"][0]
+            r = judge.leaves(pg)[0]["region"]
+            k = judge.page_size(os.path.join(d, "g", "page.pdf"), 1)[0] / pg["page_width"] * scanjudge.DPI / 72
+            y0, y1 = r["top_left_y"] * k, (r["top_left_y"] + r["height"]) * k
+            boxes = [[int(v) for v in ln.split()[3:7]] for ln in text.splitlines() if ln.startswith("S L0 invented-word")]
+            self.assertTrue(boxes, text[-600:])
+            for b in boxes:
+                self.assertTrue(y0 - (y1 - y0) <= (b[1] + b[3]) / 2 <= y1 + (y1 - y0), (b, y0, y1))
 
     def test_over_paper_both_sides(self):
         A = [(10, 10, 20, 20, 0), (40, 10, 50, 20, 0)]                 # a letter, and a picture's speck

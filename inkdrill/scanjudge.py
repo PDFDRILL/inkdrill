@@ -781,11 +781,12 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
         spans, lone = align(wb, [[c[5] for c in w] for w in wa], A)
         for c in lone:                               # a rendered word the alignment gave no page word: invented
             invented += 1
-            if over_paper(A, placed(A, under_box, B, c), pics):
+            q = placed(A, under_box, B, c)           # on the page: snippet pixels drew it at the page's corner
+            if over_paper(A, q, pics):               # (coordinator 2026-12-25, ibm50 lib:1b9dcd7d2590 L26)
                 free[i] += 1                         # over paper or a picture: outside the line's cap
             else:
                 found[i] += 1
-            print(f"S L{i} invented-word {c[0]} {c[1]} {c[2]} {c[3]}", file=out)
+            print(f"S L{i} invented-word {round(q[0])} {round(q[1])} {round(q[2])} {round(q[3])}", file=out)
         glyphs = char_boxes(snip, bo + i + 1)
         scales = [x_scale(A, js, bs) for bs, js in spans if js and bs]
         median = statistics.median(scales) if scales else 1.0
