@@ -9072,6 +9072,79 @@ class MathrmInTheTextFace(unittest.TestCase):
         self.assertGreater(res["glyph"] + res["style"], 0, self.findings(out))
 
 
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS + ("ttf2tfm", "kpsewhich")), "needs ttf2tfm and kpsewhich")
+class JudgeOwnSecondFaceOnMappedPage(unittest.TestCase):
+    """a Times page with a heading in a TrueType face of its own that no TeX family names (open page f1 8c0d36c0-3,
+    pdfreader-f2 2026-12-25: Times with IBMPlexSans and Consolas-Bold, simple TrueType from pdfTeX). pdflatex sets that
+    line in the page's program (own_line_family); the setter would set it in Times. So the page is pdflatex's for
+    every reading, with no formula line too: one line retyped from \\(\\{;\\}\\) to code took it to the setter, and 98
+    right IBMPlexSans glyphs became findings. pdfTeX embeds the face as the page does (TrueType, ttf2tfm, a map line)"""
+    TEXTS = ["Aufzucht und Pflege", "Die Samen keimen bereits bei Temperaturen ab drei Grad.",
+             "Der optimale Bereich liegt zwischen achtzehn und zwanzig Grad."]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix="test-judge-ownface-")
+        d = cls.tmp.name
+        ttf = subprocess.run(["kpsewhich", "Quattrocento-Regular.ttf"], capture_output=True, text=True).stdout.strip()
+        if not ttf:
+            raise unittest.SkipTest("needs Quattrocento-Regular.ttf in the TeX tree")
+        subprocess.run(["ttf2tfm", ttf, "-q", "-T", "T1-WGL4.enc", "qtc.tfm"], cwd=d, capture_output=True, check=True)
+        cls.pdfs = {}
+        for name, head in (("own", "\\noindent{\\head %s}" % cls.TEXTS[0]), ("times", "\\noindent %s" % cls.TEXTS[0])):
+            with open(os.path.join(d, name + ".tex"), "w") as fh:
+                fh.write("\\documentclass[11pt]{article}\\usepackage[margin=2.5cm]{geometry}\\usepackage{times}"
+                         "\\pagestyle{empty}\\pdfmapline{+qtc Quattrocento-Regular <T1-WGL4.enc <%s}"
+                         "\\font\\head=qtc at 14pt\\begin{document}%s\\par\\bigskip\\noindent %s\\par\\noindent %s"
+                         "\\end{document}\n" % (ttf, head, cls.TEXTS[1], cls.TEXTS[2]))
+            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", name + ".tex"], cwd=d,
+                           capture_output=True, check=True)
+            cls.pdfs[name] = os.path.join(d, name + ".pdf")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def run_judge(self, name):
+        pdf, d = self.pdfs[name], os.path.join(self.tmp.name, "w-" + name)
+        os.makedirs(d)
+        x = subprocess.run(["pdftotext", "-bbox-layout", pdf, "-"], capture_output=True, text=True, check=True).stdout
+        boxes = [tuple(float(v) for v in m) for m in LINE_BOX.findall(x)]
+        self.assertEqual(len(boxes), 3)
+        wpt, hpt = judge.page_size(pdf, 1)
+        k = 200 / 72
+        lines = [{"type": "text", "text": t, "region": {"top_left_x": int(b[0] * k) - 2, "top_left_y": int(b[1] * k) - 2,
+                                                        "width": int((b[2] - b[0]) * k) + 4,
+                                                        "height": int((b[3] - b[1]) * k) + 4}}
+                 for t, b in zip(self.TEXTS, boxes)]
+        lj = os.path.join(d, "r.lines.json")
+        with open(lj, "w") as fh:
+            json.dump({"pages": [{"page": 1, "page_width": round(wpt * k), "page_height": round(hpt * k),
+                                  "lines": lines}]}, fh)
+        out = io.StringIO()
+        res = judge.judge(pdf, 1, lj, os.path.join(d, "w"), out=out, route="glyph", setter=True)
+        return res, out.getvalue()
+
+    def test_the_fixture_is_a_times_page_with_its_own_truetype_face(self):
+        fonts = subprocess.run(["pdffonts", self.pdfs["own"]], capture_output=True, text=True).stdout
+        self.assertRegex(fonts, r"\+Quattrocento +TrueType ")
+        self.assertEqual(judge.font_preamble(self.pdfs["own"], 1)[0], "times")
+
+    def test_a_right_reading_is_set_by_pdflatex_in_the_page_face(self):
+        res, out = self.run_judge("own")
+        first = out.splitlines()[0]
+        self.assertIn("own: Quattrocento", first)
+        self.assertIn("set by pdflatex", first)
+        self.assertNotIn("setter", res)
+        self.assertEqual((res["glyphs"], res["glyph"], res["a_unpaired"], res["b_unpaired"]), (118, 0, 0, 0),
+                         [ln for ln in out.splitlines() if ln.startswith("G ") and ln.split()[8] == "1"])
+
+    def test_the_same_page_all_in_times_is_still_the_setters(self):
+        res, out = self.run_judge("times")
+        self.assertIn("set by setter", out.splitlines()[0])
+        self.assertEqual(res["glyph"], 0)
+
+
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS + ("xelatex",)), "needs " + ", ".join(TOOLS + ("xelatex",)))
 class JudgeSetterTrueType(unittest.TestCase):
     """a page in TrueType fonts no TeX family sets (held-out lib:f3fa5addf076 p10, CharisSIL as CID TrueType; DH2017

@@ -7807,7 +7807,14 @@ def _judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route
     # A page no TeX family sets (FONT_UNMAPPED otherwise) goes to the setter with a second family too: each line is
     # set in its own family's program (held-out DH2017 p433: Cambria, its headings Arial). A mapped page keeps its
     # route, so no page measured before changes instrument
-    second = fam != "unmapped" and any(line_family([f], fam) for f in {c[7] for c in ac})
+    # A face of the page's own (`own_fams`) beside its main family is a second family as well: pdflatex sets its lines
+    # in that program (own_line_family), the setter would set them in the page's one regular font (open page f1
+    # 8c0d36c0-3, pdfreader-f2 2026-12-25: Times with IBMPlexSans headings, one line retyped as code took the page
+    # from pdflatex to the setter, 98 IBMPlexSans glyphs found on shape, residual 4 -> 104)
+    second = fam != "unmapped" and any(
+        line_family([f], fam) or (own_fams.get(f.split("+")[-1]) not in (None, ownfont.FAMILY)
+                                  and not re.search(MATHFONT + r"|Symbol|Dingbat", f.split("+")[-1]))
+        for f in {c[7] for c in ac})
     if setter and lv and not second:
         mine = (lv, [box(ln) for ln in lv], sizes)
         others = [r for r in (memo(("reading", a_pdf, pno, os.path.abspath(pth)), reading_of, pth) for pth in (peers or []))
