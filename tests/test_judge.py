@@ -9087,61 +9087,89 @@ class MathrmInTheTextFace(unittest.TestCase):
         self.assertGreater(res["glyph"] + res["style"], 0, self.findings(out))
 
 
-@unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
-class JudgeTimesTextLatinModernMaths(unittest.TestCase):
-    """a page in Times with its maths in Latin Modern (open page 2ffb87b2-18, pdfdrill-85 2026-12-25: NimbusRomNo9L
-    text, LMMathItalic and LMRoman maths). lmodern resets the text families, so the judge loads it before times, which
-    keeps the text; after times the Times body was set in Latin Modern (822 glyph findings of 1452 on a right reading)"""
-    TEXTS = ["Die Samen keimen bereits bei Temperaturen ab drei Grad.",
-             "Der optimale Bereich liegt bei \\( x_1 + y = 20 \\) Grad."]
+class TimesTextMathsPackage:
+    """a Times page whose maths package resets the text families (judge.TEXT_RESETS): the judge loads it before times,
+    which keeps the text; after times the Times body was set in the package's family. MATHS: the page's preamble (the
+    package, then times), PKG: the package, MATH: its formula, written as the page has it and as a right reading"""
+    MATHS = PKG = MATH = ""
+    TEXT = "Die Samen keimen bereits bei Temperaturen ab drei Grad."
 
     @classmethod
     def setUpClass(cls):
-        cls.tmp = tempfile.TemporaryDirectory(prefix="test-judge-lmmaths-")
+        cls.tmp = tempfile.TemporaryDirectory(prefix="test-judge-textreset-")
         d = cls.tmp.name
-        cls.pdfs = {}
-        for name, text in (("times", "\\usepackage{lmodern}\\usepackage{times}"), ("lm", "\\usepackage{lmodern}")):
-            with open(os.path.join(d, name + ".tex"), "w") as fh:
-                fh.write("\\documentclass[11pt]{article}\\usepackage[margin=2.5cm]{geometry}\\usepackage[T1]{fontenc}"
-                         + text + "\\pagestyle{empty}\\begin{document}\\noindent Die Samen keimen bereits bei "
-                         "Temperaturen ab drei Grad.\\par\\noindent Der optimale Bereich liegt bei $x_1 + y = 20$ "
-                         "Grad.\\end{document}\n")
-            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", name + ".tex"], cwd=d,
-                           capture_output=True, check=True)
-            cls.pdfs[name] = os.path.join(d, name + ".pdf")
+        with open(os.path.join(d, "times.tex"), "w") as fh:
+            fh.write("\\documentclass[11pt]{article}\\usepackage[margin=2.5cm]{geometry}\\usepackage[T1]{fontenc}"
+                     + cls.MATHS + "\\pagestyle{empty}\\begin{document}\\noindent " + cls.TEXT + "\\par\\noindent Der "
+                     "optimale Bereich liegt bei $" + cls.MATH + "$ Grad.\\end{document}\n")
+        subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "times.tex"], cwd=d,
+                       capture_output=True, check=True)
+        cls.pdf = os.path.join(d, "times.pdf")
 
     @classmethod
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def test_lmodern_comes_before_the_text_family(self):
-        fam, pre = judge.font_preamble(self.pdfs["times"], 1)
+    def test_the_package_comes_before_the_text_family(self):
+        fam, pre = judge.font_preamble(self.pdf, 1)
         self.assertEqual(fam, "times")
-        self.assertLess(pre.index(judge.LMODERN), pre.index(r"\usepackage{times}"), pre)
-
-    def test_a_latin_modern_page_keeps_it_for_its_text(self):
-        self.assertEqual(judge.font_preamble(self.pdfs["lm"], 1), ("cm", judge.LMODERN))
+        self.assertLess(pre.index(self.PKG), pre.index(r"\usepackage{times}"), pre)
+        self.assertIn(self.PKG, judge.TEXT_RESETS)
 
     def test_a_right_reading_has_no_glyph_finding(self):
-        pdf, d = self.pdfs["times"], os.path.join(self.tmp.name, "w")
+        pdf, d = self.pdf, os.path.join(self.tmp.name, "w")
         os.makedirs(d)
         x = subprocess.run(["pdftotext", "-bbox-layout", pdf, "-"], capture_output=True, text=True, check=True).stdout
         boxes = [tuple(float(v) for v in m) for m in LINE_BOX.findall(x)]
         self.assertEqual(len(boxes), 2)
         wpt, hpt = judge.page_size(pdf, 1)
         k = 200 / 72
+        texts = [self.TEXT, "Der optimale Bereich liegt bei \\( %s \\) Grad." % self.MATH]
         lines = [{"type": "text", "text": t, "region": {"top_left_x": int(b[0] * k) - 2, "top_left_y": int(b[1] * k) - 2,
                                                         "width": int((b[2] - b[0]) * k) + 4,
                                                         "height": int((b[3] - b[1]) * k) + 4}}
-                 for t, b in zip(self.TEXTS, boxes)]
+                 for t, b in zip(texts, boxes)]
         lj = os.path.join(d, "r.lines.json")
         with open(lj, "w") as fh:
             json.dump({"pages": [{"page": 1, "page_width": round(wpt * k), "page_height": round(hpt * k),
                                   "lines": lines}]}, fh)
         out = io.StringIO()
         res = judge.judge(pdf, 1, lj, os.path.join(d, "j"), out=out, route="glyph", setter=True)
-        self.assertEqual((res["glyphs"], res["glyph"], res["a_unpaired"], res["b_unpaired"]), (85, 0, 0, 0),
+        self.assertGreater(res["glyphs"], 80)
+        self.assertEqual((res["glyph"], res["a_unpaired"], res["b_unpaired"]), (0, 0, 0),
                          [ln for ln in out.getvalue().splitlines() if ln.startswith("G ") and ln.split()[8] == "1"])
+
+
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+class JudgeTimesTextLatinModernMaths(TimesTextMathsPackage, unittest.TestCase):
+    """open page 2ffb87b2-18 (pdfdrill-85 2026-12-25): NimbusRomNo9L text, LMMathItalic and LMRoman maths; after
+    times, lmodern set the Times body in Latin Modern, 822 glyph findings of 1452 on a right reading"""
+    MATHS, PKG, MATH = "\\usepackage{lmodern}\\usepackage{times}", judge.LMODERN, "x_1 + y = 20"
+
+    def test_a_latin_modern_page_keeps_it_for_its_text(self):
+        d = os.path.join(self.tmp.name, "lm")
+        os.makedirs(d)
+        with open(os.path.join(d, "lm.tex"), "w") as fh:
+            fh.write("\\documentclass[11pt]{article}\\usepackage[T1]{fontenc}\\usepackage{lmodern}\\pagestyle{empty}"
+                     "\\begin{document}\\noindent " + self.TEXT + " $x_1 + y = 20$\\end{document}\n")
+        subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "lm.tex"], cwd=d,
+                       capture_output=True, check=True)
+        self.assertEqual(judge.font_preamble(os.path.join(d, "lm.pdf"), 1), ("cm", judge.LMODERN))
+
+
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+class JudgeTimesTextMathpazoMaths(TimesTextMathsPackage, unittest.TestCase):
+    """open page f2-c3024161-33 (pdfdrill-85's worst, 2026-12-25): NimbusRomNo9L text, its \\mathbb in
+    PazoMathBlackboardBold; after times, mathpazo set the Times body in Palatino, 1698 glyph findings of 2700"""
+    MATHS, PKG, MATH = "\\usepackage{mathpazo}\\usepackage{times}", r"\usepackage{mathpazo}", "\\mathbb{R} + x = 20"
+
+
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+class JudgeTimesTextTxfontsMaths(TimesTextMathsPackage, unittest.TestCase):
+    """NimbusRomNo9L text with txfonts' maths (rtxmi, txsy, txex; held-out lib:1184a1a2e3b8 p290's fonts): after times,
+    txfonts set the Times body in its own txr. Its letters are near enough Nimbus that a right reading read 0 glyph
+    findings in txr too: here the order is what is held"""
+    MATHS, PKG, MATH = "\\usepackage{txfonts}\\usepackage{times}", r"\usepackage{txfonts}", "x_1 + y \\leq 20"
 
 
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS + ("ttf2tfm", "kpsewhich")), "needs ttf2tfm and kpsewhich")

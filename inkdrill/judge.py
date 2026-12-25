@@ -284,6 +284,10 @@ BOLD_MATHS_ITALIC = (r"\DeclareFontFamily{OML}{inkbmi}{\skewchar\font=127}"
                      r"\SetSymbolFont{letters}{bold}{OML}{inkbmi}{b}{it}")
 #: Latin Modern: its maths, and its text on a page whose text family has no package of its own (cm)
 LMODERN = r"\usepackage{lmodern}"
+#: the maths packages that reset \\rmdefault (and \\sfdefault, \\ttdefault): lmodern, mathpazo (ppl), txfonts (txr, txss,
+#: txtt), mathptmx (ptm); `font_preamble` loads them before the page's text family where they set another
+TEXT_RESETS = {LMODERN: "cm", r"\usepackage{mathpazo}": "palatino", r"\usepackage{txfonts}": "txfonts",
+               r"\usepackage{mathptmx}": "times"}   # -> the family it sets the text in (txr: txfonts' own Times)
 MATHFAM = [(r"EURM", r"\usepackage{eulervm}"), (r"^tx(?:sy|ex)\d*$", r"\usepackage{txfonts}"),
            (r"NewTXMI|ntxmi|txmi|TXMI", r"\usepackage{newtxmath}"),
            (r"zplm|NewPXMI|pxmi", r"\usepackage{newpxmath}"),
@@ -2403,13 +2407,6 @@ def font_preamble(pdf: str, page: int, standin: bool = False) -> tuple[str, str]
     if fam == "cm" and 2 * sum(n for f, n in glyphs.items() if re.search(CM_SANS_TEXT, f)) > fams["cm"]:
         pre.append(CM_SANS_DEFAULT)
     pre += symbol_packages(maths_packages(glyphs), kinds)
-    # Latin Modern for the maths alone: lmodern resets \rmdefault, \sfdefault and \ttdefault, so it goes before the
-    # text family's package, which then keeps the text (open page 2ffb87b2-18, pdfdrill-85 2026-12-25: NimbusRomNo9L
-    # text, LM maths; after times its Times body was set in Latin Modern, 822 glyph findings of 1452 on a right
-    # reading). Not cmbright, which sets its own maths; cm has no text package (""), LM is its text too
-    if pre[0] and fam != "cmbright" and LMODERN in pre:
-        pre.remove(LMODERN)
-        pre.insert(0, LMODERN)
     if EULERVM in pre and any(n for (f, k), n in kinds.items() if k == "D" and re.match(r"EUR[MB]\d", f)):
         pre.insert(pre.index(EULERVM), EULER_DIGITS)
     if mathptmx_page(kinds) and MATHPTMX not in pre:
@@ -2510,6 +2507,14 @@ def font_preamble(pdf: str, page: int, standin: bool = False) -> tuple[str, str]
         pre.append(CMEX_FIXED % one[0] if len(one) == 1 else CMEX_SCALED)
     if EULERVM in pre:
         pre.append(euler_sizes(pdf, page))
+    # a maths package that resets the text families (TEXT_RESETS) goes before the text family's package, which then
+    # keeps the text: after times, lmodern set a Times body in Latin Modern (open page 2ffb87b2-18, pdfdrill-85
+    # 2026-12-25: 822 glyph findings of 1452 on a right reading) and mathpazo in Palatino (open f2-c3024161-33: its
+    # \\mathbb in PazoMathBlackboardBold, 1697 of 2700). Not cmbright, which sets its own maths; cm has no text
+    # package (""), and LM is its text too
+    if pre[0] and fam != "cmbright":
+        first = [x for x in pre[1:] if TEXT_RESETS.get(x, fam) != fam]
+        pre = first + [x for x in pre if x not in first]
     # each loaded package's overwritten amssymb names restored, after everything that declares them (AMS_RESTORE)
     pre += [AMS_RESTORE[x] for x in list(pre) if x in AMS_RESTORE]
     return fam, "\n".join(x for x in pre if x)
