@@ -12664,3 +12664,47 @@ class FontToolsOutlastLoad(unittest.TestCase):
             self.assertTrue(calls, mod.__name__)
             self.assertEqual({t for _, t in calls} - {"FONTFORGE_TIMEOUT", "ownfont.FONTFORGE_TIMEOUT",
                                                        "FONTFORGE_TIMEOUT * len(jobs)"}, set(), mod.__name__)
+
+
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+class JudgeRefusedLine(unittest.TestCase):
+    """a line pdflatex refuses for its own LaTeX is unread: its page ink missing, its characters unpaired rendered
+    glyphs (refused_chars, in b_unpaired), so broken LaTeX never pays less than the text compiled (coordinator
+    2026-12-25: pdfreader-fb's ital 007 p2, a 27k-character doubled line, 0.018 refused against 0.469 compiled). A
+    prose _ or ^, raw as MathPix writes it (21,196 open MathPix lines with an _), is no refusal: it is escaped"""
+
+    PAGE = "The fact bornIn(Al\\_Gore, Washington\\_D.C.) holds for one\\textasciicircum{}two here."
+
+    def test_prose_underscore_and_caret_compile(self):
+        with tempfile.TemporaryDirectory(prefix="test-refused-us-") as d:
+            res, out = _accent_case(d, "u", self.PAGE, "The fact bornIn(Al_Gore, Washington_D.C.) holds for one^two here.",
+                                    route="glyph")
+            self.assertEqual(res["not_compiled"], 0, [l for l in out if "NOT_COMPILED" in l])
+            self.assertEqual(res["refused_chars"], 0)
+            self.assertEqual(res["glyph"] + res["a_unpaired"] + res["b_unpaired"], 0, out[-30:])
+
+    def test_maths_keeps_its_scripts(self):
+        self.assertEqual(judge.latex_text("a \\(x_1^2\\) b_c $y^2_k$ d^e"), "a \\(x_1^2\\) b\\_c $y^2_k$ d\\^{}e")
+        self.assertEqual(judge.latex_text("\\begin{align} a_1 & b^2 \\end{align}"), "\\begin{align} a_1 & b^2 \\end{align}")
+
+    def test_a_refused_line_pays_its_characters(self):
+        with tempfile.TemporaryDirectory(prefix="test-refused-") as d:
+            res, out = _accent_case(d, "r", self.PAGE, "The fact bornIn(Al_Gore) \\(\\frac{a}{\\) holds for one two here.",
+                                    route="glyph")
+            self.assertEqual(res["not_compiled"], 1, out[-20:])
+            n = judge.refused_chars("The fact bornIn(Al_Gore) \\(\\frac{a}{\\) holds for one two here.")
+            self.assertEqual(res["refused_chars"], n)
+            self.assertGreaterEqual(res["b_unpaired"], n)
+            self.assertGreater(res["a_unpaired"], 30)          # its page ink stays missing
+        self.assertEqual(judge.refused_chars("Smith \\textbf{and} \\(x_1^2\\) 50\\%"), len("Smithandx1250%"))
+
+    def test_a_group_failure_is_not_charged(self):
+        # the failures compile_group and _judge give a whole compile all start with one of GROUP_FAILURES
+        src = open(judge.__file__, encoding="utf-8").read()
+        for said in ("pdflatex timed out", "pdflatex stopped before its end (exit %s)", "no snippet page (document failed)"):
+            self.assertIn(said, src)
+            self.assertTrue(said.startswith(judge.GROUP_FAILURES), said)
+        self.assertFalse("Missing $ inserted.".startswith(judge.GROUP_FAILURES))
+        lv = [{"text": "abc"}, {"text": "de f"}, {"text": "ghij"}]
+        self.assertEqual(judge.refused_total(lv, {0: "no snippet page (document failed)", 1: "Missing $ inserted.",
+                                                  2: "pdflatex timed out"}), 3)

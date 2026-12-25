@@ -4137,7 +4137,7 @@ DISPLAY_ENV = re.compile(r"\\(begin|end)\s*\{(?:equation|eqnarray|align|gather|m
 
 
 def latex_text(s: str, drop: frozenset = frozenset()) -> str:
-    """A reading's line as pdflatex input: raw % and # (and & outside maths) escaped, mapped characters (maths mode
+    """A reading's line as pdflatex input: raw % and # (and &, _ and ^ outside maths) escaped, mapped characters (maths mode
     tracked through $, \\( \\), \\[ \\] and the display environments, DISPLAY_ENV), compatibility forms through NFKC, characters in UNMAPPABLE or `drop`
     (those pdflatex reported it cannot set) removed, everything else unchanged."""
     # not a character UNI_TEX maps: U+2026's compatibility form is three periods, and the ellipsis a page draws
@@ -4179,6 +4179,10 @@ def latex_text(s: str, drop: frozenset = frozenset()) -> str:
                                                      # set as 2, rendered 5.5 times the page's size)
         elif ch in "%#" or (ch == "&" and not math):     # plain-text readers write these raw (MathPix escapes):
             out.append("\\" + ch)                       # a raw % comments out the line's \end{pline}
+        elif ch == "_" and not math:                 # a prose underscore, raw as MathPix writes it (URLs, Al_Gore:
+            out.append("\\_")                         # 21,196 lines of the open library's MathPix readings): it
+        elif ch == "^" and not math:                 # refused the line, "Missing $ inserted" (coordinator 2026-12-25)
+            out.append("\\^{}")                     # TeX's own: OT1's \\textasciicircum is this accent
         elif ch in UNI_TEX:
             out.append(UNI_TEX[ch][1] + " " if math else UNI_TEX[ch][0])
         else:
@@ -5434,6 +5438,23 @@ def open_braces(src: str) -> int:
     """a line's { less its } as TeX groups them: \\{ \\} and the escaped backslash \\\\ are none"""
     t = re.sub(r"\\[\\{}]", "", src)
     return t.count("{") - t.count("}")
+
+
+#: the failures of a whole compile, no line's own (compile_group, _judge): their lines are not charged (refused_chars)
+GROUP_FAILURES = ("pdflatex timed out", "pdflatex stopped before its end", "no snippet page")
+
+
+def refused_total(lv: list, failed: dict) -> int:
+    """the characters of the lines refused for their own LaTeX (failed: line -> its error); a group's failure
+    (GROUP_FAILURES) is the judge's and charges nothing"""
+    return sum(refused_chars(lv[i].get("text", "")) for i, e in failed.items()
+               if i < len(lv) and not str(e).startswith(GROUP_FAILURES))
+
+
+def refused_chars(t: str) -> int:
+    """the glyphs a refused line's text would set, counted from the text: every character but white space, a
+    command's name and backslash, an escape's backslash, braces, $, _ and ^, and the maths delimiters \\( \\) \\[ \\]"""
+    return len(re.sub(r"\\[A-Za-z]+\*?|\\[()\[\]]|\\(?=[^A-Za-z])|[{}$_^\s]", "", t))
 
 
 def compile_group(jobs: list, pre: str, wd: str, passes: int = 12) -> tuple[str, list]:
@@ -7956,6 +7977,11 @@ def _judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route
         print(f"N L{i} NOT_COMPILED {e} {math.floor(q[0])} {math.floor(q[1])} {math.ceil(q[2])} {math.ceil(q[3])}",
               file=out)
     res["not_compiled"] = len(failed)
+    # a line refused for its own LaTeX is unread and its characters unplaced: its page ink stays missing (a_unpaired)
+    # and its characters count as rendered glyphs with no partner (b_unpaired), so broken LaTeX never pays less than
+    # the same text compiled (coordinator 2026-12-25: pdfreader-fb's ital 007 p2, a 27k-character doubled line,
+    # residual 0.018 refused against 0.469 compiled). A group's failure (a timeout, no document) is the judge's: free
+    res["refused_chars"] = refused_total(lv, failed)
     # characters dropped from the snippets (U+FFFD, and any pdflatex said it cannot set): the page's glyphs there
     # stay unpaired original ink, counted once
     res["unmappable"] = sum(1 for i, ln in enumerate(lv) if i not in failed for ch in ln["text"] if ch in gone)
@@ -8301,6 +8327,7 @@ def _judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route
     res["a_unpaired"] = (len(ac) - (res["glyphs"] - res["accents_on_ink"] - res["bars_on_ink"] + res["accents_folded"])
                          - res["bar_pieces_a"])
     res["b_unpaired"] = b_total - res["glyphs"] - res["bar_pieces_b"] - res["arrows_drawn"]   # a bar's pieces are the bar (stacked_pieces)
+    res["b_unpaired"] += res["refused_chars"]        # a refused line's characters (above)
     if standin:                                     # the page's glyphs in faces no family sets: JUDGE1 is integers
         res["unmapped_glyphs"] = sum(1 for c in ac if unmapped_face(c[7]))   # (rects, board_run read int)
         res["unmapped"] += 0
