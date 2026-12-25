@@ -1,12 +1,12 @@
 # GLYPHDRILL3 files the inkdrill build compiles from GD3 (default ../GLYPHDRILL3); written by make repin.
-# commit 80709d9837d9a58141cb22c77baf364ca522a9a4 2026-12-11 "gd3-bands and scanimg read GD3RLE1 through src/gd3_rle.h (T-0195 R4's end)"
+# commit a8dfd06fd4b7fb7b300b9789f8e7944b9dfebe6a 2026-12-24 "gd3 lines: a page with no text glyph whose images cover a quarter of it is a scan (page.c page_trace, GD3_SCAN_IMGA, GD3_TEST_SCAN_HALF): German scan look (board 193's German stratum): on open German scan lib:66fcd0342322 p3 a book page scanned at 600 ppi sits on an A4 page with its margins, one image covering 44 % of the page and no font; with half of the page asked for it was no scan, so the image module took its 70 text lines for pictures (placed images cover them) and the scan judge found 1416 of 1429 components missing. 0.25 is set on that one open page. That page: missing 1416 -> 84, scan residual 0.991 -> 0.745 (holes 419 lead now), 68 text lines ("65. Arenstorff, Charlotte von, ..."); the other 7 drawn German scan pages unchanged. 128 fresh pages: 6 change, all from diagrams to text (1a4931c8b2a5 p5 "CONTENTS OF VOLUME III ... PART V. SERIES (continued)", p82, p313; 66fcd0342322 p3, p6, p8); 29 outside byte-identical to 28fa23b. tests/data/small-scan.pdf (small-scan.tex: tests/data/tall-initial-scan.pdf placed at 62 % on A4; tests/test_small_scan.py S1, S2: off, every line a diagram). make test 881 PASS"
 42cce2294260ac212b5bfbcd141a3585e90af2bc28afb87c149285f8c8ec714e  src/gd3_adapter.c
 c2cd059c6d91290ce523b4f6596beddaef8b2119f45ddf320b27982f5fe64f02  src/gd3_white.c
 3801246822bcbe440203225e2541348a4a650ea7382de58a57e460d2c4ae97c3  src/gd3_blocks.c
 c858349703572686674e3a44fc7a9bb23e427a8d6c7ac62f1e3953a17987e203  src/gd3_rle.h
 4f105015458ec4c5430810cb9cf392e210b4842a733acfbdbddb66ec2dc48879  src/layout/blocks.c
 74d84981f090af0e5f903cf4f96737f756a642adf1ad632c51a0a25d06a208ba  src/layout/blocks.h
-d0a5604c48322401130b1ff578a9a220d1721c749ce9a4dd8823fe4c275b9436  inkcmp/lines.c
+f6c4353cccedf1d17cd6a391a6fc8c0bf23672732cad3280a7a4fba9af54d8f7  inkcmp/lines.c
 cf6b90f9c355d207c4695bc06e8376aa8cf3f8bbd56f23f44e3edc5adaef9ec9  inkcmp/lines.h
 501d1975d70c575e3ee127204c57e779262f99bf3aa065fad4d1c3a20cb2fea2  inkcmp/white.c
 ad37128d1a08fb3e46dc7bc7749ce417c936aa4f60bbc91938aaf2e2ea0487cd  inkcmp/white.h
