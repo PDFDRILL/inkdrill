@@ -9149,6 +9149,29 @@ class JudgeReadingNeeds(unittest.TestCase):
         self.assertEqual(judge.needs_preamble({}), "")
 
 
+class JudgeReadingNeedsScan(unittest.TestCase):
+    """the scan judge compiles a reading's lines with the packages its "needs" names (NEEDS), as the glyph route does"""
+
+    @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+    def test_the_scan_route_compiles_with_the_readings_needs(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-scan-needs-") as d:
+            _accent_case(d, "n", JudgeScanRoute.LINE, JudgeScanRoute.LINE)
+            lj = os.path.join(d, "n", "r.lines.json")
+            with open(lj) as fh:
+                doc = json.load(fh)
+            doc["needs"] = ["bbm"]
+            with open(lj, "w") as fh:
+                json.dump(doc, fh)
+            pres, real = [], judge.compile_group
+            judge.compile_group = lambda jobs, pre, wd, *a, **k: (pres.append(pre), real(jobs, pre, wd, *a, **k))[1]
+            try:
+                judge.judge(os.path.join(d, "n", "page.pdf"), 1, lj, os.path.join(d, "n", "s"), out=io.StringIO(),
+                            route="scan")
+            finally:
+                judge.compile_group = real
+        self.assertEqual(pres, [r"\usepackage{bbm}"])
+
+
 class TimesTextMathsPackage:
     """a Times page whose maths package resets the text families (judge.TEXT_RESETS): the judge loads it before times,
     which keeps the text; after times the Times body was set in the package's family. MATHS: the page's preamble (the
