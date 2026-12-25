@@ -918,8 +918,13 @@ def _accent_case(tmp, name, page_line, read_line, preamble="", route="render", t
     with open(os.path.join(d, "page.tex"), "w") as fh:
         fh.write("\\documentclass[" + size + "]{article}\n\\usepackage[margin=2.5cm]{geometry}\n" + preamble +
                  "\\pagestyle{empty}\n\\begin{document}\n\\noindent " + page_line + "\n\\end{document}\n")
-    subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
-                   capture_output=True, check=True)
+    run = subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                         capture_output=True)
+    if run.returncode:                                   # the fixture's own failure, with its cause (once under load,
+        log = os.path.join(d, "page.log")                # 2026-12-25: JudgeSmallCapsByGlyphName's libertine page)
+        tail = open(log, encoding="latin-1").read()[-1500:] if os.path.exists(log) else run.stdout.decode("latin-1")[-1500:]
+        raise AssertionError("pdflatex exit %d on the fixture page:\n%s\nstderr: %s"
+                             % (run.returncode, tail, run.stderr.decode("latin-1")[-500:]))
     pdf = os.path.join(d, "page.pdf")
     x = subprocess.run(["pdftotext", "-bbox-layout", pdf, "-"], capture_output=True, text=True, check=True).stdout
     bs = [tuple(float(v) for v in m) for m in WORD.findall(x)]          # pdftotext splits tall maths into "lines":
