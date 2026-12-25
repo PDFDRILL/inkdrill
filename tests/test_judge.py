@@ -9072,6 +9072,63 @@ class MathrmInTheTextFace(unittest.TestCase):
         self.assertGreater(res["glyph"] + res["style"], 0, self.findings(out))
 
 
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+class JudgeTimesTextLatinModernMaths(unittest.TestCase):
+    """a page in Times with its maths in Latin Modern (open page 2ffb87b2-18, pdfdrill-85 2026-12-25: NimbusRomNo9L
+    text, LMMathItalic and LMRoman maths). lmodern resets the text families, so the judge loads it before times, which
+    keeps the text; after times the Times body was set in Latin Modern (822 glyph findings of 1452 on a right reading)"""
+    TEXTS = ["Die Samen keimen bereits bei Temperaturen ab drei Grad.",
+             "Der optimale Bereich liegt bei \\( x_1 + y = 20 \\) Grad."]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix="test-judge-lmmaths-")
+        d = cls.tmp.name
+        cls.pdfs = {}
+        for name, text in (("times", "\\usepackage{lmodern}\\usepackage{times}"), ("lm", "\\usepackage{lmodern}")):
+            with open(os.path.join(d, name + ".tex"), "w") as fh:
+                fh.write("\\documentclass[11pt]{article}\\usepackage[margin=2.5cm]{geometry}\\usepackage[T1]{fontenc}"
+                         + text + "\\pagestyle{empty}\\begin{document}\\noindent Die Samen keimen bereits bei "
+                         "Temperaturen ab drei Grad.\\par\\noindent Der optimale Bereich liegt bei $x_1 + y = 20$ "
+                         "Grad.\\end{document}\n")
+            subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", name + ".tex"], cwd=d,
+                           capture_output=True, check=True)
+            cls.pdfs[name] = os.path.join(d, name + ".pdf")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_lmodern_comes_before_the_text_family(self):
+        fam, pre = judge.font_preamble(self.pdfs["times"], 1)
+        self.assertEqual(fam, "times")
+        self.assertLess(pre.index(judge.LMODERN), pre.index(r"\usepackage{times}"), pre)
+
+    def test_a_latin_modern_page_keeps_it_for_its_text(self):
+        self.assertEqual(judge.font_preamble(self.pdfs["lm"], 1), ("cm", judge.LMODERN))
+
+    def test_a_right_reading_has_no_glyph_finding(self):
+        pdf, d = self.pdfs["times"], os.path.join(self.tmp.name, "w")
+        os.makedirs(d)
+        x = subprocess.run(["pdftotext", "-bbox-layout", pdf, "-"], capture_output=True, text=True, check=True).stdout
+        boxes = [tuple(float(v) for v in m) for m in LINE_BOX.findall(x)]
+        self.assertEqual(len(boxes), 2)
+        wpt, hpt = judge.page_size(pdf, 1)
+        k = 200 / 72
+        lines = [{"type": "text", "text": t, "region": {"top_left_x": int(b[0] * k) - 2, "top_left_y": int(b[1] * k) - 2,
+                                                        "width": int((b[2] - b[0]) * k) + 4,
+                                                        "height": int((b[3] - b[1]) * k) + 4}}
+                 for t, b in zip(self.TEXTS, boxes)]
+        lj = os.path.join(d, "r.lines.json")
+        with open(lj, "w") as fh:
+            json.dump({"pages": [{"page": 1, "page_width": round(wpt * k), "page_height": round(hpt * k),
+                                  "lines": lines}]}, fh)
+        out = io.StringIO()
+        res = judge.judge(pdf, 1, lj, os.path.join(d, "j"), out=out, route="glyph", setter=True)
+        self.assertEqual((res["glyphs"], res["glyph"], res["a_unpaired"], res["b_unpaired"]), (85, 0, 0, 0),
+                         [ln for ln in out.getvalue().splitlines() if ln.startswith("G ") and ln.split()[8] == "1"])
+
+
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS + ("ttf2tfm", "kpsewhich")), "needs ttf2tfm and kpsewhich")
 class JudgeOwnSecondFaceOnMappedPage(unittest.TestCase):
     """a Times page with a heading in a TrueType face of its own that no TeX family names (open page f1 8c0d36c0-3,

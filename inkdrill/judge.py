@@ -282,6 +282,8 @@ TIMES_UPRIGHT = r"Times-Roman|TimesNewRoman(?:PSMT)?|NimbusRomNo9L-Regu|NimbusRo
 BOLD_MATHS_ITALIC = (r"\DeclareFontFamily{OML}{inkbmi}{\skewchar\font=127}"
                      r"\DeclareFontShape{OML}{inkbmi}{b}{it}{<-6.3> ntxbmi5 <6.3-8.6> ntxbmi7 <8.6-> ntxbmi}{}"
                      r"\SetSymbolFont{letters}{bold}{OML}{inkbmi}{b}{it}")
+#: Latin Modern: its maths, and its text on a page whose text family has no package of its own (cm)
+LMODERN = r"\usepackage{lmodern}"
 MATHFAM = [(r"EURM", r"\usepackage{eulervm}"), (r"^tx(?:sy|ex)\d*$", r"\usepackage{txfonts}"),
            (r"NewTXMI|ntxmi|txmi|TXMI", r"\usepackage{newtxmath}"),
            (r"zplm|NewPXMI|pxmi", r"\usepackage{newpxmath}"),
@@ -296,7 +298,7 @@ MATHFAM = [(r"EURM", r"\usepackage{eulervm}"), (r"^tx(?:sy|ex)\d*$", r"\usepacka
            # PazoMath-Italic and MnSymbol10; set in CM, 13 of 43 sampled rectangles read nonzero that read 0 in them)
            (r"PazoMath", r"\usepackage{mathpazo}"),
            (r"^MnSymbol", r"\usepackage{MnSymbol}"),
-           (r"^LM(?:Roman|Sans)\d", r"\usepackage{lmodern}")]     # Latin Modern's own designs, not T1 cm-super's (J6)          # \mathbb from bbold, lowercase included (2103.01507 p118's k)
+           (r"^LM(?:Roman|Sans)\d", LMODERN)]     # Latin Modern's own designs, not T1 cm-super's (J6)          # \mathbb from bbold, lowercase included (2103.01507 p118's k)
 #: the MATHFAM packages that redeclare CM's own symbols, delimiters included (MnSymbol's ( ) =, fdsymbol's symbols and
 #: largesymbols, mathabx.dcl's ( ): each is loaded only where its fonts draw more of the page's symbols than CMSY and
 #: CMEX do (`symbol_packages`). Outside 7b2e2096-53 (pdfdrill's t0218 list): MnSymbol10 drew ⟪ ⟫ only, CMSY 32 symbols,
@@ -2401,6 +2403,13 @@ def font_preamble(pdf: str, page: int, standin: bool = False) -> tuple[str, str]
     if fam == "cm" and 2 * sum(n for f, n in glyphs.items() if re.search(CM_SANS_TEXT, f)) > fams["cm"]:
         pre.append(CM_SANS_DEFAULT)
     pre += symbol_packages(maths_packages(glyphs), kinds)
+    # Latin Modern for the maths alone: lmodern resets \rmdefault, \sfdefault and \ttdefault, so it goes before the
+    # text family's package, which then keeps the text (open page 2ffb87b2-18, pdfdrill-85 2026-12-25: NimbusRomNo9L
+    # text, LM maths; after times its Times body was set in Latin Modern, 822 glyph findings of 1452 on a right
+    # reading). Not cmbright, which sets its own maths; cm has no text package (""), LM is its text too
+    if pre[0] and fam != "cmbright" and LMODERN in pre:
+        pre.remove(LMODERN)
+        pre.insert(0, LMODERN)
     if EULERVM in pre and any(n for (f, k), n in kinds.items() if k == "D" and re.match(r"EUR[MB]\d", f)):
         pre.insert(pre.index(EULERVM), EULER_DIGITS)
     if mathptmx_page(kinds) and MATHPTMX not in pre:
