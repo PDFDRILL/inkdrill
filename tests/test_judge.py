@@ -12718,3 +12718,30 @@ class JudgeRefusedLine(unittest.TestCase):
         lv = [{"text": "abc"}, {"text": "de f"}, {"text": "ghij"}]
         self.assertEqual(judge.refused_total(lv, {0: "no snippet page (document failed)", 1: "Missing $ inserted.",
                                                   2: "pdflatex timed out"}), 3)
+
+
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and shutil.which("kpsewhich"), "needs " + ", ".join(TOOLS))
+class JudgeOmlPhiByName(unittest.TestCase):
+    """OML's phi1 is TeX's \\varphi (U+03C6) and phi its \\phi (U+03D5); Adobe's list says the opposite, and a page with
+    no ToUnicode (dvips + Ghostscript) was read by it: a correct \\varphi was the PHI SYMBOL, unpaired on both sides
+    (glyphdrill3-d0 2026-12-25, lib:1ceafcf2936b p11's rtxmi)"""
+
+    def test_a_page_without_tounicode_reads_tex_s_phi(self):
+        line = "Let $a\\varphi b + c\\phi d$ hold."
+        for name, pre in (("cm", ""), ("tx", "\\usepackage{txfonts}\n")):
+            with self.subTest(name), tempfile.TemporaryDirectory(prefix="test-judge-omlphi-", dir=os.environ.get("TMPDIR")) as d:
+                _, out = _accent_case(d, name, line, "Let \\( a\\varphi b + c\\phi d \\) hold.", "\\pdfgentounicode=0\n" + pre)
+                g = [ln.split() for ln in out if re.match(r"G L0 &#x3(c6|d5);", ln)]
+                self.assertEqual(sorted((x[2], x[3], x[4]) for x in g),
+                                 [("&#x3c6;", "&#x3c6;", "1"), ("&#x3d5;", "&#x3d5;", "1")], out)
+                # the other side: \\phi read for the page's \\varphi is another character, and its ink says so
+                res, out = _accent_case(d, name + "-swap", line, "Let \\( a\\phi b + c\\phi d \\) hold.",
+                                        "\\pdfgentounicode=0\n" + pre)
+                self.assertEqual(res["glyph"], 1, out)
+
+    def test_which_fonts_are_oml_italics(self):
+        for f in ("CMMI10", "CMMIB10", "rtxmi", "rtxbmi", "rpxmi", "rpxbmi", "txmi", "EURM10", "EURB7", "LMMathItalic10-Regular"):
+            self.assertTrue(judge.OML_ITALIC.match(f), f)
+        # Symbol's phi1 IS the PHI SYMBOL (psnfss: \\phi), and CMR's Phi is a capital
+        for f in ("StandardSymL", "StandardSymL-Slant", "CMR10", "CMSY10", "rtxr", "MTMI"):
+            self.assertFalse(judge.OML_ITALIC.match(f), f)

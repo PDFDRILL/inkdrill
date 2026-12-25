@@ -1707,7 +1707,14 @@ NAMELESS = ((re.compile(r"esint\d*$", re.I), "&#x222b;"),)
 #: with Cyrillic italic de, so its ToUnicode says U+0434): the same outline as today's LibertineMathMI g (u1D454: width
 #: 499, the same 20 segments). Read as д, a correct g was another character and a glyph finding (board 115 1805.01788
 #: p3 L100's log_2)
-VARIANT_LETTER = [("afii10069.ital", re.compile(r"^LinLibertine\w*I\d*$"), "g")]
+#: OML's maths italics (CMMI, CMMIB, txfonts' rtxmi/rtxbmi, pxfonts' rpxmi/rpxbmi, Euler's EURM/EURB, Latin Modern's;
+#: slots 30 and 39 in their AFMs): phi1 is TeX's \\varphi, U+03C6, and phi its \\phi, U+03D5. Adobe's list says the
+#: opposite, and a page with no ToUnicode (dvips + Ghostscript) is read by it: a correct \\varphi was the PHI SYMBOL,
+#: unpaired on both sides (glyphdrill3-d0 2026-12-25, lib:1ceafcf2936b p11's rtxmi). A page whose map is pdfTeX's
+#: own says this already (glyphtounicode.tex's tfm: entries)
+OML_ITALIC = re.compile(r"^(?:CMMIB?\d+|r?[tp]xb?mi|EUR[MB]\d+|LMMathItalic\d*(?:-\w+)?)$")
+VARIANT_LETTER = [("afii10069.ital", re.compile(r"^LinLibertine\w*I\d*$"), "g"),
+                  ("phi1", OML_ITALIC, "&#x3c6;"), ("phi", OML_ITALIC, "&#x3d5;")]
 
 
 #: mathb's := and =: (TeX-mathb10 "15 and "16, glyphs named endash and emdash, so the PDF says U+2013 and U+2014):
