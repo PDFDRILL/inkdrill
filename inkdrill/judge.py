@@ -282,6 +282,24 @@ TIMES_UPRIGHT = r"Times-Roman|TimesNewRoman(?:PSMT)?|NimbusRomNo9L-Regu|NimbusRo
 BOLD_MATHS_ITALIC = (r"\DeclareFontFamily{OML}{inkbmi}{\skewchar\font=127}"
                      r"\DeclareFontShape{OML}{inkbmi}{b}{it}{<-6.3> ntxbmi5 <6.3-8.6> ntxbmi7 <8.6-> ntxbmi}{}"
                      r"\SetSymbolFont{letters}{bold}{OML}{inkbmi}{b}{it}")
+#: the packages a reading may name in its top-level "needs" (pdfdrill, coordinator 2026-12-25: \\mathbbm{1} needs bbm),
+#: loaded for that reading's lines.tex. A name not here is not loaded: the reading is untrusted, and the judge loads
+#: no package it has not met. mathrsfs is the base preamble's already
+NEEDS = {"mathrsfs": "", "bbm": r"\usepackage{bbm}"}
+
+
+def needs_preamble(doc: dict) -> str:
+    """the preamble lines a reading's top-level "needs" asks for (NEEDS), in its order, each once"""
+    names = doc.get("needs") if isinstance(doc, dict) else None
+    if not isinstance(names, list):
+        return ""
+    out = []
+    for n in names:
+        if isinstance(n, str) and NEEDS.get(n) and NEEDS[n] not in out:
+            out.append(NEEDS[n])
+    return "\n".join(out)
+
+
 #: Latin Modern: its maths, and its text on a page whose text family has no package of its own (cm)
 LMODERN = r"\usepackage{lmodern}"
 #: the maths packages that reset \\rmdefault (and \\sfdefault, \\ttdefault): lmodern, mathpazo (ppl), txfonts (txr, txss,
@@ -7564,6 +7582,9 @@ def _judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route
     k = pw_pt * S / pg["page_width"]                  # lines.json px -> 400-dpi px
     lv = leaves(pg)
     fam, pre = memo(("pre", a_pdf, pno), font_preamble, a_pdf, pno)
+    need = needs_preamble(doc)                       # the packages the reading names (NEEDS), for its own lines
+    if need:
+        pre = (pre + "\n" if pre else "") + need
     spec_a = memo(("spec", a_pdf, pno), Spec, a_pdf, pno, pno, os.path.join(wd, "specA"), os.path.join(wd, "fontsA"))
     ac = marks_home(memo(("chars", a_pdf, pno), chars, a_pdf, pno, pno)[0],
                     trace(a_pdf, pno, pno, spec_a.trace_text).get(pno, []), setter_mod.advances(spec_a.trace_text))

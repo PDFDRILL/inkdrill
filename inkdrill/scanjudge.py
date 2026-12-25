@@ -691,7 +691,7 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
         if os.path.exists(snip):
             pages = render(snip, os.path.join(wd, "scan-snip"), dpi=SNIP_DPI)
     elif texts:
-        snip, got = J.compile_group([(texts, [10.0] * len(texts))], "", wd)
+        snip, got = J.compile_group([(texts, [10.0] * len(texts))], J.needs_preamble(doc), wd)   # NEEDS
         failed, dropped, bo = got[0]
         unset = {i for i, t in enumerate(texts) if any(ch in t for ch in dropped)}
         if os.path.exists(snip):                     # G2: no document, no line

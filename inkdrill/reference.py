@@ -144,7 +144,7 @@ def reading_stream(lines_json: str, pno: int, wd: str) -> tuple[list, list]:
     if not texts:
         return [], lv
     os.makedirs(wd, exist_ok=True)
-    snip, got = J.compile_group([(texts, [10.0] * len(texts))], "", wd)
+    snip, got = J.compile_group([(texts, [10.0] * len(texts))], J.needs_preamble(doc), wd)   # NEEDS
     failed, _, bo = got[0]
     verb = {}
     redo = sorted(i for i in failed if lv[i].get("text", "").strip())

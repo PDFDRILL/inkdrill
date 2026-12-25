@@ -9087,6 +9087,68 @@ class MathrmInTheTextFace(unittest.TestCase):
         self.assertGreater(res["glyph"] + res["style"], 0, self.findings(out))
 
 
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+class JudgeReadingNeeds(unittest.TestCase):
+    """a reading's top-level "needs" (pdfdrill, coordinator 2026-12-25: ["bbm"] for \\mathbbm{1}, next to ["mathrsfs"])
+    loads each package NEEDS knows for that reading's lines.tex; without it the line fails as undefined, and a name
+    NEEDS does not know is not loaded"""
+    TEXTS = ["Die Samen keimen bereits bei Temperaturen ab drei Grad.", "Es gilt \\( \\mathbbm{1}_A + x = 20 \\) hier."]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix="test-judge-needs-")
+        d = cls.tmp.name
+        with open(os.path.join(d, "page.tex"), "w") as fh:
+            fh.write("\\documentclass[11pt]{article}\\usepackage[margin=2.5cm]{geometry}\\usepackage{amsmath,amssymb}"
+                     "\\usepackage{bbm}\\pagestyle{empty}\\begin{document}\\noindent " + cls.TEXTS[0] + "\\par\\noindent "
+                     "Es gilt $\\mathbbm{1}_A + x = 20$ hier.\\end{document}\n")
+        subprocess.run(["pdflatex", "-no-shell-escape", "-interaction=nonstopmode", "page.tex"], cwd=d,
+                       capture_output=True, check=True)
+        cls.pdf = os.path.join(d, "page.pdf")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def judge_with(self, name, needs):
+        d = os.path.join(self.tmp.name, name)
+        os.makedirs(d)
+        x = subprocess.run(["pdftotext", "-bbox-layout", self.pdf, "-"], capture_output=True, text=True, check=True).stdout
+        boxes = [tuple(float(v) for v in m) for m in LINE_BOX.findall(x)]
+        self.assertEqual(len(boxes), 2)
+        wpt, hpt = judge.page_size(self.pdf, 1)
+        k = 200 / 72
+        lines = [{"type": "text", "text": t, "region": {"top_left_x": int(b[0] * k) - 2, "top_left_y": int(b[1] * k) - 2,
+                                                        "width": int((b[2] - b[0]) * k) + 4,
+                                                        "height": int((b[3] - b[1]) * k) + 4}}
+                 for t, b in zip(self.TEXTS, boxes)]
+        doc = {"pages": [{"page": 1, "page_width": round(wpt * k), "page_height": round(hpt * k), "lines": lines}]}
+        if needs is not None:
+            doc["needs"] = needs
+        lj = os.path.join(d, "r.lines.json")
+        with open(lj, "w") as fh:
+            json.dump(doc, fh)
+        out = io.StringIO()
+        res = judge.judge(self.pdf, 1, lj, os.path.join(d, "w"), out=out, route="glyph")
+        return res, out.getvalue()
+
+    def test_bbm_is_loaded_where_the_reading_needs_it(self):
+        res, out = self.judge_with("bbm", ["mathrsfs", "bbm"])
+        self.assertNotIn("NOT_COMPILED", out)
+        self.assertLessEqual(res["a_unpaired"], 1, out)
+
+    def test_without_needs_the_line_is_not_compiled(self):
+        res, out = self.judge_with("none", None)
+        self.assertIn("NOT_COMPILED Undefined control sequence. \\mathbbm", out)
+        self.assertGreater(res["a_unpaired"], 10)
+
+    def test_only_known_names_are_loaded(self):
+        self.assertEqual(judge.needs_preamble({"needs": ["bbm", "bbm", "mathrsfs"]}), r"\usepackage{bbm}")
+        self.assertEqual(judge.needs_preamble({"needs": ["shellesc", "../x", 3]}), "")
+        self.assertEqual(judge.needs_preamble({"needs": "bbm"}), "")
+        self.assertEqual(judge.needs_preamble({}), "")
+
+
 class TimesTextMathsPackage:
     """a Times page whose maths package resets the text families (judge.TEXT_RESETS): the judge loads it before times,
     which keeps the text; after times the Times body was set in the package's family. MATHS: the page's preamble (the
