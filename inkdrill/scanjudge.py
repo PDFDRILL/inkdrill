@@ -23,6 +23,8 @@ glyph route's residual on the same pages):
 - residual = (missing + invented + holes + swaps) / text-like page components (height 0.3-2.5 of the median component's,
   width at most 5 of it: figure ink is left out), less the small ink of a picture, told by its texture from the page's
   own grey (`pictures`; `picture` in SCAN1), never from a reading's image regions.
+- The cap: a line's missing, holes and swaps cost at most the page ink it owns (`capped`); its invented ink over paper
+  or over picture ink costs in full (`invented_paper`, coordinator 2026-12-25).
 
 Guarantees:
 - G1 The page's text layer is never read: neither `judge.chars` nor `judge.trace` is called on the page. The
@@ -315,6 +317,29 @@ def mapped(A: list, js: list, bs: list, overlap: bool = False):
             yield "holes", c[4], under
         else:
             yield "ok", q, under
+
+
+def placed(A: list, js: list, bs: list, c: tuple) -> tuple:
+    """the box on the page a rendered component c of the line's components bs lands in by the line's map onto its page
+    components A[js], by extent with x and y scaled separately (as `mapped` places a line it maps whole)"""
+    if not js or not bs:
+        return (c[0], c[1], c[2], c[3])
+    ax0, ay0 = min(A[j][0] for j in js), min(A[j][1] for j in js)
+    ax1, ay1 = max(A[j][2] for j in js), max(A[j][3] for j in js)
+    bx0, by0 = min(b[0] for b in bs), min(b[1] for b in bs)
+    bx1, by1 = max(b[2] for b in bs), max(b[3] for b in bs)
+    sx, sy = (ax1 - ax0) / max(bx1 - bx0, 1), (ay1 - ay0) / max(by1 - by0, 1)
+    return (ax0 + (c[0] - bx0) * sx - 2, ay0 + (c[1] - by0) * sy - 2, ax0 + (c[2] - bx0) * sx + 2,
+            ay0 + (c[3] - by0) * sy + 2)
+
+
+def over_paper(A: list, q: tuple, picture: set) -> bool:
+    """an invented component's box q on the page meets no page ink, or only picture ink (`picture`: the indices of A
+    that are no text-like ink, a picture's stipple and figure ink): ink drawn over paper or over a
+    picture, which no map of a correct line puts there (`judge_scan`'s cap leaves it out; coordinator 2026-12-25,
+    amending 2026-11-28: the German inspection page lib:5c28dbfedd09 p207, a 491-character junk line over its edge
+    strip, 115 findings charged 3)"""
+    return all(j in picture for j, a in enumerate(A) if q[0] < a[2] and a[0] < q[2] and q[1] < a[3] and a[1] < q[3])
 
 
 #: a page component smaller than this (px at 300 dpi) carries no shape worth a label (dots, specks)
@@ -714,6 +739,8 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
     beyond = set()                                   # page ink under a line whose characters TeX cannot set
     unplaced = 0
     own, found = {}, collections.Counter()           # line -> the page ink under its box; line -> its findings
+    free = collections.Counter()                     # line -> its invented ink over paper or a picture (`over_paper`)
+    pics = set(range(len(A))) - set(text_like)       # picture and figure ink: all ink but the text-like (`pictures`)
     said, said_line = {}, {}                         # page component -> the characters the reading set on it, its line
     said_font = {}                                   # page component -> the snippet fonts of those characters
     for i, ln in enumerate(lv):
@@ -754,7 +781,10 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
         spans, lone = align(wb, [[c[5] for c in w] for w in wa], A)
         for c in lone:                               # a rendered word the alignment gave no page word: invented
             invented += 1
-            found[i] += 1
+            if over_paper(A, placed(A, under_box, B, c), pics):
+                free[i] += 1                         # over paper or a picture: outside the line's cap
+            else:
+                found[i] += 1
             print(f"S L{i} invented-word {c[0]} {c[1]} {c[2]} {c[3]}", file=out)
         glyphs = char_boxes(snip, bo + i + 1)
         scales = [x_scale(A, js, bs) for bs, js in spans if js and bs]
@@ -770,7 +800,10 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
                         said_font.setdefault(j[0], set()).add(char_of(glyphs, c, 5))
                 if kind == "invented":
                     invented += 1
-                    found[i] += 1
+                    if over_paper(A, q, pics):
+                        free[i] += 1                 # over paper or a picture: outside the line's cap
+                    else:
+                        found[i] += 1
                     print(f"S L{i} invented {round(q[0])} {round(q[1])} {round(q[2])} {round(q[3])}", file=out)
                     continue
                 covered.update(j)
@@ -819,10 +852,11 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
             capped_comps += held[i]
             print(f"N L{i} CAPPED {f} {held[i]}", file=out)
         cost += min(f, held[i]) if held[i] else f
+    cost += sum(free.values())                       # never under a cap
     res = dict(comps=n, missing=len(missing), invented=invented, holes=holes, rendered=rendered, lines=len(lv),
                lines_judged=judged, picture=len(picture), not_set=not_set, unplaced=unplaced, unsettable=len(unset), capped=capped, shape=shape,
                shape_labelled=shape_labelled,
-               capped_comps=capped_comps, swaps=len(swapped), swap_tested=swap_tested,
+               capped_comps=capped_comps, swaps=len(swapped), swap_tested=swap_tested, invented_paper=sum(free.values()),
                swap_fit="NA" if swap_fit is None else "%.1f" % swap_fit)
     # leaders are the page's, found among all its components (a run the reading partly covered stays whole), at
     # the page's 90th height percentile: on a contents page the dots outnumber the letters and `big` drifts toward

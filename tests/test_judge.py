@@ -3085,13 +3085,34 @@ class ScanRouteSetting(unittest.TestCase):
     def test_a_line_costs_at_most_its_absence(self):
         # a line costs at most the page ink it owns, what leaving it out would cost, and one at that cap is named
         # (alex1 p21: MathPix's correct "(9.16), (9.22), (9.24) and (9.26)" line cost 29 findings, more than its
-        # absence, so a reading without it scored better)
+        # absence, so a reading without it scored better). Every letter set as "oo": all its ink lands on the line's
         with tempfile.TemporaryDirectory(prefix="test-scan-cap-") as d:
-            text = self.scan(d, "g", self.LINE, " ".join([self.LINE] * 3))          # three times its text: invented
+            text = self.scan(d, "g", self.LINE, re.sub(r"[A-Za-z]", "oo", self.LINE))
             summary = re.search(r"^SCAN1 .*$", text, re.M)[0]
             self.assertIn("N L0 CAPPED", text)
             self.assertIn(" capped 1 ", summary)
+            self.assertIn(" invented_paper 0 ", summary)
             self.assertLessEqual(float(re.search(r"residual (\S+)", summary)[1]), 1.0)
+
+    def test_invented_ink_over_paper_is_not_capped(self):
+        # ink a reading draws over paper is no correct line mapped badly, so the cap does not hold it (coordinator
+        # 2026-12-25: the German inspection page lib:5c28dbfedd09 p207, a 491-character junk line, 115 findings
+        # charged 3). Three times the line: the line's own ink pays at most its absence, the rest is paid in full
+        with tempfile.TemporaryDirectory(prefix="test-scan-paper-") as d:
+            text = self.scan(d, "g", self.LINE, " ".join([self.LINE] * 3))
+            summary = re.search(r"^SCAN1 .*$", text, re.M)[0]
+            got = {k: v for k, v in zip(summary.split()[1::2], summary.split()[2::2])}
+            self.assertIn("N L0 CAPPED", text)
+            self.assertGreater(int(got["invented_paper"]), 0)
+            self.assertAlmostEqual(float(got["residual"]),
+                                   (int(got["comps"]) + int(got["invented_paper"])) / int(got["comps"]), places=5)
+
+    def test_over_paper_both_sides(self):
+        A = [(10, 10, 20, 20, 0), (40, 10, 50, 20, 0)]                 # a letter, and a picture's speck
+        self.assertTrue(scanjudge.over_paper(A, (60, 10, 70, 20), {1}))   # over nothing
+        self.assertTrue(scanjudge.over_paper(A, (38, 8, 52, 22), {1}))    # over picture ink only
+        self.assertFalse(scanjudge.over_paper(A, (12, 12, 18, 18), {1}))  # over text ink
+        self.assertFalse(scanjudge.over_paper(A, (15, 8, 45, 22), {1}))   # over both
 
     def test_a_line_tex_cannot_set_is_not_measured(self):
         # CN208060706U p3: 37 of 39 lines Chinese, which pdflatex drops; their ink was missing, so a reading garbled
