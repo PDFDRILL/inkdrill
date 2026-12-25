@@ -12647,3 +12647,20 @@ class PageRendersKeepToTheirTag(unittest.TestCase):
             os.remove(os.path.join(d, "b1-1.pgm"))
             self.assertEqual(os.path.basename(judge.pgms(FIXTURE_T3_DVIPS, [1], 100, d)[1][3]), "b1-1.pgm",
                              "the default tag keeps the name the end-of-page clean-up removes")
+
+
+class FontToolsOutlastLoad(unittest.TestCase):
+    """a font tool's cap ends a hang, never a slow run: fontforge capped at 120 s made a busy machine's page an ERROR
+    (eqlists-67, 2026-12-25, dbfcb9d's chain: a Calibri merged from 11 subsets at load 26-29; alone it judged in
+    full). Every font tool in ownfont and judge uses the one bound, as long as pdflatex's"""
+
+    def test_one_bound_as_long_as_pdflatex(self):
+        from inkdrill import ownfont
+        self.assertGreaterEqual(ownfont.FONTFORGE_TIMEOUT, judge.PDFLATEX_TIMEOUT)
+        for mod in (ownfont, judge):
+            src = open(mod.__file__, encoding="utf-8").read()
+            calls = [(m[1], re.search(r"timeout=([^)\s,]+(?: \* len\(jobs\))?)", src[m.end():])[1])
+                     for m in re.finditer(r'tool\.run\(\["(fontforge|afm2tfm|tftopl|pltotf)"', src)]
+            self.assertTrue(calls, mod.__name__)
+            self.assertEqual({t for _, t in calls} - {"FONTFORGE_TIMEOUT", "ownfont.FONTFORGE_TIMEOUT",
+                                                       "FONTFORGE_TIMEOUT * len(jobs)"}, set(), mod.__name__)

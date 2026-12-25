@@ -54,6 +54,12 @@ TEX_LOADED = re.compile(r"^(?:CM[A-Z]{1,6}\d+|SF[A-Z]{2}\d{4}|SFBM[A-Z]{1,2}\d+|
 _ENC = None
 
 
+#: a font tool's bound in seconds (fontforge, afm2tfm, tftopl, pltotf), there only so a hang ends: 120 s turned a busy machine into a judge ERROR
+#: (eqlists-67, 2026-12-25, dbfcb9d's chain: a page's Calibri merged from 11 subsets timed out at load 26-29, and
+#: alone it judged in full, byte-equal to the run before). As judge.PDFLATEX_TIMEOUT
+FONTFORGE_TIMEOUT = 600
+
+
 def enc() -> tuple[str, str]:
     """ec.enc (T1, the judge's text encoding): its path and its encoding name"""
     global _ENC
@@ -129,7 +135,7 @@ def ligtable(tfm: str, afm: str | None = None) -> None:
     through tftopl, gains a LIGTABLE, and back through pltotf"""
     vec = encoding_vector()
     code = {n: i for i, n in enumerate(vec) if n != ".notdef"}
-    pl = tool.run(["tftopl", tfm], made=(tfm,), capture_output=True, text=True, timeout=60).stdout
+    pl = tool.run(["tftopl", tfm], made=(tfm,), capture_output=True, text=True, timeout=FONTFORGE_TIMEOUT).stdout
     if not pl:
         return
     have = {int(m[1], 8) for m in re.finditer(r"^\(CHARACTER O (\d+)", pl, re.M)}
@@ -162,7 +168,7 @@ def ligtable(tfm: str, afm: str | None = None) -> None:
     plf = tfm[:-4] + ".pl"
     with open(plf, "w", encoding="latin-1") as fh:
         fh.write(pl)
-    tool.run(["pltotf", plf, tfm], made=(tfm,), capture_output=True, text=True, timeout=60)
+    tool.run(["pltotf", plf, tfm], made=(tfm,), capture_output=True, text=True, timeout=FONTFORGE_TIMEOUT)
 
 
 #: U+2026 in a face whose program draws an ellipsis is that glyph, not LaTeX's three periods and two kerns (held-out
@@ -255,11 +261,11 @@ def _build(src: str, face: str, mono: bool, cache: str, tag: str, kern, gids, ex
         sfd = os.path.join(cache, "%s-x%d.sfd" % (tag, k))
         tool.run(["fontforge", "-quiet", "-lang=py", "-c", NAME_ONLY, os.path.abspath(xs), sfd,
                         ",".join("%d:%d" % kv for kv in sorted((xg or {}).items()))],
-                       made=(sfd,), capture_output=True, text=True, timeout=120)
+                       made=(sfd,), capture_output=True, text=True, timeout=FONTFORGE_TIMEOUT)
         if os.path.exists(sfd):
             more.append(sfd)
     tool.run(["fontforge", "-quiet", "-lang=py", "-c", FONTFORGE, src, pfb, tag, names, ";".join(more)],
-                   made=(pfb, afm), capture_output=True, text=True, timeout=120)
+                   made=(pfb, afm), capture_output=True, text=True, timeout=FONTFORGE_TIMEOUT)
     if not (os.path.exists(pfb) and os.path.exists(afm)):
         return _drop(cache)
     ligatures(afm)
@@ -278,13 +284,13 @@ def _build(src: str, face: str, mono: bool, cache: str, tag: str, kern, gids, ex
             with open(os.path.join(cache, tag + ".enc"), "w", encoding="latin-1") as fh:
                 fh.write(head + "[" + body)
     tool.run(["afm2tfm", afm, "-T", encoding(tag, cache)[0], tfm], made=(tfm,), capture_output=True, text=True,
-             cwd=cache, timeout=60)
+             cwd=cache, timeout=FONTFORGE_TIMEOUT)
     if os.path.exists(tfm):
         ligtable(tfm, afm)
     # a TFM TeX refuses ("Bad metric (TFM) file": held-out DE102006022948B4 p1's ArialUnicodeMS) fails the whole
     # snippet: tftopl reads it first, and a face it refuses keeps the stand-in
     if not os.path.exists(tfm) or tool.run(["tftopl", tfm], made=(tfm,), capture_output=True,
-                                             timeout=60).returncode:
+                                             timeout=FONTFORGE_TIMEOUT).returncode:
         if os.path.exists(tfm):
             os.remove(tfm)
         return _drop(cache)
@@ -796,7 +802,7 @@ def same_name_fonts(jobs: list, cache: str) -> None:
         fh.write(SAME_NAME)
     try:
         r = tool.run(["fontforge", "-quiet", "-lang=py", "-c", SAME_NAME_MANY, tag + ".jobs", tag + ".py"],
-                     made=tuple(parts), capture_output=True, text=True, timeout=120 * len(jobs))
+                     made=tuple(parts), capture_output=True, text=True, timeout=FONTFORGE_TIMEOUT * len(jobs))
         for (_, _, pfb), part, log in zip(jobs, parts, logs):
             if os.path.exists(part):
                 os.replace(part, pfb)
@@ -887,7 +893,7 @@ def greek_face(pre: str, fam: str) -> tuple | None:
     if not os.path.exists(tfm):
         part = "%s.p%d.tfm" % (tfm[:-4], os.getpid())
         tool.run(["afm2tfm", path[2] + ".afm", "-T", enc_path, part], made=(part,), capture_output=True, text=True,
-                 cwd=cache, timeout=60)
+                 cwd=cache, timeout=FONTFORGE_TIMEOUT)
         if os.path.exists(part):
             os.replace(part, tfm)
     if not os.path.exists(tfm):

@@ -2716,7 +2716,7 @@ def letter_boxes(path: str) -> dict:
                 "print(' '.join('%s:%d,%d' % (g, f[g].boundingBox()[0], f[g].boundingBox()[2]) "
                 "for g in 'CDrmxBEn' if g in f and f[g].isWorthOutputting()))")
         out = tool.run(["fontforge", "-lang=py", "-c", code, path], capture_output=True, text=True,
-                             timeout=120).stdout.split()
+                             timeout=ownfont.FONTFORGE_TIMEOUT).stdout.split()
         _BOXES[path] = {w.split(":")[0]: tuple(int(v) for v in w.split(":")[1].split(",")) for w in out if ":" in w}
     return _BOXES[path]
 
@@ -2744,13 +2744,13 @@ def maths_copy(tag: str) -> str | None:
         return None
     dst = os.path.join(os.path.dirname(src), mtag + ".tfm")
     if not os.path.exists(dst):                      # beside the built face, which pages share: written whole, renamed
-        pl = tool.run(["tftopl", src], capture_output=True, text=True, timeout=60).stdout
+        pl = tool.run(["tftopl", src], capture_output=True, text=True, timeout=ownfont.FONTFORGE_TIMEOUT).stdout
         pl = re.sub(r"\(LIGTABLE\n(?:   .*\n)*   \)\n", "", pl)
         pl = re.sub(r"\(BOUNDARYCHAR [^)]*\)\n", "", pl)
         plf, part = "%s.p%d.pl" % (dst[:-4], os.getpid()), "%s.p%d.tfm" % (dst[:-4], os.getpid())
         with open(plf, "w") as fh:
             fh.write(pl)
-        if tool.run(["pltotf", plf, part], capture_output=True, text=True, timeout=60).returncode:
+        if tool.run(["pltotf", plf, part], capture_output=True, text=True, timeout=ownfont.FONTFORGE_TIMEOUT).returncode:
             return None
         os.replace(part, dst)
     ownfont.TFM[mtag] = dst
