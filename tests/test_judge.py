@@ -2639,6 +2639,32 @@ class ScanLeaders(unittest.TestCase):
 
 
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
+class MathbColonEquals(unittest.TestCase):
+    """mathb's := and =: are one glyph each (TeX-mathb10 "15, "16; U+2013, U+2014 in the PDF), which amsmath has no
+    command for: a reading's ":=" and "=:" pair with it as one unit, as mathabx's own \\coloneq does (coordinator
+    2026-12-25; open lib:36d21996423d p9, ours' correct := 7 -> 9 findings before)"""
+    PAGE = "$L\\coloneq x$, $y\\eqcolon M$"
+
+    def findings(self, d, name, read):
+        _, out = _accent_case(d, name, self.PAGE, read, preamble="\\usepackage{mathabx}", route="glyph")
+        return [l for l in out if l.startswith(("U ", "F ")) or l.startswith("G ") and l.split()[-1] == "g"]
+
+    def test_two_characters_pair_with_the_one_glyph(self):
+        self.assertEqual(judge.mathb_pairs([("&#x2013;", 10, 0, 14, 5, 14, 0, "AB+TeX-mathb10", 1),
+                                            ("&#x2013;", 20, 0, 24, 5, 24, 0, "CMR10", 1)]),
+                         [(":", 10, 0, 14, 5, 14, 0, "AB+TeX-mathb10", 1),
+                          (judge.MATHB_EQUAL, 12.0, 0, 12.0, 5, 12.0, 0, "AB+TeX-mathb10", 1),
+                          ("&#x2013;", 20, 0, 24, 5, 24, 0, "CMR10", 1)])     # an en dash elsewhere stays one
+        with tempfile.TemporaryDirectory(prefix="test-judge-mathb-") as d:
+            pair = self.findings(d, "pair", "$L:=x$, $y=:M$")
+            named = self.findings(d, "named", "$L\\coloneq x$, $y\\eqcolon M$")
+            wrong = self.findings(d, "wrong", "$L-x$, $y-M$")
+        self.assertEqual(pair, [])
+        self.assertEqual(named, [])
+        self.assertGreaterEqual(len(wrong), 4)                                # both units, and the reading's -
+
+
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS), "needs " + ", ".join(TOOLS))
 class BornCodeLine(unittest.TestCase):
     """a printed listing typed code, on a born CM page: set as its characters, in cmtt itself (OT1), so its hyphens
     are CMTT's and not cm-super's SFTT (made-up page tt-source, pdfreader-fb: 7 hyphens flagged)"""

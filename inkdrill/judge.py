@@ -1686,6 +1686,41 @@ NAMELESS = ((re.compile(r"esint\d*$", re.I), "&#x222b;"),)
 VARIANT_LETTER = [("afii10069.ital", re.compile(r"^LinLibertine\w*I\d*$"), "g")]
 
 
+#: mathb's := and =: (TeX-mathb10 "15 and "16, glyphs named endash and emdash, so the PDF says U+2013 and U+2014):
+#: amsmath has no command for them and a reading writes two characters (coordinator 2026-12-25, ruling B's sibling:
+#: paired as one unit, as a ligature; open lib:36d21996423d p9, ours' correct := 7 -> 9 findings, the page's one glyph
+#: unpaired against the reading's two)
+MATHB_FONT = re.compile(r"^(?:TeX-)?mathb\d+$")
+#: its = spelled as mathabx's own = reads (matha "10 is named quotedblleft: U+201C), which a page that has mathb sets
+#: a reading's = in: ours' correct := on p9 was : and U+201C
+MATHB_EQUAL = "&#x201c;"
+MATHB_PAIRS = {"\u2013": (":", MATHB_EQUAL), "\u2014": (MATHB_EQUAL, ":")}
+
+
+def mathb_unit(t: str, fa: str, fb: str) -> bool:
+    """whether a pair is half of the page's mathb := or =: (`mathb_pairs`) against a reading's own : or =, drawn in
+    other fonts: two designs, one glyph against two, whose ink tells nothing; the characters decide (coordinator
+    2026-12-25: paired as one unit, not rendered differently)"""
+    return (t in (":", MATHB_EQUAL) and bool(MATHB_FONT.search(fa.split("+")[-1]))
+            and not MATHB_FONT.search(fb.split("+")[-1]))
+
+
+def mathb_pairs(cs: list) -> list:
+    """characters with a mathb := or =: glyph spelled as its two characters: the first on the glyph, the second
+    zero-width inside its advance, as `spelled` places a ligature's later letters. Both sides: a reading's \\coloneq
+    is that glyph in the snippet too"""
+    out = []
+    for c in cs:
+        two = MATHB_PAIRS.get(html.unescape(c[0])) if MATHB_FONT.search(c[7].split("+")[-1]) else None
+        if not two:
+            out.append(c)
+            continue
+        x = c[1] + (c[5] - c[1]) / 2
+        out.append((two[0],) + tuple(c[1:]))
+        out.append((two[1], x, c[2], x, c[4], x) + tuple(c[6:]))
+    return out
+
+
 def variant_letters(cs: list, traced: list) -> list:
     """the page's characters with a glyph in VARIANT_LETTER read as the letter it draws"""
     if not any(n == g[1] for g in traced for n, _, _ in VARIANT_LETTER):
@@ -7512,7 +7547,7 @@ def _judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route
                     trace(a_pdf, pno, pno, spec_a.trace_text).get(pno, []), setter_mod.advances(spec_a.trace_text))
     ac = spec_a.chars(pno, ac)                       # origins as the PDF places
     tr_a = spec_a.traced(pno, trace(a_pdf, pno, pno, spec_a.trace_text).get(pno, []))
-    ac = spelled(variant_letters(identified(inkless(ac, tr_a), tr_a), tr_a), tr_a)
+    ac = mathb_pairs(spelled(variant_letters(identified(inkless(ac, tr_a), tr_a), tr_a), tr_a))
     ac, pictures = picture_glyphs(ac, tr_a, type3_names(a_pdf, pno))   # drawing, not characters
     scanned = no_drawn_text(ac, tr_a)
     read_by = peer_reads(a_pdf, pno, [p for p in peers or [] if os.path.abspath(p) != os.path.abspath(lines_json)],
@@ -7843,7 +7878,8 @@ def _judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route
         # page's picture sets the same fonts, and its copies came back unpaired (eqlists T1 arxiv.2004.05631v1 p70,
         # t-d64c8fcb58f61e65: 6 "U B U+FFFD", residual 0 -> 0.0659 under d402747)
         t3b = type3_names(bpdf, None) if bc else set()     # the snippet's Type 3 fonts, every line's
-        bc = [picture_glyphs(by_outline(spelled(identified(spec_b.chars(bo + n + 1, cs), t), t)), t, t3b)[0]
+        bc = [picture_glyphs(by_outline(mathb_pairs(spelled(identified(spec_b.chars(bo + n + 1, cs), t), t))), t,
+                             t3b)[0]
               for n, cs in enumerate(bc) for t in (spec_b.traced(bo + n + 1, tr_b.get(bo + n + 1, [])),)]
     res = collections.Counter(lines=0, glyphs=0, flagged=0, style=0, glyph=0, not_compiled=0, unpaired_A=0,
                               unpaired_B=0, arrows_drawn=0, arrows_a=0, arrows_b=0, drawn_other_a=0, drawn_other_b=0, picture_glyphs_a=len(pictures), accents_on_ink=0, bars_on_ink=0, accents_folded=0, lines_flat=0, misplaced=0, misspaced=0, maths_style=0, wildcard=0, wildcard_flagged=0, unmappable=0, unmeasurable=0, letters_unnamed=0, rules_a=0,
@@ -8100,6 +8136,8 @@ def _judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route
                 if flag and legacy_italic(t, tb, sa, sb, fa, pairs[k][0][8], pairs[k][1][8]):
                     flag = False                    # the page's maths letter in a design TeX no longer ships
                     res["legacy_italic"] += 1
+                if flag and t == tb and mathb_unit(t, fa, fb):
+                    flag = False                    # mathb's := against the reading's : and =, one unit by character
                 pl, hpl = places[i][k], hplaces[i][k]
                 stand = set_by == "setter" and setter_mod.stand_in(fa, fb)
                 kind = count(res, t, tb, sa, sb, fa, flag, pl, stand, maths_face(t, sa, sb, fa, fb), shape, trusted,
