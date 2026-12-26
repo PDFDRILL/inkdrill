@@ -508,13 +508,17 @@ SHAPE_MIN = 6
 SHAPE_BAND = 1.25
 
 
-def char_boxes(pdf: str, page: int) -> list:
-    """the characters of one snippet page with their boxes in SNIP_DPI px and their font: [(char, x0, y0, x1, y1, font)]"""
+def char_boxes(pdf: str, page: int, last: int | None = None):
+    """the characters of one snippet page with their boxes in SNIP_DPI px and their font: [(char, x0, y0, x1, y1, font)];
+    with `last`, of pages page to last in one mutool run, {page: [...]} (one run per line was a fifth of a scan page:
+    ibm50, 12 pages, 0.94 of 5.07 s)"""
     if not pdf or not os.path.exists(pdf):
-        return []
+        return [] if last is None else {}
     from . import judge as J
     k = SNIP_DPI / 72
-    return [(c[0], c[3] * k, c[4] * k, c[5] * k, c[6] * k, c[7]) for c in J.chars(pdf, page, page)[0]]
+    got = [[(c[0], c[3] * k, c[4] * k, c[5] * k, c[6] * k, c[7]) for c in cs]
+           for cs in J.chars(pdf, page, page if last is None else last)]
+    return got[0] if last is None else dict(zip(range(page, last + 1), got))
 
 
 def char_of(glyphs: list, c, field: int = 0) -> str | None:
@@ -990,8 +994,12 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
     # one extent map drifted by a symbol along a display (coordinator 2026-12-26). A line far off the page's scale
     # (`page_scale`) is too long or too short, not drawn in another font
     scale = page_scale(A, todo)
+    try:                                             # every judged line's snippet page in one mutool run
+        boxes = char_boxes(snip, bo + min(t[0] for t in todo) + 1, bo + max(t[0] for t in todo) + 1) if todo else {}
+    except Exception:
+        boxes = {}
     for i, under_box, B, line_pgm in todo:
-        glyphs = char_boxes(snip, bo + i + 1)
+        glyphs = boxes[bo + i + 1] if bo + i + 1 in boxes else char_boxes(snip, bo + i + 1)
         warp = line_warp(A, under_box, B, scan_mask, pnmio.load_mask(line_pgm, dpi=SNIP_DPI), scale)
         qs = [(c, warp(c)) for c in B]
         held = collections.Counter(j for _, q in qs for j in centred(A, under_box, q))
