@@ -95,6 +95,8 @@ test-c: all
 	python3 tests-c/test_inkcmp_glyphs.py
 	python3 tests-c/test_inkcmp_stamp.py
 	python3 tests-c/test_inkcmp_hint.py
+	python3 tests-c/test_label.py
+	python3 tests-c/test_warp.py
 	sh tests-c/test_pin.sh
 	sh tests-c/test_sources.sh
 test-py:
