@@ -3029,6 +3029,8 @@ class ScanFloorUnit(unittest.TestCase):
                                                      "build", "libwarp.so")), "build/libwarp.so not built (make)")
     def test_a_built_c_warp_is_used(self):
         self.assertIsNotNone(scanjudge._warp_lib())       # a library that fails to load would fall back unseen
+        scanjudge.line_map(b"\xff" * 4, 2, b"\xff" * 4, 2, 2, [0, 1], 2)
+        self.assertIsNotNone(scanjudge._CLIBS["libwarp.so"])  # and line_map, loaded by name
 
     @staticmethod
     def _nest_components(m):

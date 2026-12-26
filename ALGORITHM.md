@@ -29,3 +29,18 @@ Five lines per C algorithm, written before its code (drillgroup contracts/code-d
    follows moves into cells that are reached, so it ends at (0,0).
 5. Edge cases (DP, geometry with a threshold): n = 1, m = 1; every window empty (the diagonal is kept); (0,0) outside the
    window (no path); an empty row between reached rows; equal costs (the tie order); a window outside [0, m) (refused, -2).
+
+## c/warp/warp.c line_map: one line's column map (the scan judge's `line_map`, both warp passes)
+
+1. Input: the rendered line (sw x H bytes) with its stretch xs (Wr page-scale columns, each a rendered column), and the
+   page line (W x H bytes). N is the pixels, sw H + W H. Largest real value: a line of about 2500 x 60, 0.3 M pixels.
+2. Algorithm: one row-major pass per grid for per-column count, first and last ink row; cell profiles from those
+   (each column read once per cell it stands in); the coarse warp in cells of s columns within the band; the fine
+   windows by projecting the coarse path's cells two cells wide; the fine warp. Cost O(N + Wr + W), with no search.
+3. Order: rows top to bottom inside the column pass; cells left to right; the windows are filled in the order of
+   the coarse path's cells and are a min/max per rendered column, so the order of path cells does not matter.
+4. Invariant: every number is the Python `line_map`'s, operation for operation (integer counts, one division each),
+   so the map is byte-identical to it; windows stay within [0, W).
+5. Edge cases (geometry with a threshold, DP): Wr and W not multiples of s (a last short cell); a stretch that repeats
+   rendered columns; a line with no ink at all, and all ink; a column inked only on its first or last row; a coarse
+   path that leaves rendered rows unreached (their window (0,0)); s = 1.

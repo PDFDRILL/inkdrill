@@ -143,3 +143,109 @@ int warp_columns(int n, const double *fr, int m, const double *fp, const int *lo
     free(T.at), free(T.D), free(T.how), free(hsum), free(hcnt);
     return status;
 }
+
+/* ---- line_map: one line's column map, profiles and both passes (scanjudge.py _line_map_py; ALGORITHM.md) ---- */
+
+/* per column of a w x H grid (0xFF ink): its inked pixels, its first and last inked row (-1 with none); one
+ * row-major pass */
+static void column_stats(const unsigned char *g, int w, int H, int *cnt, int *top, int *bot)
+{
+    for (int x = 0; x < w; x++)
+        cnt[x] = 0, top[x] = -1, bot[x] = -1;
+    for (int y = 0; y < H; y++) {
+        const unsigned char *row = g + (size_t)y * w;
+        for (int x = 0; x < w; x++)
+            if (row[x] == 255) {
+                cnt[x]++;
+                if (top[x] < 0)
+                    top[x] = y;
+                bot[x] = y;
+            }
+    }
+}
+
+/* the profiles of the cells of s consecutive columns (the last cell shorter), column x standing for grid column
+ * map[x] (map NULL: itself): ink share over the cell's pixels, topmost top and bottommost bottom as shares of H,
+ * (0, -1, -1) with no ink. The count of cells */
+static int cell_profiles(const int *cnt, const int *top, const int *bot, const int *map, int ncols, int s, int H,
+                         double *out)
+{
+    int c = 0;
+    for (int x0 = 0; x0 < ncols; x0 += s, c++) {
+        long n = 0;
+        int t = H, b = -1, len = 0;
+        for (int x = x0; x < ncols && x < x0 + s; x++, len++) {
+            int col = map ? map[x] : x;
+            if (top[col] >= 0) {
+                n += cnt[col];
+                t = top[col] < t ? top[col] : t;
+                b = bot[col] > b ? bot[col] : b;
+            }
+        }
+        double *o = out + 3 * c;
+        if (b >= 0)
+            o[0] = (double)n / ((double)len * H), o[1] = (double)t / H, o[2] = (double)b / H;
+        else
+            o[0] = 0.0, o[1] = -1.0, o[2] = -1.0;
+    }
+    return c;
+}
+
+/* the fine windows: each coarse path cell (ci, cj) opens page columns [(cj - 2) s, (cj + 3) s) to the rendered
+ * columns of cell ci */
+static void path_windows(const int *cells, int ncells, int s, int Wr, int W, int *lo, int *hi)
+{
+    for (int x = 0; x < Wr; x++)
+        lo[x] = W, hi[x] = 0;
+    for (int t = 0; t < ncells; t++) {
+        int ci = cells[2 * t], cj = cells[2 * t + 1];
+        int l = (cj - 2) * s, h = (cj + 3) * s;
+        l = l > 0 ? l : 0, h = h < W ? h : W;
+        for (int x = ci * s; x < Wr && x < (ci + 1) * s; x++) {
+            lo[x] = l < lo[x] ? l : lo[x];
+            hi[x] = h > hi[x] ? h : hi[x];
+        }
+    }
+    /* a column no path cell reaches keeps (W, 0): an empty window, as the Python's (0, 0) is to warp_columns */
+}
+
+/* rend: the rendered line, sw x H; xs: the rendered column of each of Wr page-scale columns; grid: the page line,
+ * W x H. f receives the page column of each of the Wr columns. 0, -1 when memory runs out, -2 on a bad argument */
+int line_map(const unsigned char *rend, int sw, const unsigned char *grid, int W, int H, const int *xs, int Wr, int s,
+             int band, double step, double *f)
+{
+    if (sw < 1 || W < 1 || H < 1 || Wr < 1 || s < 1 || band < 0)
+        return -2;
+    for (int x = 0; x < Wr; x++)
+        if (xs[x] < 0 || xs[x] >= sw)
+            return -2;
+    int nr = (Wr + s - 1) / s, np = (W + s - 1) / s, big = sw > W ? sw : W;
+    big = big > Wr ? big : Wr;
+    int *ia = malloc(sizeof(int) * ((size_t)6 * big + 2 * ((size_t)nr + np + 2) + 2 * (size_t)Wr + 2 * (size_t)nr));
+    double *da = malloc(sizeof(double) * (3 * ((size_t)Wr + W + nr + np) + nr));
+    if (!ia || !da) {
+        free(ia), free(da);
+        return -1;
+    }
+    int *rc = ia, *rt = rc + big, *rb = rt + big, *pc = rb + big, *pt = pc + big, *pb = pt + big;
+    int *cells = pb + big, *wlo = cells + 2 * (nr + np + 2), *whi = wlo + Wr, *clo = whi + Wr, *chi = clo + nr;
+    double *fr = da, *fp = fr + 3 * Wr, *cr = fp + 3 * W, *cp = cr + 3 * nr, *cmap = cp + 3 * np;
+    column_stats(rend, sw, H, rc, rt, rb);
+    column_stats(grid, W, H, pc, pt, pb);
+    cell_profiles(rc, rt, rb, xs, Wr, s, H, cr);
+    cell_profiles(pc, pt, pb, NULL, W, s, H, cp);
+    for (int i = 0; i < nr; i++) {                   /* the coarse band about the diagonal j = i */
+        clo[i] = i - band > 0 ? i - band : 0;
+        chi[i] = i + band + 1 < np ? i + band + 1 : np;
+    }
+    int ncells = 0, nfine = 0;
+    int st = warp_columns(nr, cr, np, cp, clo, chi, step, 1.0, cmap, cells, &ncells);
+    if (st == 0) {
+        path_windows(cells, ncells, s, Wr, W, wlo, whi);
+        cell_profiles(rc, rt, rb, xs, Wr, 1, H, fr);
+        cell_profiles(pc, pt, pb, NULL, W, 1, H, fp);
+        st = warp_columns(Wr, fr, W, fp, wlo, whi, step, 1.0, f, NULL, &nfine);
+    }
+    free(ia), free(da);
+    return st;
+}
