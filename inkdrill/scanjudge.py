@@ -275,8 +275,52 @@ def cell_profile(flat, W: int, H: int, cols: list) -> list:
     return out
 
 
+_WARP_LIB = []
+
+
+def _warp_lib():
+    """build/libwarp.so (c/warp/warp.c) through ctypes, or None where it is not built"""
+    if not _WARP_LIB:
+        import ctypes
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "libwarp.so")
+        try:
+            lib = ctypes.CDLL(path)
+            P, I, D = ctypes.POINTER, ctypes.c_int, ctypes.c_double
+            lib.warp_columns.restype = I
+            lib.warp_columns.argtypes = [I, P(D), I, P(D), P(I), P(I), D, D, P(D), P(I), P(I)]
+            _WARP_LIB.append((ctypes, lib))
+        except OSError:
+            _WARP_LIB.append(None)
+    return _WARP_LIB[0]
+
+
 def warp_columns(fr: list, fp: list, band: int, step: float, k: float | None = None, windows: list | None = None,
                  cells: list | None = None) -> list:
+    """`_warp_columns_py`'s map, by build/libwarp.so where it is built: the same loop in C, byte-identical (the tests
+    hold the two equal). The Python loop was a third of a scan page (ibm50, 12 pages: 1.36 of 4.14 s)"""
+    got = _warp_lib()
+    n, m = len(fr), len(fp)
+    if got is None or not n or not m:
+        return _warp_columns_py(fr, fp, band, step, k, windows, cells)
+    ctypes, lib = got
+    kk = m / n if k is None else k
+    if windows is None:
+        lo = [max(0, int(i * kk) - band) for i in range(n)]
+        hi = [min(m, int(i * kk) + band + 1) for i in range(n)]
+    else:
+        lo, hi = [w[0] for w in windows], [w[1] for w in windows]
+    D, I = ctypes.c_double, ctypes.c_int
+    out, cl, nc = (D * n)(), (I * (2 * (n + m + 2)))(), I(0)
+    if lib.warp_columns(n, (D * (3 * n))(*[v for c in fr for v in c]), m, (D * (3 * m))(*[v for c in fp for v in c]),
+                        (I * n)(*lo), (I * n)(*hi), step, kk, out, cl, ctypes.byref(nc)):
+        return _warp_columns_py(fr, fp, band, step, k, windows, cells)
+    if cells is not None:
+        cells.extend((cl[2 * t], cl[2 * t + 1]) for t in range(nc.value))
+    return list(out)
+
+
+def _warp_columns_py(fr: list, fp: list, band: int, step: float, k: float | None = None, windows: list | None = None,
+                     cells: list | None = None) -> list:
     """the monotone map of rendered columns onto page columns (dynamic time warping of two profiles), within `band`
     columns of the diagonal j = k i (k: m / n, the two lines' extents, by default), a step off it costing `step`:
     [page column of each rendered column]. A rendered column whose diagonal runs past the page line keeps it.

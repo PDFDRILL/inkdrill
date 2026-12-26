@@ -3003,8 +3003,32 @@ class ScanFloorUnit(unittest.TestCase):
             fp = [col() for _ in range(rnd.randint(1, 60))]
             reused += sum(a == b and a[1] >= 0 for a, b in zip(fr, fr[1:]))
             args = (fr, fp, rnd.randint(0, 8), rnd.choice([0.0, 0.2, 0.5]), rnd.choice([None, 1.0, 0.5, 2.0]))
-            self.assertEqual(scanjudge.warp_columns(*args), self._reference_warp(*args), args)
+            want = self._reference_warp(*args)
+            self.assertEqual(scanjudge._warp_columns_py(*args), want, args)
+            self.assertEqual(scanjudge.warp_columns(*args), want, args)     # build/libwarp.so where it is built
         self.assertGreater(reused, 1000)                  # the reuse branch was reached
+
+    def test_the_c_warp_equals_the_python_one_with_windows(self):
+        # the fine pass's form: a window per rendered column (some empty: rows past the page line), and the path's
+        # cells. Byte-identical, so the C warp changes no output
+        rnd = random.Random(11)
+        for _ in range(800):
+            n, m = rnd.randint(1, 50), rnd.randint(1, 50)
+            col = lambda: (0.0, -1.0, -1.0) if rnd.random() < 0.3 else (rnd.random(), rnd.random() / 2, 0.5 + rnd.random() / 2)
+            fr, fp = [col() for _ in range(n)], [col() for _ in range(m)]
+            win = []
+            for i in range(n):
+                c = int(i * m / n) + rnd.randint(-3, 3)
+                win.append((0, 0) if rnd.random() < 0.05 else (max(0, min(m - 1, c - rnd.randint(0, 6))), min(m, max(1, c + rnd.randint(1, 6)))))
+            a, b = [], []
+            got = scanjudge.warp_columns(fr, fp, 0, 0.2, 1.0, win, a)
+            self.assertEqual(got, scanjudge._warp_columns_py(fr, fp, 0, 0.2, 1.0, win, b))
+            self.assertEqual(a, b)
+
+    @unittest.skipUnless(os.path.exists(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                                     "build", "libwarp.so")), "build/libwarp.so not built (make)")
+    def test_a_built_c_warp_is_used(self):
+        self.assertIsNotNone(scanjudge._warp_lib())       # a library that fails to load would fall back unseen
 
     def test_cell_profile_counts_every_pixel(self):
         rnd = random.Random(3)
