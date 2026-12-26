@@ -247,6 +247,10 @@ SCALE_SPREAD = 1.5
 PAGE_SCALE_LINES = 3
 #: a rendered component under this share of its line's median height (a dot, a comma) is placed in y by its word
 SMALL_MARK = 0.5
+#: the line warp's coarse pass compares cells of this many page columns, its fine pass column by column within two
+#: cells of the coarse path (`line_warp`): the fine warp over the whole band made the scan judge 2.5 times slower
+#: than before it, for no gain on an untuned page set (eqlists 50b, coordinator 2026-12-26)
+WARP_CELL = 4
 
 
 def cell_profile(flat, W: int, H: int, cols: list) -> list:
@@ -271,7 +275,8 @@ def cell_profile(flat, W: int, H: int, cols: list) -> list:
     return out
 
 
-def warp_columns(fr: list, fp: list, band: int, step: float, k: float | None = None) -> list:
+def warp_columns(fr: list, fp: list, band: int, step: float, k: float | None = None, windows: list | None = None,
+                 cells: list | None = None) -> list:
     """the monotone map of rendered columns onto page columns (dynamic time warping of two profiles), within `band`
     columns of the diagonal j = k i (k: m / n, the two lines' extents, by default), a step off it costing `step`:
     [page column of each rendered column]. A rendered column whose diagonal runs past the page line keeps it.
@@ -279,7 +284,9 @@ def warp_columns(fr: list, fp: list, band: int, step: float, k: float | None = N
     column, inf where no path reaches. A cell costs the profiles' difference: ink share, plus top and bottom where both
     columns have ink, plus 0.5 where only one has. A row's costs are one list: an empty rendered column's is a slice of
     one list for the page line, and a column equal to the one before (the 600 dpi line resampled to the page's scale:
-    42% of them on ibm50 0106213_page03) takes the row before's, computing only the cells new to its band"""
+    42% of them on ibm50 0106213_page03) takes the row before's, computing only the cells new to its band.
+    `windows`, one (first, last + 1) page column per rendered column, replaces the band; `cells`, a list, receives
+    the path's cells (rendered, page column): the two passes of a coarse-to-fine warp (`line_warp`)"""
     n, m = len(fr), len(fp)
     k = m / n if k is None else k
     INF = float("inf")
@@ -301,8 +308,11 @@ def warp_columns(fr: list, fp: list, band: int, step: float, k: float | None = N
     D, back, LO = [], [], []
     pc, plo_c, pa = None, 0, None
     for i in range(n):
-        d0 = int(i * k)
-        lo, hi = max(0, d0 - band), min(m, d0 + band + 1)
+        if windows is None:
+            d0 = int(i * k)
+            lo, hi = max(0, d0 - band), min(m, d0 + band + 1)
+        else:
+            lo, hi = windows[i]
         a = fr[i]
         if hi <= lo:
             C = []
@@ -346,6 +356,8 @@ def warp_columns(fr: list, fp: list, band: int, step: float, k: float | None = N
     j = min((lo + t for t, v in enumerate(D[i]) if v < INF), key=lambda j: D[i][j - lo] + step * abs(j - min(m - 1, int(i * k))))
     while True:
         hit[i].append(j)
+        if cells is not None:
+            cells.append((i, j))
         h = back[i][j - LO[i]]
         if i == 0 and j == 0:
             break
@@ -416,8 +428,23 @@ def line_warp(A: list, js: list, B: list, page_mask, snip_mask, scale: float | N
                     for y in range(H))
     ws = sorted(A[j][2] - A[j][0] for j in js)
     xs = [min(sw - 1, int(x / sx)) for x in range(Wr)]   # its columns stretched to the page's scale
+    s, path = WARP_CELL, []
+    # coarse: the two lines in cells of s columns, within the band; fine: column by column, within two cells of the
+    # coarse path's cells (FastDTW's projection; one cell was too few for a double bar), so the windows meet
+    warp_columns(cell_profile(rend, sw, H, [xs[x:x + s] for x in range(0, Wr, s)]),
+                 cell_profile(grid, W, H, [range(x, min(W, x + s)) for x in range(0, W, s)]),
+                 max(3, int(WARP_BAND * ws[len(ws) // 2])) // s + 1, WARP_STEP, 1.0, cells=path)
+    win = [[W, 0] for _ in range(Wr)]
+    for ci, cj in path:
+        lo, hi = max(0, (cj - 2) * s), min(W, (cj + 3) * s)
+        for x in range(ci * s, min(Wr, (ci + 1) * s)):
+            w = win[x]
+            w[0], w[1] = min(w[0], lo), max(w[1], hi)
+    for x in range(Wr):                              # a row the coarse path never reached stays unreached: its
+        if win[x][0] >= win[x][1]:                   # diagonal ran past the page line, and it keeps it (onto paper)
+            win[x] = [0, 0]
     f = warp_columns(cell_profile(rend, sw, H, [[x] for x in xs]), cell_profile(grid, W, H, [[x] for x in range(W)]),
-                     max(3, int(WARP_BAND * ws[len(ws) // 2])), WARP_STEP, 1.0)
+                     0, WARP_STEP, 1.0, [tuple(w) for w in win])
 
     col = lambda x: ax0 + f[min(Wr - 1, max(0, int((x - bx0) * sx)))]
     # a small mark's y by its word: the page components whose centres lie under a rendered word's warped columns, its
