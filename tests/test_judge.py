@@ -2947,6 +2947,21 @@ class ScanFloorUnit(unittest.TestCase):
         self.assertEqual([len(w) for w in scanjudge.words(cs[::-1])], [3, 2, 4])
         self.assertEqual(scanjudge.words([]), [])
 
+    def test_a_detached_piece_labels_nothing(self):
+        # an i's dot labelled "i" stood nearest to every period on ibm50's correct displays (". i", the commonest false
+        # shape pair); sizes from a 10 pt line at 300 dpi: i stem 7 x 22 px, dot 7 x 7, period 7 x 7, = bars 30 x 4
+        glyphs = [("i", 0, 0, 8, 31, "cmr10"), (".", 20, 24, 28, 31, "cmr10"), ("=", 40, 10, 71, 24, "cmr10")]
+        stem, dot, period = (0, 9, 7, 31), (0, 0, 7, 7), (20, 24, 27, 31)
+        bar1, bar2 = (40, 10, 70, 13), (40, 19, 70, 23)
+        main = scanjudge.main_bodies(glyphs, [dot, stem, period, bar1, bar2])
+        self.assertIn(id(stem), main)                     # a character's largest piece labels
+        self.assertIn(id(period), main)                   # a one-piece character labels
+        self.assertIn(id(bar2), main)
+        self.assertNotIn(id(dot), main)                   # the i's dot does not
+        self.assertNotIn(id(bar1), main)
+        self.assertEqual(len(main), 3)
+        self.assertEqual(scanjudge.main_bodies(glyphs, []), set())
+
 
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and shutil.which("kpsewhich"), "needs " + ", ".join(TOOLS))
 class ScanMergedLetters(unittest.TestCase):

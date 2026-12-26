@@ -423,6 +423,24 @@ def char_of(glyphs: list, c, field: int = 0) -> str | None:
     return min(hit, key=lambda g: (g[3] - g[1]) * (g[4] - g[2]))[field] if hit else None
 
 
+def main_bodies(glyphs: list, B: list) -> set:
+    """the rendered components that are their character's largest piece (by box area): an i's dot, a colon's second
+    dot, an equals sign's second bar are not. A page component under a detached piece takes no label from it: an i's dot
+    labelled "i" stood nearest to every period, comma and colon on a display, and each was a shape finding (ibm50 39
+    right displays: 13 of the 28 with a finding had shape findings alone, ". i" the commonest pair)"""
+    best = {}
+    for c in B:
+        cx, cy = (c[0] + c[2]) / 2, (c[1] + c[3]) / 2
+        hit = [g for g in glyphs if g[1] - 1 <= cx <= g[3] + 1 and g[2] - 1 <= cy <= g[4] + 1]
+        if not hit:
+            continue
+        g = min(hit, key=lambda g: (g[3] - g[1]) * (g[4] - g[2]))
+        a = (c[2] - c[0]) * (c[3] - c[1])
+        if id(g) not in best or a > best[id(g)][0]:
+            best[id(g)] = (a, id(c))
+    return {k for _, k in best.values()}
+
+
 #: the set bits of an int: int.bit_count where there is one (3.10), else bin's
 _ONES = getattr(int, "bit_count", None) or (lambda x: bin(x).count("1"))
 
@@ -867,9 +885,10 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
         qs = [(c, warp(c)) for c in B]
         held = collections.Counter(j for _, q in qs for j in centred(A, under_box, q))
         sole = {j for j, n in held.items() if n == 1}
+        main = main_bodies(glyphs, B)
         for bs, js in [(B, under_box)]:
             for c, (kind, q, j) in ((c, warped(A, js, c, q, sole)) for c, q in qs):
-                if kind != "invented" and len(j) == 1:
+                if kind != "invented" and len(j) == 1 and id(c) in main:
                     ch = char_of(glyphs, c)
                     if ch:
                         said.setdefault(j[0], set()).add(ch)
