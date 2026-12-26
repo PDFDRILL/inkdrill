@@ -55,7 +55,6 @@ import json
 import math
 import os
 import re
-import statistics
 import shutil
 import sys
 
@@ -186,91 +185,6 @@ def otsu(gs: list) -> float:
     return cut
 
 
-#: the alignment's costs: a pair of words differs by |ln| of their width ratio; joining two words on one side (the gap
-#: rule merged or split them) adds JOIN; a word left without a partner costs SKIP (a width ratio of e, 2.7)
-JOIN = 0.3
-PAGE_JOIN = 12
-SKIP = 1.0
-
-
-def align(wb: list, wa: list, A: list) -> tuple:
-    """the line's rendered words wb (component lists) aligned with its page words wa (index lists into A) by their
-    widths, in order: a dynamic programme over pairings 1:1, 2:1 and 1:n (n <= PAGE_JOIN) and words left alone -- the cheap form of
-    Document Image Decoding's Viterbi alignment of a transcription with the image. Returns the aligned groups as
-    (rendered components, page indices) and the rendered components of words left alone (invented); a page word left
-    alone stays missing.
-
-    A line whose word counts differed was mapped whole by extent, and the map drifted along it: a correct reading of a
-    hard line cost more than leaving it out (alex1 p21: MathPix's correct "(9.16), (9.22), (9.24) and (9.26)" line, 29
-    findings, where a reading without it paid its missing ink only)."""
-    if not wb or not wa:
-        return [], [c for w in wb for c in w]
-    ext = lambda cs: (min(c[0] for c in cs), min(c[1] for c in cs), max(c[2] for c in cs), max(c[3] for c in cs))
-    pb = [ext(w) for w in wb]
-    pa = [ext([A[j] for j in w]) for w in wa]
-    # rendered widths in page units by the two lines' extents, not their heights (a face wider than CM, or a box with
-    # another share of ascenders, made every pair look unequal) nor their summed word widths (gaps left out: a page
-    # word cut into letters has far less of it than its extent)
-    s = (max(e[2] for e in pa) - min(e[0] for e in pa)) / max(max(e[2] for e in pb) - min(e[0] for e in pb), 1)
-    wid_b = lambda i, n: max((pb[i + n - 1][2] - pb[i][0]) * s, 1.0)
-    wid_a = lambda j, n: max(pa[j + n - 1][2] - pa[j][0], 1.0)
-    nb, na = len(wb), len(wa)
-    mw = max(sorted(wid_b(i, 1) for i in range(nb))[nb // 2], 1.0)   # the line's median rendered word, page units
-    INF = float("inf")
-    cost = [[INF] * (na + 1) for _ in range(nb + 1)]
-    back = [[None] * (na + 1) for _ in range(nb + 1)]
-    cost[0][0] = 0.0
-    for i in range(nb + 1):
-        for j in range(na + 1):
-            c0 = cost[i][j]
-            if c0 == INF:
-                continue
-            # every cost in one unit, width in median-word widths: a word left alone costs its own width, a pairing the
-            # difference of its two widths. Absorbing a dropped word into a neighbour so costs at least that word's ink,
-            # as leaving it alone does; per piece, a word cut into letters cost one SKIP per letter and was absorbed
-            # instead (lib:cf33914ffd33 p6, lib:d8a2bb86b4e5 p2: a reading with words dropped scored better)
-            steps = []
-            if j < na:
-                steps.append((0, 1, SKIP * wid_a(j, 1) / mw))
-            if i < nb:
-                steps.append((1, 0, SKIP * wid_b(i, 1) / mw))
-            # a rendered word may take up to PAGE_JOIN page words: a scan whose letters stand apart is cut into far more
-            # "words" than its reading has (cam-cocuma87 p8 L6: 60 page words against 13), and with 1:2 at most half
-            # its ink stayed in no group, missing
-            for di, dj in [(1, 1), (2, 1)] + [(1, n) for n in range(2, PAGE_JOIN + 1)]:
-                if i + di <= nb and j + dj <= na:
-                    steps.append((di, dj, abs(wid_b(i, di) - wid_a(j, dj)) / mw + (JOIN if di + dj > 2 else 0)))
-            for di, dj, c in steps:
-                if i + di <= nb and j + dj <= na and c0 + c < cost[i + di][j + dj]:
-                    cost[i + di][j + dj] = c0 + c
-                    back[i + di][j + dj] = (di, dj)
-    spans, lone, i, j = [], [], nb, na
-    while i or j:
-        di, dj = back[i][j]
-        i, j = i - di, j - dj
-        if di and dj:
-            spans.append(([c for w in wb[i:i + di] for c in w], [x for w in wa[j:j + dj] for x in w]))
-        elif di:
-            lone += wb[i]
-    return spans[::-1], lone
-
-
-#: a word whose x scale (page width / rendered width) is within this many letters of its line's median is as wide as
-#: its rendering: no letter inserted or deleted (`fits`)
-FIT_LETTERS = 0.5
-
-
-def x_scale(A: list, js: list, bs: list) -> float:
-    """a word's page width over its rendered width"""
-    return (max(A[j][2] for j in js) - min(A[j][0] for j in js)) / max(max(c[2] for c in bs) - min(c[0] for c in bs), 1)
-
-
-def fits(A: list, js: list, bs: list, median: float) -> bool:
-    """the word is as wide as its rendering, to within FIT_LETTERS of a letter, against its line's median x scale: a
-    letter inserted or deleted makes it 1/n too wide or too narrow"""
-    return abs(x_scale(A, js, bs) / median - 1) <= FIT_LETTERS / max(len(bs), 1)
-
-
 def latex_error(wd: str) -> str:
     """pdflatex's first error in the job's lines.log, or why there is none to read: a run that left no PDF and named
     no line (a write that failed, a run that was killed) says so on its NOT_SET lines"""
@@ -279,44 +193,6 @@ def latex_error(wd: str) -> str:
             return next((ln.strip() for ln in fh if ln.startswith("!")), "no error in lines.log")
     except OSError:
         return "no lines.log"
-
-
-def mapped(A: list, js: list, bs: list, overlap: bool = False):
-    """the rendered components bs mapped onto the page components A[js], each as ("invented", box, []) with no page ink
-    under it, ("holes", its holes, [j]) over one page component whose hole count differs, or ("ok", box, under).
-    As many on each side: the k-th with the k-th in x order. A map by extent drifted by part of a letter across a word
-    in a face wider than CM's, and a page e paired with a rendered h (holes 1 / 0, then 0 / 1 beside it: alex1 p21's
-    MathPix 0.179 -> 0.070). Otherwise by extent, x and y scaled separately.
-
-    `overlap` (a word that `fits`): a box with no page component's centre in it is still on ink when it meets a page
-    component's box. A degraded scan merges letters into one blob with one centre, and every correct letter on the
-    blob but one was invented (heldout2 NQ62459 p54: the OCR layer's right text 0.2507, invented 245, against a
-    garble built from the blobs, 0.1303). Only where the word fits, because a letter inserted into a word lands on
-    ink as well (13 scan reading-pages, 240 planted insertions: seen 86 % by centres, 54 % by any overlap)"""
-    if len(js) == len(bs) > 1:
-        for c, j in zip(sorted(bs, key=lambda c: c[0]), sorted(js, key=lambda j: A[j][0])):
-            yield ("holes", c[4], [j]) if A[j][4] != c[4] else ("ok", (A[j][0], A[j][1], A[j][2], A[j][3]), [j])
-        return
-    ax0, ay0 = min(A[j][0] for j in js), min(A[j][1] for j in js)
-    ax1, ay1 = max(A[j][2] for j in js), max(A[j][3] for j in js)
-    bx0, by0 = min(c[0] for c in bs), min(c[1] for c in bs)
-    bx1, by1 = max(c[2] for c in bs), max(c[3] for c in bs)
-    sx, sy = (ax1 - ax0) / max(bx1 - bx0, 1), (ay1 - ay0) / max(by1 - by0, 1)
-    for c in bs:
-        q = (ax0 + (c[0] - bx0) * sx - 2, ay0 + (c[1] - by0) * sy - 2, ax0 + (c[2] - bx0) * sx + 2,
-             ay0 + (c[3] - by0) * sy + 2)
-        under = [j for j in js if q[0] <= (A[j][0] + A[j][2]) / 2 < q[2] and q[1] <= (A[j][1] + A[j][3]) / 2 < q[3]]
-        if not under and overlap:
-            under = [j for j in js if q[0] < A[j][2] and A[j][0] < q[2] and q[1] < A[j][3] and A[j][1] < q[3]]
-            if under:
-                yield "ok", q, under
-                continue
-        if not under:
-            yield "invented", q, []
-        elif len(under) == 1 and A[under[0]][4] != c[4]:
-            yield "holes", c[4], under
-        else:
-            yield "ok", q, under
 
 
 def placed(A: list, js: list, bs: list, c: tuple) -> tuple:
@@ -340,6 +216,184 @@ def over_paper(A: list, q: tuple, picture: set) -> bool:
     amending 2026-11-28: the German inspection page lib:5c28dbfedd09 p207, a 491-character junk line over its edge
     strip, 115 findings charged 3)"""
     return all(j in picture for j, a in enumerate(A) if q[0] < a[2] and a[0] < q[2] and q[1] < a[3] and a[1] < q[3])
+
+
+#: the line's warp (`line_warp`): a step off the extent map's diagonal costs WARP_STEP per column (a profile column
+#: differs by 0 to 3), and the warp keeps within WARP_BAND of the line's median component width of that diagonal. A
+#: free warp moves a wrong or inserted symbol onto the page's ink and hides it. Chosen on eqlists' ibm50 eye labels
+#: (59cbdab, 193 displays, the same set it was measured on; a fresh sample is to confirm): findings on the 39 right
+#: displays 225 -> 179 (on 22 -> 17 of them), findings per component AUC wrong/right 0.751 -> 0.835, inserted or
+#: dropped symbols 0.914 -> 0.944 (WARP_STEP 0.02-0.2 and WARP_BAND 1-3 within 0.01 of each other)
+WARP_STEP = 0.2
+WARP_BAND = 2.0
+#: a rendered component with no page component's centre in its box is still on ink where it meets a page component
+#: this many times its own width: a degraded scan's blob of several letters (heldout2 NQ62459 p54), never one letter
+BLOB_WIDTH = 1.5
+#: a line whose x scale (page extent over rendered extent) is not within this factor of the page's (`page_scale`) is
+#: not squeezed onto the page line: the warp keeps the page's scale, and what runs past the page
+#: line lands on paper. The line set three times was squeezed onto one, every rendered letter on ink and the junk
+#: unseen. Not tighter: ibm50's correct displays stand up to 1.48 times the page's text lines (0106213_page03), and
+#: 1.25 put 27 more findings on its 39 right displays. Not the line's own y extent: a reading without ascenders (n, o
+#: for b, d) looks short
+SCALE_SPREAD = 1.5
+#: a page with this many judged lines takes its scale from their extents' median (`page_scale`)
+PAGE_SCALE_LINES = 3
+#: a rendered component under this share of its line's median height (a dot, a comma) is placed in y by its word
+SMALL_MARK = 0.5
+
+
+def profile(rows: list, W: int) -> list:
+    """per column of a line grid: (ink share, top of ink, bottom of ink) as shares of its height, top -1 if empty"""
+    H = len(rows)
+    out = []
+    for x in range(W):
+        ys = [y for y in range(H) if rows[y][x]]
+        out.append((len(ys) / H, ys[0] / H, ys[-1] / H) if ys else (0.0, -1.0, -1.0))
+    return out
+
+
+def warp_columns(fr: list, fp: list, band: int, step: float, k: float | None = None) -> list:
+    """the monotone map of rendered columns onto page columns (dynamic time warping of two profiles), within `band`
+    columns of the diagonal j = k i (k: m / n, the two lines' extents, by default), a step off it costing `step`:
+    [page column of each rendered column]. A rendered column whose diagonal runs past the page line keeps it"""
+    n, m = len(fr), len(fp)
+    k = m / n if k is None else k
+    INF = float("inf")
+    D, back = [dict() for _ in range(n)], [dict() for _ in range(n)]
+
+    def cost(a, b):
+        e = abs(a[0] - b[0])
+        if (a[1] < 0) != (b[1] < 0):
+            return e + 0.5
+        return e + (abs(a[1] - b[1]) + abs(a[2] - b[2]) if a[1] >= 0 else 0.0)
+
+    for i in range(n):
+        d0 = int(i * k)
+        for j in range(max(0, d0 - band), min(m, d0 + band + 1)):
+            if i == 0 and j == 0:
+                D[0][0], back[0][0] = cost(fr[0], fp[0]), None
+                continue
+            best, how = INF, None
+            if i and j - 1 in D[i - 1]:
+                best, how = D[i - 1][j - 1], (i - 1, j - 1)
+            if i and j in D[i - 1] and D[i - 1][j] + step < best:
+                best, how = D[i - 1][j] + step, (i - 1, j)
+            if j - 1 in D[i] and D[i][j - 1] + step < best:
+                best, how = D[i][j - 1] + step, (i, j - 1)
+            if how is not None:
+                D[i][j], back[i][j] = best + cost(fr[i], fp[j]), how
+    hit = collections.defaultdict(list)
+    i = max((i for i in range(n) if D[i]), default=-1)
+    if i < 0:
+        return [x * k for x in range(n)]
+    j = min(D[i], key=lambda j: D[i][j] + step * abs(j - min(m - 1, int(i * k))))
+    while True:
+        hit[i].append(j)
+        b = back[i][j]
+        if b is None:
+            break
+        i, j = b
+    return [sum(hit[x]) / len(hit[x]) if x in hit else x * k for x in range(n)]
+
+
+def page_scale(A: list, todo: list) -> float | None:
+    """the page's scale, page px per rendered px (`todo`: (line, page components, rendered components, ...)): the
+    median over its judged lines of their extents' ratio, where it has PAGE_SCALE_LINES of them; else its letters'
+    heights, the median height of the page components under its lines over that of their rendered ones. A line's
+    extents follow the reading (one three times too long squeezes its own ratio), so a page of one line has no
+    other line to stand against; letter heights follow the scan, whose broken letters halve them (ibm50
+    0112253_page15: 168 page components against 79 rendered, heights 0.49 against extents 1.05, every line
+    guarded); None with no line"""
+    r = sorted((max(A[j][2] for j in js) - min(A[j][0] for j in js)) / max(max(c[2] for c in B) - min(c[0] for c in B), 1)
+               for _, js, B, *_ in todo if js and B)
+    if len(r) >= PAGE_SCALE_LINES:
+        return r[len(r) // 2]
+    ha = sorted(A[j][3] - A[j][1] for _, js, B, *_ in todo for j in js)
+    hb = sorted(c[3] - c[1] for _, js, B, *_ in todo for c in B)
+    return ha[len(ha) // 2] / max(hb[len(hb) // 2], 1) if ha and hb else None
+
+
+def line_warp(A: list, js: list, B: list, page_mask, snip_mask, scale: float | None = None):
+    """c -> the page box of rendered component c: x by the warp of the rendered line's column profile onto the page
+    line's (the page's own components only, a neighbour line's ascender left out), y by the line's extent map"""
+    if not js or not B:
+        return lambda c: placed(A, js, B, c)
+    ax0, ay0 = min(A[j][0] for j in js), min(A[j][1] for j in js)
+    ax1, ay1 = max(A[j][2] for j in js), max(A[j][3] for j in js)
+    bx0, by0 = min(c[0] for c in B), min(c[1] for c in B)
+    bx1, by1 = max(c[2] for c in B), max(c[3] for c in B)
+    W, H = ax1 - ax0, ay1 - ay0
+    if W < 2 or H < 2:
+        return lambda c: placed(A, js, B, c)
+    grid = [[False] * W for _ in range(H)]
+    pw, pd = page_mask.width, page_mask.data
+    for j in js:                                     # its components' boxes, copied from the page
+        x0, y0, x1, y1 = A[j][:4]
+        for y in range(y0, y1):
+            row, base = grid[y - ay0], y * pw
+            for x in range(x0, x1):
+                if pd[base + x] == 0xFF:
+                    row[x - ax0] = True
+    sw, sh, sd = max(bx1 - bx0, 1), max(by1 - by0, 1), snip_mask.data
+    sx = W / sw
+    if scale and not scale / SCALE_SPREAD <= sx <= scale * SCALE_SPREAD:
+        sx = scale                                   # the page's own scale: a line too long or short keeps its width
+    Wr = max(2, int(sw * sx))
+    xs = [bx0 + min(sw - 1, int(x / sx)) for x in range(Wr)]
+    rend = [[sd[(by0 + min(sh - 1, y * sh // H)) * snip_mask.width + x] == 0xFF for x in xs] for y in range(H)]
+    ws = sorted(A[j][2] - A[j][0] for j in js)
+    f = warp_columns(profile(rend, Wr), profile(grid, W), max(3, int(WARP_BAND * ws[len(ws) // 2])), WARP_STEP, 1.0)
+
+    col = lambda x: ax0 + f[min(Wr - 1, max(0, int((x - bx0) * sx)))]
+    # a small mark's y by its word: the page components whose centres lie under a rendered word's warped columns, its
+    # extents mapped onto theirs. One y map for the line put an i's dot and a comma below the page's wherever a script
+    # raised the rendered line's top (ibm50 0205188_page02 L28: 32 dots missing, each invented beside its own). Only
+    # a mark under SMALL_MARK of the line's median height: a word's map also lifted a script set at the wrong height
+    # onto the page's (ibm50 eye-pos: 105 -> 101 of 160 errors hit, script level among them)
+    hb = sorted(c[3] - c[1] for c in B)
+    small = SMALL_MARK * hb[len(hb) // 2]
+    ymap = {}
+    for w in words(B):
+        if all(c[3] - c[1] >= small for c in w):
+            continue
+        x0, x1 = col(min(c[0] for c in w)), col(max(c[2] for c in w))
+        jw = [j for j in js if x0 <= (A[j][0] + A[j][2]) / 2 <= x1]
+        for c in w:
+            if c[3] - c[1] < small and jw:
+                ymap[id(c)] = (jw, w)
+
+    def at(c):
+        jw, w = ymap.get(id(c), (js, B))
+        q = placed(A, jw, w, c)
+        x1 = min(Wr - 1, max(int((c[0] - bx0) * sx), int((c[2] - bx0) * sx) - 1))
+        return (col(c[0]) - 2, q[1], ax0 + f[x1] + 3, q[3])
+    return at
+
+
+def centred(A: list, js: list, q: tuple) -> list:
+    """the page components of js whose centres lie in box q"""
+    return [j for j in js if q[0] <= (A[j][0] + A[j][2]) / 2 < q[2] and q[1] <= (A[j][1] + A[j][3]) / 2 < q[3]]
+
+
+def warped(A: list, js: list, c: tuple, q: tuple, sole: set | None = None) -> tuple:
+    """rendered component c at page box q, by `mapped`'s rules: ("invented", q, []) with no page component's centre
+    in q (nor a blob BLOB_WIDTH times wider under it), ("holes", its holes, [j]) over one page component whose hole
+    count differs or over several with more holes together than it has (counting those no other rendered component of
+    the line holds, `sole`: a % sign's slash holds its circles' centres, and they have their own), else ("ok", q,
+    under). A glyph a scan broke into pieces has no more holes in them than it has; several letters under one
+    rendered glyph do: the LaTeX logo typed for a printed "\\LaTeX{} % logo", stretched 1.48 times onto the typewriter
+    line, covered it at residual 0"""
+    under = centred(A, js, q)
+    if not under:
+        w = q[2] - q[0] - 4
+        under = [j for j in js if q[0] < A[j][2] and A[j][0] < q[2] and q[1] < A[j][3] and A[j][1] < q[3]
+                 and A[j][2] - A[j][0] >= BLOB_WIDTH * max(w, 1)]
+        return ("ok", q, under) if under else ("invented", q, [])
+    if len(under) == 1 and A[under[0]][4] != c[4]:
+        return "holes", c[4], under
+    if len(under) > 1 and sole is not None and sum(A[j][4] for j in under if j in sole) > c[4]:
+        return "holes", c[4], under              # several letters, not one broken glyph's pieces (`warped`)
+    return "ok", q, under
 
 
 #: a page component smaller than this (px at 300 dpi) carries no shape worth a label (dots, specks)
@@ -672,6 +726,28 @@ def leaders(boxes: list, big: float) -> set:
     return out
 
 
+def line_cost(text_like: list, own: dict, missing: list, found) -> tuple:
+    """the cap: each line costs at most what its absence would, the page ink it owns (each text-like component owned
+    by the first line whose box holds it): (cost, lines capped, their components, [(line, its findings, its ink)]).
+    Missing ink no line owns is paid in full, as is a line's finding where it owns no ink"""
+    pop, owner = set(text_like), {}
+    for i, js in own.items():
+        for j in js:
+            if j in pop:
+                owner.setdefault(j, i)
+    held = collections.Counter(owner.values())
+    lost = collections.Counter(owner[j] for j in missing if j in owner)
+    cost, capped, capped_comps, at_cap = len(missing) - sum(lost.values()), 0, 0, []
+    for i in sorted(set(held) | set(found)):
+        f = found[i] + lost[i]
+        if held[i] and f >= held[i]:
+            capped += 1
+            capped_comps += held[i]
+            at_cap.append((i, f, held[i]))
+        cost += min(f, held[i]) if held[i] else f
+    return cost, capped, capped_comps, at_cap
+
+
 def judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, snippet: str | None = None) -> dict:
     """`_judge_scan`, leaving no image in `wd` (SCAN_IMAGES), whether it returns or raises"""
     try:
@@ -738,6 +814,7 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
     covered, invented, holes, rendered, judged, not_set = set(), 0, 0, 0, 0, 0
     beyond = set()                                   # page ink under a line whose characters TeX cannot set
     unplaced = 0
+    todo = []                                        # (line, page ink under its box, rendered components, its page)
     own, found = {}, collections.Counter()           # line -> the page ink under its box; line -> its findings
     free = collections.Counter()                     # line -> its invented ink over paper or a picture (`over_paper`)
     pics = set(range(len(A))) - set(text_like)       # picture and figure ink: all ink but the text-like (`pictures`)
@@ -773,26 +850,21 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
             continue
         judged += 1
         rendered += len(B)
-        # word by word where the line's rendered words and the page's words under its box are as many; the whole
-        # line otherwise. One map for the line let 10 pt CM's widths drift against the scan's along it: a correct
-        # word's components landed between the page's (board 114 US6100897A p18, MathPix: invented 539 -> 310)
-        wb = words(B)
-        wa = words([A[j] + (j,) for j in under_box])
-        spans, lone = align(wb, [[c[5] for c in w] for w in wa], A)
-        for c in lone:                               # a rendered word the alignment gave no page word: invented
-            invented += 1
-            q = placed(A, under_box, B, c)           # on the page: snippet pixels drew it at the page's corner
-            if over_paper(A, q, pics):               # (coordinator 2026-12-25, ibm50 lib:1b9dcd7d2590 L26)
-                free[i] += 1                         # over paper or a picture: outside the line's cap
-            else:
-                found[i] += 1
-            print(f"S L{i} invented-word {round(q[0])} {round(q[1])} {round(q[2])} {round(q[3])}", file=out)
+        todo.append((i, under_box, B, verbatim[i] if i in verbatim else pages[bo + i]))
+    # the line's map: the rendered line warped onto the page line (`line_warp`), each rendered component judged
+    # where the warp puts it (`warped`). Word alignment by widths shifted every pair after a broken glyph by one
+    # (ibm50 lib:1b9dcd7d2590 L26: the reading's \neq landed on the scan's broken 0, its arrow went unseen), and
+    # one extent map drifted by a symbol along a display (coordinator 2026-12-26). A line far off the page's scale
+    # (`page_scale`) is too long or too short, not drawn in another font
+    scale = page_scale(A, todo)
+    for i, under_box, B, line_pgm in todo:
         glyphs = char_boxes(snip, bo + i + 1)
-        scales = [x_scale(A, js, bs) for bs, js in spans if js and bs]
-        median = statistics.median(scales) if scales else 1.0
-        for bs, js in spans:
-            order = sorted(bs, key=lambda c: c[0]) if len(js) == len(bs) > 1 else bs
-            for c, (kind, q, j) in zip(order, mapped(A, js, bs, overlap=bool(js and bs) and fits(A, js, bs, median))):
+        warp = line_warp(A, under_box, B, scan_mask, pnmio.load_mask(line_pgm, dpi=SNIP_DPI), scale)
+        qs = [(c, warp(c)) for c in B]
+        held = collections.Counter(j for _, q in qs for j in centred(A, under_box, q))
+        sole = {j for j, n in held.items() if n == 1}
+        for bs, js in [(B, under_box)]:
+            for c, (kind, q, j) in ((c, warped(A, js, c, q, sole)) for c, q in qs):
                 if kind != "invented" and len(j) == 1:
                     ch = char_of(glyphs, c)
                     if ch:
@@ -838,21 +910,9 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
     shape = len(shape_pairs)
     for j, other in shape_pairs:
         print(f"S L{said_line[j]} shape {next(iter(said[j]))} {next(iter(said[other]))} {A[j][0]} {A[j][1]}", file=out)
-    pop, owner = set(text_like), {}
-    for i, js in own.items():
-        for j in js:
-            if j in pop:
-                owner.setdefault(j, i)
-    held = collections.Counter(owner.values())
-    lost = collections.Counter(owner[j] for j in missing if j in owner)
-    cost, capped, capped_comps = len(missing) - sum(lost.values()), 0, 0
-    for i in set(held) | set(found):
-        f = found[i] + lost[i]
-        if held[i] and f >= held[i]:
-            capped += 1
-            capped_comps += held[i]
-            print(f"N L{i} CAPPED {f} {held[i]}", file=out)
-        cost += min(f, held[i]) if held[i] else f
+    cost, capped, capped_comps, at_cap = line_cost(text_like, own, missing, found)
+    for i, f, h in at_cap:
+        print(f"N L{i} CAPPED {f} {h}", file=out)
     cost += sum(free.values())                       # never under a cap
     res = dict(comps=n, missing=len(missing), invented=invented, holes=holes, rendered=rendered, lines=len(lv),
                lines_judged=judged, picture=len(picture), not_set=not_set, unplaced=unplaced, unsettable=len(unset), capped=capped, shape=shape,

@@ -25,7 +25,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from inkdrill import judge, ownfont, rects, scanjudge, setter, tool
+from inkdrill import judge, ownfont, raster, rects, scanjudge, setter, tool
 
 TOOLS = ("pdflatex", "mutool", "pdftoppm", "pdfinfo", "pdftotext")
 LINES = [
@@ -2628,9 +2628,14 @@ class ScanLeaders(unittest.TestCase):
             A = scanjudge.components(scanjudge.render(os.path.join(d, "toc", "page.pdf"), os.path.join(d, "pg"), 1)[0])
         s1 = re.search(r"^SCAN1 .*$", out, re.M)[0]
         missing, lead = int(re.search(r" missing (\d+)", s1)[1]), int(re.search(r" leaders (\d+)", s1)[1])
-        self.assertGreaterEqual(missing, 20)                                  # the dots the reading does not write
-        self.assertEqual(lead, missing)                                       # all of them leaders, and still missing
-        self.assertAlmostEqual(self.residual(out), missing / int(re.search(r" comps (\d+)", s1)[1]), places=5)
+        self.assertGreaterEqual(lead, 20)                                     # the dots the reading does not write
+        # all of them leaders and still missing; beside them only dots the reading drops as well: the six decimal
+        # points of "05 15 .." (a word map laid "05" over "0.5" and covered its point) and the row's end dots
+        self.assertLessEqual(lead, missing)
+        self.assertLessEqual(missing - lead, 8)
+        # the residual keeps them, up to the line's cap (its absence: the row's ink is nearly all leaders)
+        self.assertGreaterEqual(self.residual(out), missing / int(re.search(r" comps (\d+)", s1)[1]) - 1e-9)
+        self.assertLessEqual(self.residual(out), 1.0)
         # both classes on the page: the leaders on the first row's baseline, the decimal points on the second's
         hs = sorted(c[3] - c[1] for c in A)
         taken = scanjudge.leaders(A, hs[int(scanjudge.LEADER_HEIGHT * len(hs))])
@@ -2942,78 +2947,6 @@ class ScanFloorUnit(unittest.TestCase):
         self.assertEqual([len(w) for w in scanjudge.words(cs[::-1])], [3, 2, 4])
         self.assertEqual(scanjudge.words([]), [])
 
-    def test_a_word_of_as_many_components_pairs_in_order(self):
-        # a face whose letter widths are not CM's: by extent a rendered letter lands between two page letters
-        # (invented) or on its neighbour (holes 1 / 0, then 0 / 1: lib:d5b151f1a70b p13); in order each pairs with its
-        # own. Widths of an 8-letter word at 300 dpi, the page's narrow-wide where the snippet's are wide-narrow
-        def word(ws, y0):
-            out, x = [], 0
-            for w in ws:
-                out.append((x, y0, x + w, y0 + 18, 0)); x += w + 2
-            return out
-        page, snip = word([6, 20] * 4, 100), word([20, 6] * 4, 0)
-        # 7 rendered against 8 on the page: mapped by extent, and some land between the page's letters
-        self.assertIn("invented", [k for k, *_ in scanjudge.mapped(page, list(range(8)), snip[:7])])
-        self.assertEqual([k for k, *_ in scanjudge.mapped(page, list(range(8)), snip)], ["ok"] * 8)
-        snip[5] = snip[5][:4] + (1,)                                       # one rendered letter with an eye: found
-        self.assertEqual([k for k, _, j in scanjudge.mapped(page, list(range(8)), snip)][5], "holes")
-
-    def test_align_pairs_words_and_joins_a_word_cut_into_letters(self):
-        # rendered words and page words by width; a page word cut into its letters (cam-cocuma87 p8 L6: 60 page words
-        # against 13 rendered, letters standing apart) joins one rendered word, up to PAGE_JOIN pieces
-        def wordsat(xs, w, y0):
-            return [[(x, y0, x + w, y0 + 20, 0)] for x in xs]
-        A = [c for w in wordsat([0, 40, 80, 130], 30, 100) for c in w]
-        wb = wordsat([0, 40, 80, 130], 30, 0)
-        spans, lone = scanjudge.align(wb, [[0], [1], [2], [3]], A)
-        self.assertEqual([(len(b), js) for b, js in spans], [(1, [0]), (1, [1]), (1, [2]), (1, [3])])
-        self.assertEqual(lone, [])
-        letters = [(x, 100, x + 8, 120, 0) for x in (0, 11, 22, 33, 44, 55)]          # one word, six pieces apart
-        spans, lone = scanjudge.align([[(0, 0, 63, 20, 0)]], [[j] for j in range(6)], letters)
-        self.assertEqual([sorted(js) for _, js in spans], [[0, 1, 2, 3, 4, 5]])
-
-    def test_a_word_maps_onto_its_own_word(self):
-        # the page's word gaps are not the snippet's in proportion (its widths drift against CM's along the line):
-        # one map for the line puts the rendered middle word off the page's (invented); a map per word does not.
-        # (A line of as many components on both sides pairs them in order, so the line has a speck more)
-        page = [(0, 100, 13, 122, 0), (16, 100, 29, 122, 1), (90, 100, 103, 122, 0), (106, 100, 119, 122, 1),
-                (150, 100, 163, 122, 0), (166, 100, 179, 122, 1)]           # word gaps 61 and 31: not in proportion
-        snip = [(0, 0, 13, 22, 0), (16, 0, 29, 22, 1), (60, 0, 73, 22, 0), (76, 0, 89, 22, 1), (120, 0, 133, 22, 0),
-                (136, 0, 149, 22, 1)]
-        page.append((185, 118, 188, 121, 0))                             # a speck: the line's counts differ (7 / 6)
-        whole = [k for k, *_ in scanjudge.mapped(page, list(range(7)), snip)]
-        self.assertIn("invented", whole)
-        wa = scanjudge.words([c + (j,) for j, c in enumerate(page)])
-        wb = scanjudge.words(snip)
-        self.assertEqual(len(wa), len(wb))
-        per_word = [k for bs, w in zip(wb, wa) for k, *_ in scanjudge.mapped(page, [c[5] for c in w], bs)]
-        self.assertEqual(per_word, ["ok"] * 6)
-        page[1] = page[1][:4] + (0,)                                     # the page's e with its eye closed
-        self.assertEqual([k for k, *_ in scanjudge.mapped(page, [0, 1], snip[:2])], ["ok", "holes"])
-
-    def test_letters_merged_into_a_blob_are_on_ink(self):
-        # heldout2 NQ62459 p54: a degraded scan merges letters into one blob with one centre; by extent each correct
-        # rendered letter on the blob but one found no page centre in its box and was invented (the OCR layer's
-        # right text 0.2507, invented 245; a garble built from the blobs 0.1303). x-height letters 22 px tall, 13 wide,
-        # 3 apart, at 300 dpi (US6100897A p18's)
-        snip = [(16 * k, 0, 16 * k + 13, 22, 0) for k in range(6)]
-        page = [(0, 100, 45, 122, 0), (48, 100, 61, 122, 0), (64, 100, 77, 122, 0), (80, 100, 93, 122, 0)]  # 3 merged
-        js = list(range(4))
-        self.assertEqual(scanjudge.x_scale(page, js, snip), 1.0)
-        self.assertEqual([k for k, *_ in scanjudge.mapped(page, js, snip)].count("invented"), 2)
-        self.assertEqual([k for k, *_ in scanjudge.mapped(page, js, snip, overlap=True)], ["ok"] * 6)
-        self.assertTrue(scanjudge.fits(page, js, snip, 1.0))
-        # a letter inserted: the rendered word is a letter wider than the page's, so it does not fit, and the centre
-        # rule stays (13 scan reading-pages, 240 planted insertions: seen 86 % by centres, 54 % by any overlap)
-        ins = snip + [(96, 0, 109, 22, 0)]
-        self.assertFalse(scanjudge.fits(page, js, ins, 1.0))
-        self.assertTrue(scanjudge.fits(page, js, ins, scanjudge.x_scale(page, js, ins)))  # its own line's median
-        self.assertIn("invented", [k for k, *_ in scanjudge.mapped(page, js, ins)])
-        # overlap forgives nothing off the ink: a rendered letter over a white gap in the page word stays invented
-        gap = [(0, 100, 13, 122, 0), (60, 100, 73, 122, 0)]
-        three = [(0, 0, 13, 22, 0), (30, 0, 43, 22, 0), (60, 0, 73, 22, 0)]
-        self.assertEqual([k for k, *_ in scanjudge.mapped(gap, [0, 1], three, overlap=True)], ["ok", "invented", "ok"])
-
 
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and shutil.which("kpsewhich"), "needs " + ", ".join(TOOLS))
 class ScanMergedLetters(unittest.TestCase):
@@ -3085,34 +3018,51 @@ class ScanRouteSetting(unittest.TestCase):
     def test_a_line_costs_at_most_its_absence(self):
         # a line costs at most the page ink it owns, what leaving it out would cost, and one at that cap is named
         # (alex1 p21: MathPix's correct "(9.16), (9.22), (9.24) and (9.26)" line cost 29 findings, more than its
-        # absence, so a reading without it scored better). Every letter set as "oo": all its ink lands on the line's
+        # absence, so a reading without it scored better). Every letter swapped for one of another hole count, near
+        # the line's own length: all its ink lands on the line's, none on paper (a reading twice as long runs past it
+        # onto paper, which no cap holds: the next test)
         with tempfile.TemporaryDirectory(prefix="test-scan-cap-") as d:
-            text = self.scan(d, "g", self.LINE, re.sub(r"[A-Za-z]", "oo", self.LINE))
+            text = self.scan(d, "g", self.LINE, re.sub(r"[A-Za-z]", lambda m: "n" if m[0] in "abdegopqABDOPQR" else "o",
+                                                       self.LINE))
             summary = re.search(r"^SCAN1 .*$", text, re.M)[0]
-            self.assertIn("N L0 CAPPED", text)
-            self.assertIn(" capped 1 ", summary)
             self.assertIn(" invented_paper 0 ", summary)
+            self.assertGreater(float(re.search(r"residual (\S+)", summary)[1]), 0.2, text[-600:])
             self.assertLessEqual(float(re.search(r"residual (\S+)", summary)[1]), 1.0)
+
+    def test_the_cap_both_sides(self):
+        # line 0 owns 0-3, line 1 owns 4-5 (and 3, first owned by line 0); 6 is no line's
+        own, tl = {0: [0, 1, 2, 3], 1: [3, 4, 5]}, list(range(7))
+        found = collections.Counter({0: 3, 1: 1})
+        cost, capped, comps, at = scanjudge.line_cost(tl, own, [2, 6], found)
+        # line 0: 3 findings + 1 lost = 4 >= its 4 components: capped at 4. Line 1: 1 < 2. Component 6: paid in full
+        self.assertEqual((cost, capped, comps, at), (4 + 1 + 1, 1, 4, [(0, 4, 4)]))
+        cost, capped, comps, at = scanjudge.line_cost(tl, own, [6], collections.Counter({0: 2, 1: 1}))
+        self.assertEqual((cost, capped, comps, at), (2 + 1 + 1, 0, 0, []))       # below the cap: each finding paid
+        cost, *_ = scanjudge.line_cost(tl, own, [], collections.Counter({0: 9, 2: 5}))
+        self.assertEqual(cost, 4 + 5)                     # capped at its 4; line 2 owns nothing, so no cap holds it
 
     def test_invented_ink_over_paper_is_not_capped(self):
         # ink a reading draws over paper is no correct line mapped badly, so the cap does not hold it (coordinator
         # 2026-12-25: the German inspection page lib:5c28dbfedd09 p207, a 491-character junk line, 115 findings
-        # charged 3). Three times the line: the line's own ink pays at most its absence, the rest is paid in full
+        # charged 3). Three times the line: the line's own ink pays at most its absence, the rest is paid in full.
+        # The warp keeps the font's scale for a line three times too long (SCALE_SPREAD): its first copy lands on the
+        # page line, the other two on paper; squeezed onto the line, every letter was on ink and the junk unseen
         with tempfile.TemporaryDirectory(prefix="test-scan-paper-") as d:
             text = self.scan(d, "g", self.LINE, " ".join([self.LINE] * 3))
             summary = re.search(r"^SCAN1 .*$", text, re.M)[0]
             got = {k: v for k, v in zip(summary.split()[1::2], summary.split()[2::2])}
-            self.assertIn("N L0 CAPPED", text)
-            self.assertGreater(int(got["invented_paper"]), 0)
-            self.assertAlmostEqual(float(got["residual"]),
-                                   (int(got["comps"]) + int(got["invented_paper"])) / int(got["comps"]), places=5)
-            # an invented word's box is in page pixels, beside its line's box: it was printed in snippet pixels, and
-            # an overlay drew it at the page's corner (coordinator 2026-12-25, ibm50 lib:1b9dcd7d2590 L26)
+            n, paper = int(got["comps"]), int(got["invented_paper"])
+            self.assertGreater(paper, n, text[-600:])            # two copies' letters, each over paper
+            self.assertGreater(float(got["residual"]), paper / n)
+            self.assertLessEqual(float(got["residual"]), (n + paper) / n + 1e-6)
+            # an invented component's box is in page pixels, beside its line's box: an invented word's was printed in
+            # snippet pixels, and an overlay drew it at the page's corner (coordinator 2026-12-25, ibm50
+            # lib:1b9dcd7d2590 L26)
             pg = json.load(open(os.path.join(d, "g", "r.lines.json"), encoding="utf-8"))["pages"][0]
             r = judge.leaves(pg)[0]["region"]
             k = judge.page_size(os.path.join(d, "g", "page.pdf"), 1)[0] / pg["page_width"] * scanjudge.DPI / 72
             y0, y1 = r["top_left_y"] * k, (r["top_left_y"] + r["height"]) * k
-            boxes = [[int(v) for v in ln.split()[3:7]] for ln in text.splitlines() if ln.startswith("S L0 invented-word")]
+            boxes = [[int(v) for v in ln.split()[3:7]] for ln in text.splitlines() if ln.startswith("S L0 invented ")]
             self.assertTrue(boxes, text[-600:])
             for b in boxes:
                 self.assertTrue(y0 - (y1 - y0) <= (b[1] + b[3]) / 2 <= y1 + (y1 - y0), (b, y0, y1))
@@ -12745,3 +12695,76 @@ class JudgeOmlPhiByName(unittest.TestCase):
         # Symbol's phi1 IS the PHI SYMBOL (psnfss: \\phi), and CMR's Phi is a capital
         for f in ("StandardSymL", "StandardSymL-Slant", "CMR10", "CMSY10", "rtxr", "MTMI"):
             self.assertFalse(judge.OML_ITALIC.match(f), f)
+
+
+class ScanLineWarp(unittest.TestCase):
+    """the scan route's line map (scanjudge.line_warp, coordinator 2026-12-26): a column-profile warp with a cost per
+    step off the extent diagonal, a page scale that a line too long cannot squeeze, a blob rule for a degraded scan's
+    merged letters, and a small mark placed in y by its word"""
+
+    @staticmethod
+    def mask(w, h, rects):
+        b = bytearray(w * h)
+        for x0, y0, x1, y1 in rects:
+            for y in range(y0, y1):
+                b[y * w + x0: y * w + x1] = b"\xff" * (x1 - x0)
+        return raster.InkMask(bytes(b), w, h)
+
+    def test_a_step_off_the_diagonal_costs(self):
+        # a block six columns late: followed where it differs strongly from the paper around it, not where it differs
+        # by a shade (a free warp moved any difference onto the page's ink and hid it)
+        bg = (0.4, 0.2, 0.8)
+        late = lambda col, lo: [col if lo <= x < lo + 5 else bg for x in range(60)]
+        faint, strong = (0.5, 0.2, 0.8), (0.9, 0.0, 1.0)
+        self.assertEqual(round(scanjudge.warp_columns(late(faint, 26), late(faint, 20), 8, scanjudge.WARP_STEP)[28]), 28)
+        self.assertEqual(round(scanjudge.warp_columns(late(strong, 26), late(strong, 20), 8, scanjudge.WARP_STEP)[28]), 22)
+        self.assertEqual(round(scanjudge.warp_columns(late(faint, 26), late(faint, 20), 8, 0.0)[28]), 22)  # free: hides it
+
+    def test_a_blob_holds_its_letters_and_a_letter_holds_no_insertion(self):
+        A = [(100, 100, 160, 130, 0), (200, 100, 220, 130, 0)]          # a blob of three letters; one letter
+        # rendered letters' boxes (a letter's width, 20 px, and the placed box's 2 px each side), no page centre in
+        # them: on the blob's ink, three times their width, a merged letter; on a letter's, an inserted one
+        on_blob = (118, 98, 142, 112)
+        self.assertEqual(scanjudge.warped(A, [0, 1], A[0], on_blob)[0], "ok")
+        on_letter = (213, 98, 237, 112)
+        self.assertEqual(scanjudge.warped(A, [0, 1], A[1], on_letter)[0], "invented")
+        self.assertEqual(scanjudge.warped(A, [0, 1], A[1], (200, 100, 220, 130))[0], "ok")      # its own centre
+
+    def test_the_page_scale(self):
+        A = [(0, 0, 100, 10, 0), (0, 20, 200, 30, 0), (0, 40, 300, 50, 0), (0, 60, 10, 90, 0)]
+        line = lambda j, w: (j, [j], [(0, 0, w, 40, 0)])
+        # three lines: their extents' median (100/50, 200/100, 300/100 -> 2.0)
+        self.assertEqual(scanjudge.page_scale(A, [line(0, 50), line(1, 100), line(2, 100)]), 2.0)
+        # one line: letter heights (a line's own extents follow the reading): 10 against 40
+        self.assertEqual(scanjudge.page_scale(A, [line(0, 50)]), 10 / 40)
+        self.assertIsNone(scanjudge.page_scale(A, []))
+
+    def test_a_small_mark_by_its_word(self):
+        # page: a word of three letters, then i (stem and dot) and two letters. The reading draws a raised script
+        # before word 1 the page lacks: one y map for the line put the i's dot below the page's, invented beside it
+        # (ibm50 0205188_page02 L28: 32 dots and commas)
+        pw = [(100, 100, 120, 130), (125, 100, 145, 130), (150, 100, 170, 130),
+              (220, 108, 226, 130), (220, 96, 226, 102), (231, 100, 251, 130), (256, 100, 276, 130)]
+        rw = [(2 * x0, 2 * y0, 2 * x1, 2 * y1) for x0, y0, x1, y1 in pw] + [(150, 120, 180, 150)]
+        A, B = [r + (0,) for r in pw], [r + (0,) for r in rw]
+        js = list(range(len(A)))
+        at = scanjudge.line_warp(A, js, B, self.mask(400, 200, pw), self.mask(800, 400, rw))
+        self.assertEqual(scanjudge.warped(A, js, B[4], at(B[4])), ("ok", at(B[4]), [4]))
+        # a letter keeps the line's y map: a word's map also lifts a script set at the wrong height onto the page's
+        for c in B[:4] + B[5:7]:
+            q, p = at(c), scanjudge.placed(A, js, B, c)
+            self.assertEqual((q[1], q[3]), (p[1], p[3]), c)
+        with mock.patch.object(scanjudge, "SMALL_MARK", 0.0):
+            at = scanjudge.line_warp(A, js, B, self.mask(400, 200, pw), self.mask(800, 400, rw))
+            self.assertEqual(scanjudge.warped(A, js, B[4], at(B[4]))[0], "invented")
+
+    def test_several_letters_under_one_glyph_are_its_holes(self):
+        # the LaTeX logo typed for a printed "\\LaTeX{} % logo": a stretched rendered glyph without holes over three
+        # page letters, one with a hole, which no other rendered glyph holds (they were "ok": residual 0)
+        A = [(100, 100, 115, 130, 0), (120, 100, 135, 130, 1), (140, 100, 155, 130, 0)]
+        c, q = (0, 0, 60, 30, 0), (98, 98, 157, 132)
+        self.assertEqual(scanjudge.warped(A, [0, 1, 2], c, q, {0, 1, 2})[0], "holes")
+        # a % sign's slash holds its circles' centres, and its circles hold them too: not this glyph's holes
+        self.assertEqual(scanjudge.warped(A, [0, 1, 2], c, q, {0, 2})[0], "ok")
+        # a glyph broken into pieces: no more holes in them than it has
+        self.assertEqual(scanjudge.warped(A, [0, 1, 2], c[:4] + (1,), q, {0, 1, 2})[0], "ok")
