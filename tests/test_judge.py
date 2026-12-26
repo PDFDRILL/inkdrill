@@ -2947,6 +2947,78 @@ class ScanFloorUnit(unittest.TestCase):
         self.assertEqual([len(w) for w in scanjudge.words(cs[::-1])], [3, 2, 4])
         self.assertEqual(scanjudge.words([]), [])
 
+    @staticmethod
+    def _reference_warp(fr, fp, band, step, k=None):
+        """the warp as first written (560b7f8): dict cells, the cost a function. warp_columns must equal it exactly"""
+        n, m = len(fr), len(fp)
+        k = m / n if k is None else k
+        D, back = [dict() for _ in range(n)], [dict() for _ in range(n)]
+
+        def cost(a, b):
+            e = abs(a[0] - b[0])
+            if (a[1] < 0) != (b[1] < 0):
+                return e + 0.5
+            return e + (abs(a[1] - b[1]) + abs(a[2] - b[2]) if a[1] >= 0 else 0.0)
+        for i in range(n):
+            d0 = int(i * k)
+            for j in range(max(0, d0 - band), min(m, d0 + band + 1)):
+                if i == 0 and j == 0:
+                    D[0][0], back[0][0] = cost(fr[0], fp[0]), None
+                    continue
+                best, how = math.inf, None
+                if i and j - 1 in D[i - 1]:
+                    best, how = D[i - 1][j - 1], (i - 1, j - 1)
+                if i and j in D[i - 1] and D[i - 1][j] + step < best:
+                    best, how = D[i - 1][j] + step, (i - 1, j)
+                if j - 1 in D[i] and D[i][j - 1] + step < best:
+                    best, how = D[i][j - 1] + step, (i, j - 1)
+                if how is not None:
+                    D[i][j], back[i][j] = best + cost(fr[i], fp[j]), how
+        hit = collections.defaultdict(list)
+        i = max((i for i in range(n) if D[i]), default=-1)
+        if i < 0:
+            return [x * k for x in range(n)]
+        j = min(D[i], key=lambda j: D[i][j] + step * abs(j - min(m - 1, int(i * k))))
+        while True:
+            hit[i].append(j)
+            if back[i][j] is None:
+                break
+            i, j = back[i][j]
+        return [sum(hit[x]) / len(hit[x]) if x in hit else x * k for x in range(n)]
+
+    def test_the_warp_equals_its_reference(self):
+        # profiles from a small alphabet, so equal neighbouring columns (the cost reuse) and empty ones (the empty
+        # row) occur, and every band, step and diagonal slope the loop treats apart
+        rnd = random.Random(7)
+
+        def col():
+            if rnd.random() < 0.3:
+                return (0.0, -1.0, -1.0)
+            t = rnd.choice([0.0, 0.2, 0.4])
+            return (rnd.choice([0.1, 0.25, 0.5]), t, t + rnd.choice([0.2, 0.5]))
+        reused = 0
+        for _ in range(1500):
+            fr = [col() for _ in range(rnd.randint(1, 40))]
+            fr = [c for c in fr for _ in range(rnd.choice([1, 1, 2, 3]))]
+            fp = [col() for _ in range(rnd.randint(1, 60))]
+            reused += sum(a == b and a[1] >= 0 for a, b in zip(fr, fr[1:]))
+            args = (fr, fp, rnd.randint(0, 8), rnd.choice([0.0, 0.2, 0.5]), rnd.choice([None, 1.0, 0.5, 2.0]))
+            self.assertEqual(scanjudge.warp_columns(*args), self._reference_warp(*args), args)
+        self.assertGreater(reused, 1000)                  # the reuse branch was reached
+
+    def test_cell_profile_counts_every_pixel(self):
+        rnd = random.Random(3)
+        for _ in range(200):
+            W, H = rnd.randint(1, 30), rnd.randint(1, 12)
+            grid = bytes(rnd.choice([0, 0, 255]) for _ in range(W * H))
+            cells = [sorted(rnd.sample(range(W), rnd.randint(1, min(W, 5)))) for _ in range(rnd.randint(1, 8))]
+            cells.append([0, 0])                          # a column twice in one cell: a rendered column stretched
+            got = scanjudge.cell_profile(grid, W, H, cells)
+            for cell, g in zip(cells, got):
+                ys = [y for x in cell for y in range(H) if grid[y * W + x]]
+                want = (len(ys) / (len(cell) * H), min(ys) / H, max(ys) / H) if ys else (0.0, -1.0, -1.0)
+                self.assertEqual(g, want)
+
     def test_a_detached_piece_labels_nothing(self):
         # an i's dot labelled "i" stood nearest to every period on ibm50's correct displays (". i", the commonest false
         # shape pair); sizes from a 10 pt line at 300 dpi: i stem 7 x 22 px, dot 7 x 7, period 7 x 7, = bars 30 x 4

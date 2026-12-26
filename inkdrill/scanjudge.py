@@ -198,15 +198,20 @@ def latex_error(wd: str) -> str:
 def placed(A: list, js: list, bs: list, c: tuple) -> tuple:
     """the box on the page a rendered component c of the line's components bs lands in by the line's map onto its page
     components A[js], by extent with x and y scaled separately (as `mapped` places a line it maps whole)"""
+    return placer(A, js, bs)(c)
+
+
+def placer(A: list, js: list, bs: list):
+    """`placed` for many components of one line: its extents taken once (c -> box)"""
     if not js or not bs:
-        return (c[0], c[1], c[2], c[3])
+        return lambda c: (c[0], c[1], c[2], c[3])
     ax0, ay0 = min(A[j][0] for j in js), min(A[j][1] for j in js)
     ax1, ay1 = max(A[j][2] for j in js), max(A[j][3] for j in js)
     bx0, by0 = min(b[0] for b in bs), min(b[1] for b in bs)
     bx1, by1 = max(b[2] for b in bs), max(b[3] for b in bs)
     sx, sy = (ax1 - ax0) / max(bx1 - bx0, 1), (ay1 - ay0) / max(by1 - by0, 1)
-    return (ax0 + (c[0] - bx0) * sx - 2, ay0 + (c[1] - by0) * sy - 2, ax0 + (c[2] - bx0) * sx + 2,
-            ay0 + (c[3] - by0) * sy + 2)
+    return lambda c: (ax0 + (c[0] - bx0) * sx - 2, ay0 + (c[1] - by0) * sy - 2, ax0 + (c[2] - bx0) * sx + 2,
+                      ay0 + (c[3] - by0) * sy + 2)
 
 
 def over_paper(A: list, q: tuple, picture: set) -> bool:
@@ -244,57 +249,112 @@ PAGE_SCALE_LINES = 3
 SMALL_MARK = 0.5
 
 
-def profile(rows: list, W: int) -> list:
-    """per column of a line grid: (ink share, top of ink, bottom of ink) as shares of its height, top -1 if empty"""
-    H = len(rows)
+def cell_profile(flat, W: int, H: int, cols: list) -> list:
+    """the profiles of cells of a line grid (H rows of W bytes, 0xFF ink), each cell a list of its columns (one may
+    stand in several cells, or twice in one: a rendered column stretched to the page's scale): per cell its ink share
+    (inked pixels over its columns' pixels), the topmost top and bottommost bottom of its ink as shares of H, top -1
+    with none. One strided slice per distinct column"""
+    seen = {}
+    for c in {x for cell in cols for x in cell}:
+        col = flat[c::W]
+        seen[c] = (col.count(255), col.find(255), col.rfind(255))
     out = []
-    for x in range(W):
-        ys = [y for y in range(H) if rows[y][x]]
-        out.append((len(ys) / H, ys[0] / H, ys[-1] / H) if ys else (0.0, -1.0, -1.0))
+    for cell in cols:
+        n, top, bot = 0, H, -1
+        for x in cell:
+            k, t, b = seen[x]
+            if t >= 0:
+                n += k
+                top = t if t < top else top
+                bot = b if b > bot else bot
+        out.append((n / (len(cell) * H), top / H, bot / H) if bot >= 0 else (0.0, -1.0, -1.0))
     return out
 
 
 def warp_columns(fr: list, fp: list, band: int, step: float, k: float | None = None) -> list:
     """the monotone map of rendered columns onto page columns (dynamic time warping of two profiles), within `band`
     columns of the diagonal j = k i (k: m / n, the two lines' extents, by default), a step off it costing `step`:
-    [page column of each rendered column]. A rendered column whose diagonal runs past the page line keeps it"""
+    [page column of each rendered column]. A rendered column whose diagonal runs past the page line keeps it.
+    This is the scan judge's inner loop. One row of cells per rendered column, a list from its band's first page
+    column, inf where no path reaches. A cell costs the profiles' difference: ink share, plus top and bottom where both
+    columns have ink, plus 0.5 where only one has. A row's costs are one list: an empty rendered column's is a slice of
+    one list for the page line, and a column equal to the one before (the 600 dpi line resampled to the page's scale:
+    42% of them on ibm50 0106213_page03) takes the row before's, computing only the cells new to its band"""
     n, m = len(fr), len(fp)
     k = m / n if k is None else k
     INF = float("inf")
-    D, back = [dict() for _ in range(n)], [dict() for _ in range(n)]
+    P0, P1, P2 = [b[0] for b in fp], [b[1] for b in fp], [b[2] for b in fp]
+    # an empty rendered column against page column j: abs(0.0 - P0[j]), plus 0.5 where the page column has ink
+    CE = [P0[j] + 0.5 if P1[j] >= 0 else P0[j] + 0.0 for j in range(m)]
 
-    def cost(a, b):
-        e = abs(a[0] - b[0])
-        if (a[1] < 0) != (b[1] < 0):
-            return e + 0.5
-        return e + (abs(a[1] - b[1]) + abs(a[2] - b[2]) if a[1] >= 0 else 0.0)
+    def costs(a, lo, hi):
+        a0, a1, a2 = a
+        if a1 < 0:
+            return CE[lo:hi]
+        out = []
+        for j in range(lo, hi):
+            b1 = P1[j]
+            e = abs(a0 - P0[j])
+            out.append(e + 0.5 if b1 < 0 else e + (abs(a1 - b1) + abs(a2 - P2[j])))
+        return out
 
+    D, back, LO = [], [], []
+    pc, plo_c, pa = None, 0, None
     for i in range(n):
         d0 = int(i * k)
-        for j in range(max(0, d0 - band), min(m, d0 + band + 1)):
+        lo, hi = max(0, d0 - band), min(m, d0 + band + 1)
+        a = fr[i]
+        if hi <= lo:
+            C = []
+        elif pc is not None and a == pa and plo_c <= lo:
+            keep = pc[lo - plo_c:]                   # the row before's costs over this band, the rest computed
+            C = keep[:hi - lo] + costs(a, lo + len(keep), hi) if len(keep) < hi - lo else keep[:hi - lo]
+        else:
+            C = costs(a, lo, hi)
+        pc, plo_c, pa = C, lo, a
+        row, how = [], []
+        if i:
+            prow, plo = D[i - 1], LO[i - 1]
+            # ext[q] is the row before's cell at page column plo - 1 + q, inf beyond it
+            ext = [INF] + prow + [INF] * max(1, hi - plo - len(prow) + 1)
+        else:
+            plo, ext = lo, [INF] * (hi - lo + 2)
+        left = INF
+        for t in range(hi - lo):
+            j = lo + t
             if i == 0 and j == 0:
-                D[0][0], back[0][0] = cost(fr[0], fp[0]), None
+                left = C[0]
+                row.append(left); how.append(0)
                 continue
-            best, how = INF, None
-            if i and j - 1 in D[i - 1]:
-                best, how = D[i - 1][j - 1], (i - 1, j - 1)
-            if i and j in D[i - 1] and D[i - 1][j] + step < best:
-                best, how = D[i - 1][j] + step, (i - 1, j)
-            if j - 1 in D[i] and D[i][j - 1] + step < best:
-                best, how = D[i][j - 1] + step, (i, j - 1)
-            if how is not None:
-                D[i][j], back[i][j] = best + cost(fr[i], fp[j]), how
+            u = j - plo
+            best = ext[u] if u >= 0 else INF
+            h = 1 if best < INF else 0               # diagonal
+            v = (ext[u + 1] if u + 1 >= 0 else INF) + step
+            if v < best:
+                best, h = v, 2                       # rendered column advances alone
+            v = left + step
+            if v < best:
+                best, h = v, 3                       # page column advances alone
+            left = best + C[t] if h else INF
+            row.append(left); how.append(h)
+        D.append(row); back.append(how); LO.append(lo)
     hit = collections.defaultdict(list)
-    i = max((i for i in range(n) if D[i]), default=-1)
+    i = max((i for i in range(n) if any(v < INF for v in D[i])), default=-1)
     if i < 0:
         return [x * k for x in range(n)]
-    j = min(D[i], key=lambda j: D[i][j] + step * abs(j - min(m - 1, int(i * k))))
+    lo = LO[i]
+    j = min((lo + t for t, v in enumerate(D[i]) if v < INF), key=lambda j: D[i][j - lo] + step * abs(j - min(m - 1, int(i * k))))
     while True:
         hit[i].append(j)
-        b = back[i][j]
-        if b is None:
+        h = back[i][j - LO[i]]
+        if i == 0 and j == 0:
             break
-        i, j = b
+        if h == 1:
+            i, j = i - 1, j - 1
+        elif h == 2:
+            i -= 1
+        else:
+            j -= 1
     return [sum(hit[x]) / len(hit[x]) if x in hit else x * k for x in range(n)]
 
 
@@ -327,15 +387,23 @@ def line_warp(A: list, js: list, B: list, page_mask, snip_mask, scale: float | N
     W, H = ax1 - ax0, ay1 - ay0
     if W < 2 or H < 2:
         return lambda c: placed(A, js, B, c)
-    grid = [[False] * W for _ in range(H)]
+    grid = bytearray(W * H)
     pw, pd = page_mask.width, page_mask.data
-    for j in js:                                     # its components' boxes, copied from the page
+    spans = collections.defaultdict(list)            # its components' boxes, copied from the page: per row, their union
+    for j in js:
         x0, y0, x1, y1 = A[j][:4]
         for y in range(y0, y1):
-            row, base = grid[y - ay0], y * pw
-            for x in range(x0, x1):
-                if pd[base + x] == 0xFF:
-                    row[x - ax0] = True
+            spans[y].append((x0, x1))
+    for y, sp in spans.items():
+        sp.sort()
+        base, at = y * pw, (y - ay0) * W - ax0
+        x0, x1 = sp[0]
+        for u0, u1 in sp[1:] + [(pw + 1, pw + 1)]:
+            if u0 > x1:
+                grid[at + x0: at + x1] = pd[base + x0: base + x1]
+                x0, x1 = u0, u1
+            else:
+                x1 = max(x1, u1)
     sw, sh, sd = max(bx1 - bx0, 1), max(by1 - by0, 1), snip_mask.data
     sx = W / sw
     ha, hb = sorted(A[j][3] - A[j][1] for j in js), sorted(c[3] - c[1] for c in B)
@@ -343,10 +411,13 @@ def line_warp(A: list, js: list, B: list, page_mask, snip_mask, scale: float | N
     if scale and not scale / SCALE_SPREAD <= sx <= scale * SCALE_SPREAD and not own / SCALE_SPREAD <= sx <= own * SCALE_SPREAD:
         sx = scale                                   # the page's own scale: a line too long or short keeps its width
     Wr = max(2, int(sw * sx))
-    xs = [bx0 + min(sw - 1, int(x / sx)) for x in range(Wr)]
-    rend = [[sd[(by0 + min(sh - 1, y * sh // H)) * snip_mask.width + x] == 0xFF for x in xs] for y in range(H)]
+    snw = snip_mask.width                            # the rendered line, its rows resampled to the page line's height
+    rend = b"".join(sd[(by0 + min(sh - 1, y * sh // H)) * snw + bx0: (by0 + min(sh - 1, y * sh // H)) * snw + bx0 + sw]
+                    for y in range(H))
     ws = sorted(A[j][2] - A[j][0] for j in js)
-    f = warp_columns(profile(rend, Wr), profile(grid, W), max(3, int(WARP_BAND * ws[len(ws) // 2])), WARP_STEP, 1.0)
+    xs = [min(sw - 1, int(x / sx)) for x in range(Wr)]   # its columns stretched to the page's scale
+    f = warp_columns(cell_profile(rend, sw, H, [[x] for x in xs]), cell_profile(grid, W, H, [[x] for x in range(W)]),
+                     max(3, int(WARP_BAND * ws[len(ws) // 2])), WARP_STEP, 1.0)
 
     col = lambda x: ax0 + f[min(Wr - 1, max(0, int((x - bx0) * sx)))]
     # a small mark's y by its word: the page components whose centres lie under a rendered word's warped columns, its
@@ -366,9 +437,13 @@ def line_warp(A: list, js: list, B: list, page_mask, snip_mask, scale: float | N
             if c[3] - c[1] < small and jw:
                 ymap[id(c)] = (jw, w)
 
+    maps = {}                                        # one placer per word that places a small mark, one for the line
+
     def at(c):
         jw, w = ymap.get(id(c), (js, B))
-        q = placed(A, jw, w, c)
+        if id(w) not in maps:
+            maps[id(w)] = placer(A, jw, w)
+        q = maps[id(w)](c)
         x1 = min(Wr - 1, max(int((c[0] - bx0) * sx), int((c[2] - bx0) * sx) - 1))
         return (col(c[0]) - 2, q[1], ax0 + f[x1] + 3, q[3])
     return at
