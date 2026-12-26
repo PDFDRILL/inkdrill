@@ -12758,6 +12758,24 @@ class ScanLineWarp(unittest.TestCase):
             at = scanjudge.line_warp(A, js, B, self.mask(400, 200, pw), self.mask(800, 400, rw))
             self.assertEqual(scanjudge.warped(A, js, B[4], at(B[4]))[0], "invented")
 
+    def test_small_print_is_not_a_line_too_long(self):
+        # junkset 2fc6c736d22b-p19 L39: a footnote at 0.62 of the page's scale, its letters as small as its width says;
+        # stretched to the page's scale, the right line's second half was invented on paper (0.753 -> 0.958)
+        pw = [(100 + 25 * k, 100, 120 + 25 * k, 130) for k in range(6)]
+        rw = [(2 * x0, 2 * y0, 2 * x1, 2 * y1) for x0, y0, x1, y1 in pw]
+        A, B = [r + (0,) for r in pw], [r + (0,) for r in rw]
+        js = list(range(6))
+        at = scanjudge.line_warp(A, js, B, self.mask(400, 200, pw), self.mask(800, 400, rw), 0.8)
+        self.assertEqual([scanjudge.warped(A, js, c, at(c))[0] for c in B], ["ok"] * 6)
+        # twelve letters of the page's own size squeezed onto six: the guard keeps the page's scale, the rest on paper
+        rl = [(24 * k, 0, 24 * k + 20, 37) for k in range(12)]
+        B2 = [r + (0,) for r in rl]
+        kinds = lambda scale: [scanjudge.warped(A, js, c, at(c))[0] for c in B2
+                               for at in [scanjudge.line_warp(A, js, B2, self.mask(400, 200, pw),
+                                                              self.mask(400, 100, rl), scale)]]
+        self.assertEqual(kinds(None).count("invented"), 0)               # squeezed: every letter on ink
+        self.assertGreater(kinds(0.8).count("invented"), 0)
+
     def test_several_letters_under_one_glyph_are_its_holes(self):
         # the LaTeX logo typed for a printed "\\LaTeX{} % logo": a stretched rendered glyph without holes over three
         # page letters, one with a hole, which no other rendered glyph holds (they were "ok": residual 0)

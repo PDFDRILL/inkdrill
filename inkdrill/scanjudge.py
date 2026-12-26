@@ -234,7 +234,9 @@ BLOB_WIDTH = 1.5
 #: line lands on paper. The line set three times was squeezed onto one, every rendered letter on ink and the junk
 #: unseen. Not tighter: ibm50's correct displays stand up to 1.48 times the page's text lines (0106213_page03), and
 #: 1.25 put 27 more findings on its 39 right displays. Not the line's own y extent: a reading without ascenders (n, o
-#: for b, d) looks short
+#: for b, d) looks short. Nor when the line's own letters (median heights) agree with its width: small print, not a
+#: line too long (junkset 2fc6c736d22b-p19 L39, a footnote at 0.62 of the page's scale, stretched to it: 14 letters of
+#: a right line invented on paper, 0.753 -> 0.958)
 SCALE_SPREAD = 1.5
 #: a page with this many judged lines takes its scale from their extents' median (`page_scale`)
 PAGE_SCALE_LINES = 3
@@ -336,7 +338,9 @@ def line_warp(A: list, js: list, B: list, page_mask, snip_mask, scale: float | N
                     row[x - ax0] = True
     sw, sh, sd = max(bx1 - bx0, 1), max(by1 - by0, 1), snip_mask.data
     sx = W / sw
-    if scale and not scale / SCALE_SPREAD <= sx <= scale * SCALE_SPREAD:
+    ha, hb = sorted(A[j][3] - A[j][1] for j in js), sorted(c[3] - c[1] for c in B)
+    own = ha[len(ha) // 2] / max(hb[len(hb) // 2], 1)    # the line's own letters, page over rendered
+    if scale and not scale / SCALE_SPREAD <= sx <= scale * SCALE_SPREAD and not own / SCALE_SPREAD <= sx <= own * SCALE_SPREAD:
         sx = scale                                   # the page's own scale: a line too long or short keeps its width
     Wr = max(2, int(sw * sx))
     xs = [bx0 + min(sw - 1, int(x / sx)) for x in range(Wr)]
