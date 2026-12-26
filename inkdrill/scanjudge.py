@@ -73,13 +73,52 @@ BLIND = ("BLIND a substitution with the same topology other than t/n (l/1/I, n/u
          "where the face fits CM (swap); a scan residual is not comparable with a glyph-route residual")
 
 
+_CLIBS = {}
+
+
+def _clib(name: str, fn: str, restype, argtypes: list):
+    """build/<name> (c/, built by make) through ctypes: (ctypes, its function `fn`), or None where it is not built"""
+    if name not in _CLIBS:
+        import ctypes
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", name)
+        try:
+            f = getattr(ctypes.CDLL(path), fn)
+            f.restype, f.argtypes = restype(ctypes), [t(ctypes) for t in argtypes]
+            _CLIBS[name] = (ctypes, f)
+        except OSError:
+            _CLIBS[name] = None
+    return _CLIBS[name]
+
+
+def ink_components(mask) -> list:
+    """nest.ink_only's regions of a mask with their holes, [(x0, y0, x1, y1 inclusive, area, holes)] in its id order:
+    by build/liblabel.so (c/label/label.c, the same run sweep in C; the tests hold the two equal) where it is built,
+    else by nest itself. The sweep was a fifth of a scan page in Python (ibm50, 12 pages: 0.89 of 4.3 s)"""
+    got = _clib("liblabel.so", "label_components", lambda c: c.c_long,
+                [lambda c: c.c_char_p, lambda c: c.c_int, lambda c: c.c_int, lambda c: c.POINTER(c.c_int), lambda c: c.c_long])
+    data = mask.data if isinstance(mask.data, bytes) else bytes(mask.data)
+    if got is not None and mask.width and mask.height:
+        ctypes, f = got
+        cap = 1 << 16
+        while True:
+            out = (ctypes.c_int * (6 * cap))()
+            n = f(data, mask.width, mask.height, out, cap)
+            if n != -2 or cap >= 1 << 26:
+                break
+            cap *= 4
+        if n >= 0:
+            return [tuple(out[6 * t: 6 * t + 6]) for t in range(n)]
+    ink = nest.ink_only(mask)
+    return [(r.x0, r.y0, r.x1, r.y1, r.area, holes) for r, holes in ink.pairs()]
+
+
 def components(pgm: str, dpi: int = DPI) -> list:
     """a rendered page's ink components: (x0, y0, x1, y1, holes), half-open, at least 4 px at 300 dpi"""
     # the ink half of nest() only: a hole COUNT is the component's cycle rank, and the background sweep that places
     # the holes cost a third of a scan page (board 191, 7 scan pages: components 4.3-12.6 s of 12-51 s)
-    ink = nest.ink_only(pnmio.load_mask(pgm, dpi=dpi))
     least = 4 * (dpi / 300) ** 2                  # 4 px at 300 dpi, whatever the resolution
-    return [(r.x0, r.y0, r.x1 + 1, r.y1 + 1, holes) for r, holes in ink.pairs() if r.area >= least]
+    return [(x0, y0, x1 + 1, y1 + 1, holes) for x0, y0, x1, y1, area, holes in ink_components(pnmio.load_mask(pgm, dpi=dpi))
+            if area >= least]
 
 
 def render(pdf: str, prefix: str, first: int | None = None, dpi: int = DPI) -> list:

@@ -3030,6 +3030,43 @@ class ScanFloorUnit(unittest.TestCase):
     def test_a_built_c_warp_is_used(self):
         self.assertIsNotNone(scanjudge._warp_lib())       # a library that fails to load would fall back unseen
 
+    @staticmethod
+    def _nest_components(m):
+        from inkdrill import nest
+        return [(r.x0, r.y0, r.x1, r.y1, r.area, holes) for r, holes in nest.ink_only(m).pairs()]
+
+    def test_ink_components_equal_nest(self):
+        # every density from specks to near-solid, so runs touch diagonally, merge late (a U joined at its foot,
+        # whose root is not its first run's) and close cycles; nest.ink_only is the oracle, ids and holes included
+        from inkdrill.raster import InkMask
+        rnd = random.Random(5)
+        for _ in range(400):
+            w, h = rnd.randint(1, 40), rnd.randint(1, 30)
+            d = rnd.choice([0.05, 0.3, 0.5, 0.7, 0.95])
+            m = InkMask(bytes(255 if rnd.random() < d else 0 for _ in range(w * h)), w, h)
+            self.assertEqual(scanjudge.ink_components(m), self._nest_components(m))
+
+    def test_a_ring_has_one_hole_and_a_u_none(self):
+        from inkdrill.raster import InkMask
+        rows = ["........",
+                ".###..#.",
+                ".#.#..#.",
+                ".###..#.",
+                "......#.",
+                "#.#.###.",
+                "###....."]
+        m = InkMask(bytes(255 if c == "#" else 0 for r in rows for c in r), 8, 7)
+        got = scanjudge.ink_components(m)
+        self.assertEqual(got, self._nest_components(m))
+        self.assertEqual([(g[0], g[1], g[5]) for g in got], [(1, 1, 1), (4, 1, 0), (0, 5, 0)])   # ring, L, U
+
+    @unittest.skipUnless(os.path.exists(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                                     "build", "liblabel.so")), "build/liblabel.so not built (make)")
+    def test_a_built_c_labeller_is_used(self):
+        from inkdrill.raster import InkMask
+        scanjudge.ink_components(InkMask(b"\xff", 1, 1))
+        self.assertIsNotNone(scanjudge._CLIBS["liblabel.so"])   # a library that fails to load would fall back unseen
+
     def test_cell_profile_counts_every_pixel(self):
         rnd = random.Random(3)
         for _ in range(200):

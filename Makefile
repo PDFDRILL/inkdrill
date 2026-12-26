@@ -26,7 +26,7 @@ PIN ?= gd3.pin
 GD3_FILES = src/gd3_adapter.c src/gd3_white.c src/gd3_blocks.c src/gd3_rle.h src/layout/blocks.c src/layout/blocks.h \
             inkcmp/lines.c inkcmp/lines.h inkcmp/white.c inkcmp/white.h inkcmp/page.c inkcmp/page.h
 PROGRAMS = $(B)/inkcmp $(B)/inkcmp-selftest-two $(B)/gd3-adapter $(B)/gd3-blocks $(B)/gd3-white $(B)/inkcmp-formula \
-           $(B)/libwarp.so
+           $(B)/libwarp.so $(B)/liblabel.so
 all: $(PROGRAMS)
 $(B):
 	mkdir -p $(B)
@@ -73,6 +73,9 @@ $(B)/inkcmp-formula: c/formula/formula.c
 # own loop stays the fallback and the oracle. No contraction: a fused multiply-add would round apart from Python
 $(B)/libwarp.so: c/warp/warp.c
 	$(CC) $(CFLAGS) $(OPT) -ffp-contract=off -shared -fPIC -o $@ $< $(LDFLAGS) -lm
+# liblabel.so: the scan judge's ink components (c/label/label.c, nest.ink_only's run sweep), through ctypes the same way
+$(B)/liblabel.so: c/label/label.c
+	$(CC) $(CFLAGS) $(OPT) -shared -fPIC -o $@ $< $(LDFLAGS)
 $(B)/inkcmp-selftest-two: c/inkcmp/selftest_two.c $(GD3INK)/page.c $(GD3INK)/page.h
 	$(CC) $(CFLAGS) $(OPT) -I$(GD3INK) -o $@ c/inkcmp/selftest_two.c $(GD3INK)/page.c $(LDFLAGS)
 # the three GLYPHDRILL3 programs inkcmp's byte-identity tests compare with, built from the pinned sources
