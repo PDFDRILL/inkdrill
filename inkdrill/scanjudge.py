@@ -424,21 +424,30 @@ def char_of(glyphs: list, c, field: int = 0) -> str | None:
 
 
 def main_bodies(glyphs: list, B: list) -> set:
-    """the rendered components that are their character's largest piece (by box area): an i's dot, a colon's second
-    dot, an equals sign's second bar are not. A page component under a detached piece takes no label from it: an i's dot
-    labelled "i" stood nearest to every period, comma and colon on a display, and each was a shape finding (ibm50 39
-    right displays: 13 of the 28 with a finding had shape findings alone, ". i" the commonest pair)"""
-    best = {}
+    """the rendered components that label the page ink under them: a character's only piece, or its largest piece where
+    that spans MAIN_SPAN of the height of all its pieces (an i's stem, a j's). A detached piece labels nothing: an i's
+    dot labelled "i" stood nearest to every period, comma and colon on a display, and each was a shape finding (ibm50 39
+    right displays: 13 of the 28 with a finding had shape findings alone, ". i" the commonest pair). Nor does a part of a
+    character made of like parts: a semicolon's comma labelled ";" beside every comma (", ;" on a correct line), a
+    colon's dot, an equals sign's bar -- each spans half its character or less"""
+    pieces = collections.defaultdict(list)
     for c in B:
         cx, cy = (c[0] + c[2]) / 2, (c[1] + c[3]) / 2
         hit = [g for g in glyphs if g[1] - 1 <= cx <= g[3] + 1 and g[2] - 1 <= cy <= g[4] + 1]
-        if not hit:
-            continue
-        g = min(hit, key=lambda g: (g[3] - g[1]) * (g[4] - g[2]))
-        a = (c[2] - c[0]) * (c[3] - c[1])
-        if id(g) not in best or a > best[id(g)][0]:
-            best[id(g)] = (a, id(c))
-    return {k for _, k in best.values()}
+        if hit:
+            pieces[id(min(hit, key=lambda g: (g[3] - g[1]) * (g[4] - g[2])))].append(c)
+    out = set()
+    for ps in pieces.values():
+        big = max(ps, key=lambda c: (c[2] - c[0]) * (c[3] - c[1]))
+        span = max(c[3] for c in ps) - min(c[1] for c in ps)
+        if len(ps) == 1 or big[3] - big[1] >= MAIN_SPAN * span:
+            out.add(id(big))
+    return out
+
+
+#: a character's largest piece labels the ink under it when it spans this share of the height of all its pieces: an i's
+#: stem 22 of 31 px at 300 dpi; a semicolon's comma 25 of 52, a colon's dot 9 of 36, an equals sign's bar 4 of 13
+MAIN_SPAN = 0.6
 
 
 #: the set bits of an int: int.bit_count where there is one (3.10), else bin's

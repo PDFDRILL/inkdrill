@@ -2954,13 +2954,29 @@ class ScanFloorUnit(unittest.TestCase):
         stem, dot, period = (0, 9, 7, 31), (0, 0, 7, 7), (20, 24, 27, 31)
         bar1, bar2 = (40, 10, 70, 13), (40, 19, 70, 23)
         main = scanjudge.main_bodies(glyphs, [dot, stem, period, bar1, bar2])
-        self.assertIn(id(stem), main)                     # a character's largest piece labels
-        self.assertIn(id(period), main)                   # a one-piece character labels
-        self.assertIn(id(bar2), main)
-        self.assertNotIn(id(dot), main)                   # the i's dot does not
-        self.assertNotIn(id(bar1), main)
-        self.assertEqual(len(main), 3)
+        self.assertEqual(main, {id(stem), id(period)})   # the i's stem and a one-piece character label
         self.assertEqual(scanjudge.main_bodies(glyphs, []), set())
+
+
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and shutil.which("kpsewhich"), "needs " + ", ".join(TOOLS))
+class ScanShapeLabels(unittest.TestCase):
+    """the shape test, through the judge: a part of a character labels no page ink, a whole wrong character still
+    does. A semicolon's comma labelled ";" stood beside every comma of a correct line (b1d3574 printed ", ;" twice)"""
+
+    PAGE = "Mini, iris. In this: idea; it is, vivid. Fine"
+
+    def shapes(self, d, name, read):
+        _, out = _accent_case(d, name, self.PAGE, read, route="scan")
+        return [l for l in out if re.match(r"S L\d+ shape ", l)]
+
+    def test_a_right_line_has_no_shape_finding(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-scan-labels-") as d:
+            self.assertEqual(self.shapes(d, "right", self.PAGE), [])
+
+    def test_a_wrong_letter_still_has_one(self):
+        with tempfile.TemporaryDirectory(prefix="test-judge-scan-labels-") as d:
+            found = self.shapes(d, "swap", self.PAGE.replace("Fine", "Fime"))
+            self.assertEqual([l.split()[3:5] for l in found], [["n", "m"]])
 
 
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and shutil.which("kpsewhich"), "needs " + ", ".join(TOOLS))
