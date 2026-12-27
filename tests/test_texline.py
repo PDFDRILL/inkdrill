@@ -83,11 +83,61 @@ class G4_TimesTreesEqualTeX(unittest.TestCase):
 @unittest.skipUnless(HAVE_TFM, "needs the CM and EC TFMs")
 class G3_Refusals(unittest.TestCase):
     def test_accepted_and_refused(self):
-        for src in ("Größe", "don’t", "a~b", "R\\&D", "x \\(y\\) z"):
+        for src in ("Größe", "don’t", "a~b", "R\\&D", "x \\(y\\) z", "\\textbf{x}", "\\emph{x} y"):
             self.assertTrue(T.hlist(src), src)
-        for src in ("雷", "Э", "ə", "\\textbf{x}", "a & b", "50%", "\\fontencoding{T1}", "x^2", "\\(x", "22}-", "a{b", "a}b{c"):
+        for src in ("雷", "Э", "ə", "\\textsc{x}", "\\textbf x", "a & b", "50%", "\\fontencoding{T1}", "x^2", "\\(x", "22}-", "a{b", "a}b{c"):
             with self.assertRaises(X.Unsupported, msg=src): T.hlist(src)
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+FACES = {fam: os.path.join(os.path.dirname(__file__), "fixtures", "faces-%s.txt" % fam) for fam in ("cm", "times", "mathptmx")}
+FAMILY_FONTS = {"cm": ("ecrm1000", "cm"), "times": ("ptmr8t", "cm"), "mathptmx": ("ptmr8t", "mathptmx")}
+
+
+def face_cases(fam):
+    with open(FACES[fam], encoding="utf-8") as fh: text = fh.read()
+    return [(src, tex_tree(B.boxes(log)[0][3])) for src, _, log in
+            (blk.partition("\n") for blk in text.split("%% X ")[1:])]
+
+
+@unittest.skipUnless(HAVE_TIMES, "needs the CM, EC and Times TFMs")
+class G5_FacesEqualTeX(unittest.TestCase):
+    """\\textbf \\textit \\emph and \\mathbf \\mathit (tests/fixtures/faces-*.txt, tools/faces_fixture.py): LaTeX's
+    \\check@icl / \\check@icr (\\maybe@ic, \\sw@slant, \\nocorrlist) and §753's maths ligatures"""
+    def test_every_face_case_equals_tex(self):
+        bad, n = [], 0
+        for fam, (text, math) in FAMILY_FONTS.items():
+            for src, want in face_cases(fam):
+                got = tree(T.hlist(src, text=text, math=math)); n += 1
+                if got != drop_whatsits(want): bad.append("%s %s\n   ours %s\n   TeX  %s" % (fam, src, got, want))
+        self.assertEqual(bad, [], "\n".join(bad[:3]))
+        self.assertEqual(n, 33)
+
+    def test_the_fixture_reaches_every_face_a_correction_and_a_maths_ligature(self):
+        def walk(nodes, acc, prev=None):
+            for nd in nodes:
+                if nd[0] == "char": acc["font " + nd[1][0]] += 1
+                if nd[0] == "kern" and prev and prev[0] == "char" and nd[1] > 0 and prev[1][0][:4] in ("ecti", "ecbi"):
+                    acc["italic correction"] += 1
+                if nd[0] == "char" and nd[1] == ("cmti10", 11): acc["maths ff ligature"] += 1
+                if nd[0] == "box": walk(nd[2], acc)
+                prev = nd
+        acc = collections.Counter()
+        for src, want in face_cases("cm"): walk(want, acc)
+        for k in ("font ecbx10", "font ecti10", "font ecbi10", "font cmbx10", "font cmbx7", "font cmti10",
+                  "italic correction", "maths ff ligature"):
+            self.assertGreater(acc[k], 0, k)
+        acc = collections.Counter()
+        for src, want in face_cases("mathptmx"): walk(want, acc)
+        for k in ("font ptmb8t10", "font ptmri8t10", "font ptmbi8t10", "font ptmb7t10", "font ptmb7t7", "font ptmri7t10"):
+            self.assertGreater(acc[k], 0, k)
+
+    def test_the_slant_is_read_and_tests_the_shape(self):
+        self.assertGreater(T.font("ecti1000").param[1], 0)
+        self.assertEqual(T.font("ecrm1000").param[1], 0)
+        self.assertTrue(T.maybe_ic(T.font("ecbx1000"), ("sp", None)))
+        self.assertFalse(T.maybe_ic(T.font("ecti1000"), ("sp", None)))
+        self.assertFalse(T.maybe_ic(T.font("ecrm1000"), ("c", 46)))

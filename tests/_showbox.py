@@ -6,6 +6,9 @@ print_scaled prints a dimension so that TeX's own scan of it gives the same sp b
 """
 import re
 FONT = {'OML/cmm/m/it': 'cmmi', 'OT1/cmr/m/n': 'cmr', 'OMS/cmsy/m/n': 'cmsy', 'OMX/cmex/m/n': 'cmex', 'T1/cmr/m/n': 'ecrm', 'T1/ptm/m/n': 'ptmr8t',
+        'T1/cmr/bx/n': 'ecbx', 'T1/cmr/m/it': 'ecti', 'T1/cmr/bx/it': 'ecbi', 'T1/ptm/b/n': 'ptmb8t',
+        'T1/ptm/m/it': 'ptmri8t', 'T1/ptm/b/it': 'ptmbi8t', 'OT1/cmr/bx/n': 'cmbx', 'OT1/cmr/m/it': 'cmti',
+        'OT1/ptm/b/n': 'ptmb7t', 'OT1/ptm/m/it': 'ptmri7t',
         'OT1/ztmcm/m/n': 'zptmcm7t', 'OML/ztmcm/m/it': 'zptmcm7m', 'OMS/ztmcm/m/n': 'zptmcm7y', 'OMX/ztmcm/m/n': 'zptmcm7v'}
 def sp(t):
     """TeX's scan of a decimal pt value (round_decimals then * 2^16), as print_scaled's output reads back"""

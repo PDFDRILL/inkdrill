@@ -61,7 +61,9 @@ class Geo:
 MODELS = {"printscan1": ("letter", A.SCAN1, 300), "ibm1": ("a4", A.IBM1, 175)}
 PARINDENT, BASELINE, LINESKIP, DISPSKIP = 15 * PT, 12 * PT, PT, 10 * PT
 JOT, MULTLINEGAP, QUAD = 3 * PT, 10 * PT, 10 * PT   # amsmath's \jot, \multlinegap; the tag's minimum gap
-FACE = {"ecrm": "upright", "ptmr8t": "upright", "zptmcm7t": "upright", "zptmcm7m": "italic", "zptmcm7y": "upright",
+FACE = {"ecrm": "upright", "ptmr8t": "upright", "ecbx": "bold", "ecti": "italic", "ecbi": "bold italic",
+        "ptmb8t": "bold", "ptmri8t": "italic", "ptmbi8t": "bold italic", "cmbx": "bold", "cmti": "italic",
+        "ptmb7t": "bold", "ptmri7t": "italic", "zptmcm7t": "upright", "zptmcm7m": "italic", "zptmcm7y": "upright",
         "zptmcm7v": "upright", "cmr": "upright", "cmmi": "italic", "cmsy": "upright", "cmex": "upright"}
 OWNER_RULE = "the glyph or rule covering most of the pixel; ties to the lower index"
 
@@ -731,8 +733,9 @@ def _pgm(path, w, h, data, maxval=255):
 
 
 #: a maths font's family by its name (before the size): CM's and mathptmx's virtual ones
-FAMILY_OF = {"cmr": 0, "zptmcm7t": 0, "cmmi": 1, "zptmcm7m": 1, "cmsy": 2, "zptmcm7y": 2, "cmex": 3, "zptmcm7v": 3}
-CM_OF_FAMILY = ("cmr10", "cmmi10", "cmsy10", "cmex10")
+FAMILY_OF = {"cmr": 0, "zptmcm7t": 0, "cmmi": 1, "zptmcm7m": 1, "cmsy": 2, "zptmcm7y": 2, "cmex": 3, "zptmcm7v": 3,
+             "cmbx": 4, "ptmb7t": 4, "cmti": 5, "ptmri7t": 5}
+CM_OF_FAMILY = ("cmr10", "cmmi10", "cmsy10", "cmex10", "cmbx10", "cmti10")
 
 
 def misnamed(glyphs, ol):
@@ -742,11 +745,13 @@ def misnamed(glyphs, ol):
     bad = 0
     for g in glyphs:
         if g["mode"] != "math": continue
-        mc = L.mathchar(g["tex"])
+        mc = L.mathchar(g["tex"], L.FAMILY_OF_ALPHABET.get(g["cmd"]))
         fam = FAMILY_OF.get(g["font"].rstrip("0123456789"))
         if mc is None or fam is None or mc[1] != fam: continue
         prog, names = ol._font(CM_OF_FAMILY[fam])
-        bad += g["name"] != (names[mc[2]] if names else prog.encoding.get(mc[2]))
+        name = (lambda c: names[c] if names else prog.encoding.get(c))
+        lig = {name(a[2]) for _, a in L._tfm(CM_OF_FAMILY[fam], 655360).lig_kern(mc[2]) if a[0] == "lig"}
+        bad += g["name"] != name(mc[2]) and g["name"] not in lig    # §753: \\mathit{diff}'s ff is f's ligature
     return bad
 
 
@@ -777,9 +782,10 @@ def checks(glyphs, rules, lines, clean, geo, k):
 TEXTS = {"cm": ("ecrm1000", "cm"), "times": ("ptmr8t", "cm"), "mathptmx": ("ptmr8t", "mathptmx")}
 
 
-def build(seed, dpi, ol, model="printscan1", columns=1, mix="prose", text="cm"):
+def build(seed, dpi, ol, model="printscan1", columns=1, mix="prose", text="cm", faces=False):
     """G4: one page from its seed, in memory: (truth, width, height, clean bytes, scan bytes, owner array)"""
     r = random.Random(seed)
+    r.faces = faces                                  # synthtext's \\mathbf \\mathit \\textit \\emph \\textbf (off: no draw)
     lang = "de" if r.random() < 0.3 else "en"
     paper, noise, _ = MODELS[model]
     geo = Geo(paper, columns)
@@ -799,10 +805,11 @@ def build(seed, dpi, ol, model="printscan1", columns=1, mix="prose", text="cm"):
     truth = {"page": {"format": "synth1", "dpi": dpi, "width_px": w, "height_px": h, "lang": lang,
                       "frame": {"origin": "top-left", "y": "down", "box": "[x0,y0,x1,y1]", "unit": "px",
                                 "pixel": "pixel (i,j) covers [i,i+1)x[j,j+1)"},
-                      "paper": paper, "columns": columns, "mix": mix, "text": text, "checks": chk, "source": ST.SOURCE, "seed": seed, "noise": dict(noise, seed=seed),
+                      "paper": paper, "columns": columns, "mix": mix, "text": text, "faces": faces, "renderer": A.route(), "checks": chk, "source": ST.SOURCE, "seed": seed, "noise": dict(noise, seed=seed),
                       "owner": {"file": "owner.pgm", "values": "glyph k: k+1; rule r: G+1+r; 0 paper",
                                 "rule": OWNER_RULE},
-                      "limits": "text EC or Times, maths CM; no \\sqrt \\mathbb; \\left only as cases' brace; char accents only"},
+                      "limits": "text EC or Times, maths CM or mathptmx, faces with --faces; no \\sqrt \\mathbb \\boldsymbol; "
+                                "\\left only as cases' brace; char accents only"},
              "glyphs": glyphs, "rules": rules, "lines": pg.lines, "formulas": pg.formulas}
     return truth, w, h, clean, A.scan(cov, w, h, seed, noise), own
 
@@ -831,6 +838,8 @@ def main(argv=None) -> int:
     ap.add_argument("--mix", choices=sorted(MIXES), default="prose",
                     help="prose (version 1's), blocks (aligned, multline, cases; most numbered) or glyphs (the "
                          "confusable pairs 1/i/l, tilde/bar, >=/2, upright/italic d e i p in inline and displays)")
+    ap.add_argument("--faces", action="store_true",
+                    help="bold and italic: \\textbf \\textit \\emph words, \\mathbf \\mathit symbols (synthtext.FACE_SHARE)")
     ap.add_argument("--text", choices=sorted(TEXTS), default="cm",
                     help="fonts: cm (EC text, CM maths), times (\\usepackage{times}: Times text, CM maths) or "
                          "mathptmx (Times text and maths)")
@@ -838,7 +847,7 @@ def main(argv=None) -> int:
     dpi = a.dpi or MODELS[a.model][2]
     ol = Outlines(dpi)
     for i in range(a.pages):
-        page = build(a.seed * 100003 + i, dpi, ol, a.model, a.columns, a.mix, a.text)
+        page = build(a.seed * 100003 + i, dpi, ol, a.model, a.columns, a.mix, a.text, a.faces)
         write(os.path.join(a.outdir, "p%04d" % (i + 1)), page)
         t = page[0]
         c = t["page"]["checks"]

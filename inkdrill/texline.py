@@ -209,9 +209,15 @@ def tokens(src: str) -> list:
         depth += {"{": 1, "}": -1}.get(m.group(0), 0)
         if depth < 0: raise Unsupported("unbalanced }")
     if depth: raise Unsupported("unbalanced {")
-    out = []; i = 0
+    out = []; i = 0; groups = []
     while i < len(src):
         c = src[i]
+        fm = FACE_OPEN.match(src, i)
+        if fm:                                         # \\textbf{ \\textit{ \\emph{: a font group (ltfntcmd)
+            out.append(("face", fm.group(1))); groups.append(True); i = fm.end(); continue
+        if c == "{": groups.append(False)
+        if c == "}" and groups.pop():
+            out.append(("end", None)); i += 1; continue
         if src.startswith("\\(", i) or c == "$":
             close = "\\)" if c == "\\" else "$"
             j = src.find(close, i + len(close))
@@ -228,11 +234,39 @@ def tokens(src: str) -> list:
 
 #: the T1 text fonts at 10 pt: EC (cm-super) and Times (\\usepackage{times}: ptmr8t, virtual over ptmr8r)
 TEXT = ("ecrm1000", "ptmr8t")
+#: a text font's faces, (bold, italic) -> font: T1/cmr/{m,bx}/{n,it} and T1/ptm/{m,b}/{n,it}
+FACES = {"ecrm1000": {(0, 0): "ecrm1000", (1, 0): "ecbx1000", (0, 1): "ecti1000", (1, 1): "ecbi1000"},
+         "ptmr8t": {(0, 0): "ptmr8t", (1, 0): "ptmb8t", (0, 1): "ptmri8t", (1, 1): "ptmbi8t"}}
+#: \\showbox's name for a face font at 10 pt (tests/_showbox.py's FONT plus the size)
+TAG = {"ecrm1000": "ecrm10", "ecbx1000": "ecbx10", "ecti1000": "ecti10", "ecbi1000": "ecbi10", "ptmr8t": "ptmr8t10",
+       "ptmb8t": "ptmb8t10", "ptmri8t": "ptmri8t10", "ptmbi8t": "ptmbi8t10"}
+FACE_OPEN = re.compile(r"\\(textbf|textit|emph)\s*\{")
+#: LaTeX's \\nocorrlist: no italic correction after a slanted group before these (\\check@icr)
+NOCORR = (44, 46)
 
 
 def font(name="ecrm1000"):
-    if name not in TEXT: raise Unsupported("text font " + name)
+    if name not in TAG: raise Unsupported("text font " + name)
     return L._tfm(name, SIZE)
+
+
+def _face_of(state, cmd):
+    """the (bold, italic) a font command sets inside its group: \\emph toggles the shape (\\em)"""
+    b, it = state
+    return {"textbf": (1, it), "textit": (b, 1), "emph": (b, 1 - it)}[cmd]
+
+
+def sw_slant(out):
+    """LaTeX's \\sw@slant: a skip at the tail is taken off, \\/ appended (§1113: if the tail is a char, a kern of
+    its italic correction in its own font, 0 included; the space factor is not touched), the skip put back"""
+    skip = out.pop() if out and isinstance(out[-1], Glue) else None
+    if out and isinstance(out[-1], Char): out.append(Kern(out[-1].font.info[out[-1].c][3]))
+    if skip is not None: out.append(skip)
+
+
+def maybe_ic(f, nxt) -> bool:
+    """LaTeX's \\maybe@ic: an upright current font f (fontdimen 1 = 0) and a next token not in \\nocorrlist"""
+    return f.param[1] <= 0 and not (nxt and nxt[0] in ("c", "r") and nxt[1] in NOCORR)
 
 
 def space_glue(f, sf: int) -> Glue:
@@ -245,14 +279,26 @@ def space_glue(f, sf: int) -> Glue:
 def hlist(src: str, on_formula=None, text="ecrm1000", math="cm") -> list:
     """the hlist TeX makes of src in horizontal mode, in a T1 text font at 10 pt (TEXT). on_formula(latex, mlist), if
     given, sees each inline formula's noads before they are set (synth.py builds its mexpr tree from them)"""
+    if text not in FACES: raise Unsupported("body text font " + text)
+    faces = FACES[text]; state = (0, 0); stack = []
     f = font(text); out = []; word = []; sf = 1000
     mfonts = None
-    tag = {"ecrm1000": "ecrm10", "ptmr8t": "ptmr8t10"}[text]           # family + size, as \\showbox names it
+    tag = TAG[text]                                    # family + size, as \\showbox names it
 
     def flush():
         if word: out.extend(set_word(f, tag, word)); word.clear()
 
-    for kind, v in tokens(src):
+    toks = tokens(src)
+    for n_, (kind, v) in enumerate(toks):
+        if kind in ("face", "end"):                    # a font change ends the word's ligature and kern run
+            flush()
+            if kind == "face": stack.append(state); state = _face_of(state, v)
+            else: state = stack.pop()
+            name = faces[state]; f, tag = font(name), TAG[name]
+            # \\check@icl after the switch, \\check@icr (\\aftergroup) after the group: \\maybe@ic in the font now current,
+            # looking at the next token (the argument's first, or the one after the group)
+            if maybe_ic(f, toks[n_ + 1] if n_ + 1 < len(toks) else None): sw_slant(out)
+            continue
         if kind in ("c", "r"):
             if kind == "r": flush()
             word.append(v)

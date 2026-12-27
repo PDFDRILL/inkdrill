@@ -1,6 +1,7 @@
 """synth: G1 every glyph and bar in the truth, every ink pixel owned and inside its owner's box; G2 the owner rule;
 G3 each formula's mexpr leaves are exactly its glyphs and bars; G4 the seed decides the bytes. Pages at 100 dpi
 (850 x 1100 px) keep the suite fast; the geometry is the same code at every dpi."""
+import os
 import random
 import unittest
 
@@ -541,3 +542,57 @@ class VirtualNames(unittest.TestCase):
         self.assertEqual(S._encoding_font("ptmri7t"), "cmti10")
         self.assertEqual(S._encoding_font("ptmb7t"), "cmr10")
         with self.assertRaises(ValueError): S._encoding_font("ptmr8c")
+
+
+class Faces(unittest.TestCase):
+    """--faces: \\textbf \\textit \\emph words and \\mathbf \\mathit symbols, in CM and in mathptmx"""
+    @classmethod
+    def setUpClass(cls):
+        cls.pages = {t: S.build(900009, 175, S.Outlines(175), "ibm1", 2, "prose", t, True)[0] for t in ("cm", "mathptmx")}
+
+    def test_every_face_class_fires_and_the_checks_hold(self):
+        for t, page in self.pages.items():
+            got = {(g["mode"], g["face"]) for g in page["glyphs"]} | {g["cmd"] for g in page["glyphs"]}
+            for want in (("text", "italic"), ("text", "bold"), ("math", "bold"), "\\mathbf", "\\mathit"):
+                self.assertIn(want, got, (t, want))
+            chk = page["page"]["checks"]
+            self.assertEqual((chk["ink_unowned"], chk["outside_column"], chk["empty_lines"], chk["misnamed"]),
+                             (0, 0, 0, 0), t)
+            self.assertTrue(page["page"]["faces"])
+
+    def test_a_maths_alphabet_is_set_in_its_font(self):
+        want = {"cm": {"\\mathbf": "cmbx", "\\mathit": "cmti"}, "mathptmx": {"\\mathbf": "ptmb7t", "\\mathit": "ptmri7t"}}
+        for t, page in self.pages.items():
+            for g in page["glyphs"]:
+                if g["cmd"] in want[t] and g["tex"][:1].isalnum():
+                    self.assertEqual(g["font"].rstrip("0123456789"), want[t][g["cmd"]], (t, g["tex"]))
+
+    def test_without_faces_the_page_is_version_ones(self):
+        a = S.build(900009, 175, S.Outlines(175), "ibm1", 2, "prose", "cm")[0]
+        b = S.build(900009, 175, S.Outlines(175), "ibm1", 2, "prose", "cm", False)[0]
+        self.assertEqual(a, b)
+        self.assertFalse(a["page"]["faces"])
+        self.assertFalse(any(g["cmd"] in ("\\mathbf", "\\mathit") for g in a["glyphs"]))
+
+    def test_the_name_guard_takes_a_ligature_and_flags_a_stranger(self):
+        ol = S.Outlines(175)
+        g = {"mode": "math", "tex": "f", "cmd": "\\mathit", "font": "cmti10", "name": "ff"}
+        self.assertEqual(S.misnamed([g], ol), 0)                         # \mathit{diff}: f's ligature (§753)
+        self.assertEqual(S.misnamed([dict(g, name="g")], ol), 1)
+        self.assertEqual(S.misnamed([dict(g, name="f")], ol), 0)
+
+
+class RendererRoute(unittest.TestCase):
+    """a page records whether build/libaa.so or the Python loop drew it: the two round a few pixels apart"""
+    def test_the_route_is_recorded_and_follows_the_library(self):
+        page = S.build(900011, 175, S.Outlines(175), "ibm1", 1, "prose", "cm")[0]
+        self.assertEqual(page["page"]["renderer"], A.route())
+        saved = A._C
+        try:
+            A._C = False
+            self.assertEqual(A.route(), "python")
+            if os.path.exists(A._LIB):
+                A._C = None
+                self.assertEqual(A.route(), "c")
+        finally:
+            A._C = saved

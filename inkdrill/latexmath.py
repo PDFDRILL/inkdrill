@@ -56,20 +56,27 @@ def _tfm(name: str, size: int) -> TFM:
 #: \\medmuskip 2.5mu plus 1mu minus 1mu, \\thickmuskip 4mu plus 1.5mu minus 1mu, as (w, stretch, shrink) in mu sp
 MATHPTMX = ("zptmcm7t", "zptmcm7m", "zptmcm7y", "zptmcm7v")
 MATHPTMX_SIZES = ((10, 655360), (7, 484966), (6, 393216))
+#: \\mathbf and \\mathit: OT1 bold extended and text italic (fontmath.ltx; mathptmx: \\SetMathAlphabet to ptm b n and m
+#: it). OT1cmr.fd sets cmti at 5 pt from cmti7 (there is no cmti5); the tag keeps the size, as \\showbox names it
+ALPHABETS_CM = ("cmbx", "cmti")
+ALPHABETS_MATHPTMX = ("ptmb7t", "ptmri7t")
+ALPHABET_TFM = {"cmti5": "cmti7"}
 MATHPTMX_MUSKIP = {'2': (2 * 65536, 0, 0), '3': (163840, 65536, 65536), '4': (4 * 65536, 98304, 65536)}
 
 
 def fonts(family: str = "cm") -> Fonts:
-    """LaTeX's families 0-3 at text, script and scriptscript size; script space 0.5 pt, null delimiter 1.2 pt.
+    """LaTeX's families 0-3 and the alphabets' 4-5 at text, script and scriptscript size; script space 0.5 pt, null delimiter 1.2 pt.
     family: cm (amsmath's CM sizes) or mathptmx (Times maths, its .fd's <-> one font scaled)"""
     fams = []
     if family == "mathptmx":
-        for n in MATHPTMX: fams.append([(n + str(z), n, sp) for z, sp in MATHPTMX_SIZES])
+        for n in MATHPTMX + ALPHABETS_MATHPTMX: fams.append([(n + str(z), n, sp) for z, sp in MATHPTMX_SIZES])
         return Fonts(fams, _tfm, 32768, 78643, MATHPTMX_MUSKIP)
     if family != "cm": raise Unsupported("maths family " + family)
     for n in ("cmr", "cmmi", "cmsy", "cmex"):
         fams.append([(n + str(z), ("cmex10" if z == 10 else "cmex7") if n == "cmex" else n + str(z), SIZES[z])
                      for z in (10, 7, 5)])
+    for n in ALPHABETS_CM:                               # families 4 and 5: \\mathbf, \\mathit (ALPHABET)
+        fams.append([(n + str(z), ALPHABET_TFM.get(n + str(z), n + str(z)), SIZES[z]) for z in (10, 7, 5)])
     return Fonts(fams, _tfm, 32768, 78643)
 
 
@@ -109,7 +116,12 @@ class Leaf:
     def __init__(self, tok, cmd=None): self.tok, self.cmd = tok, cmd
 
 
-def _leaf(t, fam): return Leaf(t, '\\mathrm' if fam == 0 else None)       # fam 0 is passed only by \mathrm
+#: a maths alphabet's family -> its command (fontmath.ltx's \\mathrm is family 0; \\mathbf and \\mathit are given
+#: the next free families, 4 and 5 here: the number is never visible in a setting)
+ALPHABET = {0: '\\mathrm', 4: '\\mathbf', 5: '\\mathit'}
+
+
+def _leaf(t, fam): return Leaf(t, ALPHABET.get(fam))
 
 
 def mathchar(t: str, fam=None):
@@ -176,8 +188,13 @@ def _group(ts, k, out, fam):
 
 
 def _mathrm(ts, k, out, fam):
-    """fontmath.ltx: {\\mathgroup\\symoperators #1}, a group in family 0"""
-    arg, k = group(ts, k + 1); out.append(Noad(ORD, group_field(parse(arg, 0)))); return k
+    """fontmath.ltx: {\\mathgroup\\symoperators #1}, a group in family 0; \\mathbf and \\mathit
+    (\\DeclareMathAlphabet) are the same group in their own family"""
+    alpha = FAMILY_OF_ALPHABET[ts[k]]
+    arg, k = group(ts, k + 1); out.append(Noad(ORD, group_field(parse(arg, alpha)))); return k
+
+
+FAMILY_OF_ALPHABET = {cmd: f for f, cmd in ALPHABET.items()}
 
 
 def _frac(ts, k, out, fam):
@@ -207,7 +224,8 @@ def _accent(ts, k, out, fam):
     out.append(q); return k2
 
 
-HANDLERS = {'^': _script, '_': _script, "'": _prime, '{': _group, '\\mathrm': _mathrm, '\\frac': _frac,
+HANDLERS = {'^': _script, '_': _script, "'": _prime, '{': _group, '\\mathrm': _mathrm, '\\mathbf': _mathrm,
+            '\\mathit': _mathrm, '\\frac': _frac,
             '\\limits': _limits, '\\nolimits': _limits}
 HANDLERS.update({a: _accent for a in ACCENTS})
 

@@ -1,0 +1,332 @@
+%% X a \textbf{bold word} and plain text
+> \box0=
+\hbox(6.88995+2.16492)x107.24905
+.\T1/ptm/m/n/10 a
+.\kern 0.0
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/b/n/10 b
+.\T1/ptm/b/n/10 o
+.\T1/ptm/b/n/10 l
+.\T1/ptm/b/n/10 d
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/b/n/10 w
+.\kern-0.09999
+.\T1/ptm/b/n/10 o
+.\T1/ptm/b/n/10 r
+.\T1/ptm/b/n/10 d
+.\kern 0.0
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 a
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 d
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 p
+.\T1/ptm/m/n/10 l
+.\T1/ptm/m/n/10 a
+.\T1/ptm/m/n/10 i
+.\T1/ptm/m/n/10 n
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 t
+.\T1/ptm/m/n/10 e
+.\kern-0.1499
+.\T1/ptm/m/n/10 x
+.\T1/ptm/m/n/10 t
+%% X \textit{italic} words, \textit{shelf}, and \textit{leaf}. Then \textit{f} x
+> \box0=
+\hbox(6.7799+2.04498)x148.61838
+.\T1/ptm/m/it/10 i
+.\T1/ptm/m/it/10 t
+.\T1/ptm/m/it/10 a
+.\T1/ptm/m/it/10 l
+.\T1/ptm/m/it/10 i
+.\T1/ptm/m/it/10 c
+.\kern 0.0
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 w
+.\kern-0.09999
+.\T1/ptm/m/n/10 o
+.\T1/ptm/m/n/10 r
+.\T1/ptm/m/n/10 d
+.\T1/ptm/m/n/10 s
+.\T1/ptm/m/n/10 ,
+.\glue 2.5 plus 1.87497 minus 0.47998
+.\T1/ptm/m/it/10 s
+.\T1/ptm/m/it/10 h
+.\T1/ptm/m/it/10 e
+.\T1/ptm/m/it/10 l
+.\T1/ptm/m/it/10 f
+.\T1/ptm/m/n/10 ,
+.\glue 2.5 plus 1.87497 minus 0.47998
+.\T1/ptm/m/n/10 a
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 d
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/it/10 l
+.\T1/ptm/m/it/10 e
+.\T1/ptm/m/it/10 a
+.\T1/ptm/m/it/10 f
+.\T1/ptm/m/n/10 .
+.\glue 3.09998 plus 4.49995 minus 0.19998
+.\T1/ptm/m/n/10 T
+.\T1/ptm/m/n/10 h
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 n
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/it/10 f
+.\kern 1.45996
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 x
+%% X \emph{emphasis} in \textit{a \emph{nested} b} c
+> \box0=
+\hbox(6.7799+2.04498)x97.48909
+.\T1/ptm/m/it/10 e
+.\T1/ptm/m/it/10 m
+.\T1/ptm/m/it/10 p
+.\T1/ptm/m/it/10 h
+.\T1/ptm/m/it/10 a
+.\T1/ptm/m/it/10 s
+.\T1/ptm/m/it/10 i
+.\T1/ptm/m/it/10 s
+.\kern 0.0
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 i
+.\T1/ptm/m/n/10 n
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/it/10 a
+.\kern 0.0
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 s
+.\T1/ptm/m/n/10 t
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 d
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/it/10 b
+.\kern 0.0
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 c
+%% X \textbf{\textit{bold italic}} and \textit{\textbf{again}} here
+> \box0=
+\hbox(6.86993+2.03996)x103.32901
+.\T1/ptm/b/it/10 b
+.\T1/ptm/b/it/10 o
+.\T1/ptm/b/it/10 l
+.\T1/ptm/b/it/10 d
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/b/it/10 i
+.\T1/ptm/b/it/10 t
+.\T1/ptm/b/it/10 a
+.\T1/ptm/b/it/10 l
+.\T1/ptm/b/it/10 i
+.\T1/ptm/b/it/10 c
+.\kern 0.0
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 a
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 d
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/b/it/10 a
+.\T1/ptm/b/it/10 g
+.\T1/ptm/b/it/10 a
+.\T1/ptm/b/it/10 i
+.\T1/ptm/b/it/10 n
+.\kern 0.0
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 h
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 r
+.\T1/ptm/m/n/10 e
+%% X \textbf{office affine fluffy} AV \textbf{AVATAR To}
+> \box0=
+\hbox(6.88995+2.02997)x143.89922
+.\T1/ptm/b/n/10 o
+.\T1/ptm/b/n/10 ^^^ (ligature ffi)
+.\T1/ptm/b/n/10 c
+.\T1/ptm/b/n/10 e
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/b/n/10 a
+.\T1/ptm/b/n/10 ^^^ (ligature ffi)
+.\T1/ptm/b/n/10 n
+.\T1/ptm/b/n/10 e
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/b/n/10 ^^] (ligature fl)
+.\T1/ptm/b/n/10 u
+.\T1/ptm/b/n/10 ^^[ (ligature ff)
+.\T1/ptm/b/n/10 y
+.\kern 0.0
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 A
+.\kern-1.34999
+.\T1/ptm/m/n/10 V
+.\kern 0.0
+.\glue 2.5 plus 1.49847 minus 0.60057
+.\T1/ptm/b/n/10 A
+.\kern-1.44995
+.\T1/ptm/b/n/10 V
+.\kern-1.34999
+.\T1/ptm/b/n/10 A
+.\kern-0.94997
+.\T1/ptm/b/n/10 T
+.\kern-0.8999
+.\T1/ptm/b/n/10 A
+.\T1/ptm/b/n/10 R
+.\glue 2.5 plus 1.49847 minus 0.60057
+.\T1/ptm/b/n/10 T
+.\kern-0.91994
+.\T1/ptm/b/n/10 o
+.\kern 0.0
+%% X \textit{office affine} \textit{V.} \textit{f}) y
+> \box0=
+\hbox(6.7799+2.16492)x73.40964
+.\T1/ptm/m/it/10 o
+.\T1/ptm/m/it/10 ^^^ (ligature ffi)
+.\T1/ptm/m/it/10 c
+.\T1/ptm/m/it/10 e
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/it/10 a
+.\T1/ptm/m/it/10 ^^^ (ligature ffi)
+.\T1/ptm/m/it/10 n
+.\T1/ptm/m/it/10 e
+.\kern 0.0
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/it/10 V
+.\kern-1.28993
+.\T1/ptm/m/it/10 .
+.\kern 0.0
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/it/10 f
+.\kern 1.45996
+.\T1/ptm/m/n/10 )
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 y
+%% X Theorem. \textit{Let x be given; then} it holds.
+> \box0=
+\hbox(6.7799+2.04498)x155.29848
+.\T1/ptm/m/n/10 T
+.\T1/ptm/m/n/10 h
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 o
+.\T1/ptm/m/n/10 r
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 m
+.\T1/ptm/m/n/10 .
+.\glue 3.09998 plus 4.49995 minus 0.19998
+.\T1/ptm/m/it/10 L
+.\T1/ptm/m/it/10 e
+.\T1/ptm/m/it/10 t
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/it/10 x
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/it/10 b
+.\T1/ptm/m/it/10 e
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/it/10 g
+.\T1/ptm/m/it/10 i
+.\T1/ptm/m/it/10 v
+.\T1/ptm/m/it/10 e
+.\T1/ptm/m/it/10 n
+.\T1/ptm/m/it/10 ;
+.\glue 2.5 plus 2.24997 minus 0.39998
+.\T1/ptm/m/it/10 t
+.\T1/ptm/m/it/10 h
+.\T1/ptm/m/it/10 e
+.\T1/ptm/m/it/10 n
+.\kern 0.0
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 i
+.\T1/ptm/m/n/10 t
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 h
+.\T1/ptm/m/n/10 o
+.\T1/ptm/m/n/10 l
+.\T1/ptm/m/n/10 d
+.\T1/ptm/m/n/10 s
+.\T1/ptm/m/n/10 .
+%% X \textbf{Proof.} plain \textbf{x} y
+> \box0=
+\hbox(6.88995+2.16492)x64.14975
+.\T1/ptm/b/n/10 P
+.\T1/ptm/b/n/10 r
+.\kern-0.17993
+.\T1/ptm/b/n/10 o
+.\T1/ptm/b/n/10 o
+.\T1/ptm/b/n/10 f
+.\kern-0.1499
+.\T1/ptm/b/n/10 .
+.\kern 0.0
+.\glue 3.09998 plus 4.49995 minus 0.19998
+.\T1/ptm/m/n/10 p
+.\T1/ptm/m/n/10 l
+.\T1/ptm/m/n/10 a
+.\T1/ptm/m/n/10 i
+.\T1/ptm/m/n/10 n
+.\kern 0.0
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/b/n/10 x
+.\kern 0.0
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 y
+%% X x \(\mathbf{x} + \mathit{diff} = \mathbf{A}_{1}\) y
+> \box0=
+\hbox(6.88995+2.16492)x68.80153
+.\T1/ptm/m/n/10 x
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\mathon
+.\OT1/ptm/b/n/10 x
+.\glue(\medmuskip) 1.38885 plus 0.55554 minus 0.55554
+.\OT1/ztmcm/m/n/10 +
+.\glue(\medmuskip) 1.38885 plus 0.55554 minus 0.55554
+.\hbox(6.8449+2.06494)x14.61972
+..\OT1/ptm/m/it/10 d
+..\OT1/ptm/m/it/10 i
+..\OT1/ptm/m/it/10 
+..\kern1.45996
+.\glue(\thickmuskip) 2.22217 plus 0.83331 minus 0.55554
+.\OT1/ztmcm/m/n/10 =
+.\glue(\thickmuskip) 2.22217 plus 0.83331 minus 0.55554
+.\OT1/ptm/b/n/10 A
+.\hbox(4.95055+0.0)x4.2, shifted 1.5106
+..\OT1/ztmcm/m/n/7.4 1
+.\mathoff
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 y
+%% X \(\mathbf{v}^{2} \mathit{x}_{\mathbf{n}} \mathbf{0123} \mathit{ab}\)
+> \box0=
+\hbox(8.58043+1.49998)x48.25429
+.\mathon
+.\OT1/ptm/b/n/10 v
+.\hbox(4.95055+0.0)x4.2, shifted -3.62988
+..\OT1/ztmcm/m/n/7.4 2
+.\OT1/ptm/m/it/10 x
+.\hbox(3.50017+0.0)x4.61435, shifted 1.49998
+..\OT1/ptm/b/n/7.4 n
+.\hbox(6.88995+0.13994)x20.0
+..\OT1/ptm/b/n/10 0
+..\OT1/ptm/b/n/10 1
+..\OT1/ptm/b/n/10 2
+..\OT1/ptm/b/n/10 3
+.\hbox(6.8449+0.08496)x10.0
+..\OT1/ptm/m/it/10 a
+..\OT1/ptm/m/it/10 b
+.\mathoff
+%% X \(\mathbf{F}(\mathbf{x}) = \sum_{i} \mathit{w}_{i}\)
+> \box0=
+\hbox(7.5+2.5)x51.10905
+.\mathon
+.\OT1/ptm/b/n/10 F
+.\OT1/ztmcm/m/n/10 (
+.\OT1/ptm/b/n/10 x
+.\OT1/ztmcm/m/n/10 )
+.\glue(\thickmuskip) 2.22217 plus 0.83331 minus 0.55554
+.\OT1/ztmcm/m/n/10 =
+.\glue(\thickmuskip) 2.22217 plus 0.83331 minus 0.55554
+.\hbox(7.5199+1.04492)x7.12987, shifted 0.73749
+..\OMX/ztmcm/m/n/10 P
+.\hbox(4.80254+0.08133)x2.55711, shifted 2.1524
+..\OML/ztmcm/m/it/7.4 i
+.\glue(\thinmuskip) 1.11108
+.\OT1/ptm/m/it/10 w
+.\hbox(4.80254+0.08133)x2.55711, shifted 1.49998
+..\OML/ztmcm/m/it/7.4 i
+.\mathoff

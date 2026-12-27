@@ -40,11 +40,27 @@ BIGOP = ("\\sum", "\\prod", "\\int", "\\bigcup", "\\bigcap")
 FUNC = ("\\sin", "\\cos", "\\log", "\\exp", "\\ln", "\\tan", "\\det", "\\max", "\\min", "\\lim")
 
 
+#: --faces (r.faces): \\mathbf and \\mathit bases, text words in \\textit, \\emph, \\textbf. The shares are CHOSEN for a
+#: face layer's training, not measured: MathPix writes no face command (ibm50: 0 in 444 lines), so readings cannot
+#: give the rate. \\mathit words form cmti's and Times italic's ligatures (diff, fin, eff: §753)
+FACE_SHARE = {"mathbf": 0.10, "mathit": 0.04, "textit": 0.05, "emph": 0.03, "textbf": 0.03}
+MATHIT = ("diff", "fin", "eff", "a", "x", "Re", "fl")
+
+
+def _face_atom(r):
+    """None, or a \\mathbf or \\mathit base (one more draw, only with r.faces)"""
+    k = r.random()
+    if k < FACE_SHARE["mathbf"]: return "\\mathbf{%s}" % r.choice(LETTERS + "0123456789")
+    if k < FACE_SHARE["mathbf"] + FACE_SHARE["mathit"]: return "\\mathit{%s}" % r.choice(MATHIT)
+    return None
+
+
 def atom(r) -> str:
     """a symbol, maybe with a subscript or a superscript"""
     k = r.random()
     if k < 0.04: return "\\mathrm{%s}" % r.choice(("d", "e", "i", "max", "Re", "T", "const"))
     base = r.choice(GREEK) if k < 0.25 else r.choice(LETTERS) if k < 0.85 else str(r.randint(0, 99))
+    if getattr(r, "faces", False): base = _face_atom(r) or base
     s = r.random()
     if s < 0.25: return "%s_{%s}" % (base, r.choice(INDEX + "0123"))
     if s < 0.40: return "%s^{%s}" % (base, r.choice("2 3 n k * \\prime".split()))
@@ -140,11 +156,22 @@ def tokens(r, lang: str, n: int, start: bool = False, form=None) -> list:
         if cap: w = w[:1].upper() + w[1:]
         cap = False
         k = r.random()
+        if getattr(r, "faces", False): w = _face_word(r, w)
         if k < a: out.append("\\(%s\\)" % make(r))
         elif k < b: w += r.choice(PUNCT)
         elif k < c: w += "."; cap = True
         out.append(w)
     return out
+
+
+def _face_word(r, w):
+    """a word in \\textit, \\emph or \\textbf, or as it is (one more draw, only with r.faces); punctuation stays outside
+    the group, so LaTeX's \\nocorrlist (, .) is reached"""
+    k = r.random()
+    for cmd in ("textit", "emph", "textbf"):
+        if k < FACE_SHARE[cmd]: return "\\%s{%s}" % (cmd, w)
+        k -= FACE_SHARE[cmd]
+    return w
 
 
 def _rhs(r) -> str:

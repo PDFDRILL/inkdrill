@@ -369,3 +369,20 @@ is set in a box of width 0 and overhangs (a \hat over v, 0.5 px); their base is 
    (no hole at the lighter cut either) stays a HOLES finding (lib:025faeafae2f, the docstring's rule).
 5. Edge cases (state): a component at the page edge (crop clipped); a lighter cut that splits nothing and adds
    nothing (holes equal); two A components in one lighter component (refused by the margin test, or equal holes).
+
+## inkdrill/texline.py faces, latexmath.py alphabets, texmath.py §753: synth --faces (Python; sections 2-3 hold)
+
+1. Input: a line's source with \textbf{..} \textit{..} \emph{..} (one level or nested) and formulas with
+   \mathbf{..} \mathit{..}; N its tokens.
+2. Algorithm: tokens() emits a face token for each font group and an end token for its brace; hlist keeps a stack of
+   (bold, italic), switches the font (FACES: EC or Times T1 faces), flushes the word (a font change ends the
+   ligature/kern run), and after each switch runs LaTeX's \maybe@ic: in the font now current, if it is upright
+   (TFM slant <= 0) and the next token is not in \nocorrlist (, .), \sw@slant (unskip, \/, reskip). Maths: \mathbf
+   and \mathit are \mathrm's group in families 4 and 5 (cmbx/cmti, ptmb7t/ptmri7t); make_ord forms §753's
+   ligatures (=:, =:|, |=:, |=:|, the > variants), relinking the noads and restarting as tex.web does. O(N).
+3. Order: tokens in source order; a group's end restores the state saved at its start.
+4. Invariant: TeX's \showbox equals ours on every faces fixture case (33: CM, Times, mathptmx); without --faces no
+   draw changes, so every earlier page is byte-identical.
+5. Edge cases (state): a face at the line's start (no tail: no correction); a group ending before , or .; nested
+   \emph (toggles the shape); a maths ligature that absorbs a char (its glyph keeps the first char's source; the
+   absorbed char has none); cmti at 5 pt from cmti7.

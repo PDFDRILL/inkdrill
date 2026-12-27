@@ -15,7 +15,8 @@ G2  Setter.mlist_to_hlist(noads, style) returns the hlist TeX's mlist_to_hlist (
     noads in the same fonts: every box's kind, width, height, depth and shift, every char (font, code), kern width,
     glue width and rule, in TeX's order. Penalties are not emitted (they move nothing)
 G3  hpack (§649) and vpack (§668) give TeX's dimensions; an exact hpack records its glue set for the caller
-G4  nothing is guessed: a char missing from its font, a maths ligature, an unsupported construct raise
+G4  nothing is guessed: a char missing from its font or an unsupported construct raises (maths ligatures are
+    §753's, `make_ord`)
     Unsupported, never a stand-in
 """
 from __future__ import annotations
@@ -53,7 +54,9 @@ class TFM:
         self.lig = [tuple(word(li + k)) for k in range(nl)]
         self.kern = [sc(ki + k) for k in range(nk)]
         self.exten = [tuple(word(ei + k)) for k in range(ne)]
-        self.param = [0, 0] + [sc(pi + k) for k in range(1, np)]  # param[1] (slant) unused here
+        # param[1], slant: §575 keeps it unscaled, a fix_word (2^-20); LaTeX's \\maybe@ic tests its sign (texline)
+        slant = int.from_bytes(bytes(word(pi)), "big", signed=True) if np else 0
+        self.param = [0, slant] + [sc(pi + k) for k in range(1, np)]
         self.bchar = self.bchar_label = None                       # §573: the boundary char and its program
         if nl and self.lig[0][0] == 255: self.bchar = self.lig[0][1]
         if nl and self.lig[-1][0] == 255: self.bchar_label = 256 * self.lig[-1][2] + self.lig[-1][3]
@@ -325,21 +328,40 @@ class Setter:
         q.nuc = ('box', v)
 
     def make_ord(self, mlist, i, style):
-        """§752: a kern (or refusal: ligature) between two chars of one family; returns the kern node or None"""
+        """§752-753: a kern or a ligature between two chars of one family; returns the kern node or None. A ligature
+        changes mlist in place, as §753 relinks the noads, and the scan restarts on q for the types that ask it"""
         q = mlist[i]
-        if q.sub is not None or q.sup is not None or not q.nuc or q.nuc[0] != 'char': return None
-        if i + 1 >= len(mlist): return None
-        p = mlist[i + 1]
-        if not isinstance(p, Noad) or not (ORD <= p.type <= PUNCT) or not p.nuc or p.nuc[0] != 'char': return None
-        if p.accent is not None: return None                  # an accent noad is not ord..punct (§752)
-        if p.nuc[1] != q.nuc[1]: return None
-        q.nuc = ('text',) + tuple(q.nuc[1:])                   # the source (q.nuc[3:]) goes with it
-        tag, f, c = self.fetch(q.nuc, style)
-        for nxt, act in f.lig_kern(c):
-            if nxt == p.nuc[2]:
-                if act[0] == 'kern': return Kern(act[1])
-                raise Unsupported('maths ligature')
-        return None
+        while True:                                            # §752 restart
+            if q.sub is not None or q.sup is not None or not q.nuc or q.nuc[0] != 'char': return None
+            if i + 1 >= len(mlist): return None
+            p = mlist[i + 1]
+            if not isinstance(p, Noad) or not (ORD <= p.type <= PUNCT) or not p.nuc or p.nuc[0] != 'char': return None
+            if p.accent is not None: return None              # an accent noad is not ord..punct (§752)
+            if p.nuc[1] != q.nuc[1]: return None
+            q.nuc = ('text',) + tuple(q.nuc[1:])               # the source (q.nuc[3:]) goes with it
+            tag, f, c = self.fetch(q.nuc, style)
+            act = next((a for nxt, a in f.lig_kern(c) if nxt == p.nuc[2]), None)
+            if act is None: return None
+            if act[0] == 'kern': return Kern(act[1])
+            if self.ligature(mlist, i, act[1], act[2]): return None
+
+    @staticmethod
+    def ligature(mlist, i, op, rem):
+        """§753 for q = mlist[i], p = mlist[i + 1]: True if make_ord is done (op > 3), False to restart on q. A
+        ligature char keeps q's source; the char it absorbed (=:) has no glyph of its own"""
+        q, p = mlist[i], mlist[i + 1]
+        fam = q.nuc[1]
+        if op in (1, 5): q.nuc = ('char', fam, rem) + tuple(q.nuc[3:])          # =:| =:|>
+        elif op in (2, 6): p.nuc = ('char', fam, rem) + tuple(p.nuc[3:])        # |=: |=:>
+        elif op in (3, 7, 11):                                                   # |=:| |=:|> |=:|>>
+            r = Noad(ORD, (('char' if op < 11 else 'text'), fam, rem) + tuple(q.nuc[3:]))
+            mlist.insert(i + 1, r)
+        else:                                                                    # =:
+            q.nuc = ('char', fam, rem) + tuple(q.nuc[3:]); q.sub, q.sup = p.sub, p.sup
+            del mlist[i + 1]
+        if op > 3: return True
+        q.nuc = ('char',) + tuple(q.nuc[1:])
+        return False
 
     def make_scripts(self, q, delta, style):
         """§756-759"""

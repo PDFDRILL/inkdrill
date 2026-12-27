@@ -92,6 +92,12 @@ def coverage_py(polys, w: int, h: int) -> list:
     return out
 
 
+def route() -> str:
+    """"c" where build/libaa.so is loaded, "python" otherwise. The two agree to 1e-5 (G3), yet an 8-bit page rounds a
+    few boundary pixels apart (synth set6: 8-15 of 3 Mpx by one level, before noise), so a page records its route"""
+    return "c" if _lib() else "python"
+
+
 def coverage(polys, w: int, h: int):
     """G1: C where built, Python otherwise. Returns a sequence of w*h floats"""
     lib = _lib()
