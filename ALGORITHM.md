@@ -282,3 +282,25 @@ ibm50's 1.87-2.38: CM is lighter than the Times of many ibm50 papers; sigma 0.5 
    LaTeX's; lines[i].column and page.columns record it.
 5. Edge cases: a display at a column's top (no \abovedisplayskip), a block that does not fit (moves whole), the last
    line's depth beyond \maxdepth, a paragraph split across the column break (its lines continue at the next top).
+
+## texmath.Setter.var_delimiter / left_right: a delimiter grown to a size (tex.web §706-714, §762)
+
+1. Input: a delimiter (small family and char, large family and char), the style and the size it must cover; for
+   \left ... \right, the inner list's height and depth. Largest real value: a cases brace over three rows, ~40 pt.
+2. Algorithm: §707: try the small char at the current size, then at the larger sizes up to text size, following each char's
+   successor chain (list tag) and keeping the tallest seen, stopping at the first that reaches the size or at an
+   extensible char; then the large char the same way. §713: an extensible char is built as a vbox: bottom, then
+   repeaters, middle, repeaters, top, each a char box; n repeaters so the total reaches the size (twice n with a
+   middle). The box is centred on the axis. §762: size = max((d1 div 500) * \delimiterfactor, 2 d1 -
+   \delimitershortfall), d1 = max(inner depth + axis, inner height + depth - that), 901 and 5pt as in LaTeX.
+   Cost: the successor chain (a few chars) plus the repeaters, linear in the size.
+3. Order: as §707 and §713 list them; the vbox's list top first.
+4. Invariant: equal to TeX's box for the same request (\showbox fixture); a null delimiter is an empty box of
+   \nulldelimiterspace.
+5. Edge cases: a size the small char already covers, the largest successor not enough (the extensible recipe), a
+   recipe with a middle (the brace), a request in script size.
+
+synth's cases display (amsmath): lhs = \left\{ array \right. with the array @{}l@{\quad}l@{}, cells in text
+style, rows on \@arstrut (\arraystretch 1.2: 10.08 pt / 4.32 pt), \lineskip and \baselineskip 0, vcentred (§736).
+Display mixes (--mix): prose is version 1's draw (its pages byte-identical); blocks puts a display in every paragraph,
+numbers 80 % of them, and draws single 10 %, aligned 35 %, multline 20 %, cases 35 %, for the readers' block work.

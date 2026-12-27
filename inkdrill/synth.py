@@ -32,7 +32,7 @@ from . import synthtext as ST
 from . import texline as TL
 from . import texmath as X
 from . import type1
-from .texmath import Box, Char, Glue, Kern, Rule, hpack
+from .texmath import Box, Char, Glue, Kern, Rule, hpack, vpack
 
 PT = 65536
 INCH = 4736286                                      # TeX's 1in in sp (§458: 7227/100 pt)
@@ -174,6 +174,71 @@ def _display_box(pg, latex, number, width):
     return [("display", hpack(row, width), latex, [fm], DISPSKIP)]
 
 
+def _scaled(x, f):
+    """x times a decimal fraction as TeX scans it (§452-455: f = round_decimals, xn_over_d truncating)"""
+    return x * f // 65536
+
+
+#: amsmath's cases: \\arraystretch 1.2 times LaTeX's \\strutbox (.7 and .3 of \\baselineskip 12pt), as TeX scans them;
+#: the brace: \\{ = cmsy 0x66, cmex 0x08 (fam 2 and 3)
+STRUT_H, STRUT_D = _scaled(12 * PT, 45875), _scaled(12 * PT, 19661)
+AR_H, AR_D = STRUT_H + _scaled(STRUT_H, 13107), STRUT_D + _scaled(STRUT_D, 13107)
+BRACE, NULL_DELIM = (2, 0x66, 3, 0x08), (0, 0, 0, 0)
+
+
+def _cases_array(pg, fm, rows):
+    """the array @{}l@{\\quad}l@{} of cases: cells in text style, each row on \\@arstrut, rows touching (\\baselineskip and
+    \\lineskip 0), vcentred on the axis (§736). -> (cells' mexpr per row, the box)"""
+    st, cells, boxes = X.Setter(L.fonts()), [], []
+    for rw in rows:
+        pr = []
+        for src in rw:
+            ml = L.parse(L.tokens(src))
+            pr.append((_list(ml, pg.reg, fm, False), hpack(st.mlist_to_hlist(ml, X.T, False))))
+        cells.append([m for m, _ in pr if m is not None]); boxes.append([b for _, b in pr])
+    w1, w2 = max(b[0].w for b in boxes), max(b[1].w for b in boxes)
+    out = []
+    for b1, b2 in boxes:
+        row = hpack([b1, Kern(w1 - b1.w + TL.font().param[6]), b2, Kern(w2 - b2.w)])
+        row.h, row.d = max(row.h, AR_H), max(row.d, AR_D)
+        out.append(row)
+    v = vpack(out)
+    delta = v.h + v.d
+    v.h = st.F.sy(X.D, 22) + X.half(delta); v.d = delta - v.h
+    return cells, v
+
+
+def _cases_box(pg, lhs, rows, number, width):
+    """'lhs \\begin{cases} ... \\end{cases}' as one display row: \\left\\{ grown to the array (§762), \\right. a null
+    delimiter, the group an inner noad after the relation. mexpr: the left side's items, the brace (SYM \\{, cmd
+    \\left), the GRID. None when overfull"""
+    latex = "%s \\begin{cases}%s\\end{cases}" % (lhs, " \\\\ ".join("%s & %s" % rw for rw in rows))
+    fm = {"kind": "display", "latex": latex, "number": None, "reason": None, "mexpr": None}
+    line = [Glue(0, PT, 1), _cases_formula(pg, fm, lhs, rows), Glue(0, PT, 1)]
+    if number is not None: line.append(_number(fm, number))
+    if hpack(line).w + (QUAD if number is not None else 0) > width: return None
+    return [("display", hpack(line, width), latex, [fm], DISPSKIP)]
+
+
+def _cases_formula(pg, fm, lhs, rows):
+    """the formula's box in display style; sets fm's mexpr"""
+    st = X.Setter(L.fonts())
+    ml = L.parse(L.tokens(lhs))
+    left = _list(ml, pg.reg, fm, True)
+    cells, arr = _cases_array(pg, fm, rows)
+    leaf = L.Leaf("\\{", "\\left")
+    brace = _node("SYM", "\\{", "\\left"); brace["glyphs"] = []
+    pg.reg.leaf[id(leaf)] = (fm, brace); pg.reg.keep.append(leaf)
+    lb = st.var_delimiter(BRACE, X.D, st.left_right(arr.h, arr.d, X.D), leaf)
+    inner = X.Noad(X.INNER, ("box", hpack([lb, arr, st.var_delimiter(NULL_DELIM, X.D, 0)])))
+    fb = hpack(st.mlist_to_hlist(list(ml) + [inner], X.D, False))
+    row = _node("ROW")
+    for n in (left["kids"] if left["kind"] == "ROW" else [{"node": left}]): _kid(row, "item", n["node"])
+    _kid(row, "item", brace); _kid(row, "item", _grid(cells))
+    fm["mexpr"] = row
+    return fb
+
+
 def _cell(pg, fm, src):
     """one cell of a block, in display style: its noads' mexpr and its box"""
     ml = L.parse(L.tokens(src))
@@ -234,21 +299,24 @@ def _multline_rows(boxes, nb, width):
     return out
 
 
-def compose(r, lang, geo=None):
+def compose(r, lang, geo=None, mix="prose"):
     """a page of paragraphs and displays filling each column to \\textheight in turn; each item keeps its gap above
     (§679, display skips) and its column"""
     geo = geo or Geo()
+    p_disp, p_num, cuts = MIXES[mix]
     pg, num, col = Page(), r.randint(1, 30), Column(0)
     while True:
         nl = r.randint(2, 7)
-        disp = r.random() < 0.5
+        disp = r.random() < p_disp
         boxes, src = [], ""
         for k in range(nl):
-            src, b, ids = _line(pg, r, lang, k == 0, k == nl - 1, k == 0 or src.endswith("."), geo.width)
+            got = _line(pg, r, lang, k == 0, k == nl - 1, k == 0 or src.endswith("."), geo.width)
+            if got is None: continue
+            src, b, ids = got
             boxes.append([("line", b, src, ids, 0)])
         if disp:
-            numbered = r.random() < 0.4
-            group = _display(pg, r, num if numbered else None, geo.width)
+            numbered = r.random() < p_num
+            group = _display(pg, r, num if numbered else None, geo.width, cuts)
             if group is not None:
                 num += numbered
                 boxes.insert(r.randint(1, len(boxes)), group)
@@ -268,19 +336,29 @@ def _line(pg, r, lang, indent, last, cap, width):
     for _ in range(TRIES):
         toks = ST.tokens(r, lang, 24, cap)
         n_fit = fill(toks, indent, width)
+        if n_fit == 0: b = None; continue          # the first token alone is too wide (a long inline formula)
         if last: n_fit = max(1, int(n_fit * r.uniform(0.2, 0.9)))
         src = " ".join(toks[:n_fit])
         b, ids = _text_box(pg, src, indent, not last, width)
         if last or not b.glue or b.glue[2] <= LOOSE: break
+    if b is None: return None                      # nothing fitted in TRIES draws: the line is left out
     return src, b, ids
 
 
-def _display(pg, r, number, width):
-    """a display: one row (half), an aligned block or a continued (multline) display; None if it is overfull"""
+#: display mixes: (share of paragraphs with a display, share numbered, cumulative cuts single | aligned | multline |
+#: cases). prose is version 1's (its pages unchanged); blocks is the focused set (coordinator 2026-12-27: block
+#: displays, numbers off the relation row, cases)
+MIXES = {"prose": (0.5, 0.4, (0.5, 0.8, 1.0)), "blocks": (1.0, 0.8, (0.1, 0.45, 0.65))}
+
+
+def _display(pg, r, number, width, cuts=MIXES["prose"][2]):
+    """a display: one row, an aligned block, a continued (multline) display, or cases; None if it is overfull"""
     k = r.random()
-    if k < 0.5: return _display_box(pg, ST.display(r), number, width)
-    if k < 0.8: return _block_box(pg, "aligned", ST.aligned(r), number, width)
-    return _block_box(pg, "multline", ST.multline(r), number, width)
+    if k < cuts[0]: return _display_box(pg, ST.display(r), number, width)
+    if k < cuts[1]: return _block_box(pg, "aligned", ST.aligned(r), number, width)
+    if k < cuts[2]: return _block_box(pg, "multline", ST.multline(r), number, width)
+    lhs, rows = ST.cases(r)
+    return _cases_box(pg, lhs, rows, number, width)
 
 
 class Column:
@@ -576,28 +654,30 @@ def _pgm(path, w, h, data, maxval=255):
 def checks(glyphs, rules, lines, clean, geo, k):
     """always-on guards, run on every page (coordinator 2026-12-27: a class of error stays visible): owned ink
     pixels against the clean page's ink, and glyphs whose advance (TFM) box leaves its column's box, a gutter or
-    page-foot crossing. The advance box, not the ink: layout places it exactly, while ink overhangs by the font's
+    page-foot crossing, and lines with no glyph (set3 p0082: an indented line no token fitted). The advance box, not
+    the ink: layout places it exactly, while ink overhangs by the font's
     design (an f's hook at a justified line's end: 1.3 px at 175 dpi, synth set3 seed 300011). 0.01 px slack.
     -> counts; build() refuses a page where one is not zero"""
     ink = sum(1 for c in clean if c <= 127)
     owned = sum(x["ink_px_count"] for x in glyphs + rules)
     out, eps = 0, 0.01
+    empty = sum(1 for ln in lines if not ln["glyphs"])
     top, bottom = geo.top * k - 40 * PT * k, (geo.top + geo.height + MAXDEPTH) * k + eps
     for ln in lines:
         lo, hi = geo.left[ln["column"]] * k - eps, (geo.left[ln["column"]] + geo.width) * k + eps
         for g in ln["glyphs"]:
             b = glyphs[g]["adv_px"]
             out += b[0] < lo or b[2] > hi or b[1] < top or b[3] > bottom
-    return {"ink_px": ink, "owned_px": owned, "ink_unowned": ink - owned, "outside_column": out}
+    return {"ink_px": ink, "owned_px": owned, "ink_unowned": ink - owned, "outside_column": out, "empty_lines": empty}
 
 
-def build(seed, dpi, ol, model="printscan1", columns=1):
+def build(seed, dpi, ol, model="printscan1", columns=1, mix="prose"):
     """G4: one page from its seed, in memory: (truth, width, height, clean bytes, scan bytes, owner array)"""
     r = random.Random(seed)
     lang = "de" if r.random() < 0.3 else "en"
     paper, noise, _ = MODELS[model]
     geo = Geo(paper, columns)
-    pg = compose(r, lang, geo)
+    pg = compose(r, lang, geo, mix)
     glyphs, rules, gp, rp = place(pg, ol, geo)
     finish(pg, glyphs, rules)
     w, h = int(geo.pw * ol.k + 0.999), int(geo.ph * ol.k + 0.999)
@@ -607,15 +687,15 @@ def build(seed, dpi, ol, model="printscan1", columns=1):
     for k, g in enumerate(glyphs): g["ink_px_count"], g["shared_px_count"] = inkn[k], shared[k]
     for r_, ru in enumerate(rules): ru["ink_px_count"], ru["shared_px_count"] = inkn[len(glyphs) + r_], shared[len(glyphs) + r_]
     chk = checks(glyphs, rules, pg.lines, clean, geo, ol.k)
-    if chk["ink_unowned"] or chk["outside_column"]:
+    if chk["ink_unowned"] or chk["outside_column"] or chk["empty_lines"]:
         raise ValueError("synth page %d breaks an always-on check: %r" % (seed, chk))
     truth = {"page": {"format": "synth1", "dpi": dpi, "width_px": w, "height_px": h, "lang": lang,
                       "frame": {"origin": "top-left", "y": "down", "box": "[x0,y0,x1,y1]", "unit": "px",
                                 "pixel": "pixel (i,j) covers [i,i+1)x[j,j+1)"},
-                      "paper": paper, "columns": columns, "checks": chk, "source": ST.SOURCE, "seed": seed, "noise": dict(noise, seed=seed),
+                      "paper": paper, "columns": columns, "mix": mix, "checks": chk, "source": ST.SOURCE, "seed": seed, "noise": dict(noise, seed=seed),
                       "owner": {"file": "owner.pgm", "values": "glyph k: k+1; rule r: G+1+r; 0 paper",
                                 "rule": OWNER_RULE},
-                      "limits": "one face family (CM/EC), one column, ragged right; no \\sqrt \\left \\mathbb"},
+                      "limits": "one face family (CM/EC); no \\sqrt \\mathbb; \\left only as cases' brace"},
              "glyphs": glyphs, "rules": rules, "lines": pg.lines, "formulas": pg.formulas}
     return truth, w, h, clean, A.scan(cov, w, h, seed, noise), own
 
@@ -641,17 +721,19 @@ def main(argv=None) -> int:
     ap.add_argument("--model", choices=sorted(MODELS), default="printscan1",
                     help="noise model; ibm1: A4, fitted to ibm50 at 175 dpi (its dpi unless --dpi is given)")
     ap.add_argument("--columns", type=int, choices=(1, 2), default=1)
+    ap.add_argument("--mix", choices=sorted(MIXES), default="prose",
+                    help="displays: prose (version 1's) or blocks (aligned, multline, cases; most numbered)")
     a = ap.parse_args(argv)
     dpi = a.dpi or MODELS[a.model][2]
     ol = Outlines(dpi)
     for i in range(a.pages):
-        page = build(a.seed * 100003 + i, dpi, ol, a.model, a.columns)
+        page = build(a.seed * 100003 + i, dpi, ol, a.model, a.columns, a.mix)
         write(os.path.join(a.outdir, "p%04d" % (i + 1)), page)
         t = page[0]
         c = t["page"]["checks"]
-        print("p%04d glyphs %d formulas %d lines %d ink %d owned %d outside_column %d" % (
+        print("p%04d glyphs %d formulas %d lines %d ink %d owned %d outside_column %d empty_lines %d" % (
             i + 1, len(t["glyphs"]), len(t["formulas"]), len(t["lines"]), c["ink_px"], c["owned_px"],
-            c["outside_column"]), flush=True)
+            c["outside_column"], c["empty_lines"]), flush=True)
     return 0
 
 

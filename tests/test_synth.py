@@ -321,8 +321,23 @@ class Guards(unittest.TestCase):
         b = moved[0]["adv_px"]
         moved[0]["adv_px"] = [b[0] + 600, b[1], b[2] + 600, b[3]]          # across the right margin only
         moved[1]["ink_px_count"] += 5
-        c = S.checks(moved, t["rules"], t["lines"], clean, geo, k)
-        self.assertEqual((c["ink_unowned"], c["outside_column"]), (-5, 1))
+        lines = t["lines"] + [dict(t["lines"][0], glyphs=[])]
+        c = S.checks(moved, t["rules"], lines, clean, geo, k)
+        self.assertEqual((c["ink_unowned"], c["outside_column"], c["empty_lines"]), (-5, 1, 1))
+        self.assertEqual(t["page"]["checks"]["empty_lines"], 0)
+
+    def test_a_line_nothing_fits_is_drawn_again(self):
+        """set3 p0082 (seed 300090, a4, two columns): an inline formula wider than the indented column left an empty
+        line; it is now drawn again, and every line has glyphs"""
+        t = S.build(300090, 175, S.Outlines(175), "ibm1", 2)[0]
+        self.assertTrue(all(ln["glyphs"] and ln["latex"] for ln in t["lines"]))
+        self.assertEqual(t["page"]["checks"]["empty_lines"], 0)
+        real, n = S.fill, [0]
+        try:
+            S.fill = lambda *a: 0
+            self.assertIsNone(S._line(S.Page(), random.Random(1), "en", True, False, True, S.Geo().width))
+        finally:
+            S.fill = real
 
     def test_an_fs_hook_past_the_margin_is_not_a_crossing(self):
         """the class that raised the guard falsely: a justified line ending in f (set3 seed 300011, 175 dpi)"""
@@ -335,9 +350,10 @@ class Guards(unittest.TestCase):
     def test_build_refuses_a_page_that_breaks_a_check(self):
         real = S.checks
         try:
-            S.checks = lambda *a: dict(real(*a), outside_column=1)
-            with self.assertRaises(ValueError):
-                S.build(1, DPI, S.Outlines(DPI))
+            for key in ("ink_unowned", "outside_column", "empty_lines"):
+                S.checks = lambda *a, key=key: dict(real(*a), **{key: 1})
+                with self.assertRaises(ValueError, msg=key):
+                    S.build(1, DPI, S.Outlines(DPI))
         finally:
             S.checks = real
         self.assertEqual(S.build(1, DPI, S.Outlines(DPI))[0]["page"]["checks"]["outside_column"], 0)

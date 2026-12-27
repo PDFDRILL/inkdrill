@@ -1,0 +1,801 @@
+%% L T 1 0
+> \box0=
+\hbox(7.5+2.5)x6.20001
+.\mathon
+.\hbox(7.5+2.5)x6.20001
+..\hbox(7.5+2.5)x5.00002
+...\OMS/cmsy/m/n/10 f
+..\rule(1.0+0.0)x0.0
+..\hbox(0.0+0.0)x1.2, shifted -2.5
+.\mathoff
+%% L T 5 2
+> \box0=
+\hbox(7.5+2.5)x6.20001
+.\mathon
+.\hbox(7.5+2.5)x6.20001
+..\hbox(7.5+2.5)x5.00002
+...\OMS/cmsy/m/n/10 f
+..\rule(5.0+2.0)x0.0
+..\hbox(0.0+0.0)x1.2, shifted -2.5
+.\mathoff
+%% L T 8 3
+> \box0=
+\hbox(8.0+3.0)x6.20001
+.\mathon
+.\hbox(8.0+3.0)x6.20001
+..\hbox(7.5+2.5)x5.00002
+...\OMS/cmsy/m/n/10 f
+..\rule(8.0+3.0)x0.0
+..\hbox(0.0+0.0)x1.2, shifted -2.5
+.\mathoff
+%% L T 10 4
+> \box0=
+\hbox(11.50008+6.50009)x7.86668
+.\mathon
+.\hbox(11.50008+6.50009)x7.86668
+..\hbox(0.39998+17.60019)x6.66669, shifted -11.1001
+...\OMX/cmex/m/n/10 n
+..\rule(10.0+4.0)x0.0
+..\hbox(0.0+0.0)x1.2, shifted -2.5
+.\mathoff
+%% L T 14 6
+> \box0=
+\hbox(14.5001+9.50012)x8.70001
+.\mathon
+.\hbox(14.5001+9.50012)x8.70001
+..\hbox(0.39998+23.60025)x7.50002, shifted -14.10013
+...\OMX/cmex/m/n/10 ^^Z
+..\rule(14.0+6.0)x0.0
+..\hbox(0.0+0.0)x1.2, shifted -2.5
+.\mathoff
+%% L T 18 8
+> \box0=
+\hbox(18.0+12.50015)x9.25558
+.\mathon
+.\hbox(18.0+12.50015)x9.25558
+..\hbox(0.39998+29.60031)x8.05559, shifted -17.10016
+...\OMX/cmex/m/n/10 (
+..\rule(18.0+8.0)x0.0
+..\hbox(0.0+0.0)x1.2, shifted -2.5
+.\mathoff
+%% L T 22 10
+> \box0=
+\hbox(22.0+15.50018)x10.0889
+.\mathon
+.\hbox(22.0+15.50018)x10.0889
+..\vbox(0.0+36.00037)x8.8889, shifted -20.50018
+...\hbox(0.0+9.00009)x8.8889
+....\OMX/cmex/m/n/10 8
+...\hbox(0.0+18.00018)x8.8889
+....\OMX/cmex/m/n/10 <
+...\hbox(0.0+9.00009)x8.8889
+....\OMX/cmex/m/n/10 :
+..\rule(22.0+10.0)x0.0
+..\hbox(0.0+0.0)x1.2, shifted -2.5
+.\mathoff
+%% L T 26 12
+> \box0=
+\hbox(26.50024+21.50024)x10.0889
+.\mathon
+.\hbox(26.50024+21.50024)x10.0889
+..\vbox(0.0+48.00049)x8.8889, shifted -26.50024
+...\hbox(0.0+9.00009)x8.8889
+....\OMX/cmex/m/n/10 8
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+18.00018)x8.8889
+....\OMX/cmex/m/n/10 <
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+9.00009)x8.8889
+....\OMX/cmex/m/n/10 :
+..\rule(26.0+12.0)x0.0
+..\hbox(0.0+0.0)x1.2, shifted -2.5
+.\mathoff
+%% L T 30 14
+> \box0=
+\hbox(30.0+24.50027)x10.0889
+.\mathon
+.\hbox(30.0+24.50027)x10.0889
+..\vbox(0.0+54.00055)x8.8889, shifted -29.50027
+...\hbox(0.0+9.00009)x8.8889
+....\OMX/cmex/m/n/10 8
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+18.00018)x8.8889
+....\OMX/cmex/m/n/10 <
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+9.00009)x8.8889
+....\OMX/cmex/m/n/10 :
+..\rule(30.0+14.0)x0.0
+..\hbox(0.0+0.0)x1.2, shifted -2.5
+.\mathoff
+%% L T 40 18
+> \box0=
+\hbox(40.0+33.50037)x10.0889
+.\mathon
+.\hbox(40.0+33.50037)x10.0889
+..\vbox(0.0+72.00073)x8.8889, shifted -38.50037
+...\hbox(0.0+9.00009)x8.8889
+....\OMX/cmex/m/n/10 8
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+18.00018)x8.8889
+....\OMX/cmex/m/n/10 <
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+9.00009)x8.8889
+....\OMX/cmex/m/n/10 :
+..\rule(40.0+18.0)x0.0
+..\hbox(0.0+0.0)x1.2, shifted -2.5
+.\mathoff
+%% L T 55 25
+> \box0=
+\hbox(55.0+48.50052)x10.0889
+.\mathon
+.\hbox(55.0+48.50052)x10.0889
+..\vbox(0.0+102.00104)x8.8889, shifted -53.50052
+...\hbox(0.0+9.00009)x8.8889
+....\OMX/cmex/m/n/10 8
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+18.00018)x8.8889
+....\OMX/cmex/m/n/10 <
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+9.00009)x8.8889
+....\OMX/cmex/m/n/10 :
+..\rule(55.0+25.0)x0.0
+..\hbox(0.0+0.0)x1.2, shifted -2.5
+.\mathoff
+%% L T 80 40
+> \box0=
+\hbox(80.0+72.50076)x10.0889
+.\mathon
+.\hbox(80.0+72.50076)x10.0889
+..\vbox(0.0+150.00153)x8.8889, shifted -77.50076
+...\hbox(0.0+9.00009)x8.8889
+....\OMX/cmex/m/n/10 8
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+18.00018)x8.8889
+....\OMX/cmex/m/n/10 <
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+9.00009)x8.8889
+....\OMX/cmex/m/n/10 :
+..\rule(80.0+40.0)x0.0
+..\hbox(0.0+0.0)x1.2, shifted -2.5
+.\mathoff
+%% L T 2 12
+> \box0=
+\hbox(17.50014+12.50015)x9.25558
+.\mathon
+.\hbox(17.50014+12.50015)x9.25558
+..\hbox(0.39998+29.60031)x8.05559, shifted -17.10016
+...\OMX/cmex/m/n/10 (
+..\rule(2.0+12.0)x0.0
+..\hbox(0.0+0.0)x1.2, shifted -2.5
+.\mathoff
+%% L S 8 3
+> \box0=
+\hbox(8.05005+4.55006)x6.5889
+.\mathon
+.\hbox(8.05005+4.55006)x6.5889
+..\hbox(0.33998+12.26013)x5.3889, shifted -7.71007
+...\OMX/cmex/m/n/7 n
+..\rule(8.0+3.0)x0.0
+..\hbox(0.0+0.0)x1.2, shifted -1.75
+.\mathoff
+%% L S 20 9
+> \box0=
+\hbox(20.0+15.05017)x8.31113
+.\mathon
+.\hbox(20.0+15.05017)x8.31113
+..\vbox(0.0+33.60034)x7.11113, shifted -18.55017
+...\hbox(0.0+6.30006)x7.11113
+....\OMX/cmex/m/n/7 8
+...\hbox(0.0+2.10002)x7.11113
+....\OMX/cmex/m/n/7 >
+...\hbox(0.0+2.10002)x7.11113
+....\OMX/cmex/m/n/7 >
+...\hbox(0.0+12.60013)x7.11113
+....\OMX/cmex/m/n/7 <
+...\hbox(0.0+2.10002)x7.11113
+....\OMX/cmex/m/n/7 >
+...\hbox(0.0+2.10002)x7.11113
+....\OMX/cmex/m/n/7 >
+...\hbox(0.0+6.30006)x7.11113
+....\OMX/cmex/m/n/7 :
+..\rule(20.0+9.0)x0.0
+..\hbox(0.0+0.0)x1.2, shifted -1.75
+.\mathoff
+%% L S 6 1
+> \box0=
+\hbox(6.75+3.25)x6.20001
+.\mathon
+.\hbox(6.75+3.25)x6.20001
+..\hbox(7.5+2.5)x5.00002, shifted 0.75
+...\OMS/cmsy/m/n/10 f
+..\rule(6.0+1.0)x0.0
+..\hbox(0.0+0.0)x1.2, shifted -1.75
+.\mathoff
+%% C f(x) = || 1 & x > 0 || 0 & x \le 0
+> \box0=
+\hbox(17.50014+12.50015)x81.10022
+.\mathon
+.\OML/cmm/m/it/10 f
+.\kern1.0764
+.\OT1/cmr/m/n/10 (
+.\OML/cmm/m/it/10 x
+.\OT1/cmr/m/n/10 )
+.\glue(\thickmuskip) 2.77771 plus 2.77771
+.\OT1/cmr/m/n/10 =
+.\glue(\thickmuskip) 2.77771 plus 2.77771
+.\hbox(17.50014+12.50015)x48.30167
+..\hbox(0.39998+29.60031)x8.05559, shifted -17.10016
+...\OMX/cmex/m/n/10 (
+..\vbox(16.89995+11.89995)x39.04608
+...\hbox(10.07993+4.32002)x39.04608
+....\glue(\tabskip) 0.0
+....\hbox(10.07993+4.32002)x14.99757
+.....\rule(10.07993+4.32002)x0.0
+.....\mathon
+.....\mathoff
+.....\mathon
+.....\OT1/cmr/m/n/10 1
+.....\mathoff
+.....\glue 0.0 plus 1.0fil
+.....\mathon
+.....\glue 9.99756
+.....\mathoff
+....\glue(\tabskip) 0.0
+....\hbox(10.07993+4.32002)x24.04851
+.....\mathon
+.....\OML/cmm/m/it/10 x
+.....\glue(\thickmuskip) 2.77771 plus 2.77771
+.....\OML/cmm/m/it/10 >
+.....\glue(\thickmuskip) 2.77771 plus 2.77771
+.....\OT1/cmr/m/n/10 0
+.....\mathoff
+.....\mathon
+.....\hbox(0.0+0.0)x0.0
+.....\mathoff
+.....\glue 0.0 plus 1.0fil
+.....\mathon
+.....\mathoff
+....\glue(\tabskip) 0.0
+...\glue(\lineskip) 0.0
+...\hbox(10.07993+4.32002)x39.04608
+....\glue(\tabskip) 0.0
+....\hbox(10.07993+4.32002)x14.99757
+.....\rule(10.07993+4.32002)x0.0
+.....\mathon
+.....\mathoff
+.....\mathon
+.....\OT1/cmr/m/n/10 0
+.....\mathoff
+.....\glue 0.0 plus 1.0fil
+.....\mathon
+.....\glue 9.99756
+.....\mathoff
+....\glue(\tabskip) 0.0
+....\hbox(10.07993+4.32002)x24.04851
+.....\mathon
+.....\OML/cmm/m/it/10 x
+.....\glue(\thickmuskip) 2.77771 plus 2.77771
+.....\OMS/cmsy/m/n/10 ^^T
+.....\glue(\thickmuskip) 2.77771 plus 2.77771
+.....\OT1/cmr/m/n/10 0
+.....\mathoff
+.....\glue 0.0 plus 1.0fil
+.....\mathon
+.....\mathoff
+....\glue(\tabskip) 0.0
+..\hbox(0.0+0.0)x1.2, shifted -2.5
+.\mathoff
+%% C g(n) = || n+1 & n < 3 || 2n & n = 3 || 0 & \mathrm{otherwise}
+> \box0=
+\hbox(24.09993+19.09991)x116.7473
+.\mathon
+.\OML/cmm/m/it/10 g
+.\kern0.35878
+.\OT1/cmr/m/n/10 (
+.\OML/cmm/m/it/10 n
+.\OT1/cmr/m/n/10 )
+.\glue(\thickmuskip) 2.77771 plus 2.77771
+.\OT1/cmr/m/n/10 =
+.\glue(\thickmuskip) 2.77771 plus 2.77771
+.\hbox(24.09993+19.09991)x84.50546
+..\vbox(0.0+42.00043)x8.8889, shifted -23.50021
+...\hbox(0.0+9.00009)x8.8889
+....\OMX/cmex/m/n/10 8
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+18.00018)x8.8889
+....\OMX/cmex/m/n/10 <
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+9.00009)x8.8889
+....\OMX/cmex/m/n/10 :
+..\vbox(24.09993+19.09991)x74.41656
+...\hbox(10.07993+4.32002)x74.41656
+....\glue(\tabskip) 0.0
+....\hbox(10.07993+4.32002)x33.22206
+.....\rule(10.07993+4.32002)x0.0
+.....\mathon
+.....\mathoff
+.....\mathon
+.....\OML/cmm/m/it/10 n
+.....\glue(\medmuskip) 2.22217 plus 1.11108 minus 2.22217
+.....\OT1/cmr/m/n/10 +
+.....\glue(\medmuskip) 2.22217 plus 1.11108 minus 2.22217
+.....\OT1/cmr/m/n/10 1
+.....\mathoff
+.....\glue 0.0 plus 1.0fil
+.....\mathon
+.....\glue 9.99756
+.....\mathoff
+....\glue(\tabskip) 0.0
+....\hbox(10.07993+4.32002)x41.1945, glue set 16.85892fil
+.....\mathon
+.....\OML/cmm/m/it/10 n
+.....\glue(\thickmuskip) 2.77771 plus 2.77771
+.....\OML/cmm/m/it/10 <
+.....\glue(\thickmuskip) 2.77771 plus 2.77771
+.....\OT1/cmr/m/n/10 3
+.....\mathoff
+.....\mathon
+.....\hbox(0.0+0.0)x0.0
+.....\mathoff
+.....\glue 0.0 plus 1.0fil
+.....\mathon
+.....\mathoff
+....\glue(\tabskip) 0.0
+...\glue(\lineskip) 0.0
+...\hbox(10.07993+4.32002)x74.41656
+....\glue(\tabskip) 0.0
+....\hbox(10.07993+4.32002)x33.22206, glue set 12.22214fil
+.....\rule(10.07993+4.32002)x0.0
+.....\mathon
+.....\mathoff
+.....\mathon
+.....\OT1/cmr/m/n/10 2
+.....\OML/cmm/m/it/10 n
+.....\mathoff
+.....\glue 0.0 plus 1.0fil
+.....\mathon
+.....\glue 9.99756
+.....\mathoff
+....\glue(\tabskip) 0.0
+....\hbox(10.07993+4.32002)x41.1945, glue set 16.85892fil
+.....\mathon
+.....\OML/cmm/m/it/10 n
+.....\glue(\thickmuskip) 2.77771 plus 2.77771
+.....\OT1/cmr/m/n/10 =
+.....\glue(\thickmuskip) 2.77771 plus 2.77771
+.....\OT1/cmr/m/n/10 3
+.....\mathoff
+.....\mathon
+.....\hbox(0.0+0.0)x0.0
+.....\mathoff
+.....\glue 0.0 plus 1.0fil
+.....\mathon
+.....\mathoff
+....\glue(\tabskip) 0.0
+...\glue(\lineskip) 0.0
+...\hbox(10.07993+4.32002)x74.41656
+....\glue(\tabskip) 0.0
+....\hbox(10.07993+4.32002)x33.22206, glue set 18.22449fil
+.....\rule(10.07993+4.32002)x0.0
+.....\mathon
+.....\mathoff
+.....\mathon
+.....\OT1/cmr/m/n/10 0
+.....\mathoff
+.....\glue 0.0 plus 1.0fil
+.....\mathon
+.....\glue 9.99756
+.....\mathoff
+....\glue(\tabskip) 0.0
+....\hbox(10.07993+4.32002)x41.1945
+.....\mathon
+.....\hbox(6.94444+0.0)x41.1945
+......\OT1/cmr/m/n/10 o
+......\OT1/cmr/m/n/10 t
+......\OT1/cmr/m/n/10 h
+......\OT1/cmr/m/n/10 e
+......\OT1/cmr/m/n/10 r
+......\OT1/cmr/m/n/10 w
+......\OT1/cmr/m/n/10 i
+......\OT1/cmr/m/n/10 s
+......\OT1/cmr/m/n/10 e
+.....\mathoff
+.....\glue 0.0 plus 1.0fil
+.....\mathon
+.....\mathoff
+....\glue(\tabskip) 0.0
+..\hbox(0.0+0.0)x1.2, shifted -2.5
+.\mathoff
+%% C u(t) = || \frac{a}{b} & t \in A || x_{i}^{2} & t > b
+> \box0=
+\hbox(17.50014+12.50015)x83.2345
+.\mathon
+.\OML/cmm/m/it/10 u
+.\OT1/cmr/m/n/10 (
+.\OML/cmm/m/it/10 t
+.\OT1/cmr/m/n/10 )
+.\glue(\thickmuskip) 2.77771 plus 2.77771
+.\OT1/cmr/m/n/10 =
+.\glue(\thickmuskip) 2.77771 plus 2.77771
+.\hbox(17.50014+12.50015)x52.78778
+..\hbox(0.39998+29.60031)x8.05559, shifted -17.10016
+...\OMX/cmex/m/n/10 (
+..\vbox(16.89995+11.89995)x43.5322
+...\hbox(10.07993+4.32002)x43.5322
+....\glue(\tabskip) 0.0
+....\hbox(10.07993+4.32002)x20.19896, glue set 3.46376fil
+.....\rule(10.07993+4.32002)x0.0
+.....\mathon
+.....\mathoff
+.....\mathon
+.....\hbox(6.9512+3.44841)x6.73764
+......\hbox(6.9512+3.44841)x6.73764
+.......\hbox(0.0+0.0)x1.2, shifted -2.5
+.......\vbox(6.9512+3.44841)x4.33765
+........\hbox(3.01389+0.0)x4.33765
+.........\OML/cmm/m/it/7 a
+........\kern1.23732
+........\rule(0.39998+0.0)x*
+........\kern0.88731
+........\hbox(4.8611+0.0)x4.33765, glue set 0.41049fil
+.........\glue 0.0 plus 1.0fil minus 1.0fil
+.........\OML/cmm/m/it/7 b
+.........\glue 0.0 plus 1.0fil minus 1.0fil
+.......\hbox(0.0+0.0)x1.2, shifted -2.5
+.....\mathoff
+.....\glue 0.0 plus 1.0fil
+.....\mathon
+.....\glue 9.99756
+.....\mathoff
+....\glue(\tabskip) 0.0
+....\hbox(10.07993+4.32002)x23.33324
+.....\mathon
+.....\OML/cmm/m/it/10 t
+.....\glue(\thickmuskip) 2.77771 plus 2.77771
+.....\OMS/cmsy/m/n/10 2
+.....\glue(\thickmuskip) 2.77771 plus 2.77771
+.....\OML/cmm/m/it/10 A
+.....\mathoff
+.....\mathon
+.....\hbox(0.0+0.0)x0.0
+.....\mathoff
+.....\glue 0.0 plus 1.0fil
+.....\mathon
+.....\mathoff
+....\glue(\tabskip) 0.0
+...\glue(\lineskip) 0.0
+...\hbox(10.07993+4.32002)x43.5322
+....\glue(\tabskip) 0.0
+....\hbox(10.07993+4.32002)x20.19896
+.....\rule(10.07993+4.32002)x0.0
+.....\mathon
+.....\mathoff
+.....\mathon
+.....\OML/cmm/m/it/10 x
+.....\vbox(10.74295+0.0)x4.48613, shifted 2.60292
+......\hbox(4.51111+0.0)x4.48613
+.......\OT1/cmr/m/n/7 2
+......\kern1.59991
+......\hbox(4.63193+0.0)x3.32928
+.......\OML/cmm/m/it/7 i
+.....\mathoff
+.....\glue 0.0 plus 1.0fil
+.....\mathon
+.....\glue 9.99756
+.....\mathoff
+....\glue(\tabskip) 0.0
+....\hbox(10.07993+4.32002)x23.33324, glue set 2.09724fil
+.....\mathon
+.....\OML/cmm/m/it/10 t
+.....\glue(\thickmuskip) 2.77771 plus 2.77771
+.....\OML/cmm/m/it/10 >
+.....\glue(\thickmuskip) 2.77771 plus 2.77771
+.....\OML/cmm/m/it/10 b
+.....\mathoff
+.....\glue 0.0 plus 1.0fil
+.....\mathon
+.....\mathoff
+....\glue(\tabskip) 0.0
+..\hbox(0.0+0.0)x1.2, shifted -2.5
+.\mathoff
+%% C F(y) = || \sum_{k=1}^{n} a_{k} & y \ge 1 || \frac{1}{y} & y < 1 || y & y = 0
+> \box0=
+\hbox(24.34467+19.34467)x115.34685
+.\mathon
+.\OML/cmm/m/it/10 F
+.\kern1.3889
+.\OT1/cmr/m/n/10 (
+.\OML/cmm/m/it/10 y
+.\kern0.35878
+.\OT1/cmr/m/n/10 )
+.\glue(\thickmuskip) 2.77771 plus 2.77771
+.\OT1/cmr/m/n/10 =
+.\glue(\thickmuskip) 2.77771 plus 2.77771
+.\hbox(24.34467+19.34467)x81.15477
+..\vbox(0.0+42.00043)x8.8889, shifted -23.50021
+...\hbox(0.0+9.00009)x8.8889
+....\OMX/cmex/m/n/10 8
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+18.00018)x8.8889
+....\OMX/cmex/m/n/10 <
+...\hbox(0.0+3.00003)x8.8889
+....\OMX/cmex/m/n/10 >
+...\hbox(0.0+9.00009)x8.8889
+....\OMX/cmex/m/n/10 :
+..\vbox(24.34467+19.34467)x71.06587
+...\hbox(10.07993+4.32002)x71.06587
+....\glue(\tabskip) 0.0
+....\hbox(10.07993+4.32002)x47.47104
+.....\rule(10.07993+4.32002)x0.0
+.....\mathon
+.....\mathoff
+.....\mathon
+.....\hbox(0.0+10.00012)x10.55559, shifted -7.50006
+......\OMX/cmex/m/n/10 P
+.....\vbox(11.0418+0.0)x15.04521, shifted 3.00005
+......\hbox(3.01389+0.0)x5.44333
+.......\OML/cmm/m/it/7 n
+......\kern3.16681
+......\hbox(4.8611+0.0)x15.04521
+.......\OML/cmm/m/it/7 k
+.......\kern0.16898
+.......\OT1/cmr/m/n/7 =
+.......\OT1/cmr/m/n/7 1
+.....\glue(\thinmuskip) 1.66663
+.....\OML/cmm/m/it/10 a
+.....\hbox(4.8611+0.0)x4.92017, shifted 1.49998
+......\OML/cmm/m/it/7 k
+.....\mathoff
+.....\glue 0.0 plus 1.0fil
+.....\mathon
+.....\glue 9.99756
+.....\mathoff
+....\glue(\tabskip) 0.0
+....\hbox(10.07993+4.32002)x23.59483
+.....\mathon
+.....\OML/cmm/m/it/10 y
+.....\kern0.35878
+.....\glue(\thickmuskip) 2.77771 plus 2.77771
+.....\OMS/cmsy/m/n/10 ^^U
+.....\glue(\thickmuskip) 2.77771 plus 2.77771
+.....\OT1/cmr/m/n/10 1
+.....\mathoff
+.....\mathon
+.....\hbox(0.0+0.0)x0.0
+.....\mathoff
+.....\glue 0.0 plus 1.0fil
+.....\mathon
+.....\mathoff
+....\glue(\tabskip) 0.0
+...\glue(\lineskip) 0.0
+...\hbox(10.07993+4.80951)x71.06587
+....\glue(\tabskip) 0.0
+....\hbox(10.07993+4.80951)x47.47104, glue set 30.76674fil
+.....\rule(10.07993+4.32002)x0.0
+.....\mathon
+.....\mathoff
+.....\mathon
+.....\hbox(8.44843+4.80951)x6.70674
+......\hbox(8.44843+4.80951)x6.70674
+.......\hbox(0.0+0.0)x1.2, shifted -2.5
+.......\vbox(8.44843+4.80951)x4.30675
+........\hbox(4.51111+0.0)x4.30675, glue set 0.16031fil
+.........\glue 0.0 plus 1.0fil minus 1.0fil
+.........\OT1/cmr/m/n/7 1
+.........\glue 0.0 plus 1.0fil minus 1.0fil
+........\kern1.23732
+........\rule(0.39998+0.0)x*
+........\kern2.73453
+........\hbox(3.01389+1.3611)x4.30675
+.........\OML/cmm/m/it/7 y
+.......\hbox(0.0+0.0)x1.2, shifted -2.5
+.....\mathoff
+.....\glue 0.0 plus 1.0fil
+.....\mathon
+.....\glue 9.99756
+.....\mathoff
+....\glue(\tabskip) 0.0
+....\hbox(10.07993+4.80951)x23.59483
+.....\mathon
+.....\OML/cmm/m/it/10 y
+.....\kern0.35878
+.....\glue(\thickmuskip) 2.77771 plus 2.77771
+.....\OML/cmm/m/it/10 <
+.....\glue(\thickmuskip) 2.77771 plus 2.77771
+.....\OT1/cmr/m/n/10 1
+.....\mathoff
+.....\mathon
+.....\hbox(0.0+0.0)x0.0
+.....\mathoff
+.....\glue 0.0 plus 1.0fil
+.....\mathon
+.....\mathoff
+....\glue(\tabskip) 0.0
+...\glue(\lineskip) 0.0
+...\hbox(10.07993+4.32002)x71.06587
+....\glue(\tabskip) 0.0
+....\hbox(10.07993+4.32002)x47.47104, glue set 32.21188fil
+.....\rule(10.07993+4.32002)x0.0
+.....\mathon
+.....\mathoff
+.....\mathon
+.....\OML/cmm/m/it/10 y
+.....\kern0.35878
+.....\mathoff
+.....\glue 0.0 plus 1.0fil
+.....\mathon
+.....\glue 9.99756
+.....\mathoff
+....\glue(\tabskip) 0.0
+....\hbox(10.07993+4.32002)x23.59483
+.....\mathon
+.....\OML/cmm/m/it/10 y
+.....\kern0.35878
+.....\glue(\thickmuskip) 2.77771 plus 2.77771
+.....\OT1/cmr/m/n/10 =
+.....\glue(\thickmuskip) 2.77771 plus 2.77771
+.....\OT1/cmr/m/n/10 0
+.....\mathoff
+.....\glue 0.0 plus 1.0fil
+.....\mathon
+.....\mathoff
+....\glue(\tabskip) 0.0
+..\hbox(0.0+0.0)x1.2, shifted -2.5
+.\mathoff

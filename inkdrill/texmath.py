@@ -230,6 +230,66 @@ class Setter:
         b.shift = half(b.h - b.d) - self.F.sy(style, 22)
         return b
 
+    def char_box(self, f, tag, c, src=None):
+        """§709: a char in an hbox of its width plus italic correction"""
+        w, h, d, ic = f.info[c][:4]
+        return Box('h', w + ic, h, d, [Char(f, tag, c, src)])
+
+    def var_delimiter(self, dl, style, v, src=None):
+        """§706-714: the delimiter dl = (small fam, small char, large fam, large char) grown to cover v, centred on
+        the axis; (0, 0, 0, 0) is the null delimiter. Chars carry src (synth's provenance)"""
+        F, best, w = self.F, None, 0
+        for z, x in ((dl[0], dl[1]), (dl[2], dl[3])):
+            if z == 0 and x == 0: continue
+            for size in range(F.size(style), -1, -1):              # §707: this size, then the larger fonts
+                tag, g = F.f[z][size]
+                y = x
+                while y in g.info:
+                    q = g.info[y]
+                    if q[4] == 3: best = (g, tag, y); break       # ext_tag
+                    if q[1] + q[2] > w:
+                        best, w = (g, tag, y), q[1] + q[2]
+                        if w >= v: break
+                    if q[4] != 2: break                            # list_tag: the successor
+                    y = q[5]
+                if best and (best[0].info[best[2]][4] == 3 or w >= v): break
+            if best and (best[0].info[best[2]][4] == 3 or w >= v): break
+        if best is None:
+            b = Box('h', F.null_delim)
+        elif best[0].info[best[2]][4] == 3:
+            b = self._extensible(best, v, src)
+        else:
+            b = self.char_box(best[0], best[1], best[2], src)
+        b.shift = half(b.h - b.d) - F.sy(style, 22)
+        return b
+
+    def _extensible(self, best, v, src):
+        """§713: bottom, repeaters, middle, repeaters, top, stacked so the total reaches v"""
+        f, tag, c = best
+        top, mid, bot, rep = f.exten[f.info[c][5]]
+        hd = lambda ch: f.info[ch][1] + f.info[ch][2]
+        u, w = hd(rep), 0
+        for ch in (bot, mid, top):
+            if ch: w += hd(ch)
+        n = 0
+        if u > 0:
+            while w < v:
+                w += u; n += 1
+                if mid: w += u
+        order = ([bot] if bot else []) + [rep] * n + ([mid] + [rep] * n if mid else []) + ([top] if top else [])
+        lst = []
+        for ch in order: lst.insert(0, self.char_box(f, tag, ch, src))       # stack_into_box prepends
+        b = Box('v', f.info[rep][0] + f.info[rep][3], lst[0].h, w - lst[0].h, lst)
+        return b
+
+    def left_right(self, inner_h, inner_d, style):
+        """§762: the size a \\left ... \\right pair must reach around an inner list (LaTeX: \\delimiterfactor 901,
+        \\delimitershortfall 5pt)"""
+        ax = self.F.sy(style, 22)
+        d2 = inner_d + ax; d1 = inner_h + inner_d - d2
+        if d2 > d1: d1 = d2
+        return max((d1 // 500) * 901, d1 + d1 - 5 * 65536)
+
     def make_ord(self, mlist, i, style):
         """§752: a kern (or refusal: ligature) between two chars of one family; returns the kern node or None"""
         q = mlist[i]

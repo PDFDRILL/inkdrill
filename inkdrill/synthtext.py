@@ -134,6 +134,16 @@ def aligned(r) -> list:
     return rows
 
 
+def cases(r) -> tuple:
+    """amsmath cases: the left side ('f(x) =') and 2-3 rows (value, condition); a last 'otherwise' 30 %"""
+    v = r.choice("xytn")
+    lhs = "%s(%s) =" % (r.choice("fghuFGH"), v)
+    rows = [(expr(r, 1, 3), "%s %s %s" % (v, r.choice(("<", ">", "\\le", "\\ge", "=", "\\in")), atom(r)))
+            for _ in range(r.randint(2, 3))]
+    if r.random() < 0.3: rows[-1] = (rows[-1][0], "\\mathrm{otherwise}")
+    return lhs, rows
+
+
 def multline(r) -> list:
     """a display continued on a second row: the relation on the first, the rest after a binary operator"""
     first = "%s %s %s" % (atom(r), r.choice(REL[:6]), _rhs(r))
