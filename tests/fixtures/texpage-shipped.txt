@@ -1,0 +1,1238 @@
+%% A short line.
+\vbox(10.8872+0.0)x345.0
+.\glue 0.0
+.\vbox(10.8872+0.0)x345.0
+..\vbox(0.0+0.0)x345.0
+...\glue 0.0 plus 1.0fil
+...\hbox(0.0+0.0)x345.0
+....\hbox(0.0+0.0)x345.0
+..\glue 0.0
+..\glue(\lineskip) 0.0
+..\vbox(10.8872+0.0)x58.79218
+...\special{papersize=58.79218pt,10.8872pt}
+...\glue(\topskip) 0.0
+...\hbox(10.8872+0.0)x58.79218
+....\hbox(10.8872+0.0)x58.79218
+.....\glue 2.0
+.....\hbox(7.9436+2.9436)x54.79218, shifted -2.9436
+......\mathon
+......\pdfcolorstack 0 set {0 0 0.004 rg 0 0 0.004 RG}
+......\vbox(5.9436+0.9436)x54.79218
+.......\penalty 17324
+.......\pdfcolorstack 0 set {0 g 0 G}
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\hbox(6.8872+0.0)x54.79218
+........\kern 0.0
+........\hbox(0.0+0.0)x0.0
+........\inkf@ecrm1000 A
+........\glue 3.33252 plus 1.66458 minus 1.11194
+........\inkf@ecrm1000 s
+........\inkf@ecrm1000 h
+........\inkf@ecrm1000 o
+........\inkf@ecrm1000 r
+........\inkf@ecrm1000 t
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 l
+........\inkf@ecrm1000 i
+........\inkf@ecrm1000 n
+........\inkf@ecrm1000 e
+........\inkf@ecrm1000 .
+........\penalty 10000
+........\glue(\parfillskip) 0.0 plus 1.0fil
+........\glue(\rightskip) 0.0
+........\kern 0.0
+......\mathoff
+......\pdfcolorstack 0 set {0 g 0 G}
+.....\glue 2.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0 plus 1.0fil
+....\glue(\rightskip) 0.0
+...\glue 0.0 plus 1.0fil
+...\glue 0.0
+...\glue 0.0 plus 0.0001fil
+..\glue(\baselineskip) 0.0
+..\hbox(0.0+0.0)x345.0
+...\hbox(0.0+0.0)x345.0
+%% The office’s affluent flow, Mr. X. said; “Größe”.
+\vbox(12.83118+0.0)x345.0
+.\glue 0.0
+.\vbox(12.83118+0.0)x345.0
+..\vbox(0.0+0.0)x345.0
+...\glue 0.0 plus 1.0fil
+...\hbox(0.0+0.0)x345.0
+....\hbox(0.0+0.0)x345.0
+..\glue 0.0
+..\glue(\lineskip) 0.0
+..\vbox(12.83118+0.0)x209.186
+...\special{papersize=209.186pt,12.83118pt}
+...\glue(\topskip) 0.0
+...\hbox(12.83118+0.0)x209.186
+....\hbox(12.83118+0.0)x209.186
+.....\glue 2.0
+.....\hbox(8.91559+3.91559)x205.186, shifted -3.91559
+......\mathon
+......\pdfcolorstack 0 set {0 0 0.004 rg 0 0 0.004 RG}
+......\vbox(6.91559+1.91559)x205.186
+.......\penalty 17324
+.......\pdfcolorstack 0 set {0 g 0 G}
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\hbox(6.8872+1.94397)x205.186
+........\kern 0.0
+........\hbox(0.0+0.0)x0.0
+........\inkf@ecrm1000 T
+........\inkf@ecrm1000 h
+........\inkf@ecrm1000 e
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 o
+........\inkf@ecrm1000 ^^^ (ligature ffi)
+........\inkf@ecrm1000 c
+........\inkf@ecrm1000 e
+........\inkf@ecrm1000 '
+........\inkf@ecrm1000 s
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 a
+........\inkf@ecrm1000 ^^_ (ligature ffl)
+........\inkf@ecrm1000 u
+........\inkf@ecrm1000 e
+........\inkf@ecrm1000 n
+........\kern-0.27771
+........\inkf@ecrm1000 t
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 ^^] (ligature fl)
+........\inkf@ecrm1000 o
+........\kern-0.27771
+........\inkf@ecrm1000 w
+........\inkf@ecrm1000 ,
+........\glue 3.33252 plus 2.08282 minus 0.88867
+........\inkf@ecrm1000 M
+........\inkf@ecrm1000 r
+........\inkf@ecrm1000 .
+........\glue 4.44336 plus 4.99878 minus 0.37027
+........\inkf@ecrm1000 X
+........\inkf@ecrm1000 .
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 s
+........\inkf@ecrm1000 a
+........\inkf@ecrm1000 i
+........\inkf@ecrm1000 d
+........\inkf@ecrm1000 ;
+........\glue 3.33252 plus 2.49939 minus 0.74055
+........\inkf@ecrm1000 ^^P
+........\inkf@ecrm1000 G
+........\inkf@ecrm1000 r
+........\inkf@ecrm1000 ö
+........\inkf@ecrm1000 ÿ
+........\inkf@ecrm1000 e
+........\inkf@ecrm1000 ^^Q
+........\inkf@ecrm1000 .
+........\penalty 10000
+........\glue(\parfillskip) 0.0 plus 1.0fil
+........\glue(\rightskip) 0.0
+........\kern 0.0
+......\mathoff
+......\pdfcolorstack 0 set {0 g 0 G}
+.....\glue 2.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0 plus 1.0fil
+....\glue(\rightskip) 0.0
+...\glue 0.0 plus 1.0fil
+...\glue 0.0
+...\glue 0.0 plus 0.0001fil
+..\glue(\baselineskip) 0.0
+..\hbox(0.0+0.0)x345.0
+...\hbox(0.0+0.0)x345.0
+%% Furthermore, for any \(p \geq 1\), we have \(x_{i}^{2}\).
+\vbox(14.74295+0.0)x345.0
+.\glue 0.0
+.\vbox(14.74295+0.0)x345.0
+..\vbox(0.0+0.0)x345.0
+...\glue 0.0 plus 1.0fil
+...\hbox(0.0+0.0)x345.0
+....\hbox(0.0+0.0)x345.0
+..\glue 0.0
+..\glue(\lineskip) 0.0
+..\vbox(14.74295+0.0)x179.1702
+...\special{papersize=179.1702pt,14.74295pt}
+...\glue(\topskip) 0.0
+...\hbox(14.74295+0.0)x179.1702
+....\hbox(14.74295+0.0)x179.1702
+.....\glue 2.0
+.....\hbox(9.87148+4.87148)x175.1702, shifted -4.87148
+......\mathon
+......\pdfcolorstack 0 set {0 0 0.004 rg 0 0 0.004 RG}
+......\vbox(7.87148+2.87148)x175.1702
+.......\penalty 17324
+.......\pdfcolorstack 0 set {0 g 0 G}
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\hbox(8.14003+2.60292)x175.1702
+........\kern 0.0
+........\hbox(0.0+0.0)x0.0
+........\inkf@ecrm1000 F
+........\kern-0.83313
+........\inkf@ecrm1000 u
+........\inkf@ecrm1000 r
+........\inkf@ecrm1000 t
+........\inkf@ecrm1000 h
+........\inkf@ecrm1000 e
+........\inkf@ecrm1000 r
+........\inkf@ecrm1000 m
+........\inkf@ecrm1000 o
+........\inkf@ecrm1000 r
+........\inkf@ecrm1000 e
+........\inkf@ecrm1000 ,
+........\glue 3.33252 plus 2.08282 minus 0.88867
+........\inkf@ecrm1000 f
+........\inkf@ecrm1000 o
+........\inkf@ecrm1000 r
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 a
+........\inkf@ecrm1000 n
+........\kern-0.27771
+........\inkf@ecrm1000 y
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\mathon
+........\pdfcolorstack 0 set {0 0 0.004 rg 0 0 0.004 RG}
+........\inkf@cmmi10 p
+........\glue(\thickmuskip) 2.77771 plus 2.77771
+........\inkf@cmsy10 ^^U
+........\penalty 500
+........\glue(\thickmuskip) 2.77771 plus 2.77771
+........\OT1/cmr/m/n/10 1
+........\mathoff
+........\pdfcolorstack 0 set {0 g 0 G}
+........\inkf@ecrm1000 ,
+........\glue 3.33252 plus 2.08282 minus 0.88867
+........\inkf@ecrm1000 w
+........\kern-0.27771
+........\inkf@ecrm1000 e
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 h
+........\inkf@ecrm1000 a
+........\kern-0.27771
+........\inkf@ecrm1000 v
+........\kern-0.27771
+........\inkf@ecrm1000 e
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\mathon
+........\pdfcolorstack 0 set {0 0 0.004 rg 0 0 0.004 RG}
+........\inkf@cmmi10 x
+........\vbox(10.74295+0.0)x4.48613, shifted 2.60292
+.........\hbox(4.51111+0.0)x4.48613
+..........\inkf@cmr7 2
+.........\kern1.59991
+.........\hbox(4.63193+0.0)x3.32928
+..........\inkf@cmmi7 i
+........\mathoff
+........\pdfcolorstack 0 set {0 g 0 G}
+........\inkf@ecrm1000 .
+........\penalty 10000
+........\glue(\parfillskip) 0.0 plus 1.0fil
+........\glue(\rightskip) 0.0
+........\kern 0.0
+......\mathoff
+......\pdfcolorstack 0 set {0 g 0 G}
+.....\glue 2.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0 plus 1.0fil
+....\glue(\rightskip) 0.0
+...\glue 0.0 plus 1.0fil
+...\glue 0.0
+...\glue 0.0 plus 0.0001fil
+..\glue(\baselineskip) 0.0
+..\hbox(0.0+0.0)x345.0
+...\hbox(0.0+0.0)x345.0
+%% \(\frac{a}{b}\) starts the line
+\vbox(14.39961+0.0)x345.0
+.\glue 0.0
+.\vbox(14.39961+0.0)x345.0
+..\vbox(0.0+0.0)x345.0
+...\glue 0.0 plus 1.0fil
+...\hbox(0.0+0.0)x345.0
+....\hbox(0.0+0.0)x345.0
+..\glue 0.0
+..\glue(\lineskip) 0.0
+..\vbox(14.39961+0.0)x74.74979
+...\special{papersize=74.74979pt,14.39961pt}
+...\glue(\topskip) 0.0
+...\hbox(14.39961+0.0)x74.74979
+....\hbox(14.39961+0.0)x74.74979
+.....\glue 2.0
+.....\hbox(9.69981+4.6998)x70.74979, shifted -4.6998
+......\mathon
+......\pdfcolorstack 0 set {0 0 0.004 rg 0 0 0.004 RG}
+......\vbox(7.69981+2.6998)x70.74979
+.......\penalty 17324
+.......\pdfcolorstack 0 set {0 g 0 G}
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\hbox(6.9512+3.44841)x70.74979
+........\kern 0.0
+........\hbox(0.0+0.0)x0.0
+........\mathon
+........\pdfcolorstack 0 set {0 0 0.004 rg 0 0 0.004 RG}
+........\hbox(6.9512+3.44841)x6.73764
+.........\hbox(6.9512+3.44841)x6.73764
+..........\hbox(0.0+0.0)x1.2, shifted -2.5
+..........\vbox(6.9512+3.44841)x4.33765
+...........\hbox(3.01389+0.0)x4.33765
+............\inkf@cmmi7 a
+...........\kern1.23732
+...........\rule(0.39998+0.0)x*
+...........\kern0.88731
+...........\hbox(4.8611+0.0)x4.33765, glue set 0.41049fil
+............\glue 0.0 plus 1.0fil minus 1.0fil
+............\inkf@cmmi7 b
+............\glue 0.0 plus 1.0fil minus 1.0fil
+..........\hbox(0.0+0.0)x1.2, shifted -2.5
+........\mathoff
+........\pdfcolorstack 0 set {0 g 0 G}
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 s
+........\inkf@ecrm1000 t
+........\inkf@ecrm1000 a
+........\inkf@ecrm1000 r
+........\inkf@ecrm1000 t
+........\inkf@ecrm1000 s
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 t
+........\inkf@ecrm1000 h
+........\inkf@ecrm1000 e
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 l
+........\inkf@ecrm1000 i
+........\inkf@ecrm1000 n
+........\inkf@ecrm1000 e
+........\penalty 10000
+........\glue(\parfillskip) 0.0 plus 1.0fil
+........\glue(\rightskip) 0.0
+........\kern 0.0
+......\mathoff
+......\pdfcolorstack 0 set {0 g 0 G}
+.....\glue 2.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0 plus 1.0fil
+....\glue(\rightskip) 0.0
+...\glue 0.0 plus 1.0fil
+...\glue 0.0
+...\glue 0.0 plus 0.0001fil
+..\glue(\baselineskip) 0.0
+..\hbox(0.0+0.0)x345.0
+...\hbox(0.0+0.0)x345.0
+%% ends with maths \(\sum_{i=1}^{n} x_{i}\)
+\vbox(15.0418+0.0)x345.0
+.\glue 0.0
+.\vbox(15.0418+0.0)x345.0
+..\vbox(0.0+0.0)x345.0
+...\glue 0.0 plus 1.0fil
+...\hbox(0.0+0.0)x345.0
+....\hbox(0.0+0.0)x345.0
+..\glue 0.0
+..\glue(\lineskip) 0.0
+..\vbox(15.0418+0.0)x114.3693
+...\special{papersize=114.3693pt,15.0418pt}
+...\glue(\topskip) 0.0
+...\hbox(15.0418+0.0)x114.3693
+....\hbox(15.0418+0.0)x114.3693
+.....\glue 2.0
+.....\hbox(10.0209+5.02089)x110.3693, shifted -5.02089
+......\mathon
+......\pdfcolorstack 0 set {0 0 0.004 rg 0 0 0.004 RG}
+......\vbox(8.0209+3.02089)x110.3693
+.......\penalty 17324
+.......\pdfcolorstack 0 set {0 g 0 G}
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\hbox(8.04175+3.00005)x110.3693
+........\kern 0.0
+........\hbox(0.0+0.0)x0.0
+........\inkf@ecrm1000 e
+........\inkf@ecrm1000 n
+........\inkf@ecrm1000 d
+........\inkf@ecrm1000 s
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 w
+........\inkf@ecrm1000 i
+........\inkf@ecrm1000 t
+........\inkf@ecrm1000 h
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 m
+........\inkf@ecrm1000 a
+........\inkf@ecrm1000 t
+........\inkf@ecrm1000 h
+........\inkf@ecrm1000 s
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\mathon
+........\pdfcolorstack 0 set {0 0 0.004 rg 0 0 0.004 RG}
+........\hbox(0.0+10.00012)x10.55559, shifted -7.50006
+.........\inkf@cmex10 P
+........\vbox(11.0418+0.0)x13.45433, shifted 3.00005
+.........\hbox(3.01389+0.0)x5.44333
+..........\inkf@cmmi7 n
+.........\kern3.39598
+.........\hbox(4.63193+0.0)x13.45433
+..........\inkf@cmmi7 i
+..........\inkf@cmr7 =
+..........\inkf@cmr7 1
+........\glue(\thinmuskip) 1.66663
+........\inkf@cmmi10 x
+........\hbox(4.63193+0.0)x3.32928, shifted 1.49998
+.........\inkf@cmmi7 i
+........\mathoff
+........\pdfcolorstack 0 set {0 g 0 G}
+........\penalty 10000
+........\glue(\parfillskip) 0.0 plus 1.0fil
+........\glue(\rightskip) 0.0
+........\kern 0.0
+......\mathoff
+......\pdfcolorstack 0 set {0 g 0 G}
+.....\glue 2.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0 plus 1.0fil
+....\glue(\rightskip) 0.0
+...\glue 0.0 plus 1.0fil
+...\glue 0.0
+...\glue 0.0 plus 0.0001fil
+..\glue(\baselineskip) 0.0
+..\hbox(0.0+0.0)x345.0
+...\hbox(0.0+0.0)x345.0
+%% Typische Fehler mit kleinen Abmessungen
+\vbox(12.83118+0.0)x345.0
+.\glue 0.0
+.\vbox(12.83118+0.0)x345.0
+..\vbox(0.0+0.0)x345.0
+...\glue 0.0 plus 1.0fil
+...\hbox(0.0+0.0)x345.0
+....\hbox(0.0+0.0)x345.0
+..\glue 0.0
+..\glue(\lineskip) 0.0
+..\vbox(12.83118+0.0)x188.45496
+...\special{papersize=188.45496pt,12.83118pt}
+...\glue(\topskip) 0.0
+...\hbox(12.83118+0.0)x188.45496
+....\hbox(12.83118+0.0)x188.45496
+.....\glue 2.0
+.....\hbox(8.91559+3.91559)x184.45496, shifted -3.91559
+......\mathon
+......\pdfcolorstack 0 set {0 0 0.004 rg 0 0 0.004 RG}
+......\vbox(6.91559+1.91559)x184.45496
+.......\penalty 17324
+.......\pdfcolorstack 0 set {0 g 0 G}
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\hbox(6.8872+1.94397)x184.45496
+........\kern 0.0
+........\hbox(0.0+0.0)x0.0
+........\inkf@ecrm1000 T
+........\kern-0.27771
+........\inkf@ecrm1000 y
+........\inkf@ecrm1000 p
+........\inkf@ecrm1000 i
+........\inkf@ecrm1000 s
+........\inkf@ecrm1000 c
+........\kern-0.27771
+........\inkf@ecrm1000 h
+........\inkf@ecrm1000 e
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 F
+........\kern-0.83313
+........\inkf@ecrm1000 e
+........\inkf@ecrm1000 h
+........\inkf@ecrm1000 l
+........\inkf@ecrm1000 e
+........\inkf@ecrm1000 r
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 m
+........\inkf@ecrm1000 i
+........\inkf@ecrm1000 t
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 k
+........\inkf@ecrm1000 l
+........\inkf@ecrm1000 e
+........\inkf@ecrm1000 i
+........\inkf@ecrm1000 n
+........\inkf@ecrm1000 e
+........\inkf@ecrm1000 n
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 A
+........\inkf@ecrm1000 b
+........\inkf@ecrm1000 m
+........\inkf@ecrm1000 e
+........\inkf@ecrm1000 s
+........\inkf@ecrm1000 s
+........\inkf@ecrm1000 u
+........\inkf@ecrm1000 n
+........\inkf@ecrm1000 g
+........\inkf@ecrm1000 e
+........\inkf@ecrm1000 n
+........\penalty 10000
+........\glue(\parfillskip) 0.0 plus 1.0fil
+........\glue(\rightskip) 0.0
+........\kern 0.0
+......\mathoff
+......\pdfcolorstack 0 set {0 g 0 G}
+.....\glue 2.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0 plus 1.0fil
+....\glue(\rightskip) 0.0
+...\glue 0.0 plus 1.0fil
+...\glue 0.0
+...\glue 0.0 plus 0.0001fil
+..\glue(\baselineskip) 0.0
+..\hbox(0.0+0.0)x345.0
+...\hbox(0.0+0.0)x345.0
+%% a line ending in a space 
+\vbox(12.83118+0.0)x345.0
+.\glue 0.0
+.\vbox(12.83118+0.0)x345.0
+..\vbox(0.0+0.0)x345.0
+...\glue 0.0 plus 1.0fil
+...\hbox(0.0+0.0)x345.0
+....\hbox(0.0+0.0)x345.0
+..\glue 0.0
+..\glue(\lineskip) 0.0
+..\vbox(12.83118+0.0)x106.80823
+...\special{papersize=106.80823pt,12.83118pt}
+...\glue(\topskip) 0.0
+...\hbox(12.83118+0.0)x106.80823
+....\hbox(12.83118+0.0)x106.80823
+.....\glue 2.0
+.....\hbox(8.91559+3.91559)x102.80823, shifted -3.91559
+......\mathon
+......\pdfcolorstack 0 set {0 0 0.004 rg 0 0 0.004 RG}
+......\vbox(6.91559+1.91559)x102.80823
+.......\penalty 17324
+.......\pdfcolorstack 0 set {0 g 0 G}
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\hbox(6.8872+1.94397)x102.80823
+........\kern 0.0
+........\hbox(0.0+0.0)x0.0
+........\inkf@ecrm1000 a
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 l
+........\inkf@ecrm1000 i
+........\inkf@ecrm1000 n
+........\inkf@ecrm1000 e
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 e
+........\inkf@ecrm1000 n
+........\inkf@ecrm1000 d
+........\inkf@ecrm1000 i
+........\inkf@ecrm1000 n
+........\inkf@ecrm1000 g
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 i
+........\inkf@ecrm1000 n
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 a
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 s
+........\inkf@ecrm1000 p
+........\inkf@ecrm1000 a
+........\inkf@ecrm1000 c
+........\inkf@ecrm1000 e
+........\penalty 10000
+........\glue(\parfillskip) 0.0 plus 1.0fil
+........\glue(\rightskip) 0.0
+........\kern 0.0
+......\mathoff
+......\pdfcolorstack 0 set {0 g 0 G}
+.....\glue 2.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0 plus 1.0fil
+....\glue(\rightskip) 0.0
+...\glue 0.0 plus 1.0fil
+...\glue 0.0
+...\glue 0.0 plus 0.0001fil
+..\glue(\baselineskip) 0.0
+..\hbox(0.0+0.0)x345.0
+...\hbox(0.0+0.0)x345.0
+%% yjgq descenders only
+\vbox(12.83118+0.0)x345.0
+.\glue 0.0
+.\vbox(12.83118+0.0)x345.0
+..\vbox(0.0+0.0)x345.0
+...\glue 0.0 plus 1.0fil
+...\hbox(0.0+0.0)x345.0
+....\hbox(0.0+0.0)x345.0
+..\glue 0.0
+..\glue(\lineskip) 0.0
+..\vbox(12.83118+0.0)x94.11688
+...\special{papersize=94.11688pt,12.83118pt}
+...\glue(\topskip) 0.0
+...\hbox(12.83118+0.0)x94.11688
+....\hbox(12.83118+0.0)x94.11688
+.....\glue 2.0
+.....\hbox(8.91559+3.91559)x90.11688, shifted -3.91559
+......\mathon
+......\pdfcolorstack 0 set {0 0 0.004 rg 0 0 0.004 RG}
+......\vbox(6.91559+1.91559)x90.11688
+.......\penalty 17324
+.......\pdfcolorstack 0 set {0 g 0 G}
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\hbox(6.8872+1.94397)x90.11688
+........\kern 0.0
+........\hbox(0.0+0.0)x0.0
+........\inkf@ecrm1000 y
+........\inkf@ecrm1000 j
+........\inkf@ecrm1000 g
+........\inkf@ecrm1000 q
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 d
+........\inkf@ecrm1000 e
+........\inkf@ecrm1000 s
+........\inkf@ecrm1000 c
+........\inkf@ecrm1000 e
+........\inkf@ecrm1000 n
+........\inkf@ecrm1000 d
+........\inkf@ecrm1000 e
+........\inkf@ecrm1000 r
+........\inkf@ecrm1000 s
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 o
+........\inkf@ecrm1000 n
+........\inkf@ecrm1000 l
+........\inkf@ecrm1000 y
+........\penalty 10000
+........\glue(\parfillskip) 0.0 plus 1.0fil
+........\glue(\rightskip) 0.0
+........\kern 0.0
+......\mathoff
+......\pdfcolorstack 0 set {0 g 0 G}
+.....\glue 2.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0 plus 1.0fil
+....\glue(\rightskip) 0.0
+...\glue 0.0 plus 1.0fil
+...\glue 0.0
+...\glue 0.0 plus 0.0001fil
+..\glue(\baselineskip) 0.0
+..\hbox(0.0+0.0)x345.0
+...\hbox(0.0+0.0)x345.0
+%% x
+\vbox(8.65225+0.0)x345.0
+.\glue 0.0
+.\vbox(8.65225+0.0)x345.0
+..\vbox(0.0+0.0)x345.0
+...\glue 0.0 plus 1.0fil
+...\hbox(0.0+0.0)x345.0
+....\hbox(0.0+0.0)x345.0
+..\glue 0.0
+..\glue(\lineskip) 0.0
+..\vbox(8.65225+0.0)x9.27649
+...\special{papersize=9.27649pt,8.65225pt}
+...\glue(\topskip) 0.0
+...\hbox(8.65225+0.0)x9.27649
+....\hbox(8.65225+0.0)x9.27649
+.....\glue 2.0
+.....\hbox(6.65225+2.0)x5.27649, shifted -2.0
+......\mathon
+......\pdfcolorstack 0 set {0 0 0.004 rg 0 0 0.004 RG}
+......\vbox(4.65225+-0.34775)x5.27649
+.......\penalty 17324
+.......\pdfcolorstack 0 set {0 g 0 G}
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\hbox(4.3045+0.0)x5.27649
+........\kern 0.0
+........\hbox(0.0+0.0)x0.0
+........\inkf@ecrm1000 x
+........\penalty 10000
+........\glue(\parfillskip) 0.0 plus 1.0fil
+........\glue(\rightskip) 0.0
+........\kern 0.0
+......\mathoff
+......\pdfcolorstack 0 set {0 g 0 G}
+.....\glue 2.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0 plus 1.0fil
+....\glue(\rightskip) 0.0
+...\glue 0.0 plus 1.0fil
+...\glue 0.0
+...\glue 0.0 plus 0.0001fil
+..\glue(\baselineskip) 0.0
+..\hbox(0.0+0.0)x345.0
+...\hbox(0.0+0.0)x345.0
+%%   two blanks before the line
+\vbox(10.8872+0.0)x345.0
+.\glue 0.0
+.\vbox(10.8872+0.0)x345.0
+..\vbox(0.0+0.0)x345.0
+...\glue 0.0 plus 1.0fil
+...\hbox(0.0+0.0)x345.0
+....\hbox(0.0+0.0)x345.0
+..\glue 0.0
+..\glue(\lineskip) 0.0
+..\vbox(10.8872+0.0)x117.11127
+...\special{papersize=117.11127pt,10.8872pt}
+...\glue(\topskip) 0.0
+...\hbox(10.8872+0.0)x117.11127
+....\hbox(10.8872+0.0)x117.11127
+.....\glue 2.0
+.....\hbox(7.9436+2.9436)x113.11127, shifted -2.9436
+......\mathon
+......\pdfcolorstack 0 set {0 0 0.004 rg 0 0 0.004 RG}
+......\vbox(5.9436+0.9436)x113.11127
+.......\penalty 17324
+.......\pdfcolorstack 0 set {0 g 0 G}
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\hbox(6.8872+0.0)x113.11127
+........\kern 0.0
+........\hbox(0.0+0.0)x0.0
+........\inkf@ecrm1000 t
+........\kern-0.27771
+........\inkf@ecrm1000 w
+........\kern-0.27771
+........\inkf@ecrm1000 o
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 b
+........\inkf@ecrm1000 l
+........\inkf@ecrm1000 a
+........\inkf@ecrm1000 n
+........\inkf@ecrm1000 k
+........\inkf@ecrm1000 s
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 b
+........\kern0.27771
+........\inkf@ecrm1000 e
+........\inkf@ecrm1000 f
+........\inkf@ecrm1000 o
+........\inkf@ecrm1000 r
+........\inkf@ecrm1000 e
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 t
+........\inkf@ecrm1000 h
+........\inkf@ecrm1000 e
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 l
+........\inkf@ecrm1000 i
+........\inkf@ecrm1000 n
+........\inkf@ecrm1000 e
+........\penalty 10000
+........\glue(\parfillskip) 0.0 plus 1.0fil
+........\glue(\rightskip) 0.0
+........\kern 0.0
+......\mathoff
+......\pdfcolorstack 0 set {0 g 0 G}
+.....\glue 2.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0 plus 1.0fil
+....\glue(\rightskip) 0.0
+...\glue 0.0 plus 1.0fil
+...\glue 0.0
+...\glue 0.0 plus 0.0001fil
+..\glue(\baselineskip) 0.0
+..\hbox(0.0+0.0)x345.0
+...\hbox(0.0+0.0)x345.0
+%% This line is long enough to be wider than the output routine's hsize of 345 points, so the page box widens.
+\vbox(12.83118+0.0)x470.71936
+.\glue 0.0
+.\vbox(12.83118+0.0)x470.71936
+..\vbox(0.0+0.0)x345.0
+...\glue 0.0 plus 1.0fil
+...\hbox(0.0+0.0)x345.0
+....\hbox(0.0+0.0)x345.0
+..\glue 0.0
+..\glue(\lineskip) 0.0
+..\vbox(12.83118+0.0)x470.71936
+...\special{papersize=470.71936pt,12.83118pt}
+...\glue(\topskip) 0.0
+...\hbox(12.83118+0.0)x470.71936
+....\hbox(12.83118+0.0)x470.71936
+.....\glue 2.0
+.....\hbox(8.91559+3.91559)x466.71936, shifted -3.91559
+......\mathon
+......\pdfcolorstack 0 set {0 0 0.004 rg 0 0 0.004 RG}
+......\vbox(6.91559+1.91559)x466.71936
+.......\penalty 17324
+.......\pdfcolorstack 0 set {0 g 0 G}
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\hbox(6.8872+1.94397)x466.71936
+........\kern 0.0
+........\hbox(0.0+0.0)x0.0
+........\inkf@ecrm1000 T
+........\inkf@ecrm1000 h
+........\inkf@ecrm1000 i
+........\inkf@ecrm1000 s
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 l
+........\inkf@ecrm1000 i
+........\inkf@ecrm1000 n
+........\inkf@ecrm1000 e
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 i
+........\inkf@ecrm1000 s
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 l
+........\inkf@ecrm1000 o
+........\inkf@ecrm1000 n
+........\inkf@ecrm1000 g
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 e
+........\inkf@ecrm1000 n
+........\inkf@ecrm1000 o
+........\inkf@ecrm1000 u
+........\inkf@ecrm1000 g
+........\inkf@ecrm1000 h
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 t
+........\inkf@ecrm1000 o
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 b
+........\kern0.27771
+........\inkf@ecrm1000 e
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 w
+........\inkf@ecrm1000 i
+........\inkf@ecrm1000 d
+........\inkf@ecrm1000 e
+........\inkf@ecrm1000 r
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 t
+........\inkf@ecrm1000 h
+........\inkf@ecrm1000 a
+........\inkf@ecrm1000 n
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 t
+........\inkf@ecrm1000 h
+........\inkf@ecrm1000 e
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 o
+........\inkf@ecrm1000 u
+........\inkf@ecrm1000 t
+........\inkf@ecrm1000 p
+........\inkf@ecrm1000 u
+........\inkf@ecrm1000 t
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 r
+........\inkf@ecrm1000 o
+........\inkf@ecrm1000 u
+........\inkf@ecrm1000 t
+........\inkf@ecrm1000 i
+........\inkf@ecrm1000 n
+........\inkf@ecrm1000 e
+........\inkf@ecrm1000 '
+........\inkf@ecrm1000 s
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 h
+........\inkf@ecrm1000 s
+........\inkf@ecrm1000 i
+........\inkf@ecrm1000 z
+........\inkf@ecrm1000 e
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 o
+........\inkf@ecrm1000 f
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 3
+........\inkf@ecrm1000 4
+........\inkf@ecrm1000 5
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 p
+........\kern0.27771
+........\inkf@ecrm1000 o
+........\inkf@ecrm1000 i
+........\inkf@ecrm1000 n
+........\kern-0.27771
+........\inkf@ecrm1000 t
+........\inkf@ecrm1000 s
+........\inkf@ecrm1000 ,
+........\glue 3.33252 plus 2.08282 minus 0.88867
+........\inkf@ecrm1000 s
+........\inkf@ecrm1000 o
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 t
+........\inkf@ecrm1000 h
+........\inkf@ecrm1000 e
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 p
+........\inkf@ecrm1000 a
+........\inkf@ecrm1000 g
+........\inkf@ecrm1000 e
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 b
+........\kern0.27771
+........\inkf@ecrm1000 o
+........\kern-0.27771
+........\inkf@ecrm1000 x
+........\glue 3.33252 plus 1.66626 minus 1.11084
+........\inkf@ecrm1000 w
+........\inkf@ecrm1000 i
+........\inkf@ecrm1000 d
+........\inkf@ecrm1000 e
+........\inkf@ecrm1000 n
+........\inkf@ecrm1000 s
+........\inkf@ecrm1000 .
+........\penalty 10000
+........\glue(\parfillskip) 0.0 plus 1.0fil
+........\glue(\rightskip) 0.0
+........\kern 0.0
+......\mathoff
+......\pdfcolorstack 0 set {0 g 0 G}
+.....\glue 2.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0 plus 1.0fil
+....\glue(\rightskip) 0.0
+...\glue 0.0 plus 1.0fil
+...\glue 0.0
+...\glue 0.0 plus 0.0001fil
+..\glue(\baselineskip) 0.0
+..\hbox(0.0+0.0)x345.0
+...\hbox(0.0+0.0)x345.0

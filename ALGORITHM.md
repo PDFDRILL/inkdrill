@@ -172,3 +172,18 @@ Five lines per C algorithm, written before its code (drillgroup contracts/code-d
 5. Edge cases (parser and state machine): a ligature after a ligature (ffi); the boundary kern at a word end, before
    a space, a brace, a robust command, a period; a non-ASCII capital (sfcode 999); a tie and a control space after
    a period; maths after a period; unbalanced braces, CJK, Cyrillic, unknown commands (refused).
+
+## inkdrill/texpage.py: a reading line's page as the scan judge's group document ships it (Python)
+
+1. Input: one line's LaTeX text at 10 pt (no display maths). Largest real value: a line of about 120 characters;
+   486 text-line pages in the five open outside documents.
+2. Algorithm: texline's hlist as varwidth's single paragraph line at its natural width (kern 0, indent box,
+   \parfillskip, \rightskip; a final glue becomes the penalty, §816), \vcenter on cmsy10's axis (§736), the 2 pt
+   border, the page row, the box with \special{papersize}, standalone's head and foot boxes. Cost: one hpack/vpack
+   per level over the line's nodes, linear.
+3. Order: inside out, as TeX packs.
+4. Invariant: the tree equals TeX's \tracingoutput of the same line in judge.compile_lines' document (boxes,
+   dimensions in sp, chars, kerns, glue widths, colour whatsits, the special), held by tests/test_texpage.py; scratch,
+   486 of 486 open outside pages.
+5. Edge cases (geometry): a line wider than the 345 pt hsize (the outer boxes widen); a line ending in a space; blanks
+   before the line; maths first and last; depth beyond the axis offset; one character.

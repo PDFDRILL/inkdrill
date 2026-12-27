@@ -69,6 +69,9 @@ ROBUST = {"\\_": "\\textunderscore", "\\S": "\\textsection", "\\{": "\\textbrace
 SFCODE = dict([(c, 999) for c in list(range(65, 91)) + list(range(0x80, 0x9D)) + list(range(0xC0, 0xE0))]
               + [(46, 3000), (63, 3000), (33, 3000), (58, 2000), (59, 1500), (44, 1250), (41, 0), (39, 0), (93, 0)])
 SPECIAL = set("#&%^_\\{}~$")
+#: the scan judge's maths colour switches (judge.MATHMARK), as \\showbox prints them
+INKON = "\\pdfcolorstack 0 set {0 0 0.004 rg 0 0 0.004 RG}"
+INKOFF = "\\pdfcolorstack 0 set {0 g 0 G}"
 
 
 # ---------------------------------------------------------------- the main loop, §1034-1040
@@ -249,8 +252,10 @@ def hlist(src: str) -> list:
         flush()
         if kind == "sp": out.append(Glue(space + (extra if sf >= 2000 else 0)))
         elif kind == "nb": out.append(Glue(space))
-        elif kind == "math":
+        elif kind == "math":                          # judge.MATHMARK: \\everymath colours the maths, \\aftergroup resets
             mfonts = mfonts or L.fonts()
+            out += [X.Whatsit("\\mathon"), X.Whatsit(INKON)]
             out.extend(X.Setter(mfonts).mlist_to_hlist(L.parse(L.tokens(v)), X.T, True)); sf = 1000
+            out += [X.Whatsit("\\mathoff"), X.Whatsit(INKOFF)]
     flush()
     return out

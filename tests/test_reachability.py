@@ -86,6 +86,9 @@ OFF_THE_CLI_PATH = {
                "it is held only against TeX's \\showbox",
     "latexmath": "LaTeX maths source to texmath's noads; same standing as "
                  "texmath",
+    "texpage": "a reading line's page as the scan judge's group document "
+               "ships it (standalone varwidth, border, page box); same "
+               "standing as texmath until the clean-room writer lands",
     "texline": "a LaTeX text line set as TeX's horizontal mode sets it "
                "(tex.web main loop, LaTeX's T1 tables); same standing as "
                "texmath",

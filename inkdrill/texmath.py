@@ -92,6 +92,11 @@ class Rule:
     __slots__ = ('w', 'h', 'd')
     def __init__(self, w, h, d): self.w, self.h, self.d = w, h, d
 RUNNING = None
+class Whatsit:
+    """a node that moves nothing and is kept for the page: a \\pdfcolorstack or \\special (its printed text),
+    a penalty, \\mathon/\\mathoff (math surround is 0 here)"""
+    __slots__ = ('text',)
+    def __init__(self, text): self.text = text
 class MuGlue:
     """glue in mu (\\mskip and its abbreviations), as whole mu"""
     __slots__ = ('w', 'st', 'sh')
