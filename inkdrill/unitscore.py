@@ -1,0 +1,191 @@
+"""unitscore.py -- layer B: a reader's symbol units scored against synth's owner map, per glyph class.
+
+Why: the board scores a whole reading; a per-layer number says which layer lost the formula. synth's owner.pgm
+knows which glyph owns each ink pixel, so a reader's units (pdfreader --units, gd3 lines --units: one box per
+symbol, R-SCAN-10/13) can be scored with no judging: a glyph cut into several units, several glyphs in one unit, a
+glyph in no unit, a unit on no glyph. Coordinator 2026-12-28: every row carries coverage, the maths glyphs the reader
+never sent to the maths path counted as NOT REACHED (layer L's loss), never dropped from the denominator.
+
+G1  per page: maths glyphs (truth glyphs in maths mode, and fraction bars) = reached + not_reached; reached =
+    held + broken + lost (+ no_ink, glyphs that own no pixel, apart); units = single + merged + noise
+G2  a glyph is reached when its ink box centre lies in the region of a reading line that carries units
+G3  share(g, u) = g's owned pixels inside u's box / g's owned pixels; T (an argument, default 0.25) decides held
+    (one unit >= T), broken (two or more), lost (none); a unit with two or more glyphs >= T is merged (its glyphs
+    count as merged too), with none is noise
+G4  the frame: box_pt is PDF points from the media box's top-left (R-SCAN-13), so px = pt * dpi / 72 on synth's
+    page; a region is px at units_frame's dpi on the crop box (= media box on these pages)
+G5  two reading forms: pdfreader's <page>.lines.json (maths lines carry units) and gd3's `gd3 units PDF PAGE` text,
+    <page>.units (every band line: L l module x0 y0 x1 y1, U i line word tree x0 y0 x1 y1, px at GD3_DPI 400 on the
+    crop box: GLYPHDRILL3 src/gd3.c cmd_units, src/page/page.h)
+"""
+from __future__ import annotations
+
+import argparse
+import collections
+import glob
+import json
+import os
+import sys
+
+from . import latexmath as L
+from .texmath import BIN, CLOSE, OP, OPEN, ORD, PUNCT, REL
+
+T_DEFAULT = 0.25
+GD3_DPI = 400.0                                    # GLYPHDRILL3 src/page/page.h: gs -r400 -dUseCropBox
+#: the glyph classes, in report order; a class column of "all" is the row's total
+CLASSES = ("letter", "digit", "greek", "binrel", "delim", "bigop", "punct", "accent", "func", "rule", "other")
+MC_CLASS = {OP: "bigop", BIN: "binrel", REL: "binrel", OPEN: "delim", CLOSE: "delim", PUNCT: "punct"}
+FIELDS = ("maths", "reached", "not_reached", "held", "broken", "merged", "lost", "no_ink")
+UNIT_FIELDS = ("units", "single", "merged_units", "noise")
+
+
+def glyph_class(tex):
+    """a truth glyph's class from its token, by TeX's math codes (a function name's letters are "func")"""
+    if tex in L.ACCENTS: return "accent"
+    if len(tex) == 1 and tex.isascii() and tex.isalpha(): return "letter"
+    if len(tex) == 1 and tex.isdigit(): return "digit"
+    if tex.startswith("\\") and (tex[1:] in L.GREEK or tex[1:] in L.UGREEK): return "greek"
+    if tex.startswith("\\") and tex[1:] in L.BIGOP: return "bigop"
+    if tex.startswith("\\") and tex[1:] in L.LOGLIKE + L.LIMLIKE: return "func"
+    mc = L.mathchar(tex)
+    if mc is None: return "other"
+    return MC_CLASS.get(mc[0], "other") if mc[0] != ORD else "other"
+
+
+def read_owner(path):
+    """owner.pgm (16 bit, big-endian): (w, h, bytes); the owner of pixel i is data[2i] << 8 | data[2i + 1]"""
+    with open(path, "rb") as fh: b = fh.read()
+    magic, dims, maxval, data = b.split(b"\n", 3)
+    if magic != b"P5" or maxval != b"65535": raise ValueError("%s: not a 16-bit PGM" % path)
+    w, h = map(int, dims.split())
+    return w, h, data
+
+
+def elements(truth):
+    """the maths elements: [(owner value, class, ink box)] for maths glyphs and every rule (fraction bars)"""
+    G = truth["glyphs"]
+    out = [(k + 1, glyph_class(g["tex"]), g["ink_px"]) for k, g in enumerate(G) if g["mode"] == "math"]
+    out += [(len(G) + 1 + r, "rule", ru["box_px"]) for r, ru in enumerate(truth["rules"])]
+    return out
+
+
+def unit_lines(reading, dpi):
+    """G2, G4: [(region box in page px, [unit boxes in page px])] for each reading line that carries units"""
+    out = []
+    for page in reading.get("pages", []):
+        fr = page.get("units_frame") or {}
+        rdpi = fr.get("px", {}).get("dpi", 400)
+        for ln in page.get("lines", []):
+            if not ln.get("units"): continue
+            rg = ln["region"]; s = dpi / float(rdpi)
+            region = (rg["top_left_x"] * s, rg["top_left_y"] * s, (rg["top_left_x"] + rg["width"]) * s,
+                      (rg["top_left_y"] + rg["height"]) * s)
+            out.append((region, [tuple(v * dpi / 72.0 for v in u["box_pt"]) for u in ln["units"]]))
+    return out
+
+
+def gd3_unit_lines(text, dpi):
+    """G5: gd3 units' records as unit_lines: [(L region, [its U boxes])] for band lines that hold a unit"""
+    s, regions, boxes = dpi / GD3_DPI, {}, collections.defaultdict(list)
+    for ln in text.splitlines():
+        f = ln.split()
+        if f[:1] == ["L"] and len(f) == 7: regions[int(f[1])] = tuple(float(v) * s for v in f[3:7])
+        elif f[:1] == ["U"] and len(f) == 9: boxes[int(f[2])].append(tuple(float(v) * s for v in f[5:9]))
+    missing = set(boxes) - set(regions)
+    if missing: raise ValueError("gd3 units: units on lines with no L record: %s" % sorted(missing)[:5])
+    return [(regions[l], boxes[l]) for l in sorted(boxes)]
+
+
+def shares(box, w, h, own):
+    """owner value -> owned pixels inside a page-px box (pixel (i, j) counts when its centre is inside)"""
+    x0, y0, x1, y1 = box
+    c = collections.Counter()
+    for j in range(max(0, int(y0 + 0.5 - 1e-9)), min(h, int(y1 + 0.5))):
+        row = own[2 * j * w:2 * (j + 1) * w]
+        for i in range(max(0, int(x0 + 0.5 - 1e-9)), min(w, int(x1 + 0.5))):
+            v = row[2 * i] << 8 | row[2 * i + 1]
+            if v: c[v] += 1
+    return c
+
+
+def score_page(truth, owner, reading, t=T_DEFAULT):
+    """G1-G3: {class: Counter(FIELDS)} with "all", and Counter(UNIT_FIELDS). reading: a lines.json object, gd3
+    units' text (str), or None"""
+    w, h, own = owner
+    els = elements(truth)
+    n_own = shares((0, 0, w, h), w, h, own)
+    dpi = truth["page"]["dpi"]
+    lines = (gd3_unit_lines(reading, dpi) if isinstance(reading, str) else unit_lines(reading, dpi)) if reading else []
+    unit_hits, units = collections.defaultdict(int), collections.Counter()
+    merged_els = set()
+    for _, boxes in lines:
+        for b in boxes:
+            sh = shares(b, w, h, own)
+            held = [v for v, n in sh.items() if n_own[v] and n >= t * n_own[v]]
+            units["units"] += 1
+            units["noise" if not held else "single" if len(held) == 1 else "merged_units"] += 1
+            for v in held: unit_hits[v] += 1
+            if len(held) > 1: merged_els.update(held)
+    out = collections.defaultdict(collections.Counter)
+    for v, cls, box in els:
+        for key in (cls, "all"): out[key]["maths"] += 1
+        if box is None or not n_own[v]: f = ("no_ink",)
+        elif not any(_inside(_centre(box), rg) for rg, _ in lines): f = ("not_reached",)
+        else:
+            k = unit_hits[v]
+            f = ("reached", "lost" if k == 0 else "held" if k == 1 else "broken") + (("merged",) if v in merged_els else ())
+        for key in (cls, "all"):
+            for x in f: out[key][x] += 1
+    return out, units
+
+
+def _centre(b): return ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0)
+def _inside(p, b): return b[0] <= p[0] <= b[2] and b[1] <= p[1] <= b[3]
+
+
+def find_reading(rdir, page):
+    """the page's reading: <rdir>/<page>/**/<page>.lines.json or <page>.units (the shallowest), or None; both
+    forms in one page folder are refused (which one is scored must not depend on the walk)"""
+    hits = [sorted(glob.glob(os.path.join(rdir, page, "**", page + ext), recursive=True), key=len)
+            for ext in (".lines.json", ".units")]
+    if hits[0] and hits[1]: raise ValueError("%s: both a lines.json and a gd3 units reading" % page)
+    return (hits[0] or hits[1] or [None])[0]
+
+
+def rows(setdir, rdir, reader, t=T_DEFAULT, pages=None):
+    """TSV rows: page, reader, class, FIELDS, UNIT_FIELDS (units only on class "all"); a set total as page ALL"""
+    pages = pages or sorted(p for p in os.listdir(setdir) if os.path.exists(os.path.join(setdir, p, "truth.json")))
+    tot, utot, out = collections.defaultdict(collections.Counter), collections.Counter(), []
+    for p in pages:
+        with open(os.path.join(setdir, p, "truth.json"), encoding="utf-8") as fh: truth = json.load(fh)
+        rp = find_reading(rdir, p)
+        reading = None
+        if rp:
+            with open(rp, encoding="utf-8") as fh: reading = fh.read() if rp.endswith(".units") else json.load(fh)
+        sc, un = score_page(truth, read_owner(os.path.join(setdir, p, "owner.pgm")), reading, t)
+        out += _emit(p + ("" if rp else " (no reading)"), reader, sc, un)
+        for k, c in sc.items(): tot[k].update(c)
+        utot.update(un)
+    return out + _emit("ALL", reader, tot, utot)
+
+
+def _emit(page, reader, sc, un):
+    return [[page, reader, k] + [sc[k][f] for f in FIELDS] + ([un[f] for f in UNIT_FIELDS] if k == "all" else
+            [""] * len(UNIT_FIELDS)) for k in ("all",) + CLASSES if sc[k]["maths"]]
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="python3 -m inkdrill.unitscore", description=__doc__.splitlines()[0])
+    ap.add_argument("setdir", help="a synth set (pNNNN/truth.json, owner.pgm)")
+    ap.add_argument("readings", help="a folder with <page>/**/<page>.lines.json (pdfreader --units) or "
+                                     "<page>.units (gd3 units PDF PAGE)")
+    ap.add_argument("--reader", required=True, help="the reader's name for the rows (e.g. pdfreader-976b45a)")
+    ap.add_argument("--t", type=float, default=T_DEFAULT, help="the share a unit must hold of a glyph (G3)")
+    a = ap.parse_args(argv)
+    print("\t".join(("page", "reader", "class") + FIELDS + UNIT_FIELDS))
+    for r in rows(a.setdir, a.readings, a.reader, a.t): print("\t".join(str(x) for x in r))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
