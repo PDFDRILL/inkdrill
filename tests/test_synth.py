@@ -443,14 +443,20 @@ class Times(unittest.TestCase):
         self.assertEqual({k: self.t["page"]["checks"][k] for k in ("ink_unowned", "outside_column", "empty_lines")},
                          {"ink_unowned": 0, "outside_column": 0, "empty_lines": 0})
 
-    def test_every_line_is_measured_in_the_pages_font(self):
+    def test_every_line_is_measured_in_the_pages_fonts(self):
+        """a line measured in other fonts than it is set in overflows: set6 seed 600025 (mathptmx, two columns) ran
+        1 pt into the gutter when inline maths was measured in CM and set in mathptmx"""
         real, seen = S.fill, set()
         try:
-            S.fill = lambda toks, indent, width, text="ecrm1000": seen.add(text) or real(toks, indent, width, text)
+            S.fill = lambda toks, indent, width, text="ecrm1000", math="cm": (seen.add((text, math))
+                                                                               or real(toks, indent, width, text, math))
             S.build(700001, 175, S.Outlines(175), "ibm1", 1, "prose", "times")
+            S.build(700001, 175, S.Outlines(175), "ibm1", 1, "prose", "mathptmx")
         finally:
             S.fill = real
-        self.assertEqual(seen, {"ptmr8t"})
+        self.assertEqual(seen, {("ptmr8t", "cm"), ("ptmr8t", "mathptmx")})
+        t = S.build(600025, 175, S.Outlines(175), "ibm1", 2, "prose", "mathptmx")[0]
+        self.assertEqual(t["page"]["checks"]["outside_column"], 0)
 
     def test_cases_columns_are_a_quad_of_the_pages_font_apart(self):
         rows = [("1", "x > 0"), ("0", "x < 0")]

@@ -147,19 +147,19 @@ def _text_box(pg, src, indent, justify, width):
     return b, ids
 
 
-def _fits(toks, k, indent, width, text="ecrm1000"):
+def _fits(toks, k, indent, width, text="ecrm1000", math="cm"):
     try:
-        return hpack(([Box("h", PARINDENT)] if indent else []) + TL.hlist(" ".join(toks[:k]), text=text)).w <= width
+        return hpack(([Box("h", PARINDENT)] if indent else []) + TL.hlist(" ".join(toks[:k]), text=text, math=math)).w <= width
     except X.Unsupported:
         return False
 
 
-def fill(toks, indent, width, text="ecrm1000"):
+def fill(toks, indent, width, text="ecrm1000", math="cm"):
     """the largest prefix of toks that fits width (binary search: log2(len) settings, no word-by-word loop)"""
     lo, hi = 0, len(toks)
     while lo < hi:
         mid = (lo + hi + 1) // 2
-        if _fits(toks, mid, indent, width, text): lo = mid
+        if _fits(toks, mid, indent, width, text, math): lo = mid
         else: hi = mid - 1
     return lo
 
@@ -346,7 +346,7 @@ def _line(pg, r, lang, indent, last, cap, width, form=None):
     line looser than LOOSE is drawn again (TeX would hyphenate or break elsewhere; a narrow column makes this common)"""
     for _ in range(TRIES):
         toks = ST.tokens(r, lang, 24, cap, form)
-        n_fit = fill(toks, indent, width, pg.text)
+        n_fit = fill(toks, indent, width, pg.text, pg.math)       # measured in the fonts it is set in
         if n_fit == 0: b = None; continue          # the first token alone is too wide (a long inline formula)
         if last: n_fit = max(1, int(n_fit * r.uniform(0.2, 0.9)))
         src = " ".join(toks[:n_fit])
