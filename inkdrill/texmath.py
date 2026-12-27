@@ -138,10 +138,14 @@ def half(x): return (x + 1) // 2 if x % 2 else x // 2          # §100; x+1 is e
 ORD, OP, BIN, REL, OPEN, CLOSE, PUNCT, INNER, FRAC = range(9)
 class Noad:
     """nucleus/sub/sup: None (empty) | ('char', fam, code) | ('mlist', [..]) | ('box', Box)"""
-    __slots__ = ('type', 'nuc', 'sub', 'sup', 'limits', 'hl', 'num', 'den', 'thick')
+    __slots__ = ('type', 'nuc', 'sub', 'sup', 'limits', 'hl', 'num', 'den', 'thick', 'accent')
     def __init__(self, type, nuc=None):
         self.type, self.nuc, self.sub, self.sup, self.limits, self.hl = type, nuc, None, None, 'normal', None
         self.num = self.den = self.thick = None
+        self.accent = None                       # an ORD with an accent is TeX's accent noad: ('char', fam, code, src)
+
+#: LaTeX's \\skewchar: cmmi '177, cmsy '60 (fontmath.ltx); a font without one has no skew
+SKEW = {"cmmi": 0x7F, "cmsy": 0x30}
 
 D, T, S, SS = 0, 2, 4, 6                                           # +1 = cramped (§688)
 def sub_style(c): return 2 * (c // 4) + 4 + 1                      # §702
@@ -290,6 +294,34 @@ class Setter:
         if d2 > d1: d1 = d2
         return max((d1 // 500) * 901, d1 + d1 - 5 * 65536)
 
+    def _skew(self, q, style):
+        """§741: the kern between the nucleus char and its font's skewchar"""
+        if not q.nuc or q.nuc[0] != 'char': return 0
+        _, g, b = self.fetch(q.nuc, style)
+        sk = SKEW.get(g.name.rstrip('0123456789'))
+        for nxt, act in (g.lig_kern(b) if sk is not None else []):
+            if nxt == sk: return act[1] if act[0] == 'kern' else 0
+        return 0
+
+    def make_accent(self, q, style):
+        """§738-742 for a char accent: the widest successor no wider than the nucleus, lowered by min(h, x-height),
+        shifted by the skew; scripts on a char nucleus move inside it first"""
+        tag, f, c = self.fetch(q.accent, style)
+        s = self._skew(q, style)
+        x = self.clean_box(q.nuc, 2 * (style // 2) + 1)
+        w, h = x.w, x.h
+        while f.info[c][4] == 2 and f.info[c][5] in f.info and f.info[f.info[c][5]][0] <= w: c = f.info[c][5]
+        delta = h if h < f.param[5] else f.param[5]
+        if (q.sup is not None or q.sub is not None) and q.nuc and q.nuc[0] == 'char':
+            inner = Noad(ORD, q.nuc); inner.sup, inner.sub = q.sup, q.sub; q.sup = q.sub = None
+            q.nuc = ('mlist', [inner])
+            x = self.clean_box(q.nuc, style); delta += x.h - h; h = x.h
+        y = self.char_box(f, tag, c, q.accent[3] if len(q.accent) > 3 else None)
+        y.shift = s + half(w - y.w); y.w = 0
+        v = vpack([y, Kern(-delta), x]); v.w = x.w
+        if v.h < h: v.list.insert(0, Kern(h - v.h)); v.h = h
+        q.nuc = ('box', v)
+
     def make_ord(self, mlist, i, style):
         """§752: a kern (or refusal: ligature) between two chars of one family; returns the kern node or None"""
         q = mlist[i]
@@ -297,6 +329,7 @@ class Setter:
         if i + 1 >= len(mlist): return None
         p = mlist[i + 1]
         if not isinstance(p, Noad) or not (ORD <= p.type <= PUNCT) or not p.nuc or p.nuc[0] != 'char': return None
+        if p.accent is not None: return None                  # an accent noad is not ord..punct (§752)
         if p.nuc[1] != q.nuc[1]: return None
         q.nuc = ('text',) + tuple(q.nuc[1:])                   # the source (q.nuc[3:]) goes with it
         tag, f, c = self.fetch(q.nuc, style)
@@ -396,6 +429,7 @@ class Setter:
             if q.type == FRAC: self.make_fraction(q, style); done = True
             elif q.type == OP:
                 delta = self.make_op(q, style); done = q.limits == 'limits'
+            elif q.type == ORD and q.accent is not None: self.make_accent(q, style)
             elif q.type == ORD:
                 k = self.make_ord(mlist, i, style)
                 if k is not None: mlist.insert(i + 1, k)

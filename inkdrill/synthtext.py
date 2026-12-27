@@ -95,22 +95,54 @@ def inline(r) -> str:
     return atom(r) if k < 0.45 else relation(r, 2) if k < 0.8 else expr(r, 1, 2)
 
 
+#: the glyph pairs the readers confuse on ibm50 (coordinator 2026-12-27, for glyphdrill3's G layer): 1 / i / l,
+#: tilde / bar, >= / 2, upright / italic d e i p
+IL = ("1", "i", "l", "\\mathrm{l}", "\\mathrm{i}", "I", "\\mathrm{I}")
+DEIP = ("d", "e", "i", "p", "\\mathrm{d}", "\\mathrm{e}", "\\mathrm{i}", "\\mathrm{p}")
+ACCENT = ("\\tilde", "\\bar", "\\tilde", "\\bar", "\\hat")
+
+
+def _piece(r) -> str:
+    k = r.random()
+    if k < 0.3: return "%s_{%s}" % (r.choice(LETTERS[:20]), r.choice(IL))
+    if k < 0.5:
+        a = "%s{%s}" % (r.choice(ACCENT), r.choice("xyuvaznpq"))
+        return a + ("_{%s}" % r.choice(IL) if r.random() < 0.3 else "")
+    if k < 0.75:
+        b = r.choice(DEIP)
+        return b + ("^{%s}" % r.choice(DEIP + IL) if r.random() < 0.3 else "")
+    if k < 0.9: return "%s%s" % (r.choice(("1", "2", "12", "21", "l", "\\mathrm{l}", "11")), r.choice(DEIP + ("",)))
+    return "\\mathrm{d}%s" % r.choice("xytp")
+
+
+def confusable(r) -> str:
+    """a formula made of those pairs in context: pieces joined by +, - and a relation, >= often before a 2"""
+    parts = [_piece(r) for _ in range(r.randint(2, 4))]
+    rel = r.choice(("\\ge", "\\ge", "\\le", "=", ">", "<"))
+    cut = r.randint(1, len(parts) - 1)
+    rhs = parts[cut:]
+    if r.random() < 0.4: rhs[0] = "2" + rhs[0]
+    return "%s %s %s" % (" + ".join(parts[:cut]), rel, (" %s " % r.choice(("+", "-"))).join(rhs))
+
+
 def words(r, lang: str, n: int) -> list:
     pool = EN if lang == "en" else DE
     return [r.choice(pool) for _ in range(n)]
 
 
-def tokens(r, lang: str, n: int, start: bool = False) -> list:
+def tokens(r, lang: str, n: int, start: bool = False, form=None) -> list:
     """n words with inline formulas among them, capitalised at a start and after a full stop; synth.py sets the
-    largest prefix that fits a line"""
+    largest prefix that fits a line. form: (formula maker, share), default (inline, 0.10)"""
     out, cap = [], start
+    make, share = form or (inline, 0.10)
+    a, b, c = (share, share + 0.06, share + 0.11) if form else (0.10, 0.16, 0.21)   # version 1's literal cuts
     for w in words(r, lang, n):
         if cap: w = w[:1].upper() + w[1:]
         cap = False
         k = r.random()
-        if k < 0.10: out.append("\\(%s\\)" % inline(r))
-        elif k < 0.16: w += r.choice(PUNCT)
-        elif k < 0.21: w += "."; cap = True
+        if k < a: out.append("\\(%s\\)" % make(r))
+        elif k < b: w += r.choice(PUNCT)
+        elif k < c: w += "."; cap = True
         out.append(w)
     return out
 

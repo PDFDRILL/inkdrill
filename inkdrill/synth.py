@@ -109,6 +109,10 @@ def _noad(q, reg, f, disp):
         reg.frac[id(q)] = (f, n); reg.keep.append(q)
         return n
     base = _field(q.nuc, reg, f, disp)
+    if q.accent is not None:                                  # ACCENT: the base, the accent above it
+        acc = _node("ACCENT", q.accent[3].tok)
+        _kid(acc, "base", base); _kid(acc, "accent", _field(q.accent, reg, f, disp))
+        base = acc
     if q.sub is None and q.sup is None: return base
     n = _node("SCRIPT")
     n["_limits"] = q.type == X.OP and (q.limits == "limits" or (q.limits == "normal" and disp))
@@ -304,19 +308,20 @@ def compose(r, lang, geo=None, mix="prose"):
     (§679, display skips) and its column"""
     geo = geo or Geo()
     p_disp, p_num, cuts = MIXES[mix]
+    form, one = FORMS[mix]
     pg, num, col = Page(), r.randint(1, 30), Column(0)
     while True:
         nl = r.randint(2, 7)
         disp = r.random() < p_disp
         boxes, src = [], ""
         for k in range(nl):
-            got = _line(pg, r, lang, k == 0, k == nl - 1, k == 0 or src.endswith("."), geo.width)
+            got = _line(pg, r, lang, k == 0, k == nl - 1, k == 0 or src.endswith("."), geo.width, form)
             if got is None: continue
             src, b, ids = got
             boxes.append([("line", b, src, ids, 0)])
         if disp:
             numbered = r.random() < p_num
-            group = _display(pg, r, num if numbered else None, geo.width, cuts)
+            group = _display(pg, r, num if numbered else None, geo.width, cuts, one)
             if group is not None:
                 num += numbered
                 boxes.insert(r.randint(1, len(boxes)), group)
@@ -330,11 +335,11 @@ def compose(r, lang, geo=None, mix="prose"):
 LOOSE, TRIES = 2.0, 6
 
 
-def _line(pg, r, lang, indent, last, cap, width):
+def _line(pg, r, lang, indent, last, cap, width, form=None):
     """one text line: the largest token prefix that fits, justified unless last (then cut to 20-90 %); a justified
     line looser than LOOSE is drawn again (TeX would hyphenate or break elsewhere; a narrow column makes this common)"""
     for _ in range(TRIES):
-        toks = ST.tokens(r, lang, 24, cap)
+        toks = ST.tokens(r, lang, 24, cap, form)
         n_fit = fill(toks, indent, width)
         if n_fit == 0: b = None; continue          # the first token alone is too wide (a long inline formula)
         if last: n_fit = max(1, int(n_fit * r.uniform(0.2, 0.9)))
@@ -348,13 +353,18 @@ def _line(pg, r, lang, indent, last, cap, width):
 #: display mixes: (share of paragraphs with a display, share numbered, cumulative cuts single | aligned | multline |
 #: cases). prose is version 1's (its pages unchanged); blocks is the focused set (coordinator 2026-12-27: block
 #: displays, numbers off the relation row, cases)
-MIXES = {"prose": (0.5, 0.4, (0.5, 0.8, 1.0)), "blocks": (1.0, 0.8, (0.1, 0.45, 0.65))}
+#: glyphs is the confusable-pair set (coordinator 2026-12-27): inline formulas and one-row displays from
+#: synthtext.confusable, inline at 0.25 of words. FORMS: the inline (maker, share) and the one-row display maker
+MIXES = {"prose": (0.5, 0.4, (0.5, 0.8, 1.0)), "blocks": (1.0, 0.8, (0.1, 0.45, 0.65)), "glyphs": (0.6, 0.4, (1.0,) * 3)}
+FORMS = {"prose": (None, ST.display), "blocks": (None, ST.display),
+         "glyphs": ((ST.confusable, 0.25), lambda r: ST.confusable(r) + " " + r.choice(ST.REL[:6]) + " " + ST.confusable(r))}
 
 
-def _display(pg, r, number, width, cuts=MIXES["prose"][2]):
-    """a display: one row, an aligned block, a continued (multline) display, or cases; None if it is overfull"""
+def _display(pg, r, number, width, cuts=MIXES["prose"][2], one=ST.display):
+    """a display: one row (made by one), an aligned block, a continued (multline) display, or cases; None if it is
+    overfull"""
     k = r.random()
-    if k < cuts[0]: return _display_box(pg, ST.display(r), number, width)
+    if k < cuts[0]: return _display_box(pg, one(r), number, width)
     if k < cuts[1]: return _block_box(pg, "aligned", ST.aligned(r), number, width)
     if k < cuts[2]: return _block_box(pg, "multline", ST.multline(r), number, width)
     lhs, rows = ST.cases(r)
@@ -558,6 +568,8 @@ def relations(n, out):
         pairs = [(a, b, "right") for row in rows for a, b in zip(row, row[1:])]
         firsts = [next((h for h in row if h), None) for row in rows]           # an empty cell keeps its column
         pairs += [(a, b, "below") for a, b in zip(firsts, firsts[1:])]
+    elif n["kind"] == "ACCENT":
+        pairs = [(_head(kids[0]["node"]), _head(kids[1]["node"]), "above")] if len(kids) == 2 else []
     elif n["kind"] == "FRAC":
         bar = ("from_rule", n["rule"]) if n["rule"] is not None else None
         pairs = [(bar, _head(c["node"]), "above" if c["role"] == "num" else "below") for c in kids]
@@ -656,7 +668,9 @@ def checks(glyphs, rules, lines, clean, geo, k):
     pixels against the clean page's ink, and glyphs whose advance (TFM) box leaves its column's box, a gutter or
     page-foot crossing, and lines with no glyph (set3 p0082: an indented line no token fitted). The advance box, not
     the ink: layout places it exactly, while ink overhangs by the font's
-    design (an f's hook at a justified line's end: 1.3 px at 175 dpi, synth set3 seed 300011). 0.01 px slack.
+    design (an f's hook at a justified line's end: 1.3 px at 175 dpi, synth set3 seed 300011). 0.01 px slack. An
+    accent's advance is not layout either (§738 sets it in a box of width 0; a \\hat over v overhangs 0.5 px, glyphs
+    seed 600019), so accents are skipped and their base is checked.
     -> counts; build() refuses a page where one is not zero"""
     ink = sum(1 for c in clean if c <= 127)
     owned = sum(x["ink_px_count"] for x in glyphs + rules)
@@ -666,6 +680,7 @@ def checks(glyphs, rules, lines, clean, geo, k):
     for ln in lines:
         lo, hi = geo.left[ln["column"]] * k - eps, (geo.left[ln["column"]] + geo.width) * k + eps
         for g in ln["glyphs"]:
+            if glyphs[g]["tex"] in L.ACCENTS: continue        # set in a box of width 0 (§738); its base is checked
             b = glyphs[g]["adv_px"]
             out += b[0] < lo or b[2] > hi or b[1] < top or b[3] > bottom
     return {"ink_px": ink, "owned_px": owned, "ink_unowned": ink - owned, "outside_column": out, "empty_lines": empty}
@@ -695,7 +710,7 @@ def build(seed, dpi, ol, model="printscan1", columns=1, mix="prose"):
                       "paper": paper, "columns": columns, "mix": mix, "checks": chk, "source": ST.SOURCE, "seed": seed, "noise": dict(noise, seed=seed),
                       "owner": {"file": "owner.pgm", "values": "glyph k: k+1; rule r: G+1+r; 0 paper",
                                 "rule": OWNER_RULE},
-                      "limits": "one face family (CM/EC); no \\sqrt \\mathbb; \\left only as cases' brace"},
+                      "limits": "one face family (CM/EC); no \\sqrt \\mathbb; \\left only as cases' brace; char accents only"},
              "glyphs": glyphs, "rules": rules, "lines": pg.lines, "formulas": pg.formulas}
     return truth, w, h, clean, A.scan(cov, w, h, seed, noise), own
 
@@ -722,7 +737,8 @@ def main(argv=None) -> int:
                     help="noise model; ibm1: A4, fitted to ibm50 at 175 dpi (its dpi unless --dpi is given)")
     ap.add_argument("--columns", type=int, choices=(1, 2), default=1)
     ap.add_argument("--mix", choices=sorted(MIXES), default="prose",
-                    help="displays: prose (version 1's) or blocks (aligned, multline, cases; most numbered)")
+                    help="prose (version 1's), blocks (aligned, multline, cases; most numbered) or glyphs (the "
+                         "confusable pairs 1/i/l, tilde/bar, >=/2, upright/italic d e i p in inline and displays)")
     a = ap.parse_args(argv)
     dpi = a.dpi or MODELS[a.model][2]
     ol = Outlines(dpi)

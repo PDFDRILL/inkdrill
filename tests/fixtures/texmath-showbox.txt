@@ -1,3 +1,194 @@
+%% T \tilde{x}+\bar{a}
+> \box0=
+\hbox(6.67859+0.83333)x23.2233
+.\mathon
+.\vbox(6.67859+0.0)x5.71527
+..\hbox(6.67859+0.0)x0.0, shifted 0.63542
+...\OT1/cmr/m/n/10 ~
+..\kern-4.30554
+..\hbox(4.30554+0.0)x5.71527
+...\OML/cmm/m/it/10 x
+.\glue(\medmuskip) 2.22217 plus 1.11108 minus 2.22217
+.\OT1/cmr/m/n/10 +
+.\glue(\medmuskip) 2.22217 plus 1.11108 minus 2.22217
+.\vbox(5.67776+0.0)x5.28589
+..\hbox(5.67776+0.0)x0.0, shifted 0.14294
+...\OT1/cmr/m/n/10 ^^V
+..\kern-4.30554
+..\hbox(4.30554+0.0)x5.28589
+...\OML/cmm/m/it/10 a
+.\mathoff
+%% D \hat{A}\dot{y}\vec{v}
+> \box0=
+\hbox(9.47221+1.94444)x17.96762
+.\mathon
+.\vbox(9.47221+0.0)x7.50002
+..\hbox(6.94444+0.0)x0.0, shifted 2.63893
+...\OT1/cmr/m/n/10 ^
+..\kern-4.30554
+..\hbox(6.83331+0.0)x7.50002
+...\OML/cmm/m/it/10 A
+.\vbox(6.67859+1.94444)x5.2616
+..\hbox(6.67859+0.0)x0.0, shifted 1.79749
+...\OT1/cmr/m/n/10 _
+..\kern-4.30554
+..\hbox(4.30554+1.94444)x5.2616
+...\OML/cmm/m/it/10 y
+.\vbox(7.14444+0.0)x5.20601
+..\hbox(7.14444+0.0)x0.0, shifted -0.3883
+...\OML/cmm/m/it/10 ~
+..\kern-4.30554
+..\hbox(4.30554+0.0)x5.20601
+...\OML/cmm/m/it/10 v
+.\mathoff
+%% T \bar{a}_{i}^{2}+\tilde{p}_{1}
+> \box0=
+\hbox(8.14003+2.60292)x31.51154
+.\mathon
+.\vbox(8.14003+2.60292)x9.77202
+..\kern2.46227
+..\hbox(5.67776+0.0)x0.0, shifted 0.14294
+...\OT1/cmr/m/n/10 ^^V
+..\kern-8.14003
+..\hbox(8.14003+2.60292)x9.77202
+...\OML/cmm/m/it/10 a
+...\vbox(10.74295+0.0)x4.48613, shifted 2.60292
+....\hbox(4.51111+0.0)x4.48613
+.....\OT1/cmr/m/n/7 2
+....\kern1.59991
+....\hbox(4.63193+0.0)x3.32928
+.....\OML/cmm/m/it/7 i
+.\glue(\medmuskip) 2.22217 plus 1.11108 minus 2.22217
+.\OT1/cmr/m/n/10 +
+.\glue(\medmuskip) 2.22217 plus 1.11108 minus 2.22217
+.\vbox(6.67859+1.94444)x9.51738
+..\hbox(6.67859+0.0)x0.0, shifted 0.84898
+...\OT1/cmr/m/n/10 ~
+..\kern-4.30554
+..\hbox(4.30554+1.94444)x9.51738
+...\OML/cmm/m/it/10 p
+...\hbox(4.51111+0.0)x4.48613, shifted 1.49998
+....\OT1/cmr/m/n/7 1
+.\mathoff
+%% T \tilde{xy}\hat{1}
+> \box0=
+\hbox(9.08334+1.94444)x15.97688
+.\mathon
+.\vbox(6.67859+1.94444)x10.97687
+..\hbox(6.67859+0.0)x0.0, shifted 2.98843
+...\OT1/cmr/m/n/10 ~
+..\kern-4.30554
+..\hbox(4.30554+1.94444)x10.97687
+...\OML/cmm/m/it/10 x
+...\OML/cmm/m/it/10 y
+...\kern0.35878
+.\vbox(9.08334+0.0)x5.00002
+..\hbox(6.94444+0.0)x0.0
+...\OT1/cmr/m/n/10 ^
+..\kern-4.30554
+..\hbox(6.44444+0.0)x5.00002
+...\OT1/cmr/m/n/10 1
+.\mathoff
+%% D \bar{\mathrm{d}}\tilde{l}\check{i}
+> \box0=
+\hbox(9.31749+0.0)x12.18127
+.\mathon
+.\vbox(8.31667+0.0)x5.55557
+..\hbox(5.67776+0.0)x0.0, shifted 0.27779
+...\OT1/cmr/m/n/10 ^^V
+..\kern-4.30554
+..\hbox(6.94444+0.0)x5.55557
+...\OT1/cmr/m/n/10 d
+.\vbox(9.31749+0.0)x3.18057
+..\hbox(6.67859+0.0)x0.0, shifted -0.07635
+...\OT1/cmr/m/n/10 ~
+..\kern-4.30554
+..\hbox(6.94444+0.0)x3.18057
+...\OML/cmm/m/it/10 l
+.\vbox(8.57443+0.0)x3.44513
+..\hbox(6.28473+0.0)x0.0, shifted -0.77744
+...\OT1/cmr/m/n/10 ^^T
+..\kern-4.30554
+..\hbox(6.59525+0.0)x3.44513
+...\OML/cmm/m/it/10 i
+.\mathoff
+%% T \ddot{u}\breve{e}\acute{o}\grave{a}
+> \box0=
+\hbox(6.94444+0.0)x20.51396
+.\mathon
+.\vbox(6.67859+0.0)x5.72458
+..\hbox(6.67859+0.0)x0.0, shifted 0.64008
+...\OT1/cmr/m/n/10 ^^?
+..\kern-4.30554
+..\hbox(4.30554+0.0)x5.72458
+...\OML/cmm/m/it/10 u
+.\vbox(6.94444+0.0)x4.65627
+..\hbox(6.94444+0.0)x0.0, shifted 0.3837
+...\OT1/cmr/m/n/10 ^^U
+..\kern-4.30554
+..\hbox(4.30554+0.0)x4.65627
+...\OML/cmm/m/it/10 e
+.\vbox(6.94444+0.0)x4.84723
+..\hbox(6.94444+0.0)x0.0, shifted 0.47919
+...\OT1/cmr/m/n/10 ^^S
+..\kern-4.30554
+..\hbox(4.30554+0.0)x4.84723
+...\OML/cmm/m/it/10 o
+.\vbox(6.94444+0.0)x5.28589
+..\hbox(6.94444+0.0)x0.0, shifted 0.14294
+...\OT1/cmr/m/n/10 ^^R
+..\kern-4.30554
+..\hbox(4.30554+0.0)x5.28589
+...\OML/cmm/m/it/10 a
+.\mathoff
+%% T x^{\tilde{n}}
+> \box0=
+\hbox(8.33727+0.0)x11.1586
+.\mathon
+.\OML/cmm/m/it/10 x
+.\vbox(4.70834+0.0)x5.44333, shifted -3.62892
+..\hbox(4.70834+0.0)x0.0, shifted 0.4786
+...\OT1/cmr/m/n/7 ~
+..\kern-3.01389
+..\hbox(3.01389+0.0)x4.94333
+...\OML/cmm/m/it/7 n
+.\mathoff
+%% T \tilde{x^{2}}
+> \box0=
+\hbox(9.77304+0.0)x10.2014
+.\mathon
+.\vbox(9.77304+0.0)x10.2014
+..\hbox(6.67859+0.0)x0.0, shifted 2.6007
+...\OT1/cmr/m/n/10 ~
+..\kern-4.30554
+..\hbox(7.4+0.0)x10.2014
+...\OML/cmm/m/it/10 x
+...\hbox(4.51111+0.0)x4.48613, shifted -2.88889
+....\OT1/cmr/m/n/7 2
+.\mathoff
+%% T \bar{.}
+> \box0=
+\hbox(5.67776+0.0)x2.77779
+.\mathon
+.\vbox(5.67776+0.0)x2.77779
+..\hbox(5.67776+0.0)x0.0, shifted -1.11111
+...\OT1/cmr/m/n/10 ^^V
+..\kern-1.05554
+..\hbox(1.05554+0.0)x2.77779
+...\OML/cmm/m/it/10 :
+.\mathoff
+%% T d\bar{f}
+> \box0=
+\hbox(8.31667+1.94444)x11.17712
+.\mathon
+.\OML/cmm/m/it/10 d
+.\vbox(8.31667+1.94444)x5.97226
+..\hbox(5.67776+0.0)x0.0, shifted 2.15285
+...\OT1/cmr/m/n/10 ^^V
+..\kern-4.30554
+..\hbox(6.94444+1.94444)x5.97226
+...\OML/cmm/m/it/10 f
+.\mathoff
 %% T x^{2}
 > \box0=
 \hbox(8.14003+0.0)x10.2014

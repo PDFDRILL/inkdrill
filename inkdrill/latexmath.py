@@ -115,7 +115,8 @@ def mathchar(t: str, fam=None):
 
 def group_field(lst):
     """§1186: a group holding one ord noad without scripts is that noad's nucleus"""
-    if len(lst) == 1 and isinstance(lst[0], Noad) and lst[0].type == ORD and lst[0].sub is None and lst[0].sup is None:
+    if (len(lst) == 1 and isinstance(lst[0], Noad) and lst[0].type == ORD and lst[0].sub is None and lst[0].sup is None
+            and lst[0].accent is None):                                    # an accent noad is not an ord noad
         return lst[0].nuc
     return ('mlist', lst)
 
@@ -178,8 +179,24 @@ def _limits(ts, k, out, fam):
     out[-1].limits = ts[k][1:]; return k + 1
 
 
+#: fontmath.ltx's \\mathaccent codes: (family, char); class 7 (variable) except \\vec
+ACCENTS = {'\\tilde': (0, 0x7E), '\\bar': (0, 0x16), '\\hat': (0, 0x5E), '\\dot': (0, 0x5F), '\\ddot': (0, 0x7F),
+           '\\check': (0, 0x14), '\\breve': (0, 0x15), '\\acute': (0, 0x13), '\\grave': (0, 0x12), '\\vec': (1, 0x7E)}
+
+
+def _accent(ts, k, out, fam):
+    """§1165: \\mathaccent: the next field is the nucleus. A variable-family accent would take \\fam, but the only
+    family set here is \\mathrm's 0, which is the accents' own"""
+    a_fam, code = ACCENTS[ts[k]]
+    leaf = Leaf(ts[k])
+    f, k2 = scan_math(ts, k + 1, fam)
+    q = Noad(ORD, f); q.accent = ('char', a_fam, code, leaf)
+    out.append(q); return k2
+
+
 HANDLERS = {'^': _script, '_': _script, "'": _prime, '{': _group, '\\mathrm': _mathrm, '\\frac': _frac,
             '\\limits': _limits, '\\nolimits': _limits}
+HANDLERS.update({a: _accent for a in ACCENTS})
 
 
 def _command(t: str):

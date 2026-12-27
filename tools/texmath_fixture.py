@@ -22,6 +22,16 @@ PREAMBLE = r"\RequirePackage{fix-cm}\documentclass{article}\usepackage[T1]{fonte
 
 #: (display?, source): each line names the branch it is there for
 CASES = [
+    (False, "\\tilde{x}+\\bar{a}"),                        # accents on cmmi chars: skew from the skewchar kern
+    (True, "\\hat{A}\\dot{y}\\vec{v}"),                    # an upright-height capital; \\vec from cmmi
+    (False, "\\bar{a}_{i}^{2}+\\tilde{p}_{1}"),             # scripts move inside the accented char (§742)
+    (False, "\\tilde{xy}\\hat{1}"),                         # an mlist nucleus: no skew; a digit (cmr, no skewchar)
+    (True, "\\bar{\\mathrm{d}}\\tilde{l}\\check{i}"),          # accent family 0 under \\mathrm; a tall letter
+    (False, "\\ddot{u}\\breve{e}\\acute{o}\\grave{a}"),      # the remaining accents once
+    (False, "x^{\\tilde{n}}"),                            # an accent at script size
+    (False, "\\tilde{x^{2}}"),                            # the nucleus is set cramped (its superscript lower)
+    (False, "\\bar{.}"),                                  # a nucleus lower than the x-height: delta is its height
+    (False, "d\\bar{f}"),                                 # no make_ord kern into an accent noad (cmmi kerns d f)
     (False, "x^{2}"),                                   # sup alone after a char (italic kern before it)
     (False, "a_{k}"),                                   # sub alone, sub1
     (False, "x_{i}^{2}"),                               # sub and sup, 4 theta clearance

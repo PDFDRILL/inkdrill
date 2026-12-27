@@ -5,6 +5,7 @@ import random
 import unittest
 
 from inkdrill import aarender as A
+from inkdrill import latexmath as L
 from inkdrill import synth as S
 from inkdrill import synthtext as ST
 from inkdrill import texline as TL
@@ -378,3 +379,50 @@ class SpaceGlue(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Glyphs(unittest.TestCase):
+    """--mix glyphs: the confusable pairs (1/i/l, tilde/bar, >=/2, upright/italic d e i p) in context, exact labels"""
+    @classmethod
+    def setUpClass(cls):
+        cls.pages = [S.build(s, 175, S.Outlines(175), "ibm1", 1, "glyphs")[0] for s in (600019, 600020)]
+
+    def test_every_pair_class_fires(self):
+        seen = {(g["tex"], g["cmd"] or "") for t in self.pages for g in t["glyphs"] if g["mode"] == "math"}
+        want = {("1", ""), ("i", ""), ("l", ""), ("l", "\\mathrm"), ("i", "\\mathrm"), ("\\tilde", ""), ("\\bar", ""),
+                ("\\ge", ""), ("2", ""), ("d", ""), ("d", "\\mathrm"), ("e", ""), ("e", "\\mathrm"), ("p", ""),
+                ("p", "\\mathrm")}
+        self.assertEqual(want - seen, set())
+
+    def test_ge_stands_before_a_2(self):
+        """the >= / 2 pair in context: a relation glyph directly followed by a 2 in the same formula"""
+        n = sum(1 for t in self.pages for a, b in zip(t["glyphs"], t["glyphs"][1:])
+                if a["tex"] == "\\ge" and b["tex"] == "2" and a["formula"] == b["formula"] is not None)
+        self.assertGreaterEqual(n, 10)
+
+    def test_an_accent_is_an_accent_node_above_its_base(self):
+        n = 0
+        for t in self.pages:
+            for f in t["formulas"]:
+                stack = [f["mexpr"]]
+                while stack:
+                    m = stack.pop(); stack += [k["node"] for k in m["kids"]]
+                    if m["kind"] != "ACCENT": continue
+                    base, acc = (k["node"] for k in m["kids"])
+                    self.assertEqual([k["role"] for k in m["kids"]], ["base", "accent"])
+                    self.assertEqual((acc["kind"], acc["label"]), ("SYM", m["label"]))
+                    a = acc["glyphs"][0]
+                    self.assertEqual(t["glyphs"][a]["tex"], m["label"])
+                    self.assertTrue(any(r.get("to") == a and r["rel"] == "above" for r in f["relations"]))
+                    ab, bb = t["glyphs"][a]["ink_px"], t["glyphs"][base["glyphs"][0]]["ink_px"]
+                    self.assertLess(ab[3], bb[3])                           # the accent's ink ends above the base's
+                    n += 1
+        self.assertGreater(n, 20)
+
+    def test_an_accent_overhanging_the_margin_is_not_a_crossing(self):
+        """glyphs seed 600019: a \\hat over v ends a justified line; its advance passes the margin by 0.5 px"""
+        t = self.pages[0]
+        g, k = S.Geo("a4", 1), 175 / 72.27 / S.PT
+        over = [x for x in t["glyphs"] if x["adv_px"][2] > (g.left[0] + g.width) * k + 0.01]
+        self.assertTrue(over and all(x["tex"] in L.ACCENTS for x in over))
+        self.assertEqual(t["page"]["checks"]["outside_column"], 0)

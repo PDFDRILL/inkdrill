@@ -304,3 +304,22 @@ synth's cases display (amsmath): lhs = \left\{ array \right. with the array @{}l
 style, rows on \@arstrut (\arraystretch 1.2: 10.08 pt / 4.32 pt), \lineskip and \baselineskip 0, vcentred (§736).
 Display mixes (--mix): prose is version 1's draw (its pages byte-identical); blocks puts a display in every paragraph,
 numbers 80 % of them, and draws single 10 %, aligned 35 %, multline 20 %, cases 35 %, for the readers' block work.
+
+## texmath.Setter.make_accent: a char accent over a nucleus (tex.web §738-742)
+
+(Written after the code, the same day; the TeX fixture held it from its first run.)
+1. Input: an ord noad with an accent ('char', fam, code) and its nucleus; LaTeX's \skewchar (cmmi '177, cmsy '60).
+2. Algorithm: skew s = the nucleus char's kern with its font's skewchar (0 for an mlist or a font without one); x =
+   the nucleus cramped; the accent's successors while no wider than x; delta = min(height x, x-height of the
+   accent font); scripts on a char nucleus move inside it first (delta grows by the new height); the accent char
+   in a box of width 0 shifted s + (w(x) - w(accent))/2, a kern -delta, x: a vbox as wide as x, at least x's height.
+   Constant work per accent.
+3. Order: as §738 lists it. The noad spaces as an ord (§761) and is not ord..punct for make_ord's lookahead (§752),
+   and a group holding it is not collapsed into a nucleus (§1186: only an ord noad is).
+4. Invariant: equal to TeX's \showbox (tests/fixtures/texmath-showbox.txt, seven accent sources).
+5. Edge cases: an mlist nucleus, a digit (cmr: no skewchar), scripts on the accented char, an accent at script size.
+
+synth: mexpr ACCENT {base, accent}, relation base -> accent "above". --mix glyphs (coordinator 2026-12-27, for
+glyphdrill3's G layer): inline formulas at 0.25 of words and one-row displays from synthtext.confusable, the pairs
+1/i/l, tilde/bar, >=/2 and upright/italic d e i p in context. The column guard skips accent glyphs: their advance
+is set in a box of width 0 and overhangs (a \hat over v, 0.5 px); their base is checked.
