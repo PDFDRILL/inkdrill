@@ -118,50 +118,82 @@ def scan_math(ts, k, fam=None):
     if mc: return ('char', mc[1], mc[2]), k + 1
     raise Unsupported('script ' + t)
 
+def _tail_for(out, slot):
+    """§1176: the noad a script attaches to; a new empty one unless the tail is a noad with that field free"""
+    tail = out[-1] if out else None
+    if not isinstance(tail, Noad) or tail.type == FRAC: out.append(Noad(ORD, None))
+    elif getattr(tail, slot) is not None: raise Unsupported('double script')
+    return out[-1]
+
+
+def _script(ts, k, out, fam):
+    slot = 'sup' if ts[k] == '^' else 'sub'
+    q = _tail_for(out, slot)
+    f, k = scan_math(ts, k + 1, fam)
+    setattr(q, slot, f)
+    return k
+
+
+def _prime(ts, k, out, fam):
+    """LaTeX's active prime: ^{\\prime...}, taking a following ^'s argument into the same superscript"""
+    n = 1
+    while k + n < len(ts) and ts[k + n] == "'": n += 1
+    k += n
+    primes = [Noad(ORD, ('char', 2, 0x30)) for _ in range(n)]
+    if k < len(ts) and ts[k] == '^':
+        arg, k = group(ts, k + 1); primes += parse(arg, fam)
+    _tail_for(out, 'sup').sup = group_field(primes)
+    return k
+
+
+def _group(ts, k, out, fam):
+    arg, k = group(ts, k); out.append(Noad(ORD, group_field(parse(arg, fam)))); return k
+
+
+def _mathrm(ts, k, out, fam):
+    """fontmath.ltx: {\\mathgroup\\symoperators #1}, a group in family 0"""
+    arg, k = group(ts, k + 1); out.append(Noad(ORD, group_field(parse(arg, 0)))); return k
+
+
+def _frac(ts, k, out, fam):
+    """amsmath: {\\begingroup#1\\endgroup\\over#2}, an ord holding the fraction noad"""
+    a, k = group(ts, k + 1); b, k = group(ts, k)
+    fr = Noad(FRAC); fr.num = ('mlist', parse(a, fam)); fr.den = ('mlist', parse(b, fam))
+    out.append(Noad(ORD, ('mlist', [fr]))); return k
+
+
+def _limits(ts, k, out, fam):
+    if not out or not isinstance(out[-1], Noad) or out[-1].type != OP: raise Unsupported(ts[k])
+    out[-1].limits = ts[k][1:]; return k + 1
+
+
+HANDLERS = {'^': _script, '_': _script, "'": _prime, '{': _group, '\\mathrm': _mathrm, '\\frac': _frac,
+            '\\limits': _limits, '\\nolimits': _limits}
+
+
+def _command(t: str):
+    """a command that is one item: mu glue, a big operator, an operator word; None otherwise"""
+    n = t[1:] if t.startswith('\\') else None
+    if t in MUSKIP: return MuGlue(*MUSKIP[t])
+    if n in BIGOP:
+        q = Noad(OP, ('char', 3, BIGOP[n][0])); q.limits = BIGOP[n][1]; return q
+    if n in LOGLIKE or n in LIMLIKE:
+        q = Noad(OP, ('mlist', [Kern(0)] + [Noad(ORD, ('char', 0, ord(c))) for c in n]))   # amsopn's \\qopname
+        q.limits = 'nolimits' if n in LOGLIKE else 'normal'; return q
+    return None
+
+
 def parse(ts, fam=None):
     """noads for tokens ts; fam: the current \\fam (None: -1, LaTeX's default)"""
     out = []; k = 0
-    def noad(cls, field): out.append(Noad(cls, field))
     while k < len(ts):
         t = ts[k]
-        if t in ('^', '_'):                               # §1176
-            slot = 'sup' if t == '^' else 'sub'
-            tail = out[-1] if out else None
-            if not isinstance(tail, Noad) or tail.type == FRAC: noad(ORD, None)
-            elif getattr(tail, slot) is not None: raise Unsupported('double script')
-            f, k = scan_math(ts, k + 1, fam)
-            setattr(out[-1], slot, f)
-            continue
-        if t == "'":                                      # LaTeX's active prime: ^{\prime...} taking a following ^
-            n = 1
-            while k + n < len(ts) and ts[k + n] == "'": n += 1
-            k += n
-            primes = [Noad(ORD, ('char', 2, 0x30)) for _ in range(n)]
-            if k < len(ts) and ts[k] == '^':
-                arg, k = group(ts, k + 1); primes += parse(arg, fam)
-            tail = out[-1] if out else None
-            if not isinstance(tail, Noad) or tail.type == FRAC: noad(ORD, None)
-            elif tail.sup is not None: raise Unsupported('double script')
-            out[-1].sup = group_field(primes); continue
-        if t == '{':
-            arg, k = group(ts, k); out.append(Noad(ORD, group_field(parse(arg, fam)))); continue
-        if t == '\\mathrm':                               # fontmath.ltx: {\mathgroup\symoperators #1}, a group
-            arg, k = group(ts, k + 1); out.append(Noad(ORD, group_field(parse(arg, 0)))); continue
-        if t in ('\\frac', '\\dfrac', '\\tfrac'):
-            if t != '\\frac': raise Unsupported(t)
-            a, k = group(ts, k + 1); b, k = group(ts, k)
-            fr = Noad(FRAC); fr.num = ('mlist', parse(a, fam)); fr.den = ('mlist', parse(b, fam))
-            out.append(Noad(ORD, ('mlist', [fr]))); continue
-        if t in MUSKIP: out.append(MuGlue(*MUSKIP[t])); k += 1; continue
-        if t.startswith('\\') and t[1:] in BIGOP:
-            code, lim = BIGOP[t[1:]]; q = Noad(OP, ('char', 3, code)); q.limits = lim; out.append(q); k += 1; continue
-        if t.startswith('\\') and (t[1:] in LOGLIKE or t[1:] in LIMLIKE):
-            q = Noad(OP, ('mlist', [Kern(0)] + [Noad(ORD, ('char', 0, ord(c))) for c in t[1:]]))   # amsopn's \qopname
-            q.limits = 'nolimits' if t[1:] in LOGLIKE else 'normal'; out.append(q); k += 1; continue
-        if t in ('\\limits', '\\nolimits'):
-            if not out or not isinstance(out[-1], Noad) or out[-1].type != OP: raise Unsupported(t)
-            out[-1].limits = t[1:]; k += 1; continue
-        mc = mathchar(t, fam)
-        if mc: noad(mc[0], ('char', mc[1], mc[2])); k += 1; continue
-        raise Unsupported(t)
+        h = HANDLERS.get(t)
+        if h: k = h(ts, k, out, fam); continue
+        item = _command(t)
+        if item is None:
+            mc = mathchar(t, fam)
+            if mc is None: raise Unsupported(t)
+            item = Noad(mc[0], ('char', mc[1], mc[2]))
+        out.append(item); k += 1
     return out
