@@ -86,6 +86,9 @@ OFF_THE_CLI_PATH = {
                "it is held only against TeX's \\showbox",
     "latexmath": "LaTeX maths source to texmath's noads; same standing as "
                  "texmath",
+    "texline": "a LaTeX text line set as TeX's horizontal mode sets it "
+               "(tex.web main loop, LaTeX's T1 tables); same standing as "
+               "texmath",
     "rowjoin": "the report-row identifier join (597). Deliberately off "
                "the page-measuring CLI: it joins a table MANIFEST to a "
                "report's TEXT LAYER and touches no ink, so it has no "

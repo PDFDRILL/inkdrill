@@ -35,7 +35,7 @@ def parse(lines, i, depth):
         m = re.match(r'\\(\S+)/(\d+(?:\.\d+)?) (.+)$', l)
         if m:
             fam = FONT.get(m.group(1), m.group(1))
-            ch = m.group(3)
+            ch = re.sub(r' \(ligature .*\)$', '', m.group(3))         # a ligature prints its parts after it
             if ch.startswith('^^') and len(ch) == 4: code = int(ch[2:], 16)
             elif ch.startswith('^^'): code = ord(ch[2]) + (64 if ord(ch[2]) < 64 else -64)
             else: code = ord(ch)

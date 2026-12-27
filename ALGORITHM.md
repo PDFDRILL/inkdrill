@@ -156,3 +156,19 @@ Five lines per C algorithm, written before its code (drillgroup contracts/code-d
    list (§721); rebox of a lone char with and without a kern; a fraction narrower in its numerator and in its
    denominator; display limits, \nolimits; a cramped superscript (denominator); the 4ξ8 clearance in both branches;
    negative mu glue (\!); every symbol of the tables once; an unknown command (refused, not guessed).
+
+## inkdrill/texline.py: a LaTeX text line (with inline maths) set as TeX's horizontal mode sets it (Python)
+
+1. Input: a reading line's LaTeX text (judge.latex_text), UTF-8, with \( \) or $ $ maths; LaTeX's t1enc.def and
+   utf8enc.dfu and ecrm1000.tfm from the TeX tree. Largest real value: about 120 characters a line; 2600 open lines.
+2. Algorithm: tex.web's main loop, label by label (§1034-1040: lig/kern programs, the right boundary char, ligature
+   stack ops 0-11), interword glue with the space factor (§1041-1044, latex.ltx's sfcodes), blanks skipped after
+   control words and control spaces (§354); maths through texmath. A word ends at a space, brace, maths or robust
+   command; UTF-8 and \chardef characters continue it (probed on TeX). Cost: linear in the characters; each pair
+   walks one char's lig/kern program.
+3. Order: left to right, as TeX reads.
+4. Invariant: the hlist equals TeX's \showbox of \hbox{line} in the same preamble (tests/test_texline.py; on the
+   open pages, scratch, 2459 of 2459 distinct lines).
+5. Edge cases (parser and state machine): a ligature after a ligature (ffi); the boundary kern at a word end, before
+   a space, a brace, a robust command, a period; a non-ASCII capital (sfcode 999); a tie and a control space after
+   a period; maths after a period; unbalanced braces, CJK, Cyrillic, unknown commands (refused).

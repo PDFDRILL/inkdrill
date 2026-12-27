@@ -28,7 +28,7 @@ class Unsupported(Exception): pass
 class TFM:
     """a TFM file loaded at a size: every dimension scaled as store_scaled does (§571-572)"""
     def __init__(self, path, size):
-        d = open(path, 'rb').read()
+        with open(path, 'rb') as fh: d = fh.read()
         lf, lh, bc, ec, nw, nh, nd, ni, nl, nk, ne, np = struct.unpack('>12H', d[:24])
         self.size, self.bc, self.ec = size, bc, ec
         z = size; alpha = 16
@@ -52,6 +52,9 @@ class TFM:
         self.kern = [sc(ki + k) for k in range(nk)]
         self.exten = [tuple(word(ei + k)) for k in range(ne)]
         self.param = [0, 0] + [sc(pi + k) for k in range(1, np)]  # param[1] (slant) unused here
+        self.bchar = self.bchar_label = None                       # §573: the boundary char and its program
+        if nl and self.lig[0][0] == 255: self.bchar = self.lig[0][1]
+        if nl and self.lig[-1][0] == 255: self.bchar_label = 256 * self.lig[-1][2] + self.lig[-1][3]
         self.param += [0] * (23 - len(self.param))
 
     def lig_kern(self, c):

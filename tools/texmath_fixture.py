@@ -64,6 +64,32 @@ CASES = [
 ]
 
 
+#: text (\\hbox in T1 ecrm, 10 pt), for texline: each line names what it is there for
+TEXT_CASES = [
+    "office affluent flow baffle ruffle",               # f-ligatures, ffi and ffl
+    "``quoted'' and `single' quotes",                   # quote ligatures, the boundary kern after ''
+    "a--b and a---b, <<guillemets>> ,,low''",           # dash, guillemet and low-quote ligatures
+    "''{}a ''\\S{} ''\\_x",                         # a word ends at a brace and before a robust command
+    "AVAT To Ta Yo y. f? f!",                           # kerns, kerns before punctuation
+    "Mr. X. said: yes; no, maybe) end. Why? Oh! USA. ok",  # space factors: 3000, 2000, 1500, 1250, 0, 999
+    "Größe, Tübingen, Objektoberfläche, Maß",           # UTF-8 umlauts and sharp s in T1
+    "don’t, ‘single’, “double”, „German“",              # typographic quotes from UTF-8
+    "café, É, à, ç, ñ, Æ, ø",                           # composites and symbols from the tables
+    "Ä. x and É. y",                                    # a non-ASCII capital's space factor
+    "1–2 and A—B and 1679.",                            # UTF-8 dashes, digits before a period
+    "a~b, a\\ b, x~ y, z\\   w",                      # tie and control space (blanks after it skipped)
+    "R\\&D 50\\% \\#1 \\$5",                    # chardef commands stay in the word
+    "\\{set\\} and {}grouped{} text",               # robust braces, empty groups
+    "\"straight\" quotes",                            # the straight double quote, code 34
+    "<!-- note -->",                                    # angle brackets and hyphens as text
+    "the set \\(x_{i}\\) of \\(n\\) points.",   # inline maths in text
+    "sum $a+b$. Next",                                  # the space factor after maths is 1000
+    "Dr.~No and Mr.\\ X said",                        # a tie or control space after a period: no extra space
+    "end. $x$ y and so. \\(z\\) w",                   # maths resets the space factor to 1000
+    "end'' x and end''. y",                             # a boundary kern at a word end before a space and a period
+]
+
+
 def _symbols():
     """every table symbol once, in text style, between two ords so its class spacing shows"""
     names = sorted(L.GREEK) + sorted(L.UGREEK) + sorted(L.SY) + sorted(L.MI)
@@ -73,25 +99,25 @@ def _symbols():
 
 
 def main() -> int:
-    cases = CASES + _symbols()
+    cases = [("D" if d else "T", s) for d, s in CASES + _symbols()] + [("X", s) for s in TEXT_CASES]
     body = ["\\begin{document}\\showboxdepth=1000 \\showboxbreadth=100000 \\fontsize{10}{12}\\selectfont"]
-    for i, (disp, src) in enumerate(cases):
-        body.append("\\typeout{FRAG %d}\\setbox0\\hbox{$%s%s$}\\showbox0" % (i, "\\displaystyle " if disp else "",
-                                                                             src))
+    for i, (style, src) in enumerate(cases):
+        inner = src if style == "X" else "$%s%s$" % ("\\displaystyle " if style == "D" else "", src)
+        body.append("\\typeout{FRAG %d}\\setbox0\\hbox{%s}\\showbox0" % (i, inner))
     wd = os.path.join(ROOT, "work", "run-files", "texmath-fixture")
     os.makedirs(wd, exist_ok=True)
-    with open(os.path.join(wd, "f.tex"), "w") as f:
+    with open(os.path.join(wd, "f.tex"), "w", encoding="utf-8") as f:
         f.write(PREAMBLE + "\n" + "\n".join(body) + "\n\\end{document}\n")
     env = dict(os.environ, max_print_line="100000", error_line="254", half_error_line="238")
     subprocess.run(["pdflatex", "-interaction=nonstopmode", "f.tex"], cwd=wd, env=env, capture_output=True)
     log = open(os.path.join(wd, "f.log"), encoding="latin-1").read()
     out = []
-    for i, (disp, src) in enumerate(cases):
+    for i, (style, src) in enumerate(cases):
         m = re.search(r"^FRAG %d\n(.*?)^! OK\." % i, log, re.S | re.M)
         if not m or "\n! " in m.group(1) or not m.group(1).startswith("> \\box0="):
             print("TeX error on", src); return 1
-        out.append("%%%% %s %s\n%s" % ("D" if disp else "T", src, m.group(1).rstrip("\n")))
-    with open(OUT, "w", encoding="latin-1") as f:
+        out.append("%%%% %s %s\n%s" % (style, src, m.group(1).rstrip("\n")))
+    with open(OUT, "w", encoding="utf-8") as f:
         f.write("\n".join(out) + "\n")
     print("%d cases -> %s" % (len(cases), OUT))
     return 0

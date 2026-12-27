@@ -35,11 +35,12 @@ def tex_tree(nodes):
     return out
 
 
-def cases():
+def cases(kinds=("D", "T")):
     out = []
-    for blk in open(FIXTURE, encoding="latin-1").read().split("%% ")[1:]:
+    for blk in open(FIXTURE, encoding="utf-8").read().split("%% ")[1:]:
         head, _, log = blk.partition("\n")
         style, src = head.split(" ", 1)
+        if style not in kinds: continue
         w, h, d, nodes = B.boxes(log)[0]
         out.append((style, src, (w, h, d), tex_tree(nodes)))
     return out
