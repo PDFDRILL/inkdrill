@@ -40,7 +40,7 @@ class G1_Truth(unittest.TestCase):
     def test_every_glyph_tex_set_has_one_record(self):
         r = random.Random(3)
         pg = S.compose(r, "en")
-        want = sum(len(chars(b, [])) for _, b, _, _, _ in pg.items)
+        want = sum(len(chars(it[1], [])) for it in pg.items)
         glyphs, rules, _, _ = S.place(pg, S.Outlines(DPI))
         self.assertEqual(len(glyphs), want)
         self.assertGreater(want, 1000)
@@ -66,6 +66,7 @@ class G1_Truth(unittest.TestCase):
         keys = {"ink_px", "adv_px", "origin_px", "label", "name", "tex", "font", "size_pt", "face", "mode", "cmd",
                 "line", "formula", "ink_px_count", "shared_px_count"}
         self.assertEqual(set(truth["glyphs"][0]), keys)
+        self.assertEqual(set(truth["lines"][0]), {"box_px", "baseline_px", "glyphs", "latex", "formulas", "column"})
         self.assertEqual(truth["page"]["frame"]["origin"], "top-left")
         modes = {x["mode"] for x in truth["glyphs"]}; faces = {x["face"] for x in truth["glyphs"]}
         self.assertEqual((modes, faces), ({"text", "math"}, {"upright", "italic"}))
@@ -73,15 +74,17 @@ class G1_Truth(unittest.TestCase):
 
     def test_a_line_is_filled_with_the_largest_prefix_that_fits(self):
         toks = ST.tokens(random.Random(9), "en", 24)
-        k = S.fill(toks, True)
-        self.assertTrue(S._fits(toks, k, True))
-        self.assertFalse(S._fits(toks, k + 1, True))
+        for w in (S.Geo().width, S.Geo("a4", 2).width):
+            k = S.fill(toks, True, w)
+            self.assertTrue(S._fits(toks, k, True, w))
+            self.assertFalse(S._fits(toks, k + 1, True, w))
 
 
 class Layout(unittest.TestCase):
     def test_justified_lines_end_at_the_right_margin(self):
         truth = page(1)[0]
-        right = (S.LEFT + S.TEXTWIDTH) * DPI / 72.27 / S.PT
+        g = S.Geo()
+        right = (g.left[0] + g.width) * DPI / 72.27 / S.PT
         ends = [max(truth["glyphs"][k]["adv_px"][2] for k in ln["glyphs"]) for ln in truth["lines"] if ln["glyphs"]]
         at = sum(abs(e - right) < 0.05 for e in ends)
         self.assertGreater(at, len(ends) // 2)
@@ -91,14 +94,25 @@ class Layout(unittest.TestCase):
         k = DPI / 72.27 / S.PT
         for seed in (1, 2, 3):
             t = page(seed)[0]
-            self.assertLessEqual(max(ln["box_px"][3] for ln in t["lines"]), (S.TOP + S.TEXTHEIGHT) * k + 1)
-            self.assertGreater(max(ln["box_px"][3] for ln in t["lines"]), (S.TOP + S.TEXTHEIGHT * 0.8) * k)
+            g = S.Geo()
+            bottom = max(ln["box_px"][3] for ln in t["lines"])
+            self.assertLessEqual(bottom, (g.top + g.height + S.MAXDEPTH) * k + 1)
+            self.assertGreater(bottom, (g.top + g.height * 0.8) * k)
+
+    def test_justified_lines_are_rarely_looser_than_texs_badness_800(self):
+        for geo in (S.Geo(), S.Geo("a4", 2)):
+            pg = S.compose(random.Random(7), "en", geo)
+            just = [it[1] for it in pg.items if it[0] == "line" and it[1].glue and it[1].glue[0] > 0]
+            loose = sum(b.glue[2] > S.LOOSE for b in just)
+            self.assertLess(loose, 0.03 * len(just) + 1, (loose, len(just)))
+            self.assertGreater(len(just), 10)
 
     def test_a_display_has_its_skip_above_and_below(self):
         pg = S.compose(random.Random(1), "en")
         kinds = [it[0] for it in pg.items]
         self.assertIn("display", kinds)
         for i, it in enumerate(pg.items[1:], 1):
+            if it[5] != pg.items[i - 1][5]: continue                    # a column's top: the glue above vanishes
             if it[0] == "display" or (kinds[i - 1] in ("display", "drow") and it[0] != "drow"):
                 self.assertGreaterEqual(it[4], S.DISPSKIP)
             if it[0] == "drow":
@@ -236,11 +250,94 @@ class Models(unittest.TestCase):
         t, w, h, clean, scan, own = S.build(4, 175, S.Outlines(175), "ibm1")
         self.assertEqual((w, h), (1447, 2047))
         self.assertEqual((t["page"]["paper"], t["page"]["noise"]["model"], t["page"]["noise"]["jpeg"]), ("a4", "ibm1", 92))
-        right = (S.PAPERS["a4"][0] + S.TEXTWIDTH) / 2 * 175 / 72.27 / S.PT
+        g = S.Geo("a4")
+        right = (g.left[0] + g.width) * 175 / 72.27 / S.PT
         ends = [max(t["glyphs"][k]["adv_px"][2] for k in ln["glyphs"]) for ln in t["lines"] if ln["glyphs"]]
         self.assertTrue(all(e < right + 0.05 for e in ends) and any(abs(e - right) < 0.05 for e in ends))
         self.assertEqual(sorted(scan[:w])[w // 2], 255)
         self.assertEqual(sum(x["ink_px_count"] for x in t["glyphs"] + t["rules"]), sum(1 for c in clean if c <= 127))
+
+
+class Geometry(unittest.TestCase):
+    def test_the_numbers_are_latexs(self):
+        """pdflatex's article 10pt, recorded in sp (ALGORITHM.md): 1in + \\oddsidemargin, 1in + \\topmargin + 37pt"""
+        g = S.Geo("letter", 1)
+        self.assertEqual((g.left, g.top, g.width, g.height), ([4736286 + 62 * S.PT], 4736286 + 53 * S.PT, 345 * S.PT,
+                                                             550 * S.PT))
+        g = S.Geo("a4", 2)
+        self.assertEqual((g.left, g.width, g.height), ([4736286, 4736286 + 231 * S.PT], 221 * S.PT, 598 * S.PT))
+        self.assertEqual(S.Geo("letter", 2).width * 2 + S.COLUMNSEP, 469 * S.PT)
+
+    def test_a_columns_first_baseline_is_topskip_below_the_top(self):
+        pg = S.compose(random.Random(5), "en", S.Geo("letter", 2))
+        firsts = [it for i, it in enumerate(pg.items) if i == 0 or it[5] != pg.items[i - 1][5]]
+        self.assertEqual(len(firsts), 2)
+        for it in firsts:
+            self.assertEqual(it[4], max(S.TOPSKIP - it[1].h, 0))
+
+    def test_a_column_ends_by_texs_page_rule(self):
+        g = S.Geo("letter", 2)
+        pg = S.compose(random.Random(6), "en", g)
+        for c in (0, 1):
+            its = [it for it in pg.items if it[5] == c]
+            total = sum(it[4] + it[1].h for it in its) + sum(it[1].d for it in its[:-1])
+            self.assertLessEqual(total + max(0, its[-1][1].d - S.MAXDEPTH), g.height)
+            self.assertGreater(total, g.height - 60 * S.PT)
+
+
+class TwoColumns(unittest.TestCase):
+    def test_no_ink_crosses_the_gutter_and_reading_goes_column_by_column(self):
+        g = S.Geo("letter", 2)
+        k = DPI / 72.27 / S.PT
+        for seed in (1, 2, 3):
+            t = S.build(seed, DPI, S.Outlines(DPI), columns=2)[0]
+            cols = [ln["column"] for ln in t["lines"]]
+            self.assertEqual(cols, sorted(cols))
+            self.assertEqual(set(cols), {0, 1})
+            for ln in t["lines"]:
+                c = ln["column"]
+                lo, hi = g.left[c] * k, (g.left[c] + g.width) * k
+                for kk in ln["glyphs"]:
+                    b = t["glyphs"][kk]["ink_px"]
+                    self.assertTrue(lo - 1 <= b[0] and b[2] <= hi + 1, (ln["latex"], t["glyphs"][kk]["label"]))
+            self.assertEqual(t["page"]["columns"], 2)
+
+
+class Guards(unittest.TestCase):
+    def test_an_overfull_display_is_refused_and_a_fitting_one_kept(self):
+        pg, wide = S.Page(), " + ".join("x_{%d}" % i for i in range(40))
+        self.assertIsNone(S._display_box(pg, wide, None, S.Geo("a4", 2).width))
+        self.assertIsNotNone(S._display_box(pg, "x + y", 3, S.Geo("a4", 2).width))
+        self.assertIsNone(S._block_box(pg, "multline", [wide, "+ y"], None, S.Geo("a4", 2).width))
+        self.assertIsNotNone(S._block_box(pg, "multline", ["x = y", "+ z"], 4, S.Geo("a4", 2).width))
+        self.assertIsNone(S._block_box(pg, "aligned", [(wide, "= y")], None, S.Geo("a4", 2).width))
+
+    def test_the_always_on_checks_count_what_they_guard(self):
+        t, w, h, clean, scan, own = page(1)
+        self.assertEqual((t["page"]["checks"]["ink_unowned"], t["page"]["checks"]["outside_column"]), (0, 0))
+        geo, k = S.Geo(), DPI / 72.27 / S.PT
+        moved = [dict(g) for g in t["glyphs"]]
+        b = moved[0]["ink_px"]
+        moved[0]["ink_px"] = [b[0] + 600, b[1], b[2] + 600, b[3]]          # across the right margin only
+        moved[1]["ink_px_count"] += 5
+        c = S.checks(moved, t["rules"], t["lines"], clean, geo, k)
+        self.assertEqual((c["ink_unowned"], c["outside_column"]), (-5, 1))
+
+    def test_build_refuses_a_page_that_breaks_a_check(self):
+        real = S.checks
+        try:
+            S.checks = lambda *a: dict(real(*a), outside_column=1)
+            with self.assertRaises(ValueError):
+                S.build(1, DPI, S.Outlines(DPI))
+        finally:
+            S.checks = real
+        self.assertEqual(S.build(1, DPI, S.Outlines(DPI))[0]["page"]["checks"]["outside_column"], 0)
+
+    def test_column_two_starts_at_the_top(self):
+        t = S.build(1, DPI, S.Outlines(DPI), columns=2)[0]
+        first = [ln for i, ln in enumerate(t["lines"]) if i == 0 or ln["column"] != t["lines"][i - 1]["column"]]
+        self.assertEqual(len(first), 2)
+        self.assertLess(abs(first[0]["baseline_px"] - first[1]["baseline_px"]), 10)
 
 
 class SpaceGlue(unittest.TestCase):

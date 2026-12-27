@@ -265,3 +265,20 @@ aa_jpeg at q92. Measured (6 pages per setting, work/run-files/synth/exp/fit.py):
 stroke 1.85 px / specks 177 per Mpx, against ibm50's 16.5 / 1.2 / 1.13 / 2.02 / 159. Stroke stays 8 % thin, below
 ibm50's 1.87-2.38: CM is lighter than the Times of many ibm50 papers; sigma 0.5 reaches 2.07 but ink 37.5 and edge
 1.20 leave the range, so stroke waits for version 2's Times pages.
+
+## inkdrill/synth.py geometry and two columns (synth1 version 2, first half)
+
+1. Input: paper (letter, a4) and columns (1, 2). Geometry is LaTeX's own, in sp, recorded from pdflatex
+   (article 10pt, one-sided; \typeout{\number\textwidth} etc.; work/run-files/synth/exp/geom): text width and
+   height, \oddsidemargin, \topmargin, \columnwidth, \columnsep 10pt, \topskip 10pt, \headheight 12pt, \headsep 25pt,
+   1in = 4736286 sp. The text's left edge is 1in + \oddsidemargin, its top 1in + \topmargin + \headheight + \headsep.
+2. Algorithm: each column is filled in turn to \textheight: a column's first box sits max(\topskip - height, 0)
+   below the top and its glue above vanishes (discardable items at the top of a page); a group (a line, a display, a
+   whole block) goes on while page total + gap + height + max(0, depth - \maxdepth) <= \textheight (§1002-1008,
+   \maxdepth = 5pt); a group that does not fit starts the next column, or ends the page after the last. Lines are set
+   to \columnwidth and displays centred in it. Cost: unchanged, linear in glyphs.
+3. Order: column 1 top to bottom, then column 2: reading order; formulas are numbered in it.
+4. Invariant: every ink box of a column lies inside it (no glyph crosses the gutter); the geometry numbers equal
+   LaTeX's; lines[i].column and page.columns record it.
+5. Edge cases: a display at a column's top (no \abovedisplayskip), a block that does not fit (moves whole), the last
+   line's depth beyond \maxdepth, a paragraph split across the column break (its lines continue at the next top).
