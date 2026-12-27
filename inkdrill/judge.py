@@ -7600,7 +7600,8 @@ def _judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route
     packages)"""
     if route == "scan":                              # a page without a glyph layer (inkdrill/scanjudge.py)
         from . import scanjudge
-        return collections.Counter(scanjudge.judge_scan(a_pdf, pno, lines_json, wd, out=out, snippet=snippet))
+        return collections.Counter(scanjudge.judge_scan(a_pdf, pno, lines_json, wd, out=out, snippet=snippet,
+                                                             compiler=compiler))
     if _MEMO is None:
         _STEXT.clear()
     with open(lines_json, encoding="utf-8") as fh:
@@ -8384,7 +8385,7 @@ def judge_batch(jobs: list, route: str = "render", bwd: str | None = None, sette
         pages = {(jobs[k][0], jobs[k][1]) for k in pending}
         pdfs = {os.path.abspath(jobs[k][0]) for k in pending} | {os.path.abspath(given[k][0]) for k in pending
                                                                    if k in given}
-        for key in [k for k in _MEMO if (k[1], k[2]) not in pages]:
+        for key in [k for k in _MEMO if (k[1], k[2]) not in pages and not (k[0] == "scan-snip" and k[1] in pdfs)]:
             del _MEMO[key]
         for key in [k for k in _STEXT if k[0] not in pdfs]:
             del _STEXT[key]

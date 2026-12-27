@@ -69,3 +69,20 @@ Five lines per C algorithm, written before its code (drillgroup contracts/code-d
    aspects at equal distance on both sides; the query at the first or last aspect of a list; bands at the ends of the
    size range; every bitmap the same (one leaf); U above the leaf size (inner nodes); the nearest at exactly the
    bound, in the tree and in the own-character search; an own character at exactly the nearest's distance.
+
+## inkdrill/scanjudge.py _judge_scan under judge_batch: one pdflatex run per preamble (Python; sections 2-3 hold)
+
+1. Input: the batch's jobs (pages x readings); N the jobs, G the distinct preambles among them. Largest real value: the
+   board's 130 scan jobs in 52 documents (2.5 jobs per document, three readings of a page).
+2. Algorithm: each job asks for its lines' setting through the batch's compiler before any page work; the batch's
+   first pass collects every request (`_Need`) and sets each preamble's lines in one pdflatex run (compile_group, as
+   the glyph route); the second pass hands each job its part (pdf, failed, dropped, first page). The group's PDF is
+   rendered at SNIP_DPI once, beside the PDF, and shared by its jobs (judge.memo). Cost: G pdflatex runs and G
+   renders, where it was N of each.
+3. Order: requests before page work, so the first pass renders no page; a job's line i is page first + i of its group.
+4. Invariant: a job's judge.out is the one its own run writes, byte for byte (compile_group keeps each job's widths,
+   pages and failures its own); alone (no batch), the PDF and its render stay in the job's folder as before.
+5. Edge cases (state, table lookup): a job with no lines (no request, judged in the first pass); a group that does
+   not come out page for page (each job set alone); a job whose lines all fail; a job that is alone in its group;
+   jobs of one page (readings) and of several pages in one group; the memo cleared under memory pressure (rendered
+   again).

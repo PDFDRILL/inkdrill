@@ -1482,6 +1482,63 @@ class JudgeBatch(unittest.TestCase):
 
 
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and shutil.which("kpsewhich"), "needs " + ", ".join(TOOLS))
+
+class ScanBatch(unittest.TestCase):
+    """`inkcmp-judge --batch --route scan` sets the jobs' lines in one pdflatex run per preamble and renders the
+    group's PDF once (ALGORITHM.md); each job's judge.out equals its own run's. Each test was first seen red on the
+    planted fault named in it"""
+    CASES = [("clean", "The mean value of the sample, and 70\\% of it.", "The mean value of the sample, and 70% of it."),
+             ("broken", "A line \\textbf{bold} with a macro and a sign here.",
+              "A line \\textbf{bold} with \\nosuchmacro and a sign \u27c1 here."),
+             ("accent", "The mean value $\\overline{M}$ of the sample in question.",
+              "The mean value \\(\\bar{M}\\) of the sample in question.")]
+
+    def cases(self, d):
+        single, jobs = {}, []
+        for name, page, read in self.CASES:
+            _accent_case(d, name, page, read, route="scan")
+            pdf, lj = os.path.join(d, name, "page.pdf"), os.path.join(d, name, "r.lines.json")
+            os.makedirs(os.path.join(d, name, "one"))
+            out = io.StringIO()
+            judge.judge(pdf, 1, lj, os.path.join(d, name, "one"), out=out, route="scan")
+            single[name] = out.getvalue()
+            jobs.append((pdf, 1, lj))
+        return single, jobs
+
+    def outs(self, js):
+        return [open(os.path.join(j[3], "judge.out"), encoding="utf-8").read() for j in js]
+
+    def test_one_run_per_preamble_equals_one_page_at_a_time(self):
+        # faults: the batch's compiler not handed to the scan route (batched 0, three runs); the lines asked for
+        # after the page work (each page rendered twice: once in the collecting pass); the group's PDF rendered per
+        # job (no memo, or the memo released while a job still reads it)
+        with tempfile.TemporaryDirectory(prefix="test-scan-batch-", dir=os.environ.get("TMPDIR")) as d:
+            single, jobs = self.cases(d)
+            self.assertIn("UNSETTABLE", single["broken"])       # a job whose one line cannot be set
+            js = [j + (os.path.join(os.path.dirname(j[0]), "batch"),) for j in jobs]
+            bwd = os.path.join(d, "b")
+            seen, real = [], scanjudge.render
+
+            def spy(pdf, prefix, first=None, dpi=scanjudge.DPI):
+                seen.append((os.path.abspath(pdf).startswith(bwd + os.sep), dpi))
+                return real(pdf, prefix, first, dpi)
+            with mock.patch.object(scanjudge, "render", spy):
+                st = judge.judge_batch(js, route="scan", bwd=bwd)
+            self.assertEqual((st["batched"], st["groups"]), (3, 1), "one preamble, one pdflatex run")
+            self.assertEqual(self.outs(js), [single[n] for n, _, _ in self.CASES])
+            self.assertEqual(seen.count((False, scanjudge.DPI)), 3, "each page rendered once")
+            self.assertEqual(seen.count((True, scanjudge.SNIP_DPI)), 1, "the group's lines rendered once")
+
+    def test_a_group_out_of_step_sets_each_job_alone(self):
+        # fault: a job left without a compiler is given none of its own (`_set_alone` not the default)
+        with tempfile.TemporaryDirectory(prefix="test-scan-batch-alone-", dir=os.environ.get("TMPDIR")) as d:
+            single, jobs = self.cases(d)
+            js = [j + (os.path.join(os.path.dirname(j[0]), "alone"),) for j in jobs]
+            with mock.patch.object(judge, "in_step", lambda *a: False):
+                st = judge.judge_batch(js, route="scan", bwd=os.path.join(d, "b"))
+            self.assertEqual((st["groups_out_of_step"], st["alone"]), (1, 3))
+            self.assertEqual(self.outs(js), [single[n] for n, _, _ in self.CASES])
+
 class JudgeSetter(unittest.TestCase):
     """A page without formula lines is set in the page's own font program (inkdrill/setter.py), not by pdflatex:
     a clean reading has no flag, a planted letter is flagged, a character the page never printed comes from the TeX

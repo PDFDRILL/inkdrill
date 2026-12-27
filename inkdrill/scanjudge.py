@@ -1127,25 +1127,48 @@ def line_cost(text_like: list, own: dict, missing: list, found) -> tuple:
     return cost, capped, capped_comps, at_cap
 
 
-def judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, snippet: str | None = None) -> dict:
+def judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, snippet: str | None = None,
+               compiler=None) -> dict:
     """`_judge_scan`, leaving no image in `wd` (SCAN_IMAGES), whether it returns or raises"""
     try:
-        return _judge_scan(a_pdf, pno, lines_json, wd, out, snippet)
+        return _judge_scan(a_pdf, pno, lines_json, wd, out, snippet, compiler)
     finally:
         for pat in SCAN_IMAGES:
             for p in glob.glob(os.path.join(glob.escape(wd), pat)):
                 os.remove(p)
 
 
-def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, snippet: str | None = None) -> dict:
+def _set_alone(texts: list, sizes: list, pre: str, wd: str) -> tuple:
+    """one page's lines in one pdflatex run of their own (a group of one, the fonts' page included), in `wd`"""
+    from . import judge as J
+    pdf, got = J.compile_group([(texts, sizes)], pre, wd)   # NEEDS
+    return pdf, got[0][0], got[0][1], got[0][2]
+
+
+def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, snippet: str | None = None,
+                compiler=None) -> dict:
     """snippet: the lines already set, page i + 1 for line i (a compiled reference's own ink, inkdrill/reference.py):
-    nothing is compiled, and every line counts as set"""
+    nothing is compiled, and every line counts as set. compiler(texts, sizes, preamble, wd) -> (pdf, failed, dropped,
+    first page): judge_batch's, which sets many jobs' lines in one pdflatex run (ALGORITHM.md); by default this page's
+    lines alone. It is asked before any page work, so the batch's first pass, which only collects, renders no page"""
     from . import judge as J                         # the reading's lines and their setting are the glyph route's
     os.makedirs(wd, exist_ok=True)
     with open(lines_json, encoding="utf-8") as fh:
         doc = json.load(fh)
     pg = next((p for p in doc["pages"] if p.get("page") == pno), None) or doc["pages"][pno - 1]
     lv = J.leaves(pg)
+    texts = [line_text(ln) for ln in lv]
+    failed, pages, bo, unset, snip = {}, [], 0, set(), ""
+    if texts and snippet:
+        snip = snippet
+        if os.path.exists(snip):
+            pages = render(snip, os.path.join(wd, "scan-snip"), dpi=SNIP_DPI)
+    elif texts:
+        snip, failed, dropped, bo = (compiler or _set_alone)(texts, [10.0] * len(texts), J.needs_preamble(doc), wd)
+        unset = {i for i, t in enumerate(texts) if any(ch in t for ch in dropped)}
+        if os.path.exists(snip):                     # G2: no document, no line. A group's PDF is rendered once
+            pages = J.memo(("scan-snip", os.path.abspath(snip), None), render, snip,
+                           os.path.join(os.path.dirname(snip), "scan-snip"), None, SNIP_DPI)
     pw_pt, _ = J.page_size(a_pdf, pno)
     k = pw_pt / pg["page_width"] * DPI / 72 if pg.get("page_width") else 0.0   # reading px -> 300 dpi px
     page_pgm = render(a_pdf, os.path.join(wd, "scan-page"), pno)[0]
@@ -1164,18 +1187,6 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
     text_like = [j for j, c in enumerate(A) if c[3] - c[1] <= 2.5 * big and c[2] - c[0] <= 5 * big]
     picture = pictures(pnmio.read_pnm(page_pgm, dpi=DPI), A, text_like, big)
     text_like = [j for j in text_like if j not in picture]
-    texts = [line_text(ln) for ln in lv]
-    failed, pages, bo, unset, snip = {}, [], 0, set(), ""
-    if texts and snippet:
-        snip = snippet
-        if os.path.exists(snip):
-            pages = render(snip, os.path.join(wd, "scan-snip"), dpi=SNIP_DPI)
-    elif texts:
-        snip, got = J.compile_group([(texts, [10.0] * len(texts))], J.needs_preamble(doc), wd)   # NEEDS
-        failed, dropped, bo = got[0]
-        unset = {i for i, t in enumerate(texts) if any(ch in t for ch in dropped)}
-        if os.path.exists(snip):                     # G2: no document, no line
-            pages = render(snip, os.path.join(wd, "scan-snip"), dpi=SNIP_DPI)
     # a line that failed as LaTeX is set again as written, in typewriter (`verbatim_tex`), and judged on its ink
     verbatim = {}
     redo = sorted(i for i in failed if i not in unset and lv[i].get("text", "").strip())
