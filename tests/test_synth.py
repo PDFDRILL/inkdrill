@@ -87,13 +87,83 @@ class Layout(unittest.TestCase):
         self.assertGreater(at, len(ends) // 2)
         self.assertTrue(all(e < right + 0.05 for e in ends))
 
+    def test_every_line_stays_inside_the_text_height(self):
+        k = DPI / 72.27 / S.PT
+        for seed in (1, 2, 3):
+            t = page(seed)[0]
+            self.assertLessEqual(max(ln["box_px"][3] for ln in t["lines"]), (S.TOP + S.TEXTHEIGHT) * k + 1)
+            self.assertGreater(max(ln["box_px"][3] for ln in t["lines"]), (S.TOP + S.TEXTHEIGHT * 0.8) * k)
+
     def test_a_display_has_its_skip_above_and_below(self):
         pg = S.compose(random.Random(1), "en")
         kinds = [it[0] for it in pg.items]
         self.assertIn("display", kinds)
         for i, it in enumerate(pg.items[1:], 1):
-            if it[0] == "display" or kinds[i - 1] == "display":
+            if it[0] == "display" or (kinds[i - 1] in ("display", "drow") and it[0] != "drow"):
                 self.assertGreaterEqual(it[4], S.DISPSKIP)
+            if it[0] == "drow":
+                self.assertLess(it[4], S.DISPSKIP)
+
+    def test_blocks_span_rows_and_keep_every_row_on_the_page(self):
+        seen = set()
+        for seed in range(1, 13):
+            t = page(seed)[0]
+            for fm in t["formulas"]:
+                if fm["latex"].startswith("\\begin"):
+                    env = fm["latex"][7:fm["latex"].index("}")]
+                    self.assertEqual(fm["lines"], list(range(fm["lines"][0], fm["lines"][0] + len(fm["lines"]))))
+                    self.assertGreater(len(fm["lines"]), 1)
+                    self.assertEqual(fm["mexpr"]["kind"], "GRID")
+                    rows = sum(c["role"] == "rowend" for c in fm["mexpr"]["kids"])
+                    self.assertEqual(rows, len(fm["lines"]))
+                    if fm["number"]:
+                        ln = t["lines"][fm["lines"][-1]]
+                        self.assertTrue(set(fm["number"]["glyphs"]) <= set(ln["glyphs"]))
+                        seen.add(env + " numbered")
+                    seen.add(env)
+                    def line(r, end):
+                        k = r.get(end, r.get(end + "_rule"))
+                        return (t["glyphs"] if end in r else t["rules"])[k]["line"]
+                    across = [r for r in fm["relations"] if r["rel"] == "below" and
+                              line(r, "from") != line(r, "to")]
+                    self.assertGreaterEqual(len(across), len(fm["lines"]) - 1, fm["latex"])
+        self.assertTrue({"aligned", "multline", "aligned numbered", "multline numbered"} <= seen, seen)
+
+    def test_no_structure_node_is_empty(self):
+        """amsmath's {} before a right cell sets nothing and must leave no node (its head would cut relations); an
+        empty CELL is grid structure and stays"""
+        def walk(n, role):
+            if role not in ("rowend", "cell"):                  # an aligned row's empty left cell keeps its column
+                self.assertTrue(n["kind"] == "SYM" or n["kids"], n)
+            for c in n["kids"]: walk(c["node"], c["role"])
+        for seed in range(1, 13):
+            for fm in page(seed)[0]["formulas"]: walk(fm["mexpr"], None)
+
+    def test_a_multline_number_follows_its_row_by_a_quad(self):
+        k = DPI / 72.27 / S.PT
+        n = 0
+        for seed in range(1, 13):
+            t = page(seed)[0]
+            for fm in t["formulas"]:
+                if fm["latex"].startswith("\\begin{multline}") and fm["number"]:
+                    last = t["lines"][fm["lines"][-1]]["glyphs"]
+                    body = [g for g in last if g in set(fm["glyphs"])]
+                    gap = t["glyphs"][fm["number"]["glyphs"][0]]["adv_px"][0] - max(t["glyphs"][g]["adv_px"][2] for g in body)
+                    self.assertGreaterEqual(gap, S.QUAD * k - 0.01); n += 1
+                    self.assertLess(gap, S.QUAD * k + 3 * S.PT * k)
+        self.assertGreater(n, 0)
+
+    def test_aligned_rows_share_the_relations_column(self):
+        for seed in range(1, 6):
+            t = page(seed)[0]
+            for fm in t["formulas"]:
+                if fm["latex"].startswith("\\begin{aligned}"):
+                    xs = []
+                    for i in fm["lines"]:
+                        g = [k for k in t["lines"][i]["glyphs"] if t["glyphs"][k]["tex"] in ("=", "<", ">", "\\le", "\\ge", "\\approx")]
+                        xs.append(t["glyphs"][g[0]]["origin_px"][0] if g else None)
+                    first = [x for x in xs if x is not None]
+                    self.assertTrue(first and max(first) - min(first) < 0.5, (fm["latex"], xs))
 
 
 class G2_Owner(unittest.TestCase):
@@ -136,7 +206,10 @@ class G3_Formulas(unittest.TestCase):
         t = page(1)[0]
         first = [min(t["formulas"][f]["glyphs"]) for f in range(len(t["formulas"]))]
         self.assertEqual(first, sorted(first))
-        self.assertEqual([f for ln in t["lines"] for f in ln["formulas"]], list(range(len(t["formulas"]))))
+        order = []
+        for ln in t["lines"]:
+            order += [f for f in ln["formulas"] if not order or order[-1] != f]     # a block is on each of its rows
+        self.assertEqual(order, list(range(len(t["formulas"]))))
 
     def test_a_display_operators_limits_are_below_and_above_it(self):
         ops = {"\\sum", "\\prod", "\\bigcup", "\\bigcap", "\\lim"}

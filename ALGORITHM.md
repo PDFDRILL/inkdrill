@@ -239,3 +239,8 @@ Five lines per C algorithm, written before its code (drillgroup contracts/code-d
    wider than \textwidth is dropped; overlapping ink (owner: the larger coverage, ties to the lower index; counts
    kept); a glyph with no pixel at half coverage (a 0.4 pt bar at 100 dpi: ink_px_count 0); fractions (the bar is
    a rule leaf and a relation endpoint); operator names (\sin: one leaf, three glyphs); primes; equation numbers.
+6. Display blocks (eqlists, 2026-12-27: the cases display detectors miss): 'aligned' (cells right | left at the
+   relation, amsmath's {} before the right cell, \jot between rows, the number on the last row) and 'multline'
+   (first row flush left by \multlinegap, the continuation flush right a quad before the number). One formula per
+   block, lines = its rows, mexpr GRID (cell, rowend; an empty left cell keeps its column), relations right within
+   a row and below from each row's first non-empty cell; a block is placed whole or ends the page.

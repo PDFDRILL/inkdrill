@@ -113,3 +113,28 @@ def tokens(r, lang: str, n: int, start: bool = False) -> list:
         elif k < 0.21: w += "."; cap = True
         out.append(w)
     return out
+
+
+def _rhs(r) -> str:
+    """a right-hand side worth a display row: often a fraction or a big operator"""
+    k = r.random()
+    if k < 0.3: return "\\frac{%s}{%s} %s %s" % (expr(r, 1, 3), expr(r, 1, 2), r.choice(BIN), term(r, 1))
+    if k < 0.5:
+        i = r.choice(INDEX)
+        return "%s_{%s=1}^{n} %s" % (r.choice(BIGOP[:2] + BIGOP[3:]), i, expr(r, 1, 3))
+    return expr(r, 0, 4)
+
+
+def aligned(r) -> list:
+    """2-3 rows aligned at the relation: [(left cell, right cell)], the left empty after the first row"""
+    rel = r.choice(REL[:6])
+    rows = [(expr(r, 1, 2), "%s %s" % (rel, _rhs(r)))]
+    for _ in range(r.randint(1, 2)):
+        rows.append(("", "%s %s" % (r.choice(("=", "=", "\\le", "\\approx")), _rhs(r))))
+    return rows
+
+
+def multline(r) -> list:
+    """a display continued on a second row: the relation on the first, the rest after a binary operator"""
+    first = "%s %s %s" % (atom(r), r.choice(REL[:6]), _rhs(r))
+    return [first, "%s %s" % (r.choice(("+", "-", "\\cdot")), _rhs(r))]

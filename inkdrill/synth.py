@@ -39,6 +39,7 @@ TEXTWIDTH, TEXTHEIGHT = 345 * PT, 550 * PT        # LaTeX article at 10 pt
 PAPER_W, PAPER_H = int(8.5 * 72.27 * PT), int(11 * 72.27 * PT)
 LEFT, TOP = (PAPER_W - TEXTWIDTH) // 2, int(1.5 * 72.27 * PT)
 PARINDENT, BASELINE, LINESKIP, DISPSKIP = 15 * PT, 12 * PT, PT, 10 * PT
+JOT, MULTLINEGAP, QUAD = 3 * PT, 10 * PT, 10 * PT   # amsmath's \jot, \multlinegap; the tag's minimum gap
 FACE = {"ecrm": "upright", "cmr": "upright", "cmmi": "italic", "cmsy": "upright", "cmex": "upright"}
 OWNER_RULE = "the glyph or rule covering most of the pixel; ties to the lower index"
 
@@ -75,7 +76,8 @@ def _list(lst, reg, f, disp):
     items = []
     for q in lst:
         n = _noad(q, reg, f, disp) if isinstance(q, X.Noad) else None
-        if n is not None and not (items and items[-1] is n): items.append(n)   # \sin: one leaf, three glyphs
+        if n is None or (n["kind"] == "ROW" and not n["kids"]): continue        # amsmath's {} sets nothing
+        if not (items and items[-1] is n): items.append(n)                        # \sin: one leaf, three glyphs
     if len(items) == 1: return items[0]
     row = _node("ROW")
     for n in items: _kid(row, "item", n)
@@ -134,18 +136,70 @@ def fill(toks, indent):
     return lo
 
 
+def _number(fm, number):
+    """the equation number's box; its glyphs go to formulas[f].number, never to the formula's glyphs"""
+    nl = TL.hlist("(%d)" % number)
+    for n in nl:
+        if isinstance(n, Char): n.src = ("number", fm)
+    fm["number"] = {"glyphs": [], "text": "(%d)" % number}
+    return hpack(nl)
+
+
 def _display_box(pg, latex, number):
     ml = L.parse(L.tokens(latex))
     fm = _formula(pg, latex, "display", ml)
     fb = hpack(X.Setter(L.fonts()).mlist_to_hlist(ml, X.D, False))
     row = [Glue(0, PT, 1), fb, Glue(0, PT, 1)]
-    if number is not None:
-        nl = TL.hlist("(%d)" % number)
-        for n in nl:
-            if isinstance(n, Char): n.src = ("number", fm)
-        row.append(hpack(nl))
-        fm["number"] = {"glyphs": [], "text": "(%d)" % number}
-    return hpack(row, TEXTWIDTH), [fm]
+    if number is not None: row.append(_number(fm, number))
+    return [("display", hpack(row, TEXTWIDTH), latex, [fm], DISPSKIP)]
+
+
+def _cell(pg, fm, src):
+    """one cell of a block, in display style: its noads' mexpr and its box"""
+    ml = L.parse(L.tokens(src))
+    return _list(ml, pg.reg, fm, True), hpack(X.Setter(L.fonts()).mlist_to_hlist(ml, X.D, False))
+
+
+def _grid(cells):
+    """GRID: each row's cells (role cell), then an inkless rowend"""
+    g = _node("GRID")
+    for row in cells:
+        for c in row: _kid(g, "cell", c)
+        _kid(g, "rowend", _node("ROW"))
+    return g
+
+
+def _block_box(pg, kind, rows, number):
+    """a display of several rows: 'aligned' (cells right | left at the relation, amsmath's {} before the right
+    cell, the number on the last row) or 'multline' (first row flush left, last flush right before the number,
+    \\multlinegap 10pt). One formula over all rows; rows after the first are kind 'drow', \\jot apart"""
+    if kind == "aligned":
+        latex = "\\begin{aligned}" + " \\\\ ".join("%s &%s" % rw for rw in rows) + "\\end{aligned}"
+    else:
+        latex = "\\begin{multline}" + " \\\\ ".join(rows) + "\\end{multline}"
+    fm = {"kind": "display", "latex": latex, "number": None, "reason": None, "mexpr": None}
+    cells, boxes = [], []
+    for rw in rows:
+        parts = [_cell(pg, fm, rw[0]), _cell(pg, fm, "{}" + rw[1])] if kind == "aligned" else [_cell(pg, fm, rw)]
+        cells.append([m for m, _ in parts if m is not None]); boxes.append([b for _, b in parts])
+    fm["mexpr"] = _grid(cells)
+    out, n = [], len(rows)
+    if kind == "aligned":
+        w1, w2 = max(b[0].w for b in boxes), max(b[1].w for b in boxes)
+        left = (TEXTWIDTH - w1 - w2) // 2
+        for i, (lb, rb) in enumerate(boxes):
+            row = [Kern(left + w1 - lb.w), lb, rb, Glue(0, PT, 1)]
+            if i == n - 1 and number is not None: row.append(_number(fm, number))
+            out.append(hpack(row, TEXTWIDTH))
+    else:
+        for i, (b,) in enumerate(boxes):
+            gap = MULTLINEGAP
+            row = [Kern(gap), b, Glue(0, PT, 1)] if i == 0 else [Glue(0, PT, 1), b]
+            if i == n - 1: row += [Kern(QUAD), _number(fm, number)] if number is not None else [Kern(gap)]
+            out.append(hpack(row, TEXTWIDTH))
+    srcs = [" & ".join(rw) if kind == "aligned" else rw for rw in rows]
+    return [("display" if i == 0 else "drow", b, srcs[i], [fm], DISPSKIP if i == 0 else JOT)
+            for i, b in enumerate(out)]
 
 
 def compose(r, lang):
@@ -153,7 +207,7 @@ def compose(r, lang):
     pg, used, prev_d, num, prev_kind = Page(), 0, None, r.randint(1, 30), None
     while True:
         nl = r.randint(2, 7)
-        disp = ST.display(r) if r.random() < 0.5 else None
+        disp = r.random() < 0.5
         boxes, src = [], ""
         for k in range(nl):
             toks = ST.tokens(r, lang, 24, k == 0 or src.endswith("."))
@@ -162,20 +216,37 @@ def compose(r, lang):
             if last: n_fit = max(1, int(n_fit * r.uniform(0.2, 0.9)))
             src = " ".join(toks[:n_fit])
             b, ids = _text_box(pg, src, k == 0, not last)
-            boxes.append(("line", b, src, ids, 0))
-        if disp is not None:
+            boxes.append([("line", b, src, ids, 0)])
+        if disp:
             numbered = r.random() < 0.4
-            b, ids = _display_box(pg, disp, num if numbered else None)
+            group = _display(pg, r, num if numbered else None)
             num += numbered
-            if b.w <= TEXTWIDTH:
-                boxes.insert(r.randint(1, len(boxes)), ("display", b, disp, ids, DISPSKIP))
-        for kind, b, src, ids, skip in boxes:
-            if prev_kind == "display": skip += DISPSKIP                     # \belowdisplayskip
-            prev_kind = kind
-            gap = skip + (max(BASELINE - prev_d - b.h, LINESKIP) if prev_d is not None else 0)
-            if used + gap + b.h + b.d > TEXTHEIGHT:
-                return pg
-            pg.items.append((kind, b, src, ids, gap)); used += gap + b.h + b.d; prev_d = b.d
+            if all(it[1].w <= TEXTWIDTH for it in group):
+                boxes.insert(r.randint(1, len(boxes)), group)
+        for group in boxes:
+            placed, prev_kind, prev_d, used = _place_group(pg, group, prev_kind, prev_d, used)
+            if not placed: return pg
+
+
+def _display(pg, r, number):
+    """a display: one row (half), an aligned block or a continued (multline) display"""
+    k = r.random()
+    if k < 0.5: return _display_box(pg, ST.display(r), number)
+    if k < 0.8: return _block_box(pg, "aligned", ST.aligned(r), number)
+    return _block_box(pg, "multline", ST.multline(r), number)
+
+
+def _place_group(pg, group, prev_kind, prev_d, used):
+    """the group's items with their gaps (interline glue §679, display skips, \\jot), all or none: a block is never
+    split across pages. -> (placed, prev_kind, prev_d, used)"""
+    items, u, pk, pd = [], used, prev_kind, prev_d
+    for kind, b, src, ids, skip in group:
+        if pk in ("display", "drow") and kind != "drow": skip += DISPSKIP          # \\belowdisplayskip
+        gap = skip + (max(BASELINE - pd - b.h, LINESKIP) if pd is not None else 0)
+        items.append((kind, b, src, ids, gap)); u += gap + b.h + b.d; pk, pd = kind, b.d
+    if u > TEXTHEIGHT: return False, prev_kind, prev_d, used
+    pg.items.extend(items)
+    return True, pk, pd, u
 
 
 # ---------------------------------------------------------------- one walk: every char and rule placed (§619-629)
@@ -266,7 +337,8 @@ def _face(tfm):
 def place(pg, ol):
     """walk each item of the page: glyph and rule records (px), their polygons, and the lines"""
     glyphs, rules, polys, rpolys = [], [], [], []
-    pg.formulas = [fm for item in pg.items for fm in item[3]]
+    seen = set()
+    pg.formulas = [fm for item in pg.items for fm in item[3] if not (id(fm) in seen or seen.add(id(fm)))]
     pg.idx = {id(fm): f for f, fm in enumerate(pg.formulas)}
     k, v = ol.k, TOP
     for i, (kind, b, src, ids, gap) in enumerate(pg.items):
@@ -280,7 +352,7 @@ def place(pg, ol):
         ink = [g["ink_px"] for g in glyphs[first:]] + [r["box_px"] for r in rules if r["line"] == i]
         pg.lines.append({"box_px": _union(ink), "baseline_px": v * k, "glyphs": list(range(first, len(glyphs))),
                          "latex": src, "formulas": [pg.idx[id(fm)] for fm in ids]})
-        for fm in ids: fm["lines"] = [i]
+        for fm in ids: fm.setdefault("lines", []).append(i)
         v += b.d
     return glyphs, rules, polys, rpolys
 
@@ -339,6 +411,14 @@ def relations(n, out):
     elif n["kind"] == "SCRIPT":
         base = _head(kids[0]["node"]) if kids and kids[0]["role"] == "base" else None
         pairs = [(base, _head(c["node"]), SCRIPT_REL[c["role"], n["_limits"]]) for c in kids if c["role"] != "base"]
+    elif n["kind"] == "GRID":
+        rows, cur = [], []
+        for c in kids:
+            if c["role"] == "rowend": rows.append(cur); cur = []
+            else: cur.append(_head(c["node"]))
+        pairs = [(a, b, "right") for row in rows for a, b in zip(row, row[1:])]
+        firsts = [next((h for h in row if h), None) for row in rows]           # an empty cell keeps its column
+        pairs += [(a, b, "below") for a, b in zip(firsts, firsts[1:])]
     elif n["kind"] == "FRAC":
         bar = ("from_rule", n["rule"]) if n["rule"] is not None else None
         pairs = [(bar, _head(c["node"]), "above" if c["role"] == "num" else "below") for c in kids]
