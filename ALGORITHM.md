@@ -129,3 +129,12 @@ Five lines per C algorithm, written before its code (drillgroup contracts/code-d
    repeat a column or row); a 1 x 1 box; ink only in the last row or column; all ink; a box at the mask's edges; a
    box outside the mask, or g*g over 192 (refused, -1, nothing written).
 
+## inkdrill/scanjudge.py _read_json under judge_batch: a reading's lines.json decoded once per batch (Python; 2-3)
+
+1. Input: the jobs' lines.json files; a book's reading is a few MB (lib:025faeafae2f: 476 pages, 0.51 s to decode).
+2. Algorithm: judge.memo under ("scan-lines", path, None); judge_batch's release keeps it while a pending job names
+   that file. Each job used to decode it twice (the collecting pass and the judging one). Cost: one decode per file.
+3. Order: any.
+4. Invariant: the decoded document is read only (leaves() filters, needs_preamble reads); each judge.out unchanged.
+5. Edge cases (state): one job per file; several pages of one file; two files in one batch; the memo cleared under
+   memory pressure (decoded again); no batch (memo off: decoded per job as before).

@@ -1597,6 +1597,27 @@ class ScanBatch(unittest.TestCase):
                 self.assertEqual(self.outs(js), [single[n] for n, _ in order], tag)
                 self.assertLessEqual(len(norm), alone, (tag, "three readings normalise no more than one alone"))
 
+    def test_a_reading_is_decoded_once_per_batch(self):
+        # one lines.json named by two jobs: decoded once over both jobs and both passes, each judge.out its own run's.
+        # faults: no memo (four decodes); release dropping it after the first job (two)
+        with tempfile.TemporaryDirectory(prefix="test-scan-batch-json-", dir=os.environ.get("TMPDIR")) as d:
+            page = "The mean value of the sample, and the rest of it here."
+            _accent_case(d, "p", page, page.replace("mean", "moan"), route="scan")
+            pdf, lj = os.path.join(d, "p", "page.pdf"), os.path.join(d, "p", "r.lines.json")
+            os.makedirs(os.path.join(d, "p", "one"))
+            out = io.StringIO()
+            judge.judge(pdf, 1, lj, os.path.join(d, "p", "one"), out=out, route="scan")
+            js = [(pdf, 1, lj, os.path.join(d, "p", "j%d" % k)) for k in range(2)]
+            reads, real = [], scanjudge._read_json
+
+            def spy(path):
+                reads.append(path)
+                return real(path)
+            with mock.patch.object(scanjudge, "_read_json", spy):
+                judge.judge_batch(js, route="scan", bwd=os.path.join(d, "b"))
+            self.assertEqual(len(reads), 1, "decoded once")
+            self.assertEqual(self.outs(js), [out.getvalue()] * 2)
+
     def test_a_group_out_of_step_sets_each_job_alone(self):
         # fault: a job left without a compiler is given none of its own (`_set_alone` not the default)
         with tempfile.TemporaryDirectory(prefix="test-scan-batch-alone-", dir=os.environ.get("TMPDIR")) as d:

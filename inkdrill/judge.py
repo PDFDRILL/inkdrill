@@ -8385,7 +8385,9 @@ def judge_batch(jobs: list, route: str = "render", bwd: str | None = None, sette
         pages = {(jobs[k][0], jobs[k][1]) for k in pending}
         pdfs = {os.path.abspath(jobs[k][0]) for k in pending} | {os.path.abspath(given[k][0]) for k in pending
                                                                    if k in given}
-        for key in [k for k in _MEMO if (k[1], k[2]) not in pages and not (k[0] == "scan-snip" and k[1] in pdfs)]:
+        readings = {os.path.abspath(jobs[k][2]) for k in pending}
+        for key in [k for k in _MEMO if (k[1], k[2]) not in pages and not (k[0] == "scan-snip" and k[1] in pdfs)
+                    and not (k[0] == "scan-lines" and k[1] in readings)]:
             del _MEMO[key]
         for key in [k for k in _STEXT if k[0] not in pdfs]:
             del _STEXT[key]

@@ -1177,6 +1177,13 @@ def _page_side(a_pdf: str, pno: int, wd: str) -> tuple:
     return A, scan_mask, hs, big, [j for j in text_like if j not in picture], picture
 
 
+def _read_json(path: str):
+    """a reading's lines.json, decoded; nothing in the scan route changes it (judge_batch shares it between the
+    document's jobs and both of its passes)"""
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
 def _set_alone(texts: list, sizes: list, pre: str, wd: str) -> tuple:
     """one page's lines in one pdflatex run of their own (a group of one, the fonts' page included), in `wd`"""
     from . import judge as J
@@ -1192,9 +1199,8 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
     lines alone. It is asked before any page work, so the batch's first pass, which only collects, renders no page"""
     from . import judge as J                         # the reading's lines and their setting are the glyph route's
     os.makedirs(wd, exist_ok=True)
-    with open(lines_json, encoding="utf-8") as fh:
-        doc = json.load(fh)
-    pg = next((p for p in doc["pages"] if p.get("page") == pno), None) or doc["pages"][pno - 1]
+    doc = J.memo(("scan-lines", os.path.abspath(lines_json), None), _read_json, lines_json)   # a book's: 0.5 s, read
+    pg = next((p for p in doc["pages"] if p.get("page") == pno), None) or doc["pages"][pno - 1]   # once per batch
     lv = J.leaves(pg)
     texts = [line_text(ln) for ln in lv]
     failed, pages, bo, unset, snip = {}, [], 0, set(), ""
