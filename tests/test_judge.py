@@ -3093,6 +3093,65 @@ class ScanFloorUnit(unittest.TestCase):
         self.assertEqual(scanjudge.main_bodies(glyphs, []), set())
 
 
+class ScanShapeNearest(unittest.TestCase):
+    """scanjudge._shape_nearest_walk, the bounded 1-NN of the shape test, by its edge cases (ALGORITHM.md; drillgroup
+    contracts/code-doctrine.md section 3: table lookup, geometry with a threshold). Each was first seen red on the
+    planted fault named beside it; _shape_nearest_scan, the full scan, is the oracle"""
+    B0, B1, B5 = 0, 0b1, 0b11111                     # Hamming 1 and 5 from B0
+
+    def walk(self, rows):
+        """rows: (id, character, bitmap, aspect, band) -> the walk's pairs, checked equal to the scan's"""
+        lab = [r[0] for r in rows]
+        said = {r[0]: {r[1]} for r in rows}
+        feat = {r[0]: (r[2], r[3]) for r in rows}
+        bandof = {r[0]: r[4] for r in rows}
+        got = scanjudge._shape_nearest_walk(lab, feat, bandof, said, sorted({r[2] for r in rows}))
+        self.assertEqual(got, scanjudge._shape_nearest_scan(lab, feat, bandof, said))
+        return got
+
+    def test_a_character_set_once_is_not_judged(self):
+        # fault: the `mine[1] is None` skip removed (1, set once, is paired with its nearest)
+        self.assertEqual(self.walk([(1, "a", self.B0, 1.0, 10), (2, "b", self.B0, 1.0, 10), (3, "b", self.B1, 1.0, 10)]),
+                         [(2, 1)])
+
+    def test_the_lowest_id_other_than_the_query_at_one_aspect(self):
+        # 3 and 5 share bitmap and aspect: 3's nearest is 5, never itself. fault: `ids[t][0]` taken whatever it is
+        rows = [(3, "x", self.B0, 1.0, 10), (5, "y", self.B0, 1.0, 10), (7, "x", self.B1, 1.0, 10), (9, "y", self.B5, 2.0, 10)]
+        self.assertIn((3, 5), self.walk(rows))
+
+    def test_equal_distances_on_both_sides_fall_to_the_lower_id(self):
+        # 2 below and 4 above the query's aspect, both 10 away: 2. fault: the aspect below (k - 1) not looked at
+        rows = [(6, "x", self.B0, 1.0, 10), (2, "y", self.B0, 0.5, 10), (4, "y", self.B0, 1.5, 10), (8, "x", self.B0, 2.0, 10)]
+        self.assertIn((6, 2), self.walk(rows))
+
+    def test_the_query_alone_at_its_aspect_looks_past_it(self):
+        # 1 stands alone at its aspect, the lowest: its nearest is one aspect further up (k + 1). faults: k + 1 not
+        # looked at (no candidate at all, a crash); its bound `t < len(asps)` dropped (1 at the last aspect: a crash)
+        rows = [(1, "x", self.B0, 1.0, 10), (2, "y", self.B0, 1.5, 10), (3, "x", self.B0, 3.0, 10)]
+        self.assertIn((1, 2), self.walk(rows))
+        rows = [(1, "x", self.B0, 3.0, 10), (2, "y", self.B0, 2.5, 10), (3, "x", self.B0, 1.0, 10)]
+        self.assertIn((1, 2), self.walk(rows))
+
+    def test_the_band_below_is_a_candidate(self):
+        # the nearest stands one size band below. fault: the bands (b - 1, b, b + 1) -> (b, b + 1)
+        rows = [(1, "x", self.B0, 1.0, 10), (2, "y", self.B0, 1.0, 9), (3, "x", self.B1, 1.0, 10), (4, "y", self.B5, 1.0, 9)]
+        self.assertIn((1, 2), self.walk(rows))
+
+    def test_a_nearest_at_exactly_the_bound_is_still_visited(self):
+        # 11 is 5 away by aspect in the query's own bitmap; 3 is 5 away by Hamming alone, with the lower id: 3.
+        # fault: the walk stops at `h >= best` (B5 is not visited, 11 wins)
+        rows = [(10, "x", self.B0, 1.0, 10), (11, "y", self.B0, 1.25, 10), (3, "y", self.B5, 1.0, 10), (12, "x", self.B0, 2.0, 10)]
+        self.assertIn((10, 3), self.walk(rows))
+
+    def test_one_bitmap_and_random_pages_equal_the_scan(self):
+        rnd = random.Random(4)
+        for _ in range(400):
+            n, nb = rnd.randint(1, 50), rnd.choice([1, 2, 5, 12])
+            bits = [rnd.getrandbits(rnd.choice([3, 8, 144])) for _ in range(nb)]
+            self.walk([(j, rnd.choice("abc"), rnd.choice(bits), rnd.choice([0.5, 0.75, 1.0, rnd.random() * 2]),
+                        rnd.randint(10, 13)) for j in rnd.sample(range(500), n)])
+
+
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and shutil.which("kpsewhich"), "needs " + ", ".join(TOOLS))
 class ScanShapeLabels(unittest.TestCase):
     """the shape test, through the judge: a part of a character labels no page ink, a whole wrong character still

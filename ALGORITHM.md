@@ -44,3 +44,22 @@ Five lines per C algorithm, written before its code (drillgroup contracts/code-d
 5. Edge cases (geometry with a threshold, DP): Wr and W not multiples of s (a last short cell); a stretch that repeats
    rendered columns; a line with no ink at all, and all ink; a column inked only on its first or last row; a coarse
    path that leaves rendered rows unreached (their window (0,0)); s = 1.
+
+## inkdrill/scanjudge.py disagreements: leave-one-out 1-NN over the page's own shapes (Python; sections 2-3 hold)
+
+1. Input: the page's labelled components (one character set on them, SHAPE_MIN px tall and up), each a 12 x 12 bitmap
+   and an aspect, in size bands. N is the labelled components, U the distinct bitmaps. Largest real value seen: an
+   outside page with N = 5450, U = 454; 19.7 M pairs compared before.
+2. Algorithm: nearest neighbour by bounded search. Distance = Hamming(bitmaps) + 20 |aspect difference|, so it is at
+   least the Hamming part. Per distinct bitmap, the others sorted by Hamming distance (U^2 popcounts once); per
+   (band, bitmap) and per (character, band, bitmap) the aspects sorted, with the lowest component ids at each aspect.
+   A query walks the bitmaps in Hamming order and binary-searches each one's aspects. Cost O(U^2 log U + N k log N),
+   k the bitmaps visited before the bound stops the walk.
+3. Order: bitmaps by (Hamming distance, then any); the walk stops at the first bitmap whose Hamming distance alone
+   exceeds the best distance found (strictly, so a tie at that distance is still visited).
+4. Invariant: the result is the old full scan's, (distance, component id) minimal, the same float expression for the
+   distance, the component itself left out, so ties fall to the lower id exactly as before.
+5. Edge cases (table lookup, geometry with a threshold): a character set once in its bands (not judged); a component
+   alone with its bitmap; several components at one aspect (the lowest id other than the query); two aspects at equal
+   distance on both sides; the query at the first or last aspect of a list; bands at the ends of the size range;
+   every bitmap the same; the nearest at exactly the bound.

@@ -49,6 +49,7 @@ line, in words of 3+ letters; work/run-files/scan-invented and scan-delete):
 """
 from __future__ import annotations
 
+import bisect
 import collections
 import glob
 import json
@@ -677,18 +678,108 @@ def disagreements(A: list, said: dict, mask) -> list:
     ([(component, its nearest neighbour)], the number of labelled components compared) Leave-one-out 1-NN
     over the page's own labelled shapes: Document Image Decoding's templates from the image itself, in their
     cheapest form."""
+    lab, feat, bandof = _shape_features(A, said, mask)
+    return _shape_nearest(lab, feat, bandof, said), len(lab)
+
+
+def _shape_features(A: list, said: dict, mask) -> tuple:
+    """the labelled components (one character set on them, SHAPE_MIN px and up), each one's (12 x 12 bitmap, aspect)
+    and size band"""
     from . import classify
     from .raster import InkMask
     lab = [j for j, s in said.items() if len(s) == 1 and A[j][3] - A[j][1] >= SHAPE_MIN]
-    feat, band = {}, collections.defaultdict(list)
+    feat, bandof = {}, {}
     for j in lab:
         x0, y0, x1, y1 = A[j][:4]
         rows = [mask.data[y * mask.width + x0: y * mask.width + x1] for y in range(y0, y1)]
         feat[j] = (classify.normalise(InkMask(b"".join(rows), x1 - x0, y1 - y0)), (x1 - x0) / max(y1 - y0, 1))
-        band[int(math.log(y1 - y0) / math.log(SHAPE_BAND))].append(j)
+        bandof[j] = int(math.log(y1 - y0) / math.log(SHAPE_BAND))
+    return lab, feat, bandof
+
+
+def _shape_nearest(lab: list, feat: dict, bandof: dict, said: dict) -> list:
+    """`_shape_nearest_scan`'s pairs without comparing every pair (ALGORITHM.md): the distance is at least its Hamming
+    part, so each component walks the page's distinct bitmaps in Hamming order and, per bitmap and band, binary-searches
+    the nearest aspect; the walk stops at the first bitmap whose Hamming distance alone exceeds the best found. An
+    outside page of 5450 labelled components and 454 distinct bitmaps compared 19.7 M pairs, 7.9 of its 11.8 s. Where
+    the distinct bitmaps are so many that U^2 reaches the scan's pairs, the scan itself runs (the same result)"""
+    uniq = sorted({feat[j][0] for j in lab})
+    per = collections.Counter(bandof[j] for j in lab)
+    pairs = sum(per[b] * (per[b - 1] + per[b] + per[b + 1]) for b in per)
+    if len(uniq) ** 2 >= pairs:                      # few repeated shapes: the walk's U^2 distances cost the scan's
+        return _shape_nearest_scan(lab, feat, bandof, said)    # own; both give the same pairs
+    return _shape_nearest_walk(lab, feat, bandof, said, uniq)
+
+
+def _shape_nearest_walk(lab: list, feat: dict, bandof: dict, said: dict, uniq: list) -> list:
+    """the bounded walk of `_shape_nearest` over the page's distinct bitmaps `uniq` (sorted)"""
+    uid = {u: i for i, u in enumerate(uniq)}
+    hams = [list(map(_ONES, map(u.__xor__, uniq))) for u in uniq]           # C speed, as the scan's own distances
+    order = [sorted(range(len(uniq)), key=h.__getitem__) for h in hams]     # stable: equal distances by bitmap
+    groups = collections.defaultdict(list)           # (band, bitmap) and (character, band, bitmap) -> [(aspect, id)]
+    for j in lab:
+        b, u = bandof[j], uid[feat[j][0]]
+        groups[(b, u)].append((feat[j][1], j))
+        groups[(frozenset(said[j]), b, u)].append((feat[j][1], j))
+    table = {}
+    for key, ents in groups.items():                 # distinct aspects ascending, each with its two lowest ids
+        ents.sort()
+        asps, ids = [], []
+        for a, j in ents:
+            if asps and asps[-1] == a:
+                if len(ids[-1]) < 2:
+                    ids[-1].append(j)
+            else:
+                asps.append(a)
+                ids.append([j])
+        table[key] = (asps, ids)
+
+    def nearest(j, prefix):
+        bj, aj = feat[j]
+        b, best = bandof[j], (math.inf, None)
+        hu = hams[uid[bj]]
+        for v in order[uid[bj]]:
+            h = hu[v]
+            if h > best[0]:
+                break
+            for bb in (b - 1, b, b + 1):
+                got = table.get(prefix + (bb, v))
+                if got is None:
+                    continue
+                asps, ids = got
+                k = bisect.bisect_left(asps, aj)
+                for t in (k - 1, k, k + 1):          # k + 1 only past j's own aspect when j alone stands there
+                    if not 0 <= t < len(asps) or (t == k + 1 and not (k < len(asps) and asps[k] == aj)):
+                        continue
+                    o = next((i for i in ids[t] if i != j), None)
+                    if o is None:
+                        continue
+                    d = h + 20 * abs(aj - asps[t])
+                    if (d, o) < best:
+                        best = (d, o)
+        return best
+
+    out = []
+    for j in lab:
+        sj = said[j]
+        mine = nearest(j, (frozenset(sj),))
+        if mine[1] is None:                          # a character set once on the page has no class to be nearer to
+            continue
+        best = nearest(j, ())
+        if said[best[1]] != sj and best[0] < mine[0]:
+            out.append((j, best[1]))
+    return out
+
+
+def _shape_nearest_scan(lab: list, feat: dict, bandof: dict, said: dict) -> list:
+    """the oracle of `_shape_nearest` (tests/test_judge.py): every labelled component against every candidate of its
+    band and the two beside it"""
+    band = collections.defaultdict(list)
+    for j in lab:
+        band[bandof[j]].append(j)
     out, groups = [], {}
     for j in lab:
-        b = int(math.log(A[j][3] - A[j][1]) / math.log(SHAPE_BAND))
+        b = bandof[j]
         if b not in groups:                          # the candidates of a band: its own and the two beside it, once
             ids = [o for d in (-1, 0, 1) for o in band.get(b + d, ())]
             pos = collections.defaultdict(list)
@@ -701,9 +792,6 @@ def disagreements(A: list, said: dict, mask) -> list:
         if not own:                                  # a character set once on the page has no class to be nearer to
             continue
         bj, aj = feat[j]
-        # every candidate's distance in one pass at C speed; j itself (in its own band) is left out by an infinite
-        # distance. The value is the same expression as before, so ties fall to the lower component id as the
-        # (distance, component) tuples did
         ds = [n + 20 * abs(aj - a) for n, a in zip(map(_ONES, map(bj.__xor__, bits)), asp)]
         ds[at[j]] = math.inf
         least = min(ds)
@@ -711,7 +799,7 @@ def disagreements(A: list, said: dict, mask) -> list:
         mine = min((ds[p], ids[p]) for p in own)
         if said[best[1]] != sj and best[0] < mine[0]:
             out.append((j, best[1]))
-    return out, len(lab)
+    return out
 
 
 #: a same-topology substitution the residual counts (T-? BLIND, coordinator 2026-11-30): t and n, each tested against
