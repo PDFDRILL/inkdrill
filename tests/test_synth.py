@@ -298,8 +298,9 @@ class TwoColumns(unittest.TestCase):
                 c = ln["column"]
                 lo, hi = g.left[c] * k, (g.left[c] + g.width) * k
                 for kk in ln["glyphs"]:
-                    b = t["glyphs"][kk]["ink_px"]
-                    self.assertTrue(lo - 1 <= b[0] and b[2] <= hi + 1, (ln["latex"], t["glyphs"][kk]["label"]))
+                    a, b = t["glyphs"][kk]["adv_px"], t["glyphs"][kk]["ink_px"]
+                    self.assertTrue(lo - 0.01 <= a[0] and a[2] <= hi + 0.01, (ln["latex"], t["glyphs"][kk]["label"]))
+                    self.assertTrue(lo - 3 <= b[0] and b[2] <= hi + 3, (ln["latex"], t["glyphs"][kk]["label"]))
             self.assertEqual(t["page"]["columns"], 2)
 
 
@@ -317,11 +318,19 @@ class Guards(unittest.TestCase):
         self.assertEqual((t["page"]["checks"]["ink_unowned"], t["page"]["checks"]["outside_column"]), (0, 0))
         geo, k = S.Geo(), DPI / 72.27 / S.PT
         moved = [dict(g) for g in t["glyphs"]]
-        b = moved[0]["ink_px"]
-        moved[0]["ink_px"] = [b[0] + 600, b[1], b[2] + 600, b[3]]          # across the right margin only
+        b = moved[0]["adv_px"]
+        moved[0]["adv_px"] = [b[0] + 600, b[1], b[2] + 600, b[3]]          # across the right margin only
         moved[1]["ink_px_count"] += 5
         c = S.checks(moved, t["rules"], t["lines"], clean, geo, k)
         self.assertEqual((c["ink_unowned"], c["outside_column"]), (-5, 1))
+
+    def test_an_fs_hook_past_the_margin_is_not_a_crossing(self):
+        """the class that raised the guard falsely: a justified line ending in f (set3 seed 300011, 175 dpi)"""
+        t = S.build(300011, 175, S.Outlines(175), "ibm1", 2)[0]
+        g, k = S.Geo("a4", 2), 175 / 72.27 / S.PT
+        over = [x for x in t["glyphs"] if x["ink_px"][2] > (g.left[1] + g.width) * k + 1]
+        self.assertTrue(over and all(x["label"] == "f" for x in over))
+        self.assertEqual(t["page"]["checks"]["outside_column"], 0)
 
     def test_build_refuses_a_page_that_breaks_a_check(self):
         real = S.checks

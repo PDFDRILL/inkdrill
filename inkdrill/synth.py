@@ -575,17 +575,19 @@ def _pgm(path, w, h, data, maxval=255):
 
 def checks(glyphs, rules, lines, clean, geo, k):
     """always-on guards, run on every page (coordinator 2026-12-27: a class of error stays visible): owned ink
-    pixels against the clean page's ink, and glyph ink outside its column's box (a gutter or page-foot crossing;
-    1 px of side bearing allowed). -> counts; build() refuses a page where one is not zero"""
+    pixels against the clean page's ink, and glyphs whose advance (TFM) box leaves its column's box, a gutter or
+    page-foot crossing. The advance box, not the ink: layout places it exactly, while ink overhangs by the font's
+    design (an f's hook at a justified line's end: 1.3 px at 175 dpi, synth set3 seed 300011). 0.01 px slack.
+    -> counts; build() refuses a page where one is not zero"""
     ink = sum(1 for c in clean if c <= 127)
     owned = sum(x["ink_px_count"] for x in glyphs + rules)
-    out = 0
-    bottom = (geo.top + geo.height + MAXDEPTH) * k + 1
+    out, eps = 0, 0.01
+    top, bottom = geo.top * k - 40 * PT * k, (geo.top + geo.height + MAXDEPTH) * k + eps
     for ln in lines:
-        lo, hi = geo.left[ln["column"]] * k - 1, (geo.left[ln["column"]] + geo.width) * k + 1
+        lo, hi = geo.left[ln["column"]] * k - eps, (geo.left[ln["column"]] + geo.width) * k + eps
         for g in ln["glyphs"]:
-            b = glyphs[g]["ink_px"]
-            out += b is not None and (b[0] < lo or b[2] > hi or b[1] < geo.top * k - 40 * k * PT or b[3] > bottom)
+            b = glyphs[g]["adv_px"]
+            out += b[0] < lo or b[2] > hi or b[1] < top or b[3] > bottom
     return {"ink_px": ink, "owned_px": owned, "ink_unowned": ink - owned, "outside_column": out}
 
 
