@@ -1,7 +1,8 @@
 """texpage_fixture.py -- record the boxes TeX ships for hand-written reading lines in the scan judge's own group
 document (judge.compile_lines: its preamble, standalone class, colour marks), the fixture tests/test_texpage.py reads.
 
-Run once with pdflatex on PATH; it rewrites tests/fixtures/texpage-shipped.txt. Two additions to the preamble, both
+Run once with pdflatex on PATH; it rewrites tests/fixtures/texpage-shipped.txt and
+texpage-shipped.pdf (pdfTeX's own pages). Two additions to the preamble, both
 changing nothing pdfTeX writes: \\tracingoutput (the shipped boxes in the log), and one font name per TFM in the
 fonts' first page (judge.HOLD names them all \\inkf, which makes the log ambiguous).
 
@@ -11,6 +12,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -18,6 +20,7 @@ sys.path.insert(0, ROOT)
 from inkdrill import judge as J  # noqa: E402
 
 OUT = os.path.join(ROOT, "tests", "fixtures", "texpage-shipped.txt")
+PDF = os.path.join(ROOT, "tests", "fixtures", "texpage-shipped.pdf")
 TRACE = (r"\tracingonline=0 \tracingoutput=1 \showboxbreadth=1000000 \showboxdepth=1000000 "
          r"\makeatletter\def\inkpro#1{\expandafter\font\csname inkf@#1\endcsname=#1 "
          r"\expandafter\inkfirst\csname inkf@#1\endcsname}\makeatother")
@@ -60,6 +63,7 @@ def main() -> int:
         out.append("%% " + src + "\n" + "\n".join(rows[:end]))
     with open(OUT, "w", encoding="utf-8") as f:
         f.write("\n".join(out) + "\n")
+    shutil.copyfile(pdf, PDF)                          # pdfTeX's pages: the render oracle of tests/test_pdfwrite.py
     print("%d pages -> %s" % (len(LINES), OUT))
     return 0
 

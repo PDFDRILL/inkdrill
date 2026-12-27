@@ -20,6 +20,7 @@ G4  nothing is guessed: a char missing from its font, a maths ligature, an unsup
 """
 from __future__ import annotations
 
+import os
 import struct
 
 class Unsupported(Exception): pass
@@ -31,6 +32,7 @@ class TFM:
         with open(path, 'rb') as fh: d = fh.read()
         lf, lh, bc, ec, nw, nh, nd, ni, nl, nk, ne, np = struct.unpack('>12H', d[:24])
         self.size, self.bc, self.ec = size, bc, ec
+        self.name = os.path.basename(path)[:-4]   # the TFM's file name, as \\font names it
         z = size; alpha = 16
         while z >= 1 << 23: z //= 2; alpha *= 2
         beta = 256 // alpha; alpha *= z

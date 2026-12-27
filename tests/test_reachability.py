@@ -86,6 +86,8 @@ OFF_THE_CLI_PATH = {
                "it is held only against TeX's \\showbox",
     "latexmath": "LaTeX maths source to texmath's noads; same standing as "
                  "texmath",
+    "pdfwrite": "the clean-room PDF writer (docs/cleanroom/pdfwrite-brief.md); "
+                "reaches the judge with texpage, as a compiler beside pdfTeX",
     "texpage": "a reading line's page as the scan judge's group document "
                "ships it (standalone varwidth, border, page box); same "
                "standing as texmath until the clean-room writer lands",

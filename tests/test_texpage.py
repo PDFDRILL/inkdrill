@@ -51,9 +51,15 @@ def my_tree(nodes):
     return out
 
 
+def blocks() -> list:
+    """the fixture's pages: each its source line, a newline, TeX's listing"""
+    with open(FIXTURE, encoding="utf-8") as fh:
+        return fh.read().split("%% ")[1:]
+
+
 def cases():
     out = []
-    for blk in open(FIXTURE, encoding="utf-8").read().split("%% ")[1:]:
+    for blk in blocks():
         src, _, log = blk.partition("\n")
         rows = log.rstrip("\n").split("\n")
         m = re.match(r"\\vbox\(([-\d.]+)\+([-\d.]+)\)x([-\d.]+)", rows[0])
@@ -75,6 +81,48 @@ class G1_PagesEqualTeX(unittest.TestCase):
         widths = [want[0][1][3] for src, want in cases()]
         self.assertTrue(any(w > P.HSIZE for w in widths) and any(w == P.HSIZE for w in widths))
         self.assertTrue(any("\\(" in src for src, want in cases()))
+
+
+def _char_lines(listing: list) -> list:
+    """a listing's characters as printed (font identifier and character), ligature notes dropped"""
+    out = []
+    for row in listing:
+        row = re.sub(r" \(ligature .*\)$", "", row.lstrip("."))
+        if row.startswith(("\\inkf@", "\\OT1/")): out.append(row)
+    return out
+
+
+@unittest.skipUnless(HAVE_TFM, "needs the CM and EC TFMs")
+class G4_PrintedAsTeXPrints(unittest.TestCase):
+    def test_every_character_is_printed_as_tex_printed_it(self):
+        for blk in blocks():
+            src, _, log = blk.partition("\n")
+            self.assertEqual(_char_lines(P.listing(P.page(src))), _char_lines(log.rstrip("\n").split("\n")), src)
+        self.assertTrue(any("\\OT1/cmr/m/n/10 " in blk for blk in blocks()))
+
+    def test_the_fonts_page_has_one_glyph_of_each_font_the_pages_use(self):
+        pages = [P.page(b.partition("\n")[0]) for b in blocks()]
+        first = P.log_text(pages).split("Completed box being shipped out [2]")[0].split("\n")[2:]
+        names = [r[2:].split(" ")[0] for r in first if r.startswith(".\\")]
+        used = []
+        for row in (r for p in pages for r in _char_lines(P.listing(p))):
+            name = row[1:].split(" ")[0]
+            if name.startswith("inkf@") and name not in used: used.append(name)
+        self.assertEqual(names, used)
+        self.assertNotIn("OT1/cmr/m/n/10", names)
+
+
+class G4_Printing(unittest.TestCase):
+    def test_print_ascii_reads_back_for_every_code(self):
+        from inkdrill import pdfwrite as W
+        self.assertEqual([P._ascii(c) for c in (0, 31, 65, 127, 228)], ["^^@", "^^_", "A", "^^?", "\xe4"])
+        self.assertEqual([W.parse_char(P._ascii(c))[0] for c in range(256)], list(range(256)))
+
+    def test_a_shrunk_box_prints_its_sign(self):
+        b = X.Box("h", 10 * P.PT, P.PT, 0); b.glue = (-1, 0, 0.5); b.shift = 3 * P.PT
+        self.assertEqual(P._box(b), "\\hbox(1.0+0.0)x10.0, glue set - 0.5, shifted 3.0")
+        b.glue = (1, 2, 0.25)
+        self.assertEqual(P._box(b), "\\hbox(1.0+0.0)x10.0, glue set 0.25fill, shifted 3.0")
 
 
 class G2_Arithmetic(unittest.TestCase):

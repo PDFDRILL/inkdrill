@@ -13,13 +13,16 @@ G1  page(src) is the box TeX ships for the line src (text with inline maths, or 
 G2  the page size is the line's natural width + 4 pt by its height + depth + 4 pt, the line's \\\\vcenter on the
     maths axis (2.5 pt, cmsy10)
 G3  a line texline refuses raises texmath.Unsupported; this module adds no refusal of its own
+G4  log_text(pages) prints the pages as TeX's \\tracingoutput prints shipped boxes (show_box, §173-198), the fonts'
+    first page of judge.HOLD before them, so a reader of pdfTeX's log reads ours: every box, char, kern, glue, rule
+    and whatsit of page(src), dimensions in print_scaled, which reads back to the same sp
 """
 from __future__ import annotations
 
 from . import latexmath as L
 from . import texline as TL
 from . import texmath as X
-from .texmath import Box, Glue, Kern, Whatsit, half, hpack, vpack
+from .texmath import Box, Char, Glue, Kern, Rule, Whatsit, half, hpack, vpack
 
 PT = 65536
 HSIZE = 345 * PT                  # the output routine's \hsize (\textwidth of the standalone class)
@@ -91,3 +94,74 @@ def page(src: str) -> Box:
     head = vpack([Glue(0, PT, 1), empty()])
     mid = vpack([head, Glue(0), Glue(0), body, Glue(0), empty()])          # as wide as the wider of 345 pt and the page
     return vpack([Glue(0), mid])
+
+
+FONT_ID = {"cmr10": "OT1/cmr/m/n/10"}          # the one font LaTeX's format loads itself: not renamed by judge.HOLD
+ORDER = ("", "fil", "fill", "filll")
+
+
+def _ascii(c: int) -> str:
+    """§49 print_ASCII as pdfTeX prints a log: ^^ for the controls, the byte itself above 127"""
+    if c < 32 or c == 127: return "^^" + chr(c + 64 if c < 64 else c - 64)
+    return chr(c)
+
+
+def _glue(n: Glue) -> str:
+    """§189 and §178 print_spec: width, then a non-zero stretch and shrink with their order"""
+    out = "\\glue " + print_scaled(n.w)
+    if n.st: out += " plus " + print_scaled(n.st) + ORDER[n.sto]
+    if n.sh: out += " minus " + print_scaled(n.sh) + ORDER[n.sho]
+    return out
+
+
+def _box(n: Box) -> str:
+    """§184: dimensions, a glue set ratio that is not zero (§186), a shift"""
+    out = "\\%sbox(%s+%s)x%s" % (n.kind, print_scaled(n.h), print_scaled(n.d), print_scaled(n.w))
+    if n.glue and n.glue[2]:
+        sign, order, g = n.glue
+        out += ", glue set " + ("- " if sign < 0 else "") + print_scaled(int(round(PT * g))) + ORDER[order]
+    if n.shift: out += ", shifted " + print_scaled(n.shift)
+    return out
+
+
+def _dim(x) -> str: return "*" if x is None else print_scaled(x)
+
+
+def _item(n) -> str:
+    if isinstance(n, Char): return "\\%s %s" % (FONT_ID.get(n.font.name, "inkf@" + n.font.name), _ascii(n.c))
+    if isinstance(n, Glue): return _glue(n)
+    if isinstance(n, Kern): return "\\kern" + print_scaled(n.w)
+    if isinstance(n, Rule): return "\\rule(%s+%s)x%s" % (_dim(n.h), _dim(n.d), _dim(n.w))
+    if isinstance(n, Whatsit): return n.text
+    raise TypeError("no printed form for %r" % (n,))
+
+
+def listing(box: Box) -> list:
+    """the box's lines as show_box prints them: one item a line, its depth in leading dots (§182)"""
+    out, todo = [], [(0, box)]
+    while todo:
+        depth, n = todo.pop()
+        if isinstance(n, Box):
+            out.append("." * depth + _box(n))
+            todo.extend((depth + 1, k) for k in reversed(n.list))
+        else: out.append("." * depth + _item(n))
+    return out
+
+
+def _chars(box: Box, seen: dict) -> None:
+    todo = [box]
+    while todo:
+        n = todo.pop()
+        if isinstance(n, Box): todo.extend(reversed(n.list))
+        elif isinstance(n, Char) and n.font.name not in FONT_ID: seen.setdefault(n.font.name, n.font)
+
+
+def log_text(pages: list) -> str:
+    """judge.HOLD's shipped pages: the fonts' page (one glyph of each font the pages use, its first code, in order
+    of first use), then the pages, each block as \\tracingoutput writes it"""
+    seen = {}
+    for p in pages: _chars(p, seen)
+    first = hpack([Char(f, f.name, min(f.info)) for f in seen.values()])
+    blocks = [first] + pages
+    return "".join("Completed box being shipped out [%d]\n%s\n\n" % (k + 1, "\n".join(listing(b)))
+                   for k, b in enumerate(blocks))

@@ -188,3 +188,21 @@ Five lines per C algorithm, written before its code (drillgroup contracts/code-d
    490 of 490 open outside pages that texline and latexmath accept (486 text, 4 display).
 5. Edge cases (geometry): a line wider than the 345 pt hsize (the outer boxes widen); a line ending in a space; blanks
    before the line; maths first and last; depth beyond the axis offset; one character.
+6. Printing (log_text, G4): show_box's walk (§182), an explicit stack; print_scaled (§103), print_ASCII as pdfTeX
+   writes a log (§49; bytes above 127 raw), the fonts' page first. Held by: every character printed as TeX printed
+   it on the fixture, and the writer giving the same bytes from TeX's listing and ours.
+
+## inkdrill/pdfwrite.py: shipped page boxes to a PDF (Python; clean-room, docs/cleanroom/pdfwrite-brief.md)
+
+1. Input: a box listing as TeX's \tracingoutput prints it, or texpage.log_text. Largest real value: 319 pages,
+   8847 characters (one of the brief's five open documents).
+2. Algorithm: read the listing into a tree (ITEMS, one reader per item kind); give each character the one font its
+   identifier names; lay the lists out (HLIST, VLIST: TeX's ship-out walk, glue set from the box's width); write
+   the content streams, fonts (whole Type 1 files, encodings, ToUnicode) and page objects. Conventions and the
+   experiments behind them are in docs/cleanroom/pdfwrite-notes.md. Cost: linear in the listing's items; per
+   process ~2 s once for the TeX tree (kpsewhich, pdftex.map), then 1.1 to 2.5 ms a page (60 to 480 pages).
+3. Order: pages in listing order, each page's items in list order.
+4. Invariant: pages render as pdfTeX's (tests/test_pdfwrite.py on the fixture's 15 pages; scratch, 561 of 561 on
+   the brief's five documents); TeX's listing and texpage's give the same bytes; colour switches reach the streams.
+5. Edge cases: a stretched box with 10fil (printed ratio off by several sp), a shrunk box's sign, every character
+   code's printed form, an identifier naming several fonts (refused), leaders (refused), running rule dimensions.
