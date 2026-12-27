@@ -1,0 +1,352 @@
+"""texmath.py -- TeX's maths layout in TeX's own integer arithmetic, without running TeX.
+
+Why: the scan judge sets every reading line with pdflatex, 0.62 CPU s of a board page's 1.45 s, most of it the fixed
+cost of one run. A layout that is TeX's own, to the scaled point, is the first half of setting those lines without
+it (the second half, writing pdfTeX's PDF, is not in this repository: owner rule on GPL code, coordinator
+2026-12-27).
+
+How: tex.web's procedures, section by section (Knuth's tex.web; its licence permits this; no pdfTeX source is
+used). The output is TeX's node tree, the tree \\showbox prints, so the test holds it against TeX's own printout
+with no PDF anywhere. latexmath.py builds the noads from LaTeX source.
+
+G1  TFM(path, size) scales every width, height, depth, italic correction, kern and parameter as store_scaled does
+    (§571-572), exactly: sp equal to TeX's, for any size below 2048 pt
+G2  Setter.mlist_to_hlist(noads, style) returns the hlist TeX's mlist_to_hlist (§726-767) returns for the same
+    noads in the same fonts: every box's kind, width, height, depth and shift, every char (font, code), kern width,
+    glue width and rule, in TeX's order. Penalties are not emitted (they move nothing)
+G3  hpack (§649) and vpack (§668) give TeX's dimensions; an exact hpack records its glue set for the caller
+G4  nothing is guessed: a char missing from its font, a maths ligature, an unsupported construct raise
+    Unsupported, never a stand-in
+"""
+from __future__ import annotations
+
+import struct
+
+class Unsupported(Exception): pass
+
+# ---------------------------------------------------------------- TFM, tex.web part 30 (§539-582)
+class TFM:
+    """a TFM file loaded at a size: every dimension scaled as store_scaled does (§571-572)"""
+    def __init__(self, path, size):
+        d = open(path, 'rb').read()
+        lf, lh, bc, ec, nw, nh, nd, ni, nl, nk, ne, np = struct.unpack('>12H', d[:24])
+        self.size, self.bc, self.ec = size, bc, ec
+        z = size; alpha = 16
+        while z >= 1 << 23: z //= 2; alpha *= 2
+        beta = 256 // alpha; alpha *= z
+        word = lambda i: d[4 * i:4 * i + 4]
+        def sc(i):
+            a, b, c, dd = word(i)
+            sw = (((dd * z) // 256 + c * z) // 256 + b * z) // beta
+            if a == 0: return sw
+            if a == 255: return sw - alpha
+            raise ValueError('bad fix_word')
+        ci = 6 + lh; wi = ci + ec - bc + 1; hi = wi + nw; di = hi + nh; ii = di + nd; li = ii + ni; ki = li + nl
+        ei = ki + nk; pi = ei + ne
+        self.info = {}                            # code -> (w, h, d, italic, tag, remainder)
+        for c in range(bc, ec + 1):
+            b = word(ci + c - bc)
+            if b[0]: self.info[c] = (sc(wi + b[0]), sc(hi + (b[1] >> 4)), sc(di + (b[1] & 15)), sc(ii + (b[2] >> 2)),
+                                     b[2] & 3, b[3])
+        self.lig = [tuple(word(li + k)) for k in range(nl)]
+        self.kern = [sc(ki + k) for k in range(nk)]
+        self.exten = [tuple(word(ei + k)) for k in range(ne)]
+        self.param = [0, 0] + [sc(pi + k) for k in range(1, np)]  # param[1] (slant) unused here
+        self.param += [0] * (23 - len(self.param))
+
+    def lig_kern(self, c):
+        """the char's lig/kern program as [(next char, ('kern', sp) | ('lig', op, char))] (§545, §557)"""
+        info = self.info.get(c)
+        if not info or info[4] != 1: return []
+        a = info[5]
+        skip, nxt, op, rem = self.lig[a]
+        if skip > 128: a = 256 * op + rem
+        out = []
+        while True:
+            skip, nxt, op, rem = self.lig[a]
+            if skip <= 128:
+                out.append((nxt, ('kern', self.kern[256 * (op - 128) + rem]) if op >= 128 else ('lig', op, rem)))
+            if skip >= 128: return out
+            a += skip + 1
+
+# ---------------------------------------------------------------- nodes (tex.web part 10)
+class Char:
+    __slots__ = ('font', 'tag', 'c')
+    def __init__(self, font, tag, c): self.font, self.tag, self.c = font, tag, c
+    w = property(lambda s: s.font.info[s.c][0]); h = property(lambda s: s.font.info[s.c][1])
+    d = property(lambda s: s.font.info[s.c][2])
+class Box:
+    __slots__ = ('kind', 'w', 'h', 'd', 'shift', 'list', 'glue')
+    def __init__(self, kind, w=0, h=0, d=0, lst=None):
+        self.kind, self.w, self.h, self.d, self.shift, self.list, self.glue = kind, w, h, d, 0, lst or [], None
+class Kern:
+    __slots__ = ('w',)
+    def __init__(self, w): self.w = w
+class Glue:
+    __slots__ = ('w', 'st', 'sto', 'sh', 'sho')
+    def __init__(self, w, st=0, sto=0, sh=0, sho=0): self.w, self.st, self.sto, self.sh, self.sho = w, st, sto, sh, sho
+class Rule:
+    __slots__ = ('w', 'h', 'd')
+    def __init__(self, w, h, d): self.w, self.h, self.d = w, h, d
+RUNNING = None
+class MuGlue:
+    """glue in mu (\\mskip and its abbreviations), as whole mu"""
+    __slots__ = ('w', 'st', 'sh')
+    def __init__(self, w, st, sh): self.w, self.st, self.sh = w, st, sh
+
+def hpack(lst, w=None):
+    """§649: natural width, or set to w with fil glue (the only glue an exact hpack here meets)"""
+    x = h = d = 0; st = [0, 0, 0, 0]; sh = [0, 0, 0, 0]
+    for n in lst:
+        if isinstance(n, Char): x += n.w; h = max(h, n.h); d = max(d, n.d)
+        elif isinstance(n, Box): x += n.w; h = max(h, n.h - n.shift); d = max(d, n.d + n.shift)
+        elif isinstance(n, Rule): x += n.w; h = max(h, n.h); d = max(d, n.d)
+        elif isinstance(n, Kern): x += n.w
+        elif isinstance(n, Glue): x += n.w; st[n.sto] += n.st; sh[n.sho] += n.sh
+    b = Box('h', x, h, d, lst)
+    if w is not None and w != x:
+        o = max(i for i in range(4) if st[i] or i == 0) if w > x else max(i for i in range(4) if sh[i] or i == 0)
+        tot = st[o] if w > x else sh[o]
+        b.glue = (1 if w > x else -1, o, (w - x) / tot if tot else 0.0)
+        b.w = w
+    return b
+
+def vpack(lst):
+    """§668 at natural height, box_max_depth unbounded"""
+    w = x = d = 0
+    for n in lst:
+        if isinstance(n, (Box, Rule)):
+            x += d + n.h; d = n.d
+            s = n.shift if isinstance(n, Box) else 0
+            if n.w is not RUNNING and n.w + s > w: w = n.w + s
+        elif isinstance(n, (Kern, Glue)): x += d + n.w; d = 0
+    return Box('v', w, x, d, lst)
+
+def half(x): return (x + 1) // 2 if x % 2 else x // 2          # §100; x+1 is even, so floor division is exact
+
+# ---------------------------------------------------------------- noads (tex.web part 34)
+ORD, OP, BIN, REL, OPEN, CLOSE, PUNCT, INNER, FRAC = range(9)
+class Noad:
+    """nucleus/sub/sup: None (empty) | ('char', fam, code) | ('mlist', [..]) | ('box', Box)"""
+    __slots__ = ('type', 'nuc', 'sub', 'sup', 'limits', 'hl', 'num', 'den', 'thick')
+    def __init__(self, type, nuc=None):
+        self.type, self.nuc, self.sub, self.sup, self.limits, self.hl = type, nuc, None, None, 'normal', None
+        self.num = self.den = self.thick = None
+
+D, T, S, SS = 0, 2, 4, 6                                           # +1 = cramped (§688)
+def sub_style(c): return 2 * (c // 4) + 4 + 1                      # §702
+def sup_style(c): return 2 * (c // 4) + 4 + c % 2
+def num_style(c): return c + 2 - 2 * (c // 6)
+def denom_style(c): return 2 * (c // 2) + 1 + 2 - 2 * (c // 6)
+
+class Fonts:
+    """the four families at three sizes, and the dimension parameters (§700-702); tfm(name, size) loads a TFM"""
+    def __init__(self, fams, tfm, script_space, null_delim):
+        self.f = [[(tag, tfm(name, size)) for (tag, name, size) in fam] for fam in fams]   # f[fam][size index]
+        self.script_space, self.null_delim = script_space, null_delim
+    def size(self, style): return 0 if style < S else (style - T) // 2
+    def sy(self, style, k): return self.f[2][self.size(style)][1].param[k]
+    def ex(self, style, k): return self.f[3][self.size(style)][1].param[k]
+    def mu(self, style): return self.sy(style, 6) // 18            # x_over_n(math_quad, 18), quad > 0 (§717)
+
+def mu_mult(cur_mu, w):
+    """§716 for a positive cur_mu: nx_plus_y(n, w, xn_over_d(w, f, 2^16))"""
+    n, f = divmod(cur_mu, 65536)
+    neg = w < 0; w = abs(w)
+    v = n * w + (w * f) // 65536
+    return -v if neg else v
+
+SPACING = ['02340001', '22*40001', '33**3**3', '44*04004', '00*00000', '02340001', '11*11111', '12341011']   # §764
+MUSKIP = {'2': (3 * 65536, 0, 0), '3': (4 * 65536, 2 * 65536, 4 * 65536), '4': (5 * 65536, 5 * 65536, 0)}
+
+class Setter:
+    def __init__(self, fonts): self.F = fonts
+
+    def fetch(self, a, style):
+        """§722: the font and char of a math_char field"""
+        tag, f = self.F.f[a[1]][self.F.size(style)]
+        if a[2] not in f.info: raise Unsupported('char %d missing in %s' % (a[2], tag))
+        return tag, f, a[2]
+
+    def clean_box(self, p, style):
+        """§720-721"""
+        if p is None: return Box('h')
+        if p[0] == 'box': q = [p[1]]
+        else:
+            q = self.mlist_to_hlist([Noad(ORD, p)] if p[0] == 'char' else p[1], style, False)
+        if len(q) == 1 and isinstance(q[0], Box) and q[0].shift == 0: x = q[0]
+        else: x = hpack(q)
+        lst = x.list
+        if len(lst) == 2 and isinstance(lst[0], Char) and isinstance(lst[1], Kern): x.list = lst[:1]
+        return x
+
+    def rebox(self, b, w):
+        """§715"""
+        if b.w == w or not b.list: b.w = w; return b
+        if b.kind == 'v': b = hpack([b])
+        p = b.list
+        if len(p) == 1 and isinstance(p[0], Char) and p[0].w != b.w: p = p + [Kern(b.w - p[0].w)]
+        return hpack([Glue(0, 65536, 1, 65536, 1)] + p + [Glue(0, 65536, 1, 65536, 1)], w)
+
+    def make_fraction(self, q, style):
+        """§743-748"""
+        F = self.F
+        th = F.ex(style, 8) if q.thick is None else q.thick
+        x = self.clean_box(q.num, num_style(style)); z = self.clean_box(q.den, denom_style(style))
+        if x.w < z.w: x = self.rebox(x, z.w)
+        else: z = self.rebox(z, x.w)
+        if style < T: up, down = F.sy(style, 8), F.sy(style, 11)
+        else: down = F.sy(style, 12); up = F.sy(style, 9) if th else F.sy(style, 10)
+        ax = F.sy(style, 22)
+        if th == 0:
+            clr = 7 * F.ex(style, 8) if style < T else 3 * F.ex(style, 8)
+            delta = half(clr - ((up - x.d) - (z.h - down)))
+            if delta > 0: up += delta; down += delta
+            v = Box('v', x.w, up + x.h, z.d + down, [x, Kern((up - x.d) - (z.h - down)), z])
+        else:
+            clr = 3 * th if style < T else th
+            delta = half(th)
+            d1 = clr - ((up - x.d) - (ax + delta)); d2 = clr - ((ax - delta) - (z.h - down))
+            if d1 > 0: up += d1
+            if d2 > 0: down += d2
+            v = Box('v', x.w, up + x.h, z.d + down,
+                    [x, Kern((up - x.d) - (ax + delta)), Rule(RUNNING, th, 0), Kern((ax - delta) - (z.h - down)), z])
+        l = self.null_delimiter(style); r = self.null_delimiter(style)
+        q.hl = [hpack([l, v, r])]
+
+    def null_delimiter(self, style):
+        """§706 for a null delimiter: an empty box of null_delimiter_space, centred on the axis"""
+        b = Box('h', self.F.null_delim)
+        b.shift = half(b.h - b.d) - self.F.sy(style, 22)
+        return b
+
+    def make_ord(self, mlist, i, style):
+        """§752: a kern (or refusal: ligature) between two chars of one family; returns the kern node or None"""
+        q = mlist[i]
+        if q.sub is not None or q.sup is not None or not q.nuc or q.nuc[0] != 'char': return None
+        if i + 1 >= len(mlist): return None
+        p = mlist[i + 1]
+        if not isinstance(p, Noad) or not (ORD <= p.type <= PUNCT) or not p.nuc or p.nuc[0] != 'char': return None
+        if p.nuc[1] != q.nuc[1]: return None
+        q.nuc = ('text', q.nuc[1], q.nuc[2])
+        tag, f, c = self.fetch(q.nuc, style)
+        for nxt, act in f.lig_kern(c):
+            if nxt == p.nuc[2]:
+                if act[0] == 'kern': return Kern(act[1])
+                raise Unsupported('maths ligature')
+        return None
+
+    def make_scripts(self, q, delta, style):
+        """§756-759"""
+        F = self.F
+        p = q.hl
+        if p and isinstance(p[0], Char): up = down = 0
+        else:
+            z = hpack(list(p or [])); t = S if style < S else SS
+            up = z.h - F.sy(t, 18); down = z.d + F.sy(t, 19)
+        xh = F.sy(style, 5)
+        if q.sup is None:
+            x = self.clean_box(q.sub, sub_style(style)); x.w += F.script_space
+            down = max(down, F.sy(style, 16)); down = max(down, x.h - abs(xh * 4) // 5)
+            x.shift = down
+        else:
+            x = self.clean_box(q.sup, sup_style(style)); x.w += F.script_space
+            clr = F.sy(style, 15) if style % 2 else F.sy(style, 13) if style < T else F.sy(style, 14)
+            up = max(up, clr); up = max(up, x.d + abs(xh) // 4)
+            if q.sub is None: x.shift = -up
+            else:
+                y = self.clean_box(q.sub, sub_style(style)); y.w += F.script_space
+                down = max(down, F.sy(style, 17))
+                clr = 4 * F.ex(style, 8) - ((up - x.d) - (y.h - down))
+                if clr > 0:
+                    down += clr
+                    clr = abs(xh * 4) // 5 - (up - x.d)
+                    if clr > 0: up += clr; down -= clr
+                x.shift = delta
+                x = vpack([x, Kern((up - x.d) - (y.h - down)), y]); x.shift = down
+        q.hl = (q.hl or []) + [x]
+
+    def make_op(self, q, style):
+        """§749-751; returns delta"""
+        F = self.F
+        if q.limits == 'normal' and style < T: q.limits = 'limits'
+        delta = 0
+        if q.nuc and q.nuc[0] == 'char':
+            tag, f, c = self.fetch(q.nuc, style)
+            if style < T and f.info[c][4] == 2 and f.info[c][5] in f.info: c = f.info[c][5]; q.nuc = ('char', q.nuc[1], c)
+            delta = f.info[c][3]
+            x = self.clean_box(q.nuc, style)
+            if q.sub is not None and q.limits != 'limits': x.w -= delta
+            x.shift = half(x.h - x.d) - F.sy(style, 22)
+            q.nuc = ('box', x)
+        if q.limits == 'limits':
+            x = self.clean_box(q.sup, sup_style(style)); y = self.clean_box(q.nuc, style)
+            z = self.clean_box(q.sub, sub_style(style))
+            w = max(y.w, x.w, z.w)
+            x = self.rebox(x, w); y = self.rebox(y, w); z = self.rebox(z, w)
+            x.shift = half(delta); z.shift = -x.shift
+            lst = [y]; h, d = y.h, y.d
+            if q.sup is not None:
+                up = max(F.ex(style, 11) - x.d, F.ex(style, 9))
+                lst = [Kern(F.ex(style, 13)), x, Kern(up)] + lst
+                h += F.ex(style, 13) + x.h + x.d + up
+            if q.sub is not None:
+                down = max(F.ex(style, 12) - z.h, F.ex(style, 10))
+                lst = lst + [Kern(down), z, Kern(F.ex(style, 13))]
+                d += F.ex(style, 13) + z.h + z.d + down
+            q.hl = [Box('v', w, h, d, lst)]
+        return delta
+
+    def nucleus(self, q, style):
+        """§754-755: the nucleus as an hlist, and delta (the italic correction left for the scripts)"""
+        a = q.nuc; delta = 0
+        if a is None: return None, 0
+        if a[0] in ('char', 'text'):
+            tag, f, c = self.fetch(a, style)
+            delta = f.info[c][3]; p = [Char(f, tag, c)]
+            if a[0] == 'text' and f.param[2] != 0: delta = 0
+            if q.sub is None and delta: p.append(Kern(delta)); delta = 0
+            return p, delta
+        if a[0] == 'box': return [a[1]], 0
+        return [hpack(self.mlist_to_hlist(a[1], style, False))], 0
+
+    def mlist_to_hlist(self, mlist, style, penalties):
+        """§726-767 (penalties are not emitted: they move nothing)"""
+        mlist = list(mlist); F = self.F
+        r = None; r_type = OP; i = 0
+        while i < len(mlist):
+            q = mlist[i]
+            if isinstance(q, MuGlue):                     # §732: math_glue
+                cm = F.mu(style)
+                mlist[i] = Glue(mu_mult(cm, q.w * 65536), mu_mult(cm, q.st * 65536), 0, mu_mult(cm, q.sh * 65536), 0)
+            if not isinstance(q, Noad): i += 1; continue
+            if q.type == BIN and r_type in (BIN, OP, REL, OPEN, PUNCT): q.type = ORD
+            if q.type in (REL, CLOSE, PUNCT) and r_type == BIN: r.type = ORD
+            delta = 0; done = False
+            if q.type == FRAC: self.make_fraction(q, style); done = True
+            elif q.type == OP:
+                delta = self.make_op(q, style); done = q.limits == 'limits'
+            elif q.type == ORD:
+                k = self.make_ord(mlist, i, style)
+                if k is not None: mlist.insert(i + 1, k)
+            if not done:
+                p, d0 = self.nucleus(q, style)            # a box nucleus (make_op's) yields 0: delta stays
+                q.hl = p; delta = delta or d0
+                if q.sub is not None or q.sup is not None: self.make_scripts(q, delta, style)
+            r = q; r_type = q.type; i += 1
+        if r_type == BIN: r.type = ORD
+        out = []; r_type = None; cur_mu = F.mu(style)
+        for q in mlist:
+            if not isinstance(q, Noad): out.append(q); continue
+            t = INNER if q.type == FRAC else q.type
+            if r_type is not None:
+                x = SPACING[r_type][t]
+                if x == '*': raise Unsupported('spacing *')
+                if x in '134' and style >= S: x = '0'
+                if x == '1': x = '2'
+                if x != '0':
+                    w, st, sh = MUSKIP[x]
+                    out.append(Glue(mu_mult(cur_mu, w), mu_mult(cur_mu, st), 0, mu_mult(cur_mu, sh), 0))
+            out += q.hl or []
+            r_type = t
+        return out

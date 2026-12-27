@@ -79,6 +79,13 @@ OFF_THE_CLI_PATH = {
                "before a library walk opens anything (coordinator, "
                "2026-12-08). Its consumers are the tools and corpus "
                "tests that walk the library; the CLI reads one page",
+    "texmath": "TeX's maths layout from tex.web, the first half of setting "
+               "a reading's lines without pdflatex (coordinator, "
+               "2026-12-27). Its consumer, a PDF writer, is not in this "
+               "repository (GPL rule): until the clean-room writer exists "
+               "it is held only against TeX's \\showbox",
+    "latexmath": "LaTeX maths source to texmath's noads; same standing as "
+                 "texmath",
     "rowjoin": "the report-row identifier join (597). Deliberately off "
                "the page-measuring CLI: it joins a table MANIFEST to a "
                "report's TEXT LAYER and touches no ink, so it has no "

@@ -138,3 +138,21 @@ Five lines per C algorithm, written before its code (drillgroup contracts/code-d
 4. Invariant: the decoded document is read only (leaves() filters, needs_preamble reads); each judge.out unchanged.
 5. Edge cases (state): one job per file; several pages of one file; two files in one batch; the memo cleared under
    memory pressure (decoded again); no batch (memo off: decoded per job as before).
+
+## inkdrill/texmath.py + latexmath.py: TeX's maths layout in TeX's integer arithmetic, without TeX (Python)
+
+1. Input: a LaTeX maths source (inline or display), the CM maths TFMs from the installed TeX tree (kpse). Largest
+   real value: a display line of about 120 tokens (outside pages); 1060 distinct fragments over the 73 open pages.
+2. Algorithm: tex.web's own procedures, transcribed section by section (TFM scaling §571-575, hpack §649, vpack
+   §668, mlist_to_hlist §719-767: make_ord, make_op, make_fraction, make_scripts, clean_box, rebox, spacing);
+   latexmath builds the noads as TeX's math mode does (§1151-1194) for the LaTeX/amsmath commands it knows and
+   refuses everything else. Cost: linear in the noads; each lig/kern lookup walks one char's program (bounded by
+   the font). No pdfTeX source is used (owner rule on GPL code; the PDF side is not in this repository).
+3. Order: TeX's: the first pass left to right, then the spacing pass.
+4. Invariant: the node tree (boxes with w/h/d/shift, chars, kerns, glue widths, rules) equals what \showbox prints
+   for the same source in the same preamble, every dimension in sp (tests/test_texmath.py, recorded from TeX).
+5. Edge cases (parser and tree): an empty nucleus under a script (x^2 after nothing); a script on a script (refused);
+   a single char in a group (the group is its nucleus, §1186); the italic kern kept in width but dropped from the
+   list (§721); rebox of a lone char with and without a kern; a fraction narrower in its numerator and in its
+   denominator; display limits, \nolimits; a cramped superscript (denominator); the 4ξ8 clearance in both branches;
+   negative mu glue (\!); every symbol of the tables once; an unknown command (refused, not guessed).
