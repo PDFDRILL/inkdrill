@@ -426,3 +426,47 @@ class Glyphs(unittest.TestCase):
         over = [x for x in t["glyphs"] if x["adv_px"][2] > (g.left[0] + g.width) * k + 0.01]
         self.assertTrue(over and all(x["tex"] in L.ACCENTS for x in over))
         self.assertEqual(t["page"]["checks"]["outside_column"], 0)
+
+
+class Times(unittest.TestCase):
+    """--text times (\\usepackage{times}): Times text drawn through its virtual font, CM maths"""
+    @classmethod
+    def setUpClass(cls):
+        cls.t = S.build(700000, 175, S.Outlines(175), "ibm1", 1, "prose", "times")[0]
+
+    def test_text_is_ptmr8t_and_maths_cm(self):
+        fonts = {(g["mode"], g["font"][:4]) for g in self.t["glyphs"]}
+        self.assertIn(("text", "ptmr"), fonts)
+        self.assertFalse({f for m, f in fonts if m == "text"} - {"ptmr"})
+        self.assertFalse({f for m, f in fonts if m == "math"} & {"ptmr"})
+        self.assertEqual(self.t["page"]["text"], "times")
+        self.assertEqual({k: self.t["page"]["checks"][k] for k in ("ink_unowned", "outside_column", "empty_lines")},
+                         {"ink_unowned": 0, "outside_column": 0, "empty_lines": 0})
+
+    def test_every_line_is_measured_in_the_pages_font(self):
+        real, seen = S.fill, set()
+        try:
+            S.fill = lambda toks, indent, width, text="ecrm1000": seen.add(text) or real(toks, indent, width, text)
+            S.build(700001, 175, S.Outlines(175), "ibm1", 1, "prose", "times")
+        finally:
+            S.fill = real
+        self.assertEqual(seen, {"ptmr8t"})
+
+    def test_cases_columns_are_a_quad_of_the_pages_font_apart(self):
+        rows = [("1", "x > 0"), ("0", "x < 0")]
+        cm = S._cases_array(S.Page(), {}, rows)[1].w
+        tm = S._cases_array(S.Page("ptmr8t"), {}, rows)[1].w
+        self.assertEqual(tm - cm, TL.font("ptmr8t").param[6] - TL.font().param[6])
+        self.assertNotEqual(tm, cm)
+
+    def test_a_ligature_is_one_glyph_drawn_from_its_packet(self):
+        """T1 ff (code 27) is one truth glyph named ff, its outline the two base fs (ptmr8t.vf: f, -0.25 pt, f)"""
+        ol = S.Outlines(175)
+        f = TL.font("ptmr8t")
+        polys, name, label = ol.glyph(f, 27)
+        one = ol._real("ptmr8r", f.size, 102)[0]
+        self.assertEqual((name, label, len(polys)), ("ff", S.Outlines(175).glyph(TL.font(), 27)[2], 2 * len(one)))
+        self.assertEqual(label, "ff")                               # glyphtounicode: 0066 0066, as on EC pages
+        dx = polys[len(one)][0][0] - polys[0][0][0]
+        want = (L._tfm("ptmr8r", f.size).info[102][0] - 16384) * ol.k
+        self.assertAlmostEqual(dx, want, places=9)

@@ -99,6 +99,8 @@ OFF_THE_CLI_PATH = {
                  "standing as synth",
     "aarender": "polygons to anti-aliased coverage and the scan noise model "
                 "for synth; same standing as synth",
+    "vf": "virtual fonts (Times' ptmr8t over ptmr8r) run as the driver "
+          "runs them, so synth can draw Times; same standing as synth",
     "texline": "a LaTeX text line set as TeX's horizontal mode sets it "
                "(tex.web main loop, LaTeX's T1 tables); same standing as "
                "texmath",

@@ -32,6 +32,7 @@ from . import synthtext as ST
 from . import texline as TL
 from . import texmath as X
 from . import type1
+from . import vf as VF
 from .texmath import Box, Char, Glue, Kern, Rule, hpack, vpack
 
 PT = 65536
@@ -58,7 +59,7 @@ class Geo:
 MODELS = {"printscan1": ("letter", A.SCAN1, 300), "ibm1": ("a4", A.IBM1, 175)}
 PARINDENT, BASELINE, LINESKIP, DISPSKIP = 15 * PT, 12 * PT, PT, 10 * PT
 JOT, MULTLINEGAP, QUAD = 3 * PT, 10 * PT, 10 * PT   # amsmath's \jot, \multlinegap; the tag's minimum gap
-FACE = {"ecrm": "upright", "cmr": "upright", "cmmi": "italic", "cmsy": "upright", "cmex": "upright"}
+FACE = {"ecrm": "upright", "ptmr8t": "upright", "cmr": "upright", "cmmi": "italic", "cmsy": "upright", "cmex": "upright"}
 OWNER_RULE = "the glyph or rule covering most of the pixel; ties to the lower index"
 
 
@@ -123,8 +124,9 @@ def _noad(q, reg, f, disp):
 # ---------------------------------------------------------------- composition
 
 class Page:
-    def __init__(self):
+    def __init__(self, text="ecrm1000"):
         self.items, self.lines, self.formulas, self.reg, self.idx = [], [], [], Reg(), {}
+        self.text = text                                   # the T1 text font (texline.TEXT)
 
 
 def _formula(pg, latex, kind, ml):
@@ -135,32 +137,32 @@ def _formula(pg, latex, kind, ml):
 
 def _text_box(pg, src, indent, justify, width):
     ids = []
-    hl = TL.hlist(src, on_formula=lambda v, ml: ids.append(_formula(pg, v, "inline", ml)))
+    hl = TL.hlist(src, on_formula=lambda v, ml: ids.append(_formula(pg, v, "inline", ml)), text=pg.text)
     hl = ([Box("h", PARINDENT)] if indent else []) + hl
     b = hpack(hl, width) if justify else hpack(hl)
     return b, ids
 
 
-def _fits(toks, k, indent, width):
+def _fits(toks, k, indent, width, text="ecrm1000"):
     try:
-        return hpack(([Box("h", PARINDENT)] if indent else []) + TL.hlist(" ".join(toks[:k]))).w <= width
+        return hpack(([Box("h", PARINDENT)] if indent else []) + TL.hlist(" ".join(toks[:k]), text=text)).w <= width
     except X.Unsupported:
         return False
 
 
-def fill(toks, indent, width):
+def fill(toks, indent, width, text="ecrm1000"):
     """the largest prefix of toks that fits width (binary search: log2(len) settings, no word-by-word loop)"""
     lo, hi = 0, len(toks)
     while lo < hi:
         mid = (lo + hi + 1) // 2
-        if _fits(toks, mid, indent, width): lo = mid
+        if _fits(toks, mid, indent, width, text): lo = mid
         else: hi = mid - 1
     return lo
 
 
-def _number(fm, number):
+def _number(fm, number, text="ecrm1000"):
     """the equation number's box; its glyphs go to formulas[f].number, never to the formula's glyphs"""
-    nl = TL.hlist("(%d)" % number)
+    nl = TL.hlist("(%d)" % number, text=text)
     for n in nl:
         if isinstance(n, Char): n.src = ("number", fm)
     fm["number"] = {"glyphs": [], "text": "(%d)" % number}
@@ -173,7 +175,7 @@ def _display_box(pg, latex, number, width):
     fm = _formula(pg, latex, "display", ml)
     fb = hpack(X.Setter(L.fonts()).mlist_to_hlist(ml, X.D, False))
     row = [Glue(0, PT, 1), fb, Glue(0, PT, 1)]
-    if number is not None: row.append(_number(fm, number))
+    if number is not None: row.append(_number(fm, number, pg.text))
     if hpack(row).w + (QUAD if number is not None else 0) > width: return None
     return [("display", hpack(row, width), latex, [fm], DISPSKIP)]
 
@@ -203,7 +205,7 @@ def _cases_array(pg, fm, rows):
     w1, w2 = max(b[0].w for b in boxes), max(b[1].w for b in boxes)
     out = []
     for b1, b2 in boxes:
-        row = hpack([b1, Kern(w1 - b1.w + TL.font().param[6]), b2, Kern(w2 - b2.w)])
+        row = hpack([b1, Kern(w1 - b1.w + TL.font(pg.text).param[6]), b2, Kern(w2 - b2.w)])
         row.h, row.d = max(row.h, AR_H), max(row.d, AR_D)
         out.append(row)
     v = vpack(out)
@@ -219,7 +221,7 @@ def _cases_box(pg, lhs, rows, number, width):
     latex = "%s \\begin{cases}%s\\end{cases}" % (lhs, " \\\\ ".join("%s & %s" % rw for rw in rows))
     fm = {"kind": "display", "latex": latex, "number": None, "reason": None, "mexpr": None}
     line = [Glue(0, PT, 1), _cases_formula(pg, fm, lhs, rows), Glue(0, PT, 1)]
-    if number is not None: line.append(_number(fm, number))
+    if number is not None: line.append(_number(fm, number, pg.text))
     if hpack(line).w + (QUAD if number is not None else 0) > width: return None
     return [("display", hpack(line, width), latex, [fm], DISPSKIP)]
 
@@ -273,7 +275,7 @@ def _block_box(pg, kind, rows, number, width):
         parts = [_cell(pg, fm, rw[0]), _cell(pg, fm, "{}" + rw[1])] if kind == "aligned" else [_cell(pg, fm, rw)]
         cells.append([m for m, _ in parts if m is not None]); boxes.append([b for _, b in parts])
     fm["mexpr"] = _grid(cells)
-    nb = _number(fm, number) if number is not None else None
+    nb = _number(fm, number, pg.text) if number is not None else None
     tag = nb.w + QUAD if nb is not None else 0
     rows_out = _aligned_rows(boxes, nb, tag, width) if kind == "aligned" else _multline_rows(boxes, nb, width)
     if rows_out is None: return None
@@ -303,13 +305,13 @@ def _multline_rows(boxes, nb, width):
     return out
 
 
-def compose(r, lang, geo=None, mix="prose"):
+def compose(r, lang, geo=None, mix="prose", text="ecrm1000"):
     """a page of paragraphs and displays filling each column to \\textheight in turn; each item keeps its gap above
     (§679, display skips) and its column"""
     geo = geo or Geo()
     p_disp, p_num, cuts = MIXES[mix]
     form, one = FORMS[mix]
-    pg, num, col = Page(), r.randint(1, 30), Column(0)
+    pg, num, col = Page(text), r.randint(1, 30), Column(0)
     while True:
         nl = r.randint(2, 7)
         disp = r.random() < p_disp
@@ -340,7 +342,7 @@ def _line(pg, r, lang, indent, last, cap, width, form=None):
     line looser than LOOSE is drawn again (TeX would hyphenate or break elsewhere; a narrow column makes this common)"""
     for _ in range(TRIES):
         toks = ST.tokens(r, lang, 24, cap, form)
-        n_fit = fill(toks, indent, width)
+        n_fit = fill(toks, indent, width, pg.text)
         if n_fit == 0: b = None; continue          # the first token alone is too wide (a long inline formula)
         if last: n_fit = max(1, int(n_fit * r.uniform(0.2, 0.9)))
         src = " ".join(toks[:n_fit])
@@ -453,15 +455,42 @@ class Outlines:
         return self.fonts[tfm]
 
     def glyph(self, f, code):
+        """(polygons about the origin in px, glyph name, label); a virtual font (vf.py) draws its packet's base glyphs
+        at their offsets, under the T1 name of its own code"""
         key = (f.name, f.size, code)
         if key not in self.glyphs:
-            prog, names = self._font(f.name)
-            name = names[code] if names else prog.encoding.get(code)
-            s, k = f.size / 1000.0, self.k
-            polys = scan.flatten(CS.outline(prog, name).contours, lambda x, y: (x * s * k, -y * s * k))
-            u = W.glyph_unicode(name, f.name)
-            self.glyphs[key] = (polys, name, "".join(chr(int(c, 16)) for c in u) if u else "")
+            v = VF.load(f.name, f.size)
+            self.glyphs[key] = self._virtual(f, code, v) if v else self._real(f.name, f.size, code)
         return self.glyphs[key]
+
+    def _real(self, tfm, size, code):
+        key = (tfm, size, code)
+        if key not in self.glyphs:
+            prog, names = self._font(tfm)
+            name = names[code] if names else prog.encoding.get(code)
+            s, k = size / 1000.0, self.k
+            polys = scan.flatten(CS.outline(prog, name).contours, lambda x, y: (x * s * k, -y * s * k))
+            self.glyphs[key] = (polys, name, _label(name, tfm))
+        return self.glyphs[key]
+
+    def _virtual(self, f, code, v):
+        chars, rules = v.packet(code)
+        if rules: raise ValueError("%s code %d draws a rule: no VF rule is set in version 2" % (f.name, code))
+        k, polys = self.k, []
+        for bn, bs, c, h, dv in chars:
+            for p in self._real(bn, bs, c)[0]: polys.append([(x + h * k, y + dv * k) for x, y in p])
+        if T1_NAMES[0] is None: T1_NAMES[0] = W.read_enc("cm-super-t1.enc")
+        name = T1_NAMES[0][code]
+        return polys, name, _label(name, "ecrm1000")
+
+
+#: the T1 glyph names (cm-super-t1.enc), read once: a virtual T1 font's codes are named by them
+T1_NAMES = [None]
+
+
+def _label(name, tfm):
+    u = W.glyph_unicode(name, tfm)
+    return "".join(chr(int(c, 16)) for c in u) if u else ""
 
 
 def _box(pts):
@@ -686,13 +715,17 @@ def checks(glyphs, rules, lines, clean, geo, k):
     return {"ink_px": ink, "owned_px": owned, "ink_unowned": ink - owned, "outside_column": out, "empty_lines": empty}
 
 
-def build(seed, dpi, ol, model="printscan1", columns=1, mix="prose"):
+#: --text: the T1 text font; times is \\usepackage{times} (Times text, CM maths), version 2's first Times step
+TEXTS = {"cm": "ecrm1000", "times": "ptmr8t"}
+
+
+def build(seed, dpi, ol, model="printscan1", columns=1, mix="prose", text="cm"):
     """G4: one page from its seed, in memory: (truth, width, height, clean bytes, scan bytes, owner array)"""
     r = random.Random(seed)
     lang = "de" if r.random() < 0.3 else "en"
     paper, noise, _ = MODELS[model]
     geo = Geo(paper, columns)
-    pg = compose(r, lang, geo, mix)
+    pg = compose(r, lang, geo, mix, TEXTS[text])
     glyphs, rules, gp, rp = place(pg, ol, geo)
     finish(pg, glyphs, rules)
     w, h = int(geo.pw * ol.k + 0.999), int(geo.ph * ol.k + 0.999)
@@ -707,10 +740,10 @@ def build(seed, dpi, ol, model="printscan1", columns=1, mix="prose"):
     truth = {"page": {"format": "synth1", "dpi": dpi, "width_px": w, "height_px": h, "lang": lang,
                       "frame": {"origin": "top-left", "y": "down", "box": "[x0,y0,x1,y1]", "unit": "px",
                                 "pixel": "pixel (i,j) covers [i,i+1)x[j,j+1)"},
-                      "paper": paper, "columns": columns, "mix": mix, "checks": chk, "source": ST.SOURCE, "seed": seed, "noise": dict(noise, seed=seed),
+                      "paper": paper, "columns": columns, "mix": mix, "text": text, "checks": chk, "source": ST.SOURCE, "seed": seed, "noise": dict(noise, seed=seed),
                       "owner": {"file": "owner.pgm", "values": "glyph k: k+1; rule r: G+1+r; 0 paper",
                                 "rule": OWNER_RULE},
-                      "limits": "one face family (CM/EC); no \\sqrt \\mathbb; \\left only as cases' brace; char accents only"},
+                      "limits": "text EC or Times, maths CM; no \\sqrt \\mathbb; \\left only as cases' brace; char accents only"},
              "glyphs": glyphs, "rules": rules, "lines": pg.lines, "formulas": pg.formulas}
     return truth, w, h, clean, A.scan(cov, w, h, seed, noise), own
 
@@ -739,11 +772,13 @@ def main(argv=None) -> int:
     ap.add_argument("--mix", choices=sorted(MIXES), default="prose",
                     help="prose (version 1's), blocks (aligned, multline, cases; most numbered) or glyphs (the "
                          "confusable pairs 1/i/l, tilde/bar, >=/2, upright/italic d e i p in inline and displays)")
+    ap.add_argument("--text", choices=sorted(TEXTS), default="cm",
+                    help="text font: cm (EC) or times (\\usepackage{times}: Times text, CM maths)")
     a = ap.parse_args(argv)
     dpi = a.dpi or MODELS[a.model][2]
     ol = Outlines(dpi)
     for i in range(a.pages):
-        page = build(a.seed * 100003 + i, dpi, ol, a.model, a.columns, a.mix)
+        page = build(a.seed * 100003 + i, dpi, ol, a.model, a.columns, a.mix, a.text)
         write(os.path.join(a.outdir, "p%04d" % (i + 1)), page)
         t = page[0]
         c = t["page"]["checks"]

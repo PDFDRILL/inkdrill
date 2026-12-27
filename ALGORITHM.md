@@ -323,3 +323,20 @@ synth: mexpr ACCENT {base, accent}, relation base -> accent "above". --mix glyph
 glyphdrill3's G layer): inline formulas at 0.25 of words and one-row displays from synthtext.confusable, the pairs
 1/i/l, tilde/bar, >=/2 and upright/italic d e i p in context. The column guard skips accent glyphs: their advance
 is set in a box of width 0 and overhangs (a \hat over v, 0.5 px); their base is checked.
+
+## inkdrill/vf.py: a virtual font's packets, for Times pages (synth version 2b; rule-6 note synth/notes)
+
+1. Input: a .vf file (ptmr8t.vf: one base font ptmr8r at 10 pt, 256 short packets; mathptmx's later), the size it
+   is loaded at. Largest real value: 256 packets of a few bytes each.
+2. Algorithm: read pre, the font definitions (fnt_def1-4: number, checksum, scaled size, design size, area, name),
+   then the packets (short: length, code, tfm width; long: 242) up to post. A base font's size is its definition's
+   scaled size s, a fix_word of the VF's size (vftovp's FONTAT R s/2^20). Each packet is run as DVI with its own
+   h, v, w, x, y, z and stack, in units of the VF's design size scaled to the loaded size (§571's store_scaled, as
+   the TFM loader does): set_char/set1 and put, set_rule/put_rule, right, w, x, down, y, z, push, pop, fnt_num/fnt.
+   -> per code: [(base font, code, dx, dy)] and [(dx, dy, w, h)] rules. Linear in the packet bytes, read once.
+3. Order: packets as written; one result per code, cached per (file, size).
+4. Invariant: a packet's moves and set widths sum to the VF char's TFM width within 10 sp (ptmr8t at 10 pt: 211 of
+   217 one-line packets exact; the six others are composites like SS, where vptovf rounded the summed width).
+   TeX lays out by the TFM width, the driver draws by the packet; synth does the same.
+5. Edge cases: a packet with a kern (the ff ligatures: f, w2 -0.25 pt, f), a code with no packet (absent from the
+   TFM too), a ptmr8r code reached through 8r.enc to a NimbusRomNo9L glyph name, a rule packet.

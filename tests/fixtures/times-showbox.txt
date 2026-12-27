@@ -1,0 +1,706 @@
+%% X office affluent flow baffle ruffle
+> \box0=
+\hbox(6.7799+0.09991)x124.27892
+.\T1/ptm/m/n/10 o
+.\T1/ptm/m/n/10 ^^^ (ligature ffi)
+.\T1/ptm/m/n/10 c
+.\T1/ptm/m/n/10 e
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 a
+.\T1/ptm/m/n/10 ^^_ (ligature ffl)
+.\T1/ptm/m/n/10 u
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 t
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 ^^] (ligature fl)
+.\T1/ptm/m/n/10 o
+.\kern-0.25
+.\T1/ptm/m/n/10 w
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 b
+.\T1/ptm/m/n/10 a
+.\T1/ptm/m/n/10 ^^_ (ligature ffl)
+.\T1/ptm/m/n/10 e
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 r
+.\T1/ptm/m/n/10 u
+.\T1/ptm/m/n/10 ^^_ (ligature ffl)
+.\T1/ptm/m/n/10 e
+%% X ``quoted'' and `single' quotes
+> \box0=
+\hbox(6.7799+2.16492)x114.69891
+.\T1/ptm/m/n/10 ^^P (ligature ``)
+.\T1/ptm/m/n/10 q
+.\T1/ptm/m/n/10 u
+.\T1/ptm/m/n/10 o
+.\T1/ptm/m/n/10 t
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 d
+.\T1/ptm/m/n/10 ^^Q (ligature '')
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 a
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 d
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 `
+.\T1/ptm/m/n/10 s
+.\T1/ptm/m/n/10 i
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 g
+.\T1/ptm/m/n/10 l
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 '
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 q
+.\T1/ptm/m/n/10 u
+.\T1/ptm/m/n/10 o
+.\T1/ptm/m/n/10 t
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 s
+%% X a--b and a---b, <<guillemets>> ,,low''
+> \box0=
+\hbox(6.7799+2.16492)x136.1188
+.\T1/ptm/m/n/10 a
+.\T1/ptm/m/n/10 ^^U (ligature --)
+.\T1/ptm/m/n/10 b
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 a
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 d
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 a
+.\T1/ptm/m/n/10 ^^V (ligature ---)
+.\T1/ptm/m/n/10 b
+.\T1/ptm/m/n/10 ,
+.\glue 2.5 plus 1.87497 minus 0.47998
+.\T1/ptm/m/n/10 ^^S (ligature <<)
+.\T1/ptm/m/n/10 g
+.\T1/ptm/m/n/10 u
+.\T1/ptm/m/n/10 i
+.\T1/ptm/m/n/10 l
+.\T1/ptm/m/n/10 l
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 m
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 t
+.\T1/ptm/m/n/10 s
+.\T1/ptm/m/n/10 ^^T (ligature >>)
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 ^^R (ligature ,,)
+.\T1/ptm/m/n/10 l
+.\T1/ptm/m/n/10 o
+.\kern-0.25
+.\T1/ptm/m/n/10 w
+.\T1/ptm/m/n/10 ^^Q (ligature '')
+%% X ''{}a ''\S{} ''\_x
+> \box0=
+\hbox(6.7799+1.44495)x37.75977
+.\T1/ptm/m/n/10 ^^Q (ligature '')
+.\T1/ptm/m/n/10 a
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 ^^Q (ligature '')
+.\T1/ptm/m/n/10 
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 ^^Q (ligature '')
+.\T1/ptm/m/n/10 _
+.\T1/ptm/m/n/10 x
+%% X AVAT To Ta Yo y. f? f!
+> \box0=
+\hbox(6.7799+2.16492)x92.61978
+.\T1/ptm/m/n/10 A
+.\kern-1.34999
+.\T1/ptm/m/n/10 V
+.\kern-1.34999
+.\T1/ptm/m/n/10 A
+.\kern-1.11
+.\T1/ptm/m/n/10 T
+.\glue 2.5 plus 1.49847 minus 0.60057
+.\T1/ptm/m/n/10 T
+.\kern-0.79994
+.\T1/ptm/m/n/10 o
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 T
+.\kern-0.79994
+.\T1/ptm/m/n/10 a
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 Y
+.\kern-1.09999
+.\T1/ptm/m/n/10 o
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 y
+.\kern-0.6499
+.\T1/ptm/m/n/10 .
+.\glue 3.09998 plus 4.49995 minus 0.19998
+.\T1/ptm/m/n/10 f
+.\T1/ptm/m/n/10 ?
+.\glue 3.09998 plus 4.49995 minus 0.19998
+.\T1/ptm/m/n/10 f
+.\T1/ptm/m/n/10 !
+%% X Mr. X. said: yes; no, maybe) end. Why? Oh! USA. ok
+> \box0=
+\hbox(6.7799+2.16492)x218.19853
+.\T1/ptm/m/n/10 M
+.\T1/ptm/m/n/10 r
+.\kern-0.54993
+.\T1/ptm/m/n/10 .
+.\glue 3.09998 plus 4.49995 minus 0.19998
+.\T1/ptm/m/n/10 X
+.\T1/ptm/m/n/10 .
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 s
+.\T1/ptm/m/n/10 a
+.\T1/ptm/m/n/10 i
+.\T1/ptm/m/n/10 d
+.\T1/ptm/m/n/10 :
+.\glue 3.09998 plus 2.99997 minus 0.29999
+.\T1/ptm/m/n/10 y
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 s
+.\T1/ptm/m/n/10 ;
+.\glue 2.5 plus 2.24997 minus 0.39998
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 o
+.\T1/ptm/m/n/10 ,
+.\glue 2.5 plus 1.87497 minus 0.47998
+.\T1/ptm/m/n/10 m
+.\T1/ptm/m/n/10 a
+.\T1/ptm/m/n/10 y
+.\T1/ptm/m/n/10 b
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 )
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 d
+.\T1/ptm/m/n/10 .
+.\glue 3.09998 plus 4.49995 minus 0.19998
+.\T1/ptm/m/n/10 W
+.\T1/ptm/m/n/10 h
+.\kern-0.04994
+.\T1/ptm/m/n/10 y
+.\T1/ptm/m/n/10 ?
+.\glue 3.09998 plus 4.49995 minus 0.19998
+.\T1/ptm/m/n/10 O
+.\T1/ptm/m/n/10 h
+.\T1/ptm/m/n/10 !
+.\glue 3.09998 plus 4.49995 minus 0.19998
+.\T1/ptm/m/n/10 U
+.\T1/ptm/m/n/10 S
+.\T1/ptm/m/n/10 A
+.\T1/ptm/m/n/10 .
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 o
+.\T1/ptm/m/n/10 k
+%% X Größe, Tübingen, Objektoberfläche, Maß
+> \box0=
+\hbox(6.7799+2.16492)x165.51888
+.\T1/ptm/m/n/10 G
+.\T1/ptm/m/n/10 r
+.\T1/ptm/m/n/10 ö
+.\T1/ptm/m/n/10 ÿ
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 ,
+.\glue 2.5 plus 1.87497 minus 0.47998
+.\T1/ptm/m/n/10 T
+.\T1/ptm/m/n/10 ü
+.\T1/ptm/m/n/10 b
+.\T1/ptm/m/n/10 i
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 g
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 ,
+.\glue 2.5 plus 1.87497 minus 0.47998
+.\T1/ptm/m/n/10 O
+.\T1/ptm/m/n/10 b
+.\T1/ptm/m/n/10 j
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 k
+.\T1/ptm/m/n/10 t
+.\T1/ptm/m/n/10 o
+.\T1/ptm/m/n/10 b
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 r
+.\T1/ptm/m/n/10 ^^] (ligature fl)
+.\T1/ptm/m/n/10 ä
+.\T1/ptm/m/n/10 c
+.\T1/ptm/m/n/10 h
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 ,
+.\glue 2.5 plus 1.87497 minus 0.47998
+.\T1/ptm/m/n/10 M
+.\T1/ptm/m/n/10 a
+.\T1/ptm/m/n/10 ÿ
+%% X don’t, ‘single’, “double”, „German“
+> \box0=
+\hbox(6.7799+2.16492)x143.66875
+.\T1/ptm/m/n/10 d
+.\T1/ptm/m/n/10 o
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 '
+.\kern-0.17993
+.\T1/ptm/m/n/10 t
+.\T1/ptm/m/n/10 ,
+.\glue 2.5 plus 1.87497 minus 0.47998
+.\T1/ptm/m/n/10 `
+.\T1/ptm/m/n/10 s
+.\T1/ptm/m/n/10 i
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 g
+.\T1/ptm/m/n/10 l
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 '
+.\T1/ptm/m/n/10 ,
+.\glue 2.5 plus 1.87497 minus 0.47998
+.\T1/ptm/m/n/10 ^^P
+.\T1/ptm/m/n/10 d
+.\T1/ptm/m/n/10 o
+.\T1/ptm/m/n/10 u
+.\T1/ptm/m/n/10 b
+.\T1/ptm/m/n/10 l
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 ^^Q
+.\T1/ptm/m/n/10 ,
+.\glue 2.5 plus 1.87497 minus 0.47998
+.\T1/ptm/m/n/10 ^^R
+.\T1/ptm/m/n/10 G
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 r
+.\T1/ptm/m/n/10 m
+.\T1/ptm/m/n/10 a
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 ^^P
+%% X café, É, à, ç, ñ, Æ, ø
+> \box0=
+\hbox(8.98499+2.16492)x80.52954
+.\T1/ptm/m/n/10 c
+.\T1/ptm/m/n/10 a
+.\T1/ptm/m/n/10 f
+.\T1/ptm/m/n/10 é
+.\T1/ptm/m/n/10 ,
+.\glue 2.5 plus 1.87497 minus 0.47998
+.\T1/ptm/m/n/10 É
+.\T1/ptm/m/n/10 ,
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 à
+.\T1/ptm/m/n/10 ,
+.\glue 2.5 plus 1.87497 minus 0.47998
+.\T1/ptm/m/n/10 ç
+.\T1/ptm/m/n/10 ,
+.\glue 2.5 plus 1.87497 minus 0.47998
+.\T1/ptm/m/n/10 ñ
+.\T1/ptm/m/n/10 ,
+.\glue 2.5 plus 1.87497 minus 0.47998
+.\T1/ptm/m/n/10 Æ
+.\T1/ptm/m/n/10 ,
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 ø
+%% X Ä. x and É. y
+> \box0=
+\hbox(8.98499+2.16492)x52.7699
+.\T1/ptm/m/n/10 Ä
+.\T1/ptm/m/n/10 .
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 x
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 a
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 d
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 É
+.\T1/ptm/m/n/10 .
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 y
+%% X 1–2 and A—B and 1679.
+> \box0=
+\hbox(6.7799+0.21997)x100.26978
+.\T1/ptm/m/n/10 1
+.\T1/ptm/m/n/10 ^^U
+.\T1/ptm/m/n/10 2
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 a
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 d
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 A
+.\T1/ptm/m/n/10 ^^V
+.\T1/ptm/m/n/10 B
+.\glue 2.5 plus 1.49847 minus 0.60057
+.\T1/ptm/m/n/10 a
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 d
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 1
+.\T1/ptm/m/n/10 6
+.\T1/ptm/m/n/10 7
+.\T1/ptm/m/n/10 9
+.\T1/ptm/m/n/10 .
+%% X a~b, a\ b, x~ y, z\   w
+> \box0=
+\hbox(6.7799+2.16492)x67.3899
+.\T1/ptm/m/n/10 a
+.\penalty 10000
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 b
+.\T1/ptm/m/n/10 ,
+.\glue 2.5 plus 1.87497 minus 0.47998
+.\T1/ptm/m/n/10 a
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 b
+.\T1/ptm/m/n/10 ,
+.\glue 2.5 plus 1.87497 minus 0.47998
+.\T1/ptm/m/n/10 x
+.\penalty 10000
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 y
+.\kern-0.6499
+.\T1/ptm/m/n/10 ,
+.\glue 2.5 plus 1.87497 minus 0.47998
+.\T1/ptm/m/n/10 z
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 w
+%% X R\&D 50\% \#1 \$5
+> \box0=
+\hbox(7.22498+0.83496)x67.49974
+.\T1/ptm/m/n/10 R
+.\T1/ptm/m/n/10 &
+.\T1/ptm/m/n/10 D
+.\glue 2.5 plus 1.49847 minus 0.60057
+.\T1/ptm/m/n/10 5
+.\T1/ptm/m/n/10 0
+.\T1/ptm/m/n/10 %
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 #
+.\T1/ptm/m/n/10 1
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 $
+.\T1/ptm/m/n/10 5
+%% X \{set\} and {}grouped{} text
+> \box0=
+\hbox(6.7799+2.16492)x90.26924
+.\T1/ptm/m/n/10 {
+.\T1/ptm/m/n/10 s
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 t
+.\T1/ptm/m/n/10 }
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 a
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 d
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 g
+.\T1/ptm/m/n/10 r
+.\T1/ptm/m/n/10 o
+.\T1/ptm/m/n/10 u
+.\T1/ptm/m/n/10 p
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 d
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 t
+.\T1/ptm/m/n/10 e
+.\kern-0.1499
+.\T1/ptm/m/n/10 x
+.\T1/ptm/m/n/10 t
+%% X "straight" quotes
+> \box0=
+\hbox(6.7799+2.16492)x66.7691
+.\T1/ptm/m/n/10 "
+.\T1/ptm/m/n/10 s
+.\T1/ptm/m/n/10 t
+.\T1/ptm/m/n/10 r
+.\T1/ptm/m/n/10 a
+.\T1/ptm/m/n/10 i
+.\T1/ptm/m/n/10 g
+.\T1/ptm/m/n/10 h
+.\T1/ptm/m/n/10 t
+.\T1/ptm/m/n/10 "
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 q
+.\T1/ptm/m/n/10 u
+.\T1/ptm/m/n/10 o
+.\T1/ptm/m/n/10 t
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 s
+%% X <!-- note -->
+> \box0=
+\hbox(6.7799+0.09991)x46.82957
+.\T1/ptm/m/n/10 <
+.\T1/ptm/m/n/10 !
+.\T1/ptm/m/n/10 ^^U (ligature --)
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 o
+.\T1/ptm/m/n/10 t
+.\T1/ptm/m/n/10 e
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 ^^U (ligature --)
+.\T1/ptm/m/n/10 >
+%% X the set \(x_{i}\) of \(n\) points.
+> \box0=
+\hbox(6.7799+2.16492)x86.1561
+.\T1/ptm/m/n/10 t
+.\T1/ptm/m/n/10 h
+.\T1/ptm/m/n/10 e
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 s
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 t
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\mathon
+.\OML/cmm/m/it/10 x
+.\hbox(4.63193+0.0)x3.32928, shifted 1.49998
+..\OML/cmm/m/it/7 i
+.\mathoff
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 o
+.\T1/ptm/m/n/10 f
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\mathon
+.\OML/cmm/m/it/10 n
+.\mathoff
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 p
+.\T1/ptm/m/n/10 o
+.\T1/ptm/m/n/10 i
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 t
+.\T1/ptm/m/n/10 s
+.\T1/ptm/m/n/10 .
+%% X sum $a+b$. Next
+> \box0=
+\hbox(6.94444+0.83333)x65.85934
+.\T1/ptm/m/n/10 s
+.\T1/ptm/m/n/10 u
+.\T1/ptm/m/n/10 m
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\mathon
+.\OML/cmm/m/it/10 a
+.\glue(\medmuskip) 2.22217 plus 1.11108 minus 2.22217
+.\OT1/cmr/m/n/10 +
+.\glue(\medmuskip) 2.22217 plus 1.11108 minus 2.22217
+.\OML/cmm/m/it/10 b
+.\mathoff
+.\T1/ptm/m/n/10 .
+.\glue 3.09998 plus 4.49995 minus 0.19998
+.\T1/ptm/m/n/10 N
+.\T1/ptm/m/n/10 e
+.\kern-0.1499
+.\T1/ptm/m/n/10 x
+.\T1/ptm/m/n/10 t
+%% X Dr.~No and Mr.\ X said
+> \box0=
+\hbox(6.7799+0.09991)x89.15953
+.\T1/ptm/m/n/10 D
+.\T1/ptm/m/n/10 r
+.\kern-0.54993
+.\T1/ptm/m/n/10 .
+.\penalty 10000
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 N
+.\T1/ptm/m/n/10 o
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 a
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 d
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 M
+.\T1/ptm/m/n/10 r
+.\kern-0.54993
+.\T1/ptm/m/n/10 .
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 X
+.\glue 2.5 plus 1.49847 minus 0.60057
+.\T1/ptm/m/n/10 s
+.\T1/ptm/m/n/10 a
+.\T1/ptm/m/n/10 i
+.\T1/ptm/m/n/10 d
+%% X end. $x$ y and so. \(z\) w
+> \box0=
+\hbox(6.7799+2.16492)x81.99527
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 d
+.\T1/ptm/m/n/10 .
+.\glue 3.09998 plus 4.49995 minus 0.19998
+.\mathon
+.\OML/cmm/m/it/10 x
+.\mathoff
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 y
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 a
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 d
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 s
+.\T1/ptm/m/n/10 o
+.\T1/ptm/m/n/10 .
+.\glue 3.09998 plus 4.49995 minus 0.19998
+.\mathon
+.\OML/cmm/m/it/10 z
+.\kern0.4398
+.\mathoff
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 w
+%% X end'' x and end''. y
+> \box0=
+\hbox(6.7799+2.16492)x75.29968
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 d
+.\T1/ptm/m/n/10 ^^Q (ligature '')
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 x
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 a
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 d
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 d
+.\T1/ptm/m/n/10 ^^Q (ligature '')
+.\T1/ptm/m/n/10 .
+.\glue 3.09998 plus 4.49995 minus 0.19998
+.\T1/ptm/m/n/10 y
+%% X office affine fluffy baffle shuffle
+> \box0=
+\hbox(6.7799+2.16492)x126.4989
+.\T1/ptm/m/n/10 o
+.\T1/ptm/m/n/10 ^^^ (ligature ffi)
+.\T1/ptm/m/n/10 c
+.\T1/ptm/m/n/10 e
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 a
+.\T1/ptm/m/n/10 ^^^ (ligature ffi)
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 e
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 ^^] (ligature fl)
+.\T1/ptm/m/n/10 u
+.\T1/ptm/m/n/10 ^^[ (ligature ff)
+.\T1/ptm/m/n/10 y
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 b
+.\T1/ptm/m/n/10 a
+.\T1/ptm/m/n/10 ^^_ (ligature ffl)
+.\T1/ptm/m/n/10 e
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 s
+.\T1/ptm/m/n/10 h
+.\T1/ptm/m/n/10 u
+.\T1/ptm/m/n/10 ^^_ (ligature ffl)
+.\T1/ptm/m/n/10 e
+%% X AVATAR To Wa Yo P. LT
+> \box0=
+\hbox(6.7799+0.09991)x102.17981
+.\T1/ptm/m/n/10 A
+.\kern-1.34999
+.\T1/ptm/m/n/10 V
+.\kern-1.34999
+.\T1/ptm/m/n/10 A
+.\kern-1.11
+.\T1/ptm/m/n/10 T
+.\kern-0.92993
+.\T1/ptm/m/n/10 A
+.\T1/ptm/m/n/10 R
+.\glue 2.5 plus 1.49847 minus 0.60057
+.\T1/ptm/m/n/10 T
+.\kern-0.79994
+.\T1/ptm/m/n/10 o
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 W
+.\kern-0.79994
+.\T1/ptm/m/n/10 a
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 Y
+.\kern-1.09999
+.\T1/ptm/m/n/10 o
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 P
+.\kern-1.11
+.\T1/ptm/m/n/10 .
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 L
+.\kern-0.91994
+.\T1/ptm/m/n/10 T
+%% X Größe Straße Äpfel über
+> \box0=
+\hbox(8.42499+2.16492)x98.5792
+.\T1/ptm/m/n/10 G
+.\T1/ptm/m/n/10 r
+.\T1/ptm/m/n/10 ö
+.\T1/ptm/m/n/10 ÿ
+.\T1/ptm/m/n/10 e
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 S
+.\T1/ptm/m/n/10 t
+.\T1/ptm/m/n/10 r
+.\T1/ptm/m/n/10 a
+.\T1/ptm/m/n/10 ÿ
+.\T1/ptm/m/n/10 e
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 Ä
+.\T1/ptm/m/n/10 p
+.\T1/ptm/m/n/10 f
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 l
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 ü
+.\T1/ptm/m/n/10 b
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 r
+%% X Then it ends. And again: yes; no
+> \box0=
+\hbox(6.7799+2.16492)x130.85892
+.\T1/ptm/m/n/10 T
+.\T1/ptm/m/n/10 h
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 n
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 i
+.\T1/ptm/m/n/10 t
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 d
+.\T1/ptm/m/n/10 s
+.\T1/ptm/m/n/10 .
+.\glue 3.09998 plus 4.49995 minus 0.19998
+.\T1/ptm/m/n/10 A
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 d
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 a
+.\T1/ptm/m/n/10 g
+.\kern-0.04994
+.\T1/ptm/m/n/10 a
+.\T1/ptm/m/n/10 i
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 :
+.\glue 3.09998 plus 2.99997 minus 0.29999
+.\T1/ptm/m/n/10 y
+.\T1/ptm/m/n/10 e
+.\T1/ptm/m/n/10 s
+.\T1/ptm/m/n/10 ;
+.\glue 2.5 plus 2.24997 minus 0.39998
+.\T1/ptm/m/n/10 n
+.\T1/ptm/m/n/10 o
+%% X x \(f_{1} \ge 2\) ff
+> \box0=
+\hbox(6.94444+1.94444)x44.12514
+.\T1/ptm/m/n/10 x
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\mathon
+.\OML/cmm/m/it/10 f
+.\hbox(4.51111+0.0)x4.48613, shifted 1.49998
+..\OT1/cmr/m/n/7 1
+.\glue(\thickmuskip) 2.77771 plus 2.77771
+.\OMS/cmsy/m/n/10 ^^U
+.\glue(\thickmuskip) 2.77771 plus 2.77771
+.\OT1/cmr/m/n/10 2
+.\mathoff
+.\glue 2.5 plus 1.49998 minus 0.59998
+.\T1/ptm/m/n/10 ^^[ (ligature ff)

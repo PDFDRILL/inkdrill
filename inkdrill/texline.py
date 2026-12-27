@@ -226,8 +226,13 @@ def tokens(src: str) -> list:
     return out
 
 
-def font():
-    return L._tfm("ecrm1000", SIZE)
+#: the T1 text fonts at 10 pt: EC (cm-super) and Times (\\usepackage{times}: ptmr8t, virtual over ptmr8r)
+TEXT = ("ecrm1000", "ptmr8t")
+
+
+def font(name="ecrm1000"):
+    if name not in TEXT: raise Unsupported("text font " + name)
+    return L._tfm(name, SIZE)
 
 
 def space_glue(f, sf: int) -> Glue:
@@ -237,14 +242,15 @@ def space_glue(f, sf: int) -> Glue:
     return Glue(space + (extra if sf >= 2000 else 0), st * sf // 1000, 0, sh * 1000 // sf, 0)
 
 
-def hlist(src: str, on_formula=None) -> list:
-    """the hlist TeX makes of src in horizontal mode, in T1 ecrm at 10 pt. on_formula(latex, mlist), if given, sees
-    each inline formula's noads before they are set (synth.py builds its mexpr tree from them)"""
-    f = font(); out = []; word = []; sf = 1000
+def hlist(src: str, on_formula=None, text="ecrm1000") -> list:
+    """the hlist TeX makes of src in horizontal mode, in a T1 text font at 10 pt (TEXT). on_formula(latex, mlist), if
+    given, sees each inline formula's noads before they are set (synth.py builds its mexpr tree from them)"""
+    f = font(text); out = []; word = []; sf = 1000
     mfonts = None
+    tag = {"ecrm1000": "ecrm10", "ptmr8t": "ptmr8t10"}[text]           # family + size, as \\showbox names it
 
     def flush():
-        if word: out.extend(set_word(f, "ecrm10", word)); word.clear()
+        if word: out.extend(set_word(f, tag, word)); word.clear()
 
     for kind, v in tokens(src):
         if kind in ("c", "r"):
