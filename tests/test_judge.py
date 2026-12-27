@@ -25,7 +25,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from inkdrill import classify, judge, ownfont, raster, rects, scanjudge, setter, tool
+from inkdrill import judge, ownfont, raster, rects, scanjudge, setter, tool
 
 TOOLS = ("pdflatex", "mutool", "pdftoppm", "pdfinfo", "pdftotext")
 LINES = [
@@ -1558,17 +1558,17 @@ class ScanBatch(unittest.TestCase):
                 single[name] = out.getvalue()
                 jobs.append((name, lj))
             self.assertEqual(len(set(single.values())), 3, "three readings, three outputs")
-            asked, norm1, real_of, real_norm1 = [], [], scanjudge._shape_of, classify.normalise
+            asked, norm1, real_of, real_norm1 = [], [], scanjudge._shape_of, scanjudge._normalise_box
 
             def of(A, mask, j, feats):
                 asked.append(j)
                 return real_of(A, mask, j, feats)
 
-            def count1(m):
+            def count1(*a):
                 norm1.append(1)
-                return real_norm1(m)
+                return real_norm1(*a)
             os.makedirs(os.path.join(d, "p", "count"))
-            with mock.patch.object(scanjudge, "_shape_of", of), mock.patch.object(classify, "normalise", count1):
+            with mock.patch.object(scanjudge, "_shape_of", of), mock.patch.object(scanjudge, "_normalise_box", count1):
                 judge.judge(pdf, 1, jobs[0][1], os.path.join(d, "p", "count"), out=io.StringIO(), route="scan")
             alone = len(norm1)
             self.assertGreater(len(asked), len(set(asked)), "the fixture's components are asked for more than once")
@@ -1584,13 +1584,13 @@ class ScanBatch(unittest.TestCase):
                 def fit(*a):
                     fits.append(1)
                     return real_fit(*a)
-                norm, real_norm = [], classify.normalise
+                norm, real_norm = [], scanjudge._normalise_box
 
-                def count(m):
+                def count(*a):
                     norm.append(1)
-                    return real_norm(m)
+                    return real_norm(*a)
                 with mock.patch.object(scanjudge, "render", spy), mock.patch.object(scanjudge, "page_fit", fit), \
-                        mock.patch.object(classify, "normalise", count):
+                        mock.patch.object(scanjudge, "_normalise_box", count):
                     judge.judge_batch(js, route="scan", bwd=os.path.join(d, "b-" + tag))
                 self.assertEqual(seen.count((True, scanjudge.DPI)), 1, (tag, "the page rendered once"))
                 self.assertEqual(len(fits), 1, (tag, "its fit taken once"))
@@ -3155,7 +3155,7 @@ class ScanFloorUnit(unittest.TestCase):
     def test_a_built_c_warp_is_used(self):
         self.assertIsNotNone(scanjudge._warp_lib())       # a library that fails to load would fall back unseen
         scanjudge.line_map(b"\xff" * 4, 2, b"\xff" * 4, 2, 2, [0, 1], 2)
-        self.assertIsNotNone(scanjudge._CLIBS["libwarp.so"])  # and line_map, loaded by name
+        self.assertIsNotNone(scanjudge._CLIBS["libwarp.so", "line_map"])  # and line_map, loaded by name
 
     @staticmethod
     def _nest_components(m):
@@ -3192,7 +3192,24 @@ class ScanFloorUnit(unittest.TestCase):
     def test_a_built_c_labeller_is_used(self):
         from inkdrill.raster import InkMask
         scanjudge.ink_components(InkMask(b"\xff", 1, 1))
-        self.assertIsNotNone(scanjudge._CLIBS["liblabel.so"])   # a library that fails to load would fall back unseen
+        self.assertIsNotNone(scanjudge._CLIBS["liblabel.so", "label_components"])   # a library that fails to load
+        #                                                                              would fall back unseen
+
+    @unittest.skipUnless(os.path.exists(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                                     "build", "libshape.so")), "build/libshape.so not built (make)")
+    def test_a_built_c_normalise_is_used_and_equals_classify(self):
+        # the page mask's box through c/shape/shape.c equals classify.normalise of its crop; a library that fails
+        # to load would fall back unseen (tests-c/test_shape.py holds the edge cases)
+        from inkdrill import classify
+        from inkdrill.raster import InkMask
+        rnd = random.Random(3)
+        w, h = 37, 23
+        m = InkMask(bytes(rnd.choice((0, 255)) if rnd.random() < 0.2 else 0 for _ in range(w * h)), w, h)
+        for x0, y0, x1, y1 in ((0, 0, w, h), (3, 4, 20, 9), (30, 0, 37, 23), (5, 5, 5, 9), (2, 2, 3, 3)):
+            crop = b"".join(m.data[y * w + x0:y * w + x1] for y in range(y0, y1))
+            self.assertEqual(scanjudge._normalise_box(m, x0, y0, x1, y1),
+                             classify.normalise(InkMask(crop, x1 - x0, y1 - y0)), (x0, y0, x1, y1))
+        self.assertIsNotNone(scanjudge._CLIBS["libshape.so", "shape_normalise"])
 
     def test_cell_profile_counts_every_pixel(self):
         rnd = random.Random(3)

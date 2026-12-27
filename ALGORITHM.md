@@ -113,3 +113,19 @@ Five lines per C algorithm, written before its code (drillgroup contracts/code-d
    normalise of the box's rows; width over height, at least 1).
 5. Edge cases (table lookup): a component used by one caller only (a labelled one taller than page fit's bound);
    one used by all three; a page with no letter-sized component; the dict shared by readings in either order.
+
+## c/shape/shape.c: classify.normalise over many component boxes in one call (C; section 1 holds)
+
+1. Input: the page mask (W x H bytes, non-zero is ink, at most 2^31 bytes) and n boxes (x0, y0, x1, y1), end
+   exclusive, inside it; grid g with g*g <= 192 (12 on the scan path). Largest real value: n about 7000 boxes on a
+   dense outside scan (lib:b27a5b097cad p17), one 2481 x 3507 mask.
+2. Algorithm: per box, g x g cells with classify.normalise's integer bounds (each at least one pixel, clamped to the
+   box); a cell is set at its first non-zero byte, row by row, the row scan stopping at the first ink. Cost: at most
+   the box's area per box, about g*g probes on ink-dense boxes; no allocation.
+3. Order: boxes in the caller's order; cells row-major, bit j*g + i, least significant first, in three 64-bit words.
+4. Invariant: every bit equals classify.normalise's for the box's crop (tests-c/test_shape.py holds them equal);
+   nothing outside a box is read.
+5. Edge cases (geometry with a threshold): an empty box (w or h 0: no bit); boxes narrower or lower than g (cells
+   repeat a column or row); a 1 x 1 box; ink only in the last row or column; all ink; a box at the mask's edges; a
+   box outside the mask, or g*g over 192 (refused, -1, nothing written).
+

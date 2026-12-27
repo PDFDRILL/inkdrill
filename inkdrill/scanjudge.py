@@ -79,16 +79,16 @@ _CLIBS = {}
 
 def _clib(name: str, fn: str, restype, argtypes: list):
     """build/<name> (c/, built by make) through ctypes: (ctypes, its function `fn`), or None where it is not built"""
-    if name not in _CLIBS:
+    if (name, fn) not in _CLIBS:                    # by library AND function: one library may offer several
         import ctypes
         path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", name)
         try:
             f = getattr(ctypes.CDLL(path), fn)
             f.restype, f.argtypes = restype(ctypes), [t(ctypes) for t in argtypes]
-            _CLIBS[name] = (ctypes, f)
+            _CLIBS[name, fn] = (ctypes, f)
         except OSError:
-            _CLIBS[name] = None
-    return _CLIBS[name]
+            _CLIBS[name, fn] = None
+    return _CLIBS[name, fn]
 
 
 def ink_components(mask) -> list:
@@ -675,12 +675,26 @@ def _shape_of(A: list, mask, j: int, feats: dict) -> tuple:
     component once (ALGORITHM.md), whoever asks first: swaps, the shape test, page fit"""
     f = feats.get(j)
     if f is None:
-        from . import classify
-        from .raster import InkMask
         x0, y0, x1, y1 = A[j][:4]
-        rows = [mask.data[y * mask.width + x0: y * mask.width + x1] for y in range(y0, y1)]
-        f = feats[j] = (classify.normalise(InkMask(b"".join(rows), x1 - x0, y1 - y0)), (x1 - x0) / max(y1 - y0, 1))
+        f = feats[j] = (_normalise_box(mask, x0, y0, x1, y1), (x1 - x0) / max(y1 - y0, 1))
     return f
+
+
+def _normalise_box(mask, x0: int, y0: int, x1: int, y1: int) -> int:
+    """classify.normalise of the mask's box [x0, x1) x [y0, y1): by build/libshape.so (c/shape/shape.c) on the page
+    mask itself where it is built, else by classify on the crop (the oracle; tests-c/test_shape.py)"""
+    from . import classify
+    got = _clib("libshape.so", "shape_normalise", lambda c: c.c_long,
+                [lambda c: c.c_char_p, lambda c: c.c_int, lambda c: c.c_int, lambda c: c.POINTER(c.c_int),
+                 lambda c: c.c_long, lambda c: c.c_int, lambda c: c.POINTER(c.c_uint64)])
+    if got is not None and isinstance(mask.data, bytes):
+        ctypes, fn = got
+        out = (ctypes.c_uint64 * 3)()
+        if fn(mask.data, mask.width, mask.height, (ctypes.c_int * 4)(x0, y0, x1, y1), 1, classify.GRID, out) == 1:
+            return out[0] | out[1] << 64 | out[2] << 128
+    from .raster import InkMask
+    rows = [mask.data[y * mask.width + x0: y * mask.width + x1] for y in range(y0, y1)]
+    return classify.normalise(InkMask(b"".join(rows), x1 - x0, y1 - y0))
 
 
 def disagreements(A: list, said: dict, mask, feats: dict | None = None) -> list:

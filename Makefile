@@ -26,7 +26,7 @@ PIN ?= gd3.pin
 GD3_FILES = src/gd3_adapter.c src/gd3_white.c src/gd3_blocks.c src/gd3_rle.h src/layout/blocks.c src/layout/blocks.h \
             inkcmp/lines.c inkcmp/lines.h inkcmp/white.c inkcmp/white.h inkcmp/page.c inkcmp/page.h
 PROGRAMS = $(B)/inkcmp $(B)/inkcmp-selftest-two $(B)/gd3-adapter $(B)/gd3-blocks $(B)/gd3-white $(B)/inkcmp-formula \
-           $(B)/libwarp.so $(B)/liblabel.so
+           $(B)/libwarp.so $(B)/liblabel.so $(B)/libshape.so
 all: $(PROGRAMS)
 $(B):
 	mkdir -p $(B)
@@ -76,6 +76,9 @@ $(B)/libwarp.so: c/warp/warp.c
 # liblabel.so: the scan judge's ink components (c/label/label.c, nest.ink_only's run sweep), through ctypes the same way
 $(B)/liblabel.so: c/label/label.c
 	$(CC) $(CFLAGS) $(OPT) -shared -fPIC -o $@ $< $(LDFLAGS)
+# libshape.so: classify.normalise over the scan page's component boxes (c/shape/shape.c), through ctypes the same way
+$(B)/libshape.so: c/shape/shape.c
+	$(CC) $(CFLAGS) $(OPT) -shared -fPIC -o $@ $< $(LDFLAGS)
 $(B)/inkcmp-selftest-two: c/inkcmp/selftest_two.c $(GD3INK)/page.c $(GD3INK)/page.h
 	$(CC) $(CFLAGS) $(OPT) -I$(GD3INK) -o $@ c/inkcmp/selftest_two.c $(GD3INK)/page.c $(LDFLAGS)
 # the three GLYPHDRILL3 programs inkcmp's byte-identity tests compare with, built from the pinned sources
@@ -97,6 +100,7 @@ test-c: all
 	python3 tests-c/test_inkcmp_hint.py
 	python3 tests-c/test_label.py
 	python3 tests-c/test_warp.py
+	python3 tests-c/test_shape.py
 	sh tests-c/test_pin.sh
 	sh tests-c/test_sources.sh
 test-py:
