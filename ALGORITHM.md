@@ -340,3 +340,18 @@ is set in a box of width 0 and overhangs (a \hat over v, 0.5 px); their base is 
    TeX lays out by the TFM width, the driver draws by the packet; synth does the same.
 5. Edge cases: a packet with a kern (the ff ligatures: f, w2 -0.25 pt, f), a code with no packet (absent from the
    TFM too), a ptmr8r code reached through 8r.enc to a NimbusRomNo9L glyph name, a rule packet.
+
+## synth --text mathptmx: Times maths (mathptmx's four virtual families)
+
+1. Input: mathptmx.sty's symbol fonts: operators zptmcm7t, letters zptmcm7m (\skewchar 127), symbols zptmcm7y
+   (\skewchar 48), largesymbols zptmcm7v, one file at every size (<-> in the .fd), each a virtual font over ptmr8r,
+   ptmri8r, psyr, psyro, cmmi10, cmsy10, cmex10, rsfs10 at FONTAT 0.9, 1.0 or 1.44.
+2. Algorithm: latexmath.fonts("mathptmx") names these four at 10, 7 and 5 pt; texmath sets with their TFMs as it does
+   CM's (§700-767 unchanged); synth draws each char through vf.py to its base glyphs. A base font's pdftex.map effect
+   is applied to its outline: SlantFont s maps (x, y) to (x + s y, y), ExtendFont e to (e x, y) (psyro: .167 slant).
+   Cost per glyph as before, plus one packet run per (font, size, code), cached.
+3. Order: unchanged; the packet's chars in packet order.
+4. Invariant: equal to TeX's \showbox under \usepackage{mathptmx} for texmath's own fixture sources (a fixture recorded
+   with that preamble); CM pages byte-identical.
+5. Edge cases: a packet in a FONTAT 1.44 font (big delimiters), a slanted Symbol glyph (psyro), an accent's skew from
+   zptmcm7m's skewchar, a char a family lacks (Unsupported, as in CM).

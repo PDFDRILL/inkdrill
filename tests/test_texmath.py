@@ -35,9 +35,13 @@ def tex_tree(nodes):
     return out
 
 
-def cases(kinds=("D", "T")):
+MATHPTMX = os.path.join(os.path.dirname(__file__), "fixtures", "mathptmx-showbox.txt")
+
+
+def cases(kinds=("D", "T"), fixture=FIXTURE):
     out = []
-    for blk in open(FIXTURE, encoding="utf-8").read().split("%% ")[1:]:
+    with open(fixture, encoding="utf-8") as fh: text = fh.read()
+    for blk in text.split("%% ")[1:]:
         head, _, log = blk.partition("\n")
         style, src = head.split(" ", 1)
         if style not in kinds: continue
@@ -46,11 +50,43 @@ def cases(kinds=("D", "T")):
     return out
 
 
-def set_formula(src, style):
-    return X.Setter(L.fonts()).mlist_to_hlist(L.parse(L.tokens(src)), X.D if style == "D" else X.T, True)
+def set_formula(src, style, family="cm"):
+    return X.Setter(L.fonts(family)).mlist_to_hlist(L.parse(L.tokens(src)), X.D if style == "D" else X.T, True)
 
 
 HAVE_TFM = bool(shutil.which("kpsewhich")) and len(kpse.which("cmmi10.tfm", "cmex7.tfm").split()) == 2
+
+
+HAVE_MATHPTMX = HAVE_TFM and bool(kpse.which("zptmcm7m.tfm").strip())
+
+
+@unittest.skipUnless(HAVE_MATHPTMX, "needs mathptmx's TFMs (kpsewhich zptmcm7m.tfm)")
+class G2b_MathptmxTreesEqualTeX(unittest.TestCase):
+    """the same sources under \\usepackage{mathptmx} (tests/fixtures/mathptmx-showbox.txt, tools/mathptmx_fixture.py):
+    its four virtual families, its maths sizes 7.4 and 6 pt, its muskips"""
+    def test_every_fixture_tree_equals_tex(self):
+        bad, n = [], 0
+        for style, src, outer, want in cases(fixture=MATHPTMX):
+            got = tree(set_formula(src, style, "mathptmx")); n += 1
+            if got != want: bad.append("%s %s\n   ours %s\n   TeX  %s" % (style, src, got, want))
+            b = X.hpack(set_formula(src, style, "mathptmx"))
+            if (b.w, b.h, b.d) != outer: bad.append("outer box of " + src)
+        self.assertEqual(bad, [], "\n".join(bad[:5]))
+        self.assertGreater(n, 140)
+
+    def test_the_fixture_reaches_script_sizes_and_each_muskip(self):
+        sizes, glue = set(), set()
+        def walk(nodes):
+            for nd in nodes:
+                if nd[0] == "char": sizes.add(nd[1][0][-1])
+                if nd[0] == "glue": glue.add(nd[1])
+                if nd[0] == "box": walk(nd[2])
+        for style, src, outer, want in cases(fixture=MATHPTMX): walk(want)
+        mu = 655360 // 18                                      # math quad 10 pt at text size
+        self.assertTrue({"0", "7", "6"} <= sizes, sizes)       # zptmcm7m10, ...7 (7.4 pt), ...6
+        for m in (2, 4):                                       # thin and thick in mathptmx's values
+            self.assertIn(X.mu_mult(mu, m * 65536), glue)
+        self.assertIn(X.mu_mult(mu, 163840), glue)             # med 2.5mu
 
 
 @unittest.skipUnless(HAVE_TFM, "needs the CM maths TFMs (kpsewhich cmmi10.tfm cmex7.tfm)")

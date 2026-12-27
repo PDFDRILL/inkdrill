@@ -5,7 +5,8 @@ print_scaled prints a dimension so that TeX's own scan of it gives the same sp b
 ('glue', (w, stretch text, fil)), ('rule', (h, d, w or None)); anything else ('?', line).
 """
 import re
-FONT = {'OML/cmm/m/it': 'cmmi', 'OT1/cmr/m/n': 'cmr', 'OMS/cmsy/m/n': 'cmsy', 'OMX/cmex/m/n': 'cmex', 'T1/cmr/m/n': 'ecrm', 'T1/ptm/m/n': 'ptmr8t'}
+FONT = {'OML/cmm/m/it': 'cmmi', 'OT1/cmr/m/n': 'cmr', 'OMS/cmsy/m/n': 'cmsy', 'OMX/cmex/m/n': 'cmex', 'T1/cmr/m/n': 'ecrm', 'T1/ptm/m/n': 'ptmr8t',
+        'OT1/ztmcm/m/n': 'zptmcm7t', 'OML/ztmcm/m/it': 'zptmcm7m', 'OMS/ztmcm/m/n': 'zptmcm7y', 'OMX/ztmcm/m/n': 'zptmcm7v'}
 def sp(t):
     """TeX's scan of a decimal pt value (round_decimals then * 2^16), as print_scaled's output reads back"""
     neg = t.startswith('-'); t = t.lstrip('-')

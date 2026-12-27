@@ -14,13 +14,15 @@ G2  owner rule: a pixel belongs to the glyph or rule that covers most of it; tie
 G3  each formula's mexpr (pdfreader's MxNode kinds and roles) has every glyph and bar of the formula on one leaf, and
     no glyph of another formula or of its equation number
 G4  the same seed and dpi give the same bytes
-Known limits (version 1): one face family (CM/EC), one column, ragged right, no \\sqrt \\left \\mathbb \\mathcal.
+Known limits: fonts EC/CM, Times/CM or Times/mathptmx (--text); one or two columns; no \\sqrt \\mathbb \\mathcal;
+\\left only as cases' brace; char accents only.
 """
 from __future__ import annotations
 
 import json
 import os
 import random
+import re
 import sys
 
 from . import aarender as A
@@ -59,7 +61,8 @@ class Geo:
 MODELS = {"printscan1": ("letter", A.SCAN1, 300), "ibm1": ("a4", A.IBM1, 175)}
 PARINDENT, BASELINE, LINESKIP, DISPSKIP = 15 * PT, 12 * PT, PT, 10 * PT
 JOT, MULTLINEGAP, QUAD = 3 * PT, 10 * PT, 10 * PT   # amsmath's \jot, \multlinegap; the tag's minimum gap
-FACE = {"ecrm": "upright", "ptmr8t": "upright", "cmr": "upright", "cmmi": "italic", "cmsy": "upright", "cmex": "upright"}
+FACE = {"ecrm": "upright", "ptmr8t": "upright", "zptmcm7t": "upright", "zptmcm7m": "italic", "zptmcm7y": "upright",
+        "zptmcm7v": "upright", "cmr": "upright", "cmmi": "italic", "cmsy": "upright", "cmex": "upright"}
 OWNER_RULE = "the glyph or rule covering most of the pixel; ties to the lower index"
 
 
@@ -124,9 +127,9 @@ def _noad(q, reg, f, disp):
 # ---------------------------------------------------------------- composition
 
 class Page:
-    def __init__(self, text="ecrm1000"):
+    def __init__(self, text="ecrm1000", math="cm"):
         self.items, self.lines, self.formulas, self.reg, self.idx = [], [], [], Reg(), {}
-        self.text = text                                   # the T1 text font (texline.TEXT)
+        self.text, self.math = text, math                  # the T1 text font (texline.TEXT), the maths family
 
 
 def _formula(pg, latex, kind, ml):
@@ -137,7 +140,8 @@ def _formula(pg, latex, kind, ml):
 
 def _text_box(pg, src, indent, justify, width):
     ids = []
-    hl = TL.hlist(src, on_formula=lambda v, ml: ids.append(_formula(pg, v, "inline", ml)), text=pg.text)
+    hl = TL.hlist(src, on_formula=lambda v, ml: ids.append(_formula(pg, v, "inline", ml)), text=pg.text,
+                  math=pg.math)
     hl = ([Box("h", PARINDENT)] if indent else []) + hl
     b = hpack(hl, width) if justify else hpack(hl)
     return b, ids
@@ -173,7 +177,7 @@ def _display_box(pg, latex, number, width):
     """a one-row display centred in width, or None when its natural width (number and a quad included) exceeds it"""
     ml = L.parse(L.tokens(latex))
     fm = _formula(pg, latex, "display", ml)
-    fb = hpack(X.Setter(L.fonts()).mlist_to_hlist(ml, X.D, False))
+    fb = hpack(X.Setter(L.fonts(pg.math)).mlist_to_hlist(ml, X.D, False))
     row = [Glue(0, PT, 1), fb, Glue(0, PT, 1)]
     if number is not None: row.append(_number(fm, number, pg.text))
     if hpack(row).w + (QUAD if number is not None else 0) > width: return None
@@ -195,7 +199,7 @@ BRACE, NULL_DELIM = (2, 0x66, 3, 0x08), (0, 0, 0, 0)
 def _cases_array(pg, fm, rows):
     """the array @{}l@{\\quad}l@{} of cases: cells in text style, each row on \\@arstrut, rows touching (\\baselineskip and
     \\lineskip 0), vcentred on the axis (§736). -> (cells' mexpr per row, the box)"""
-    st, cells, boxes = X.Setter(L.fonts()), [], []
+    st, cells, boxes = X.Setter(L.fonts(pg.math)), [], []
     for rw in rows:
         pr = []
         for src in rw:
@@ -228,7 +232,7 @@ def _cases_box(pg, lhs, rows, number, width):
 
 def _cases_formula(pg, fm, lhs, rows):
     """the formula's box in display style; sets fm's mexpr"""
-    st = X.Setter(L.fonts())
+    st = X.Setter(L.fonts(pg.math))
     ml = L.parse(L.tokens(lhs))
     left = _list(ml, pg.reg, fm, True)
     cells, arr = _cases_array(pg, fm, rows)
@@ -248,7 +252,7 @@ def _cases_formula(pg, fm, lhs, rows):
 def _cell(pg, fm, src):
     """one cell of a block, in display style: its noads' mexpr and its box"""
     ml = L.parse(L.tokens(src))
-    return _list(ml, pg.reg, fm, True), hpack(X.Setter(L.fonts()).mlist_to_hlist(ml, X.D, False))
+    return _list(ml, pg.reg, fm, True), hpack(X.Setter(L.fonts(pg.math)).mlist_to_hlist(ml, X.D, False))
 
 
 def _grid(cells):
@@ -305,13 +309,13 @@ def _multline_rows(boxes, nb, width):
     return out
 
 
-def compose(r, lang, geo=None, mix="prose", text="ecrm1000"):
+def compose(r, lang, geo=None, mix="prose", text="ecrm1000", math="cm"):
     """a page of paragraphs and displays filling each column to \\textheight in turn; each item keeps its gap above
     (§679, display skips) and its column"""
     geo = geo or Geo()
     p_disp, p_num, cuts = MIXES[mix]
     form, one = FORMS[mix]
-    pg, num, col = Page(text), r.randint(1, 30), Column(0)
+    pg, num, col = Page(text, math), r.randint(1, 30), Column(0)
     while True:
         nl = r.randint(2, 7)
         disp = r.random() < p_disp
@@ -469,7 +473,9 @@ class Outlines:
             prog, names = self._font(tfm)
             name = names[code] if names else prog.encoding.get(code)
             s, k = size / 1000.0, self.k
-            polys = scan.flatten(CS.outline(prog, name).contours, lambda x, y: (x * s * k, -y * s * k))
+            sl, ex = _effect(tfm)
+            polys = scan.flatten(CS.outline(prog, name).contours,
+                                 lambda x, y: ((ex * x + sl * y) * s * k, -y * s * k))
             self.glyphs[key] = (polys, name, _label(name, tfm))
         return self.glyphs[key]
 
@@ -486,6 +492,21 @@ class Outlines:
 
 #: the T1 glyph names (cm-super-t1.enc), read once: a virtual T1 font's codes are named by them
 T1_NAMES = [None]
+#: tfm -> (SlantFont, ExtendFont) from pdftex.map's quoted effects (psyro: " .167 SlantFont "), read once
+_EFFECTS = {}
+
+
+def _effect(tfm):
+    """a map line's slant and extension (dvips map syntax): the outline is set as (ex x + sl y, y)"""
+    if not _EFFECTS:
+        _EFFECTS[None] = (0.0, 1.0)
+        for line in W._read(W.kpse("pdftex.map")).decode("latin-1").splitlines():
+            q = re.match(r'(\S+)\s.*?"([^"]*)"', line)
+            if not q: continue
+            sl = re.search(r"(-?[\d.]+)\s+SlantFont", q.group(2))
+            ex = re.search(r"(-?[\d.]+)\s+ExtendFont", q.group(2))
+            if sl or ex: _EFFECTS[q.group(1)] = (float(sl.group(1)) if sl else 0.0, float(ex.group(1)) if ex else 1.0)
+    return _EFFECTS.get(tfm, (0.0, 1.0))
 
 
 def _label(name, tfm):
@@ -716,7 +737,7 @@ def checks(glyphs, rules, lines, clean, geo, k):
 
 
 #: --text: the T1 text font; times is \\usepackage{times} (Times text, CM maths), version 2's first Times step
-TEXTS = {"cm": "ecrm1000", "times": "ptmr8t"}
+TEXTS = {"cm": ("ecrm1000", "cm"), "times": ("ptmr8t", "cm"), "mathptmx": ("ptmr8t", "mathptmx")}
 
 
 def build(seed, dpi, ol, model="printscan1", columns=1, mix="prose", text="cm"):
@@ -725,7 +746,7 @@ def build(seed, dpi, ol, model="printscan1", columns=1, mix="prose", text="cm"):
     lang = "de" if r.random() < 0.3 else "en"
     paper, noise, _ = MODELS[model]
     geo = Geo(paper, columns)
-    pg = compose(r, lang, geo, mix, TEXTS[text])
+    pg = compose(r, lang, geo, mix, *TEXTS[text])
     glyphs, rules, gp, rp = place(pg, ol, geo)
     finish(pg, glyphs, rules)
     w, h = int(geo.pw * ol.k + 0.999), int(geo.ph * ol.k + 0.999)
@@ -773,7 +794,8 @@ def main(argv=None) -> int:
                     help="prose (version 1's), blocks (aligned, multline, cases; most numbered) or glyphs (the "
                          "confusable pairs 1/i/l, tilde/bar, >=/2, upright/italic d e i p in inline and displays)")
     ap.add_argument("--text", choices=sorted(TEXTS), default="cm",
-                    help="text font: cm (EC) or times (\\usepackage{times}: Times text, CM maths)")
+                    help="fonts: cm (EC text, CM maths), times (\\usepackage{times}: Times text, CM maths) or "
+                         "mathptmx (Times text and maths)")
     a = ap.parse_args(argv)
     dpi = a.dpi or MODELS[a.model][2]
     ol = Outlines(dpi)

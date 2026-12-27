@@ -470,3 +470,35 @@ class Times(unittest.TestCase):
         dx = polys[len(one)][0][0] - polys[0][0][0]
         want = (L._tfm("ptmr8r", f.size).info[102][0] - 16384) * ol.k
         self.assertAlmostEqual(dx, want, places=9)
+
+
+class Mathptmx(unittest.TestCase):
+    """--text mathptmx: Times text and maths, every maths char through a mathptmx virtual font"""
+    @classmethod
+    def setUpClass(cls):
+        cls.t = S.build(800000, 175, S.Outlines(175), "ibm1", 1, "blocks", "mathptmx")[0]
+
+    def test_maths_is_mathptmx_at_its_own_sizes(self):
+        math = [g for g in self.t["glyphs"] if g["mode"] == "math"]
+        self.assertTrue(math and all(g["font"].startswith("zptmcm7") for g in math))
+        self.assertTrue({round(g["size_pt"], 3) for g in math} <= {10.0, round(484966 / 65536, 3), 6.0})
+        self.assertIn(round(484966 / 65536, 3), {round(g["size_pt"], 3) for g in math})
+        self.assertEqual({g["face"] for g in math if g["font"] == "zptmcm7m"}, {"italic"})
+        self.assertEqual(self.t["page"]["checks"]["outside_column"] + self.t["page"]["checks"]["ink_unowned"], 0)
+
+    def test_a_slanted_symbol_font_is_slanted(self):
+        """pdftex.map: psyro is usyr.pfb with " .167 SlantFont ": each point moves by .167 times its height"""
+        ol, size, code = S.Outlines(175), 655360, ord("a")       # Symbol's alpha
+        up, sl = ol._real("psyr", size, code)[0], ol._real("psyro", size, code)[0]
+
+        def area_centroid(polys):                     # flattening is adaptive: compare what a shear keeps and moves
+            a = cx = cy = 0.0
+            for p in polys:
+                for (x0, y0), (x1, y1) in zip(p, p[1:] + p[:1]):
+                    c = x0 * y1 - x1 * y0; a += c; cx += (x0 + x1) * c; cy += (y0 + y1) * c
+            return a / 2, cx / (3 * a), cy / (3 * a)
+        (a0, x0, y0), (a1, x1, y1) = area_centroid(up), area_centroid(sl)
+        self.assertAlmostEqual(a1 / a0, 1.0, delta=0.005)                  # a shear keeps area (flattening: 0.16 %)
+        self.assertAlmostEqual(y1, y0, delta=0.02)
+        self.assertAlmostEqual(x1 - x0, -0.167 * y0, delta=0.02)          # y is down in px, up in the font
+        self.assertGreater(abs(y0), 3)

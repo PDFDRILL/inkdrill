@@ -5,13 +5,15 @@ Run once with pdflatex on PATH; it rewrites tests/fixtures/cases-showbox.txt. Th
 from any page: \\left\\{ around a strut of each height (every branch of §707-713: the small char, its successors, the
 extensible brace with a middle, script size) and cases displays of two and three rows, tall and flat cells.
 
-    python3 tools/cases_fixture.py
+    python3 tools/cases_fixture.py             # CM: tests/fixtures/cases-showbox.txt
+    python3 tools/cases_fixture.py mathptmx    # \\usepackage{mathptmx} (Times text): tests/fixtures/cases-mathptmx.txt
 """
 from __future__ import annotations
 
 import os
 import re
 import subprocess
+import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "tests", "fixtures", "cases-showbox.txt")
@@ -32,6 +34,11 @@ CASES = [
 
 
 def main() -> int:
+    global OUT, PREAMBLE
+    if sys.argv[1:] == ["mathptmx"]:
+        OUT = OUT.replace("cases-showbox", "cases-mathptmx")
+        PREAMBLE = (PREAMBLE + r"\usepackage{mathptmx}"
+                    + r"\AtBeginDocument{\setbox0\hbox{$x\sum\left\{x\right.\scriptstyle x\scriptscriptstyle x$ x}}")
     body = ["\\begin{document}\\showboxdepth=1000 \\showboxbreadth=100000 \\fontsize{10}{12}\\selectfont"]
     heads = []
     for style, h, d in DELIMS:

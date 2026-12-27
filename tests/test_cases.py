@@ -15,12 +15,15 @@ from inkdrill import texmath as X
 from tests import _showbox as B
 
 FIXTURE = os.path.join(os.path.dirname(__file__), "fixtures", "cases-showbox.txt")
+#: family -> (fixture, text font): CM with EC text, and \\usepackage{mathptmx} with Times text
+FIXTURES = {"cm": (FIXTURE, "ecrm1000"),
+            "mathptmx": (os.path.join(os.path.dirname(__file__), "fixtures", "cases-mathptmx.txt"), "ptmr8t")}
 HAVE_TFM = bool(shutil.which("kpsewhich")) and len(kpse.which("cmmi10.tfm", "cmex7.tfm").split()) == 2
 
 
-def blocks():
+def blocks(family="cm"):
     out = []
-    with open(FIXTURE, encoding="utf-8") as fh: text = fh.read()
+    with open(FIXTURES[family][0], encoding="utf-8") as fh: text = fh.read()
     for blk in text.split("%% ")[1:]:
         head, _, log = blk.partition("\n")
         out.append((head, B.boxes(log)[0]))
@@ -37,9 +40,16 @@ def tex_tree(n):
     return ("box",) + tuple(n[1]) + ([tex_tree(x) for x in n[2]],)
 
 
+def _tfms(family):
+    """tag -> TFM, from the family's own font table (a tag's digits are not its size: zptmcm7m7 is 7.4 pt)"""
+    return {tag: f for fam in L.fonts(family).f for tag, f in fam}
+
+
+WIDTH = {}
+
+
 def _width(tag, code):
-    size = int("".join(c for c in tag if c.isdigit()))
-    return L._tfm(tag, size * 65536).info[code][0]
+    return WIDTH[tag].info[code][0]
 
 
 def _natural(k, d):
@@ -80,8 +90,12 @@ def tex_vchars(kids, x, top, out):
 @unittest.skipUnless(HAVE_TFM, "needs the CM maths TFMs (kpsewhich cmmi10.tfm cmex7.tfm)")
 class G1_DelimitersEqualTeX(unittest.TestCase):
     def test_every_size_node_for_node(self):
-        st, n = X.Setter(L.fonts()), 0
-        for head, (w, h, d, nodes) in blocks():
+        for fam in FIXTURES:
+            with self.subTest(fam): self._sizes(fam)
+
+    def _sizes(self, fam):
+        st, n = X.Setter(L.fonts(fam)), 0
+        for head, (w, h, d, nodes) in blocks(fam):
             if not head.startswith("L "): continue
             _, style, ph, pd = head.split()
             style = X.T if style == "T" else X.S
@@ -113,17 +127,22 @@ class G1_DelimitersEqualTeX(unittest.TestCase):
 @unittest.skipUnless(HAVE_TFM, "needs the CM maths TFMs (kpsewhich cmmi10.tfm cmex7.tfm)")
 class G2_CasesEqualTeX(unittest.TestCase):
     def test_every_char_at_texs_position(self):
+        for fam in FIXTURES:
+            with self.subTest(fam): self._cases(fam)
+
+    def _cases(self, fam):
         n = 0
-        for head, (w, h, d, nodes) in blocks():
+        WIDTH.clear(); WIDTH.update(_tfms(fam))
+        for head, (w, h, d, nodes) in blocks(fam):
             if not head.startswith("C "): continue
             parts = head[2:].split(" || ")
             rows = [tuple(p.split(" & ")) for p in parts[1:]]
             fm = {"kind": "display", "latex": head, "number": None, "reason": None, "mexpr": None}
-            fb = S._cases_formula(S.Page(), fm, parts[0], rows)
+            fb = S._cases_formula(S.Page(FIXTURES[fam][1], fam), fm, parts[0], rows)
             self.assertEqual((fb.w, fb.h, fb.d), (w, h, d), head)
             out = []
             S.hlist_out(fb, 0, 0, out)
-            got = [(o[1].font.name, o[1].c, o[2], o[3]) for o in out if o[0] == "char"]
+            got = [(o[1].tag, o[1].c, o[2], o[3]) for o in out if o[0] == "char"]
             self.assertEqual(got, tex_chars(nodes, 0, 0, []), head); n += 1
         self.assertEqual(n, 4)
 

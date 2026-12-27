@@ -100,9 +100,10 @@ class Whatsit:
     __slots__ = ('text',)
     def __init__(self, text): self.text = text
 class MuGlue:
-    """glue in mu (\\mskip and its abbreviations), as whole mu"""
-    __slots__ = ('w', 'st', 'sh')
-    def __init__(self, w, st, sh): self.w, self.st, self.sh = w, st, sh
+    """\\mskip of a muskip register: ref '2' thin, '3' med, '4' thick (Fonts.muskip), sign -1 for \\! (LaTeX's \\, \\: \\;
+    \\! are \\mskip\\thinmuskip etc., so they follow a package's muskips)"""
+    __slots__ = ('ref', 'sign')
+    def __init__(self, ref, sign=1): self.ref, self.sign = ref, sign
 
 def hpack(lst, w=None):
     """§649: natural width, or set to w with fil glue (the only glue an exact hpack here meets)"""
@@ -145,7 +146,7 @@ class Noad:
         self.accent = None                       # an ORD with an accent is TeX's accent noad: ('char', fam, code, src)
 
 #: LaTeX's \\skewchar: cmmi '177, cmsy '60 (fontmath.ltx); a font without one has no skew
-SKEW = {"cmmi": 0x7F, "cmsy": 0x30}
+SKEW = {"cmmi": 0x7F, "cmsy": 0x30, "zptmcm7m": 0x7F, "zptmcm7y": 0x30}     # and mathptmx's .fd files
 
 D, T, S, SS = 0, 2, 4, 6                                           # +1 = cramped (§688)
 def sub_style(c): return 2 * (c // 4) + 4 + 1                      # §702
@@ -155,9 +156,10 @@ def denom_style(c): return 2 * (c // 2) + 1 + 2 - 2 * (c // 6)
 
 class Fonts:
     """the four families at three sizes, and the dimension parameters (§700-702); tfm(name, size) loads a TFM"""
-    def __init__(self, fams, tfm, script_space, null_delim):
+    def __init__(self, fams, tfm, script_space, null_delim, muskip=None):
         self.f = [[(tag, tfm(name, size)) for (tag, name, size) in fam] for fam in fams]   # f[fam][size index]
         self.script_space, self.null_delim = script_space, null_delim
+        self.muskip = muskip or MUSKIP                       # thin, med, thick (plain TeX's unless a package sets them)
     def size(self, style): return 0 if style < S else (style - T) // 2
     def sy(self, style, k): return self.f[2][self.size(style)][1].param[k]
     def ex(self, style, k): return self.f[3][self.size(style)][1].param[k]
@@ -420,8 +422,8 @@ class Setter:
         while i < len(mlist):
             q = mlist[i]
             if isinstance(q, MuGlue):                     # §732: math_glue
-                cm = F.mu(style)
-                mlist[i] = Glue(mu_mult(cm, q.w * 65536), mu_mult(cm, q.st * 65536), 0, mu_mult(cm, q.sh * 65536), 0)
+                cm = F.mu(style); w, st, sh = (q.sign * x for x in F.muskip[q.ref])
+                mlist[i] = Glue(mu_mult(cm, w), mu_mult(cm, st), 0, mu_mult(cm, sh), 0)
             if not isinstance(q, Noad): i += 1; continue
             if q.type == BIN and r_type in (BIN, OP, REL, OPEN, PUNCT): q.type = ORD
             if q.type in (REL, CLOSE, PUNCT) and r_type == BIN: r.type = ORD
@@ -449,7 +451,7 @@ class Setter:
                 if x in '134' and style >= S: x = '0'
                 if x == '1': x = '2'
                 if x != '0':
-                    w, st, sh = MUSKIP[x]
+                    w, st, sh = F.muskip[x]
                     out.append(Glue(mu_mult(cur_mu, w), mu_mult(cur_mu, st), 0, mu_mult(cur_mu, sh), 0))
             out += q.hl or []
             r_type = t

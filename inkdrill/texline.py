@@ -242,7 +242,7 @@ def space_glue(f, sf: int) -> Glue:
     return Glue(space + (extra if sf >= 2000 else 0), st * sf // 1000, 0, sh * 1000 // sf, 0)
 
 
-def hlist(src: str, on_formula=None, text="ecrm1000") -> list:
+def hlist(src: str, on_formula=None, text="ecrm1000", math="cm") -> list:
     """the hlist TeX makes of src in horizontal mode, in a T1 text font at 10 pt (TEXT). on_formula(latex, mlist), if
     given, sees each inline formula's noads before they are set (synth.py builds its mexpr tree from them)"""
     f = font(text); out = []; word = []; sf = 1000
@@ -266,7 +266,7 @@ def hlist(src: str, on_formula=None, text="ecrm1000") -> list:
         if kind == "sp": out.append(space_glue(f, sf))
         elif kind == "nb": out.append(space_glue(f, 1000))                # "~": \penalty10000\ , §1061
         elif kind == "math":                          # judge.MATHMARK: \\everymath colours the maths, \\aftergroup resets
-            mfonts = mfonts or L.fonts()
+            mfonts = mfonts or L.fonts(math)
             out += [X.Whatsit("\\mathon"), X.Whatsit(INKON)]
             ml = L.parse(L.tokens(v))
             if on_formula: on_formula(v, ml)

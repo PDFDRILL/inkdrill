@@ -37,7 +37,7 @@ BIGOP = {'sum': (0x50, 'normal'), 'prod': (0x51, 'normal'), 'int': (0x52, 'nolim
          'bigcup': (0x5B, 'normal'), 'bigcap': (0x5C, 'normal'), 'coprod': (0x60, 'normal')}
 LOGLIKE = 'log ln exp sin cos tan sinh cosh tanh arg deg dim ker hom'.split()
 LIMLIKE = 'lim max min sup inf det gcd Pr'.split()
-MUSKIP = {'\\,': (3, 0, 0), '\\:': (4, 2, 4), '\\>': (4, 2, 4), '\\;': (5, 5, 0), '\\!': (-3, 0, 0)}
+MUSKIP = {'\\,': ('2', 1), '\\:': ('3', 1), '\\>': ('3', 1), '\\;': ('4', 1), '\\!': ('2', -1)}   # register, sign
 
 SIZES = {10: 655360, 7: 458752, 5: 327680}
 _TFM = {}
@@ -51,9 +51,22 @@ def _tfm(name: str, size: int) -> TFM:
     return _TFM[name, size]
 
 
-def fonts() -> Fonts:
-    """LaTeX's families 0-3 at text, script and scriptscript size; script space 0.5 pt, null delimiter 1.2 pt"""
+#: mathptmx.sty's four symbol fonts (operators, letters, symbols, largesymbols): one virtual font at every size;
+#: its \\DeclareMathSizes{10}{10}{7.4}{6} (7.4pt as TeX scans it: 484966 sp) and its muskips: \\thinmuskip 2mu,
+#: \\medmuskip 2.5mu plus 1mu minus 1mu, \\thickmuskip 4mu plus 1.5mu minus 1mu, as (w, stretch, shrink) in mu sp
+MATHPTMX = ("zptmcm7t", "zptmcm7m", "zptmcm7y", "zptmcm7v")
+MATHPTMX_SIZES = ((10, 655360), (7, 484966), (6, 393216))
+MATHPTMX_MUSKIP = {'2': (2 * 65536, 0, 0), '3': (163840, 65536, 65536), '4': (4 * 65536, 98304, 65536)}
+
+
+def fonts(family: str = "cm") -> Fonts:
+    """LaTeX's families 0-3 at text, script and scriptscript size; script space 0.5 pt, null delimiter 1.2 pt.
+    family: cm (amsmath's CM sizes) or mathptmx (Times maths, its .fd's <-> one font scaled)"""
     fams = []
+    if family == "mathptmx":
+        for n in MATHPTMX: fams.append([(n + str(z), n, sp) for z, sp in MATHPTMX_SIZES])
+        return Fonts(fams, _tfm, 32768, 78643, MATHPTMX_MUSKIP)
+    if family != "cm": raise Unsupported("maths family " + family)
     for n in ("cmr", "cmmi", "cmsy", "cmex"):
         fams.append([(n + str(z), ("cmex10" if z == 10 else "cmex7") if n == "cmex" else n + str(z), SIZES[z])
                      for z in (10, 7, 5)])
