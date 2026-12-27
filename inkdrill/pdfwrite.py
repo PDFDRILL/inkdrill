@@ -27,7 +27,6 @@ import os
 import re
 import struct
 import math
-import subprocess
 import sys
 import zlib
 
@@ -44,10 +43,13 @@ def _read(path):
 
 
 def kpse(name, fmt=None):
+    """the file kpsewhich names, through inkdrill.kpse (its answers kept on disk across processes)"""
+    from . import kpse as K
+    if fmt:
+        raise ValueError('no format lookups here')
     key = (name, fmt)
     if key not in _KPSE:
-        cmd = ['kpsewhich'] + (['-format=' + fmt] if fmt else []) + [name]
-        out = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode().strip()
+        out = K.which(name).strip()
         _KPSE[key] = out.splitlines()[0] if out else None
     return _KPSE[key]
 
@@ -724,35 +726,38 @@ def page_size(root, roots):
 # --------------------------------------------------------------------------------------------------------------
 # fonts for the PDF: pdftex.map, encodings, Type 1 programs, glyph names -> Unicode
 
-_MAP = None
+_MAP = {}
+_MAPTEXT = None
 
 
-def font_map():
-    """tfm name -> (PostScript name, encoding file or None, font file)"""
-    global _MAP
-    if _MAP is None:
-        _MAP = {}
-        for line in _read(kpse('pdftex.map')).decode('latin-1').splitlines():
-            line = line.strip()
-            if not line or line[0] in '%#*;':
-                continue
-            toks = re.findall(r'"[^"]*"|<<?\[?\S+|\S+', line)
-            tfm = toks[0]
-            ps = None
-            enc = ff = None
-            for t in toks[1:]:
-                if t.startswith('"'):
-                    continue
-                if t.startswith('<'):
-                    nm = t.lstrip('<[')
-                    if nm.endswith('.enc'):
-                        enc = nm
-                    else:
-                        ff = nm
-                elif ps is None:
-                    ps = t
-            _MAP.setdefault(tfm, (ps or tfm, enc, ff))
-    return _MAP
+def map_entry(tfm):
+    """pdftex.map's first line for this TFM -> (PostScript name, encoding file or None, font file), or None.
+    Only the lines of the fonts a document uses are read: the map has ~46000 (0.25 s to read every one)"""
+    global _MAPTEXT
+    if tfm not in _MAP:
+        if _MAPTEXT is None:
+            _MAPTEXT = _read(kpse('pdftex.map')).decode('latin-1')
+        m = re.search(r'^[ \t]*' + re.escape(tfm) + r'(?=[ \t]|$)(.*)$', _MAPTEXT, re.M)
+        _MAP[tfm] = _map_line(tfm, m.group(1)) if m else None
+    return _MAP[tfm]
+
+
+def _map_line(tfm, rest):
+    toks = re.findall(r'"[^"]*"|<<?\[?\S+|\S+', rest)
+    ps = None
+    enc = ff = None
+    for t in toks:
+        if t.startswith('"'):
+            continue
+        if t.startswith('<'):
+            nm = t.lstrip('<[')
+            if nm.endswith('.enc'):
+                enc = nm
+            else:
+                ff = nm
+        elif ps is None:
+            ps = t
+    return (ps or tfm, enc, ff)
 
 
 def read_enc(name):
@@ -909,7 +914,7 @@ class PdfFont(object):
         self.ref = ref
         self.num = num
         self.name = 'F%d' % num
-        ps, enc, ff = font_map().get(ref.name, (ref.name.upper(), None, None))
+        ps, enc, ff = map_entry(ref.name) or (ref.name.upper(), None, None)
         self.ps, self.enc, self.ff = ps, enc, ff
         # size in bp, 4 decimals, as Tf gets it
         self.size_tf = fmt(Fraction(ref.size) * BP_PER_SP, 4)

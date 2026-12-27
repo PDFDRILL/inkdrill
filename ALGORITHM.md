@@ -206,3 +206,16 @@ Five lines per C algorithm, written before its code (drillgroup contracts/code-d
    the brief's five documents); TeX's listing and texpage's give the same bytes; colour switches reach the streams.
 5. Edge cases: a stretched box with 10fil (printed ratio off by several sp), a shrunk box's sign, every character
    code's printed form, an identifier naming several fonts (refused), leaders (refused), running rule dimensions.
+
+## inkdrill/texfree.py: a judge batch group's covered jobs set without TeX (Python)
+
+1. Input: judge_batch's groups, [(texts, sizes)] per preamble. Largest real value: a board group of ~30 jobs, ~50
+   lines each.
+2. Algorithm: a job is covered when its preamble is empty, every size is 10 pt and texpage sets every line (a
+   refusal anywhere makes the whole job pdflatex's); covered jobs of a group go to texpage + pdfwrite as one PDF, the
+   others to compile_group as before. Cost: texpage per line (linear), the writer per page; a covers() test sets
+   each line once more.
+3. Order: the group's jobs in their order; covered jobs first, as their own part.
+4. Invariant: compile_group's contract (fonts' page first, job j's line i on page first + i + 1); judge.out of every
+   board, heldout and junk job identical to the pdflatex route (coordinator's landing rule, 2026-12-27).
+5. Edge cases: a preamble, another size, an empty job, one refused line among accepted ones.

@@ -86,6 +86,9 @@ OFF_THE_CLI_PATH = {
                "it is held only against TeX's \\showbox",
     "latexmath": "LaTeX maths source to texmath's noads; same standing as "
                  "texmath",
+    "texfree": "judge_batch's setter for the jobs texpage covers (texpage "
+               "+ pdfwrite in place of pdflatex); reached from judge, not "
+               "from the raster CLI",
     "pdfwrite": "the clean-room PDF writer (docs/cleanroom/pdfwrite-brief.md); "
                 "reaches the judge with texpage, as a compiler beside pdfTeX",
     "texpage": "a reading line's page as the scan judge's group document "

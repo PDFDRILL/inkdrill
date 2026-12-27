@@ -98,6 +98,7 @@ import unicodedata
 
 from . import kpse
 from . import ownfont
+from . import texfree
 from . import setter as setter_mod
 from . import textpos
 from . import tool
@@ -8446,11 +8447,17 @@ def judge_batch(jobs: list, route: str = "render", bwd: str | None = None, sette
         for j, (texts, sizes, pre) in reqs.items():
             if texts:
                 groups[pre].append(j)
-        for g, (pre, js) in enumerate(groups.items()):
+        parts = []                                   # a group's jobs texfree covers are set without TeX (texfree.py)
+        for pre, js in groups.items():
+            mine = [j for j in js if texfree.covers(*reqs[j])]
+            parts += [(pre, part, setter) for part, setter in ((mine, texfree.compile_group),
+                                                              ([j for j in js if j not in mine], compile_group)) if part]
+            stats["texfree_jobs"] += len(mine)
+        for g, (pre, js, setter) in enumerate(parts):
             gwd = os.path.join(bwd, "group-%d" % g)
             os.makedirs(gwd, exist_ok=True)
             try:
-                pdf, got = compile_group([reqs[j][:2] for j in js], pre, gwd)
+                pdf, got = setter([reqs[j][:2] for j in js], pre, gwd)
             except tool.ToolDied:                    # page by page: a tool that is still dead names itself there
                 stats["groups_tool_died"] += 1
                 continue
