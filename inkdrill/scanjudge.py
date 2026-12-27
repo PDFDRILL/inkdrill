@@ -670,7 +670,20 @@ MAIN_SPAN = 0.6
 _ONES = getattr(int, "bit_count", None) or (lambda x: bin(x).count("1"))
 
 
-def disagreements(A: list, said: dict, mask) -> list:
+def _shape_of(A: list, mask, j: int, feats: dict) -> tuple:
+    """component j's (12 x 12 bitmap, aspect): classify's normalise of its box's rows, width over height; each page
+    component once (ALGORITHM.md), whoever asks first: swaps, the shape test, page fit"""
+    f = feats.get(j)
+    if f is None:
+        from . import classify
+        from .raster import InkMask
+        x0, y0, x1, y1 = A[j][:4]
+        rows = [mask.data[y * mask.width + x0: y * mask.width + x1] for y in range(y0, y1)]
+        f = feats[j] = (classify.normalise(InkMask(b"".join(rows), x1 - x0, y1 - y0)), (x1 - x0) / max(y1 - y0, 1))
+    return f
+
+
+def disagreements(A: list, said: dict, mask, feats: dict | None = None) -> list:
     """the page components whose reading contradicts the page's own shapes: of the components the reading set exactly
     one character on (SHAPE_MIN px and up), each one's nearest like-sized neighbour -- 12 x 12 bitmaps (classify's
     normalise), Hamming distance plus 20 x the aspect difference -- carries another character, strictly nearer than its
@@ -678,22 +691,18 @@ def disagreements(A: list, said: dict, mask) -> list:
     ([(component, its nearest neighbour)], the number of labelled components compared) Leave-one-out 1-NN
     over the page's own labelled shapes: Document Image Decoding's templates from the image itself, in their
     cheapest form."""
-    lab, feat, bandof = _shape_features(A, said, mask)
+    lab, feat, bandof = _shape_features(A, said, mask, {} if feats is None else feats)
     return _shape_nearest(lab, feat, bandof, said), len(lab)
 
 
-def _shape_features(A: list, said: dict, mask) -> tuple:
+def _shape_features(A: list, said: dict, mask, feats: dict) -> tuple:
     """the labelled components (one character set on them, SHAPE_MIN px and up), each one's (12 x 12 bitmap, aspect)
     and size band"""
-    from . import classify
-    from .raster import InkMask
     lab = [j for j, s in said.items() if len(s) == 1 and A[j][3] - A[j][1] >= SHAPE_MIN]
     feat, bandof = {}, {}
     for j in lab:
-        x0, y0, x1, y1 = A[j][:4]
-        rows = [mask.data[y * mask.width + x0: y * mask.width + x1] for y in range(y0, y1)]
-        feat[j] = (classify.normalise(InkMask(b"".join(rows), x1 - x0, y1 - y0)), (x1 - x0) / max(y1 - y0, 1))
-        bandof[j] = int(math.log(y1 - y0) / math.log(SHAPE_BAND))
+        feat[j] = _shape_of(A, mask, j, feats)
+        bandof[j] = int(math.log(A[j][3] - A[j][1]) / math.log(SHAPE_BAND))
     return lab, feat, bandof
 
 
@@ -894,14 +903,13 @@ def _swap_templates(wd: str) -> dict:
     return _SWAP_T
 
 
-def swaps(A: list, said: dict, mask, wd: str, fonts: dict | None = None) -> tuple:
+def swaps(A: list, said: dict, mask, wd: str, fonts: dict | None = None, feats: dict | None = None) -> tuple:
     """the page components the reading set as t or n whose rival's CM template fits better than their own by SWAP_MARGIN
     (12x12 normalise, Hamming plus 20 x the aspect difference, as `disagreements`). One pair, nothing else on the page:
     leaving a line out cannot lower another line's count. Returns ([(component, set, rival)], tested, page fit or
     None); no findings when the page fit is beyond SWAP_FIT_MAX"""
-    from . import classify
-    from .raster import InkMask
     T = _swap_templates(wd)
+    feats = {} if feats is None else feats
     dist = {"t": [], "n": []}
     out = []
     for j, s in said.items():
@@ -911,9 +919,7 @@ def swaps(A: list, said: dict, mask, wd: str, fonts: dict | None = None) -> tupl
         if c not in SWAP_RIVAL or (fonts is not None and not all(SWAP_FACE.match(PREFIX_RE.sub("", f or ""))
                                                                  for f in fonts.get(j, {""}))):
             continue
-        x0, y0, x1, y1 = A[j][:4]
-        rows = [mask.data[y * mask.width + x0: y * mask.width + x1] for y in range(y0, y1)]
-        b, a = classify.normalise(InkMask(b"".join(rows), x1 - x0, y1 - y0)), (x1 - x0) / max(y1 - y0, 1)
+        b, a = _shape_of(A, mask, j, feats)
         d = lambda k: bin(b ^ T[k][0]).count("1") + 20 * abs(a - T[k][1])
         own = d(c)
         dist[c].append(own)
@@ -933,17 +939,15 @@ def swaps(A: list, said: dict, mask, wd: str, fonts: dict | None = None) -> tupl
 PAGE_FIT_Q = 0.05
 
 
-def page_fit(A: list, mask, wd: str, big: int) -> float | None:
+def page_fit(A: list, mask, wd: str, big: int, feats: dict | None = None) -> float | None:
     """the page's fit to CM's t and n (PAGE_FIT_Q of its letter-sized components' distances), None with none"""
-    from . import classify
-    from .raster import InkMask
     T = _swap_templates(wd)
+    feats = {} if feats is None else feats
     ds = []
-    for x0, y0, x1, y1, _ in A:
+    for j, (x0, y0, x1, y1, _) in enumerate(A):
         if y1 - y0 < SHAPE_MIN or y1 - y0 > 1.5 * big:
             continue
-        rows = [mask.data[y * mask.width + x0: y * mask.width + x1] for y in range(y0, y1)]
-        b, a = classify.normalise(InkMask(b"".join(rows), x1 - x0, y1 - y0)), (x1 - x0) / max(y1 - y0, 1)
+        b, a = _shape_of(A, mask, j, feats)
         ds.append(min(bin(b ^ T[k][0]).count("1") + 20 * abs(a - T[k][1]) for k in ("t", "n")))
     ds.sort()
     return ds[int(PAGE_FIT_Q * len(ds))] if ds else None
@@ -1285,7 +1289,8 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
                     holes += 1
                     found[i] += 1
                     print(f"S L{i} holes {A[j[0]][4]} {q} {A[j[0]][0]} {A[j[0]][1]}", file=out)
-    swapped, swap_tested, swap_fit = swaps(A, said, scan_mask, wd, said_font) if said else ([], 0, None)
+    feats = J.memo(("scan-feat", a_pdf, pno), dict)   # each component's 12 x 12 once per page (ALGORITHM.md)
+    swapped, swap_tested, swap_fit = swaps(A, said, scan_mask, wd, said_font, feats) if said else ([], 0, None)
     for j, c, rival in swapped:                      # a t/n substitution: its line's finding, under the line's cap
         found[said_line[j]] += 1
         print(f"S L{said_line[j]} swap {c} {rival} {A[j][0]} {A[j][1]}", file=out)
@@ -1307,7 +1312,7 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
     # it is reported beside the residual, never in it nor under the cap: a line's shape disagreements depend on the
     # OTHER lines' labels, so removing a line could lower them (coordinator, 2026-11-28: its own field). It counts the
     # consistency of a reading with the page's own shapes, not an error rate
-    shape_pairs, shape_labelled = disagreements(A, said, scan_mask)
+    shape_pairs, shape_labelled = disagreements(A, said, scan_mask, feats)
     shape = len(shape_pairs)
     for j, other in shape_pairs:
         print(f"S L{said_line[j]} shape {next(iter(said[j]))} {next(iter(said[other]))} {A[j][0]} {A[j][1]}", file=out)
@@ -1331,7 +1336,7 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
     # page's own shapes judge the labels: the share of labelled components whose like-sized neighbour of the same
     # shape the reading calls another character (coordinator, 2026-12-01, B; 2026-11-28 kept it out elsewhere)
     # decided by the page, not the reading (page_fit): every reading of a page is judged alike
-    pfit = J.memo(("scan-fit", a_pdf, pno), page_fit, A, scan_mask, wd, big)   # the page's alone, as its side
+    pfit = J.memo(("scan-fit", a_pdf, pno), page_fit, A, scan_mask, wd, big, feats)   # the page's alone, as its side
     blind = pfit is not None and pfit > SWAP_FIT_MAX
     shape_rate = shape / shape_labelled if blind and shape_labelled else 0.0
     res["shape_rate"] = "%.6f" % shape_rate if blind else "NA"

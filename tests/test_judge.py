@@ -25,7 +25,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from inkdrill import judge, ownfont, raster, rects, scanjudge, setter, tool
+from inkdrill import classify, judge, ownfont, raster, rects, scanjudge, setter, tool
 
 TOOLS = ("pdflatex", "mutool", "pdftoppm", "pdfinfo", "pdftotext")
 LINES = [
@@ -1537,7 +1537,8 @@ class ScanBatch(unittest.TestCase):
         # three readings of one page: the page is rendered and its fit taken once, and each judge.out is its own
         # run's in both orders (a reading that changed the shared side would show in the next). faults: the side not
         # memoised (three renders); the fit not memoised (three fits); release dropping the side before the page's
-        # last job (two renders)
+        # last job (two renders); each component normalised once per page, whoever asks (faults: `_shape_of`'s dict
+        # not kept; no dict shared across the page's readings)
         with tempfile.TemporaryDirectory(prefix="test-scan-batch-side-", dir=os.environ.get("TMPDIR")) as d:
             page = "The mean value of the sample, and the rest of it here."
             _accent_case(d, "p", page, page, route="scan")
@@ -1557,6 +1558,21 @@ class ScanBatch(unittest.TestCase):
                 single[name] = out.getvalue()
                 jobs.append((name, lj))
             self.assertEqual(len(set(single.values())), 3, "three readings, three outputs")
+            asked, norm1, real_of, real_norm1 = [], [], scanjudge._shape_of, classify.normalise
+
+            def of(A, mask, j, feats):
+                asked.append(j)
+                return real_of(A, mask, j, feats)
+
+            def count1(m):
+                norm1.append(1)
+                return real_norm1(m)
+            os.makedirs(os.path.join(d, "p", "count"))
+            with mock.patch.object(scanjudge, "_shape_of", of), mock.patch.object(classify, "normalise", count1):
+                judge.judge(pdf, 1, jobs[0][1], os.path.join(d, "p", "count"), out=io.StringIO(), route="scan")
+            alone = len(norm1)
+            self.assertGreater(len(asked), len(set(asked)), "the fixture's components are asked for more than once")
+            self.assertEqual(alone, len(set(asked)), "each component normalised once in one run")
             for tag, order in (("fwd", jobs), ("rev", jobs[::-1])):
                 js = [(pdf, 1, lj, os.path.join(d, "p", tag + "-" + n)) for n, lj in order]
                 seen, fits, real, real_fit = [], [], scanjudge.render, scanjudge.page_fit
@@ -1568,11 +1584,18 @@ class ScanBatch(unittest.TestCase):
                 def fit(*a):
                     fits.append(1)
                     return real_fit(*a)
-                with mock.patch.object(scanjudge, "render", spy), mock.patch.object(scanjudge, "page_fit", fit):
+                norm, real_norm = [], classify.normalise
+
+                def count(m):
+                    norm.append(1)
+                    return real_norm(m)
+                with mock.patch.object(scanjudge, "render", spy), mock.patch.object(scanjudge, "page_fit", fit), \
+                        mock.patch.object(classify, "normalise", count):
                     judge.judge_batch(js, route="scan", bwd=os.path.join(d, "b-" + tag))
                 self.assertEqual(seen.count((True, scanjudge.DPI)), 1, (tag, "the page rendered once"))
                 self.assertEqual(len(fits), 1, (tag, "its fit taken once"))
                 self.assertEqual(self.outs(js), [single[n] for n, _ in order], tag)
+                self.assertLessEqual(len(norm), alone, (tag, "three readings normalise no more than one alone"))
 
     def test_a_group_out_of_step_sets_each_job_alone(self):
         # fault: a job left without a compiler is given none of its own (`_set_alone` not the default)

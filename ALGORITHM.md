@@ -99,3 +99,17 @@ Five lines per C algorithm, written before its code (drillgroup contracts/code-d
    in-place write to A, the mask or text_like in scanjudge).
 5. Edge cases (state): a page with one job; jobs of one page in a group with other pages; the memo cleared under
    memory pressure (computed again); a job alone (no batch: memo off, computed as before).
+
+## inkdrill/scanjudge.py _shape_of: one 12 x 12 normalise per page component (Python; sections 2-3 hold)
+
+1. Input: the page's components A and its mask; N the components normalised, up to every letter-sized one (page
+   fit), about 7000 on a dense outside scan (lib:b27a5b097cad p17: 6930 rendered).
+2. Algorithm: a dict per page, component index -> (12 x 12 bitmap, aspect), filled on first use by swaps, the shape
+   test and page fit alike; under judge_batch the dict is kept with the page's side (judge.memo), so a page's other
+   readings find their components done. Cost: one normalise per component per page, where it was one per use per
+   job (up to three uses times three readings).
+3. Order: any; an entry depends only on the component's box and the mask.
+4. Invariant: the bitmap and aspect are the ones each caller computed before, by the same expression (classify.
+   normalise of the box's rows; width over height, at least 1).
+5. Edge cases (table lookup): a component used by one caller only (a labelled one taller than page fit's bound);
+   one used by all three; a page with no letter-sized component; the dict shared by readings in either order.
