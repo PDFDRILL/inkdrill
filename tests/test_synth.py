@@ -583,16 +583,16 @@ class Faces(unittest.TestCase):
 
 
 class RendererRoute(unittest.TestCase):
-    """a page records whether build/libaa.so or the Python loop drew it: the two round a few pixels apart"""
-    def test_the_route_is_recorded_and_follows_the_library(self):
+    """one route: build/libaa.so draws every page; without it synth refuses rather than falling back to the Python
+    loop, which rounds a few pixels apart (set6: 8-15 px per page)"""
+    def test_the_route_is_recorded_and_the_python_fallback_is_gone(self):
         page = S.build(900011, 175, S.Outlines(175), "ibm1", 1, "prose", "cm")[0]
-        self.assertEqual(page["page"]["renderer"], A.route())
+        self.assertEqual(page["page"]["renderer"], "c")
         saved = A._C
         try:
             A._C = False
-            self.assertEqual(A.route(), "python")
-            if os.path.exists(A._LIB):
-                A._C = None
-                self.assertEqual(A.route(), "c")
+            with self.assertRaises(RuntimeError): A.route()
+            with self.assertRaises(RuntimeError): A.coverage([[(0, 0), (2, 0), (2, 2)]], 3, 3)
+            self.assertEqual(len(A.coverage_py([[(0, 0), (2, 0), (2, 2)]], 3, 3)), 9)   # the oracle stays
         finally:
             A._C = saved

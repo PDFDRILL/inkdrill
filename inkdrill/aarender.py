@@ -2,8 +2,8 @@
 
 The synthetic pages' renderer: the image is made from the very outlines the truth is taken from, so the two agree by
 construction (pdftoppm moves glyphs by up to half a pixel: work/run-files/synth/exp/premise.py). build/libaa.so does
-the work through ctypes; the Python loop below is the same algorithm, the fallback where the library is missing, and
-the oracle of tests/test_aarender.py.
+the work through ctypes, and nothing else draws a page (route()); the Python loop below is the same algorithm, kept
+as the oracle of tests/test_aarender.py only.
 
 G1  coverage(polys, w, h) -> list of w*h floats in [0, 1]: the area of each pixel [i,i+1)x[j,j+1) inside the polygons
     (non-zero winding for nested contours; overlapping polygons saturate at 1, their union)
@@ -93,16 +93,17 @@ def coverage_py(polys, w: int, h: int) -> list:
 
 
 def route() -> str:
-    """"c" where build/libaa.so is loaded, "python" otherwise. The two agree to 1e-5 (G3), yet an 8-bit page rounds a
-    few boundary pixels apart (synth set6: 8-15 of 3 Mpx by one level, before noise), so a page records its route"""
-    return "c" if _lib() else "python"
+    """the one route a page is drawn by: "c" (build/libaa.so); raises where it is not built. The Python loop agrees
+    to 1e-5 (G3), yet an 8-bit page rounds a few boundary pixels apart (synth set6: 8-15 of 3 Mpx by one level,
+    before noise), so it is the tests' oracle only, never a fallback (coordinator 2026-12-28: one route)"""
+    if not _lib(): raise RuntimeError("build/libaa.so is not built (make): synth draws by it only, see route()")
+    return "c"
 
 
 def coverage(polys, w: int, h: int):
-    """G1: C where built, Python otherwise. Returns a sequence of w*h floats"""
+    """G1 by build/libaa.so (route()); coverage_py is the oracle. Returns a sequence of w*h floats"""
+    route()
     lib = _lib()
-    if not lib:
-        return coverage_py(polys, w, h)
     pts = [c for p in polys for q in p for c in q]
     starts, k = [0], 0
     for p in polys:
