@@ -230,11 +230,18 @@ def font():
     return L._tfm("ecrm1000", SIZE)
 
 
-def hlist(src: str) -> list:
-    """the hlist TeX makes of src in horizontal mode, in T1 ecrm at 10 pt"""
+def space_glue(f, sf: int) -> Glue:
+    """§1043-1044: the interword glue after a space factor sf: extra_space added from 2000 on, stretch scaled by
+    sf/1000 and shrink by 1000/sf (xn_over_d, §107; at 1000 both are the font's own)"""
+    space, st, sh, extra = f.param[2], f.param[3], f.param[4], f.param[7]
+    return Glue(space + (extra if sf >= 2000 else 0), st * sf // 1000, 0, sh * 1000 // sf, 0)
+
+
+def hlist(src: str, on_formula=None) -> list:
+    """the hlist TeX makes of src in horizontal mode, in T1 ecrm at 10 pt. on_formula(latex, mlist), if given, sees
+    each inline formula's noads before they are set (synth.py builds its mexpr tree from them)"""
     f = font(); out = []; word = []; sf = 1000
     mfonts = None
-    space, extra = f.param[2], f.param[7]
 
     def flush():
         if word: out.extend(set_word(f, "ecrm10", word)); word.clear()
@@ -250,12 +257,14 @@ def hlist(src: str) -> list:
             else: sf = 1000 if sf < 1000 else code
             continue
         flush()
-        if kind == "sp": out.append(Glue(space + (extra if sf >= 2000 else 0)))
-        elif kind == "nb": out.append(Glue(space))
+        if kind == "sp": out.append(space_glue(f, sf))
+        elif kind == "nb": out.append(space_glue(f, 1000))                # "~": \penalty10000\ , §1061
         elif kind == "math":                          # judge.MATHMARK: \\everymath colours the maths, \\aftergroup resets
             mfonts = mfonts or L.fonts()
             out += [X.Whatsit("\\mathon"), X.Whatsit(INKON)]
-            out.extend(X.Setter(mfonts).mlist_to_hlist(L.parse(L.tokens(v)), X.T, True)); sf = 1000
+            ml = L.parse(L.tokens(v))
+            if on_formula: on_formula(v, ml)
+            out.extend(X.Setter(mfonts).mlist_to_hlist(ml, X.T, True)); sf = 1000
             out += [X.Whatsit("\\mathoff"), X.Whatsit(INKOFF)]
     flush()
     return out

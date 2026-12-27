@@ -76,8 +76,8 @@ class TFM:
 
 # ---------------------------------------------------------------- nodes (tex.web part 10)
 class Char:
-    __slots__ = ('font', 'tag', 'c')
-    def __init__(self, font, tag, c): self.font, self.tag, self.c = font, tag, c
+    __slots__ = ('font', 'tag', 'c', 'src')                 # src: what set it (latexmath.Leaf), or None
+    def __init__(self, font, tag, c, src=None): self.font, self.tag, self.c, self.src = font, tag, c, src
     w = property(lambda s: s.font.info[s.c][0]); h = property(lambda s: s.font.info[s.c][1])
     d = property(lambda s: s.font.info[s.c][2])
 class Box:
@@ -91,8 +91,8 @@ class Glue:
     __slots__ = ('w', 'st', 'sto', 'sh', 'sho')
     def __init__(self, w, st=0, sto=0, sh=0, sho=0): self.w, self.st, self.sto, self.sh, self.sho = w, st, sto, sh, sho
 class Rule:
-    __slots__ = ('w', 'h', 'd')
-    def __init__(self, w, h, d): self.w, self.h, self.d = w, h, d
+    __slots__ = ('w', 'h', 'd', 'src')                      # src: the fraction noad whose bar it is, or None
+    def __init__(self, w, h, d, src=None): self.w, self.h, self.d, self.src = w, h, d, src
 RUNNING = None
 class Whatsit:
     """a node that moves nothing and is kept for the page: a \\pdfcolorstack or \\special (its printed text),
@@ -220,7 +220,7 @@ class Setter:
             if d1 > 0: up += d1
             if d2 > 0: down += d2
             v = Box('v', x.w, up + x.h, z.d + down,
-                    [x, Kern((up - x.d) - (ax + delta)), Rule(RUNNING, th, 0), Kern((ax - delta) - (z.h - down)), z])
+                    [x, Kern((up - x.d) - (ax + delta)), Rule(RUNNING, th, 0, q), Kern((ax - delta) - (z.h - down)), z])
         l = self.null_delimiter(style); r = self.null_delimiter(style)
         q.hl = [hpack([l, v, r])]
 
@@ -238,7 +238,7 @@ class Setter:
         p = mlist[i + 1]
         if not isinstance(p, Noad) or not (ORD <= p.type <= PUNCT) or not p.nuc or p.nuc[0] != 'char': return None
         if p.nuc[1] != q.nuc[1]: return None
-        q.nuc = ('text', q.nuc[1], q.nuc[2])
+        q.nuc = ('text',) + tuple(q.nuc[1:])                   # the source (q.nuc[3:]) goes with it
         tag, f, c = self.fetch(q.nuc, style)
         for nxt, act in f.lig_kern(c):
             if nxt == p.nuc[2]:
@@ -283,7 +283,7 @@ class Setter:
         delta = 0
         if q.nuc and q.nuc[0] == 'char':
             tag, f, c = self.fetch(q.nuc, style)
-            if style < T and f.info[c][4] == 2 and f.info[c][5] in f.info: c = f.info[c][5]; q.nuc = ('char', q.nuc[1], c)
+            if style < T and f.info[c][4] == 2 and f.info[c][5] in f.info: c = f.info[c][5]; q.nuc = ('char', q.nuc[1], c) + tuple(q.nuc[3:])
             delta = f.info[c][3]
             x = self.clean_box(q.nuc, style)
             if q.sub is not None and q.limits != 'limits': x.w -= delta
@@ -313,7 +313,7 @@ class Setter:
         if a is None: return None, 0
         if a[0] in ('char', 'text'):
             tag, f, c = self.fetch(a, style)
-            delta = f.info[c][3]; p = [Char(f, tag, c)]
+            delta = f.info[c][3]; p = [Char(f, tag, c, a[3] if len(a) > 3 else None)]
             if a[0] == 'text' and f.param[2] != 0: delta = 0
             if q.sub is None and delta: p.append(Kern(delta)); delta = 0
             return p, delta

@@ -1,0 +1,489 @@
+"""synth.py -- synthetic scan pages with exact per-glyph truth (format synth1; fields agreed with eqlists 2026-12-27).
+
+A page is set by inkdrill's TeX layout (texline, latexmath, texmath: tex.web's arithmetic), walked once for every
+glyph's and rule's position, and drawn from the same Type 1 outlines (aarender), so the truth cannot disagree with the
+ink. Content: synthtext (own word lists and formula grammar, MIT). See ALGORITHM.md "inkdrill/synth.py".
+
+    python3 -m inkdrill.synth OUTDIR [--pages N] [--seed S] [--dpi D]
+
+G1  every glyph of a page is in truth.json with its exact outline box (ink_px), TFM box (adv_px), baseline origin,
+    label, glyph name, LaTeX symbol, font, size, face, mode and font command; every rule likewise; every clean-ink
+    pixel (coverage >= 0.5) has an owner in owner.pgm, and lies inside its owner's ink box (or rule box)
+G2  owner rule: a pixel belongs to the glyph or rule that covers most of it; ties to the lower index. Glyph k is value
+    k + 1, rule r is G + 1 + r (G glyphs); 0 is paper. ink_px_count and shared_px_count make overlaps visible
+G3  each formula's mexpr (pdfreader's MxNode kinds and roles) has every glyph and bar of the formula on one leaf, and
+    no glyph of another formula or of its equation number
+G4  the same seed and dpi give the same bytes
+Known limits (version 1): one face family (CM/EC), one column, ragged right, no \\sqrt \\left \\mathbb \\mathcal.
+"""
+from __future__ import annotations
+
+import json
+import os
+import random
+import sys
+
+from . import aarender as A
+from . import charstring as CS
+from . import latexmath as L
+from . import pdfwrite as W
+from . import scan
+from . import synthtext as ST
+from . import texline as TL
+from . import texmath as X
+from . import type1
+from .texmath import Box, Char, Glue, Kern, Rule, hpack
+
+PT = 65536
+TEXTWIDTH, TEXTHEIGHT = 345 * PT, 550 * PT        # LaTeX article at 10 pt
+PAPER_W, PAPER_H = int(8.5 * 72.27 * PT), int(11 * 72.27 * PT)
+LEFT, TOP = (PAPER_W - TEXTWIDTH) // 2, int(1.5 * 72.27 * PT)
+PARINDENT, BASELINE, LINESKIP, DISPSKIP = 15 * PT, 12 * PT, PT, 10 * PT
+FACE = {"ecrm": "upright", "cmr": "upright", "cmmi": "italic", "cmsy": "upright", "cmex": "upright"}
+OWNER_RULE = "the glyph or rule covering most of the pixel; ties to the lower index"
+
+
+# ---------------------------------------------------------------- mexpr from noads (before they are set)
+
+class Reg:
+    """what the mexpr builder learned: leaf -> (formula dict, SYM node), fraction noad -> (formula dict, FRAC node).
+    A formula is numbered only once it is placed (place()): a line that did not fit leaves no formula behind"""
+    def __init__(self):
+        self.leaf, self.frac, self.keep = {}, {}, []
+
+
+def _node(kind, label="", style=""):
+    return {"kind": kind, "label": label, "style": style, "kids": []}
+
+
+def _kid(node, role, child):
+    if child is not None: node["kids"].append({"role": role, "node": child})
+
+
+def _field(fld, reg, f, disp):
+    if fld is None: return None
+    if fld[0] in ("char", "text"):
+        leaf = fld[3]
+        if id(leaf) not in reg.leaf:
+            n = _node("SYM", leaf.tok, leaf.cmd or ""); n["glyphs"] = []
+            reg.leaf[id(leaf)] = (f, n); reg.keep.append(leaf)
+        return reg.leaf[id(leaf)][1]
+    return _list(fld[1], reg, f, disp) if fld[0] == "mlist" else None
+
+
+def _list(lst, reg, f, disp):
+    items = []
+    for q in lst:
+        n = _noad(q, reg, f, disp) if isinstance(q, X.Noad) else None
+        if n is not None and not (items and items[-1] is n): items.append(n)   # \sin: one leaf, three glyphs
+    if len(items) == 1: return items[0]
+    row = _node("ROW")
+    for n in items: _kid(row, "item", n)
+    return row
+
+
+def _noad(q, reg, f, disp):
+    if q.type == X.FRAC:
+        n = _node("FRAC", "\\frac"); n["rule"] = None
+        _kid(n, "num", _field(q.num, reg, f, disp)); _kid(n, "den", _field(q.den, reg, f, disp))
+        reg.frac[id(q)] = (f, n); reg.keep.append(q)
+        return n
+    base = _field(q.nuc, reg, f, disp)
+    if q.sub is None and q.sup is None: return base
+    n = _node("SCRIPT")
+    n["_limits"] = q.type == X.OP and (q.limits == "limits" or (q.limits == "normal" and disp))
+    _kid(n, "base", base); _kid(n, "sub", _field(q.sub, reg, f, disp)); _kid(n, "sup", _field(q.sup, reg, f, disp))
+    return n
+
+
+# ---------------------------------------------------------------- composition
+
+class Page:
+    def __init__(self):
+        self.items, self.lines, self.formulas, self.reg, self.idx = [], [], [], Reg(), {}
+
+
+def _formula(pg, latex, kind, ml):
+    fm = {"kind": kind, "latex": latex, "number": None, "reason": None, "mexpr": None}
+    fm["mexpr"] = _list(ml, pg.reg, fm, kind == "display")
+    return fm
+
+
+def _text_box(pg, src, indent, justify):
+    ids = []
+    hl = TL.hlist(src, on_formula=lambda v, ml: ids.append(_formula(pg, v, "inline", ml)))
+    hl = ([Box("h", PARINDENT)] if indent else []) + hl
+    b = hpack(hl, TEXTWIDTH) if justify else hpack(hl)
+    return b, ids
+
+
+def _fits(toks, k, indent):
+    try:
+        return hpack(([Box("h", PARINDENT)] if indent else []) + TL.hlist(" ".join(toks[:k]))).w <= TEXTWIDTH
+    except X.Unsupported:
+        return False
+
+
+def fill(toks, indent):
+    """the largest prefix of toks that fits \\textwidth (binary search: log2(len) settings, no word-by-word loop)"""
+    lo, hi = 0, len(toks)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if _fits(toks, mid, indent): lo = mid
+        else: hi = mid - 1
+    return lo
+
+
+def _display_box(pg, latex, number):
+    ml = L.parse(L.tokens(latex))
+    fm = _formula(pg, latex, "display", ml)
+    fb = hpack(X.Setter(L.fonts()).mlist_to_hlist(ml, X.D, False))
+    row = [Glue(0, PT, 1), fb, Glue(0, PT, 1)]
+    if number is not None:
+        nl = TL.hlist("(%d)" % number)
+        for n in nl:
+            if isinstance(n, Char): n.src = ("number", fm)
+        row.append(hpack(nl))
+        fm["number"] = {"glyphs": [], "text": "(%d)" % number}
+    return hpack(row, TEXTWIDTH), [fm]
+
+
+def compose(r, lang):
+    """a page of paragraphs and displays filling \\textheight; each item keeps its gap above (§679, display skips)"""
+    pg, used, prev_d, num, prev_kind = Page(), 0, None, r.randint(1, 30), None
+    while True:
+        nl = r.randint(2, 7)
+        disp = ST.display(r) if r.random() < 0.5 else None
+        boxes, src = [], ""
+        for k in range(nl):
+            toks = ST.tokens(r, lang, 24, k == 0 or src.endswith("."))
+            last = k == nl - 1
+            n_fit = fill(toks, k == 0)
+            if last: n_fit = max(1, int(n_fit * r.uniform(0.2, 0.9)))
+            src = " ".join(toks[:n_fit])
+            b, ids = _text_box(pg, src, k == 0, not last)
+            boxes.append(("line", b, src, ids, 0))
+        if disp is not None:
+            numbered = r.random() < 0.4
+            b, ids = _display_box(pg, disp, num if numbered else None)
+            num += numbered
+            if b.w <= TEXTWIDTH:
+                boxes.insert(r.randint(1, len(boxes)), ("display", b, disp, ids, DISPSKIP))
+        for kind, b, src, ids, skip in boxes:
+            if prev_kind == "display": skip += DISPSKIP                     # \belowdisplayskip
+            prev_kind = kind
+            gap = skip + (max(BASELINE - prev_d - b.h, LINESKIP) if prev_d is not None else 0)
+            if used + gap + b.h + b.d > TEXTHEIGHT:
+                return pg
+            pg.items.append((kind, b, src, ids, gap)); used += gap + b.h + b.d; prev_d = b.d
+
+
+# ---------------------------------------------------------------- one walk: every char and rule placed (§619-629)
+
+def _glue_w(n, box, acc):
+    """a glue's width in a set box, rounding the running total as hlist_out does (§625)"""
+    w = n.w
+    g = box.glue
+    if g and g[2]:
+        sign, order, ratio = g
+        if sign > 0 and n.sto == order:
+            acc[0] += n.st; new = int(round(ratio * acc[0])); w += new - acc[1]; acc[1] = new
+        elif sign < 0 and n.sho == order:
+            acc[0] -= n.sh; new = int(round(ratio * acc[0])); w += new - acc[1]; acc[1] = new
+    return w
+
+
+def hlist_out(box, h, v, out):
+    acc = [0.0, 0]
+    for n in box.list:
+        if isinstance(n, Char): out.append(("char", n, h, v)); h += n.w
+        elif isinstance(n, Box):
+            if n.kind == "h": hlist_out(n, h, v + n.shift, out)
+            else: vlist_out(n, h, v + n.shift - n.h, out)
+            h += n.w
+        elif isinstance(n, Rule):
+            rh = box.h if n.h is None else n.h; rd = box.d if n.d is None else n.d
+            out.append(("rule", n, h, v - rh, n.w, rh + rd)); h += n.w
+        elif isinstance(n, Glue): h += _glue_w(n, box, acc)
+        elif isinstance(n, Kern): h += n.w
+
+
+def vlist_out(box, h, top, out):
+    acc, v = [0.0, 0], top
+    for n in box.list:
+        if isinstance(n, Box):
+            if n.kind == "h": v += n.h; hlist_out(n, h + n.shift, v, out); v += n.d
+            else: vlist_out(n, h + n.shift, v, out); v += n.h + n.d
+        elif isinstance(n, Rule):
+            w = box.w if n.w is None else n.w
+            out.append(("rule", n, h, v, w, n.h + n.d)); v += n.h + n.d
+        elif isinstance(n, Glue): v += _glue_w(n, box, acc)
+        elif isinstance(n, Kern): v += n.w
+
+
+# ---------------------------------------------------------------- outlines and labels
+
+class Outlines:
+    """per TFM: its Type 1 program and encoding; per (tfm, size, code, dpi): the flattened outline about the origin"""
+    def __init__(self, dpi):
+        self.k, self.fonts, self.glyphs = dpi / 72.27 / PT, {}, {}
+
+    def _font(self, tfm):
+        if tfm not in self.fonts:
+            ps, enc, ff = W.font_map()[tfm]
+            prog = type1.load(W.kpse(ff))
+            self.fonts[tfm] = (prog, W.read_enc(enc) if enc else None)
+        return self.fonts[tfm]
+
+    def glyph(self, f, code):
+        key = (f.name, f.size, code)
+        if key not in self.glyphs:
+            prog, names = self._font(f.name)
+            name = names[code] if names else prog.encoding.get(code)
+            s, k = f.size / 1000.0, self.k
+            polys = scan.flatten(CS.outline(prog, name).contours, lambda x, y: (x * s * k, -y * s * k))
+            u = W.glyph_unicode(name, f.name)
+            self.glyphs[key] = (polys, name, "".join(chr(int(c, 16)) for c in u) if u else "")
+        return self.glyphs[key]
+
+
+def _box(pts):
+    return [min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)]
+
+
+def _union(boxes):
+    boxes = [b for b in boxes if b]
+    if not boxes: return None
+    return [min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)]
+
+
+def _face(tfm):
+    return FACE[tfm.rstrip("0123456789")]
+
+
+# ---------------------------------------------------------------- truth
+
+def place(pg, ol):
+    """walk each item of the page: glyph and rule records (px), their polygons, and the lines"""
+    glyphs, rules, polys, rpolys = [], [], [], []
+    pg.formulas = [fm for item in pg.items for fm in item[3]]
+    pg.idx = {id(fm): f for f, fm in enumerate(pg.formulas)}
+    k, v = ol.k, TOP
+    for i, (kind, b, src, ids, gap) in enumerate(pg.items):
+        v += gap + b.h
+        out = []
+        hlist_out(b, LEFT, v, out)
+        first = len(glyphs)
+        for op in out:
+            if op[0] == "char": _glyph(pg, ol, op, i, glyphs, polys)
+            else: _rule(pg, op, i, k, rules, rpolys)
+        ink = [g["ink_px"] for g in glyphs[first:]] + [r["box_px"] for r in rules if r["line"] == i]
+        pg.lines.append({"box_px": _union(ink), "baseline_px": v * k, "glyphs": list(range(first, len(glyphs))),
+                         "latex": src, "formulas": [pg.idx[id(fm)] for fm in ids]})
+        for fm in ids: fm["lines"] = [i]
+        v += b.d
+    return glyphs, rules, polys, rpolys
+
+
+def _glyph(pg, ol, op, line, glyphs, polys):
+    _, ch, h, v = op
+    k = ol.k
+    shape, name, label = ol.glyph(ch.font, ch.c)
+    x0, y0 = h * k, v * k
+    pp = [[(x + x0, y + y0) for x, y in p] for p in shape]
+    src, f, tex, cmd = ch.src, None, label, None
+    if isinstance(src, L.Leaf):
+        fm, node = pg.reg.leaf[id(src)]
+        f = pg.idx[id(fm)]
+        node["glyphs"].append(len(glyphs)); tex, cmd = src.tok, src.cmd
+    elif isinstance(src, tuple):
+        src[1]["number"]["glyphs"].append(len(glyphs))
+    pts = [q for p in pp for q in p]
+    glyphs.append({"ink_px": _box(pts) if pts else None,
+                   "adv_px": [x0, (v - ch.h) * k, (h + ch.w) * k, (v + ch.d) * k], "origin_px": [x0, y0],
+                   "label": label, "name": name, "tex": tex, "font": ch.font.name, "size_pt": ch.font.size / PT,
+                   "face": _face(ch.font.name), "mode": "math" if f is not None else "text", "cmd": cmd,
+                   "line": line, "formula": f})
+    polys.append(pp)
+
+
+def _rule(pg, op, line, k, rules, polys):
+    _, rl, h, top, w, ht = op
+    box = [h * k, top * k, (h + w) * k, (top + ht) * k]
+    if rl.src is None or id(rl.src) not in pg.reg.frac:
+        raise ValueError("a rule that is no fraction bar: version 1 sets no other")
+    fm, node = pg.reg.frac[id(rl.src)]
+    f = pg.idx[id(fm)]
+    node["rule"] = len(rules)
+    rules.append({"box_px": box, "formula": f, "line": line, "role": "fracbar"})
+    polys.append([[(box[0], box[1]), (box[2], box[1]), (box[2], box[3]), (box[0], box[3])]])
+
+
+def _head(n):
+    """the endpoint a node hangs from: its first glyph, or a fraction's bar"""
+    if n is None: return None
+    if n["kind"] == "SYM": return ("from", n["glyphs"][0]) if n["glyphs"] else None
+    if n["kind"] == "FRAC": return ("from_rule", n["rule"]) if n["rule"] is not None else None
+    return _head(n["kids"][0]["node"]) if n["kids"] else None
+
+
+SCRIPT_REL = {("sub", False): "sub", ("sup", False): "sup", ("sub", True): "below", ("sup", True): "above"}
+
+
+def relations(n, out):
+    """meg's relations (right, sub, sup, above, below) from the tree; inkless signs by their rule"""
+    kids = n["kids"]
+    pairs = []
+    if n["kind"] == "ROW":
+        pairs = [(_head(a["node"]), _head(b["node"]), "right") for a, b in zip(kids, kids[1:])]
+    elif n["kind"] == "SCRIPT":
+        base = _head(kids[0]["node"]) if kids and kids[0]["role"] == "base" else None
+        pairs = [(base, _head(c["node"]), SCRIPT_REL[c["role"], n["_limits"]]) for c in kids if c["role"] != "base"]
+    elif n["kind"] == "FRAC":
+        bar = ("from_rule", n["rule"]) if n["rule"] is not None else None
+        pairs = [(bar, _head(c["node"]), "above" if c["role"] == "num" else "below") for c in kids]
+    for a, b, rel in pairs:
+        if a and b:
+            out.append({a[0]: a[1], ("to" if b[0] == "from" else "to_rule"): b[1], "rel": rel})
+    for c in kids: relations(c["node"], out)
+
+
+def _strip(n):
+    n.pop("_limits", None)
+    for c in n["kids"]: _strip(c["node"])
+    return n
+
+
+def finish(pg, glyphs, rules):
+    by_f = [([], []) for _ in pg.formulas]                     # one pass over glyphs and rules, no formula x glyph
+    for k, g in enumerate(glyphs):
+        if g["formula"] is not None: by_f[g["formula"]][0].append(k)
+    for r, ru in enumerate(rules):
+        if ru["formula"] is not None: by_f[ru["formula"]][1].append(r)
+    for f, fm in enumerate(pg.formulas):
+        gs, rs = by_f[f]
+        fm["glyphs"], fm["rules"] = gs, rs
+        fm["box_px"] = _union([glyphs[k]["ink_px"] for k in gs] + [rules[r]["box_px"] for r in rs])
+        rel = []
+        if fm["mexpr"] is not None: relations(fm["mexpr"], rel)
+        fm["relations"] = rel
+        fm["mexpr"] = _strip(fm["mexpr"]) if fm["mexpr"] is not None else None
+        fm.setdefault("lines", [])
+
+
+# ---------------------------------------------------------------- image, owner map, files
+
+CLEAN = {"paper": 255.0, "ink": 0.0, "sigma": 0.0, "noise": 0.0, "speckle": 0.0}
+
+
+def _window(pp, w, h):
+    pts = [q for p in pp for q in p]
+    if not pts: return None
+    x0, y0 = max(0, int(min(q[0] for q in pts)) - 1), max(0, int(min(q[1] for q in pts)) - 1)
+    x1, y1 = min(w, int(max(q[0] for q in pts)) + 2), min(h, int(max(q[1] for q in pts)) + 2)
+    return (x0, y0, x1, y1) if x1 > x0 and y1 > y0 else None
+
+
+def owners(elems, clean, w, h):
+    """G2: per pixel the element covering most of it (strict >, in index order: ties to the lower index), kept only
+    where the clean page has ink (byte <= 127, the threshold a reader of clean.pgm uses). Per element: ink_px_count,
+    the ink pixels it owns, and shared_px_count, the ink pixels it covers that another element covers too"""
+    from array import array
+    n = w * h
+    best, own, cnt = array("f", [0.0]) * n, array("H", [0]) * n, array("B", [0]) * n
+    local = []
+    for e, pp in enumerate(elems):
+        win = _window(pp, w, h)
+        cov = None
+        if win is not None:
+            x0, y0, x1, y1 = win
+            cov = A.coverage([[(x - x0, y - y0) for x, y in p] for p in pp], x1 - x0, y1 - y0)
+            _vote(e, win, cov, w, best, own, cnt)
+        local.append((win, cov))
+    for idx in range(n):
+        if own[idx] and clean[idx] > 127: own[idx] = 0
+    inkn, shared = [0] * len(elems), [0] * len(elems)
+    for e, (win, cov) in enumerate(local):
+        if win is None: continue
+        x0, y0, x1, y1 = win; ww = x1 - x0
+        for j in range(y1 - y0):
+            row = (y0 + j) * w + x0
+            for i in range(ww):
+                idx = row + i
+                if cov[j * ww + i] > 0.0 and clean[idx] <= 127:
+                    inkn[e] += own[idx] == e + 1; shared[e] += cnt[idx] > 1
+    return own, inkn, shared
+
+
+def _vote(e, win, cov, w, best, own, cnt):
+    x0, y0, x1, y1 = win; ww = x1 - x0
+    for j in range(y1 - y0):
+        row = (y0 + j) * w + x0
+        for i in range(ww):
+            c = cov[j * ww + i]
+            if c > 0.0:
+                idx = row + i
+                if cnt[idx] < 255: cnt[idx] += 1
+                if c > best[idx]: best[idx] = c; own[idx] = e + 1
+
+
+def _pgm(path, w, h, data, maxval=255):
+    with open(path, "wb") as fh:
+        fh.write(b"P5\n%d %d\n%d\n" % (w, h, maxval)); fh.write(data)
+
+
+def build(seed, dpi, ol):
+    """G4: one page from its seed, in memory: (truth, width, height, clean bytes, scan bytes, owner array)"""
+    r = random.Random(seed)
+    lang = "de" if r.random() < 0.3 else "en"
+    pg = compose(r, lang)
+    glyphs, rules, gp, rp = place(pg, ol)
+    finish(pg, glyphs, rules)
+    w, h = int(PAPER_W * ol.k + 0.999), int(PAPER_H * ol.k + 0.999)
+    cov = A.coverage([p for e in gp + rp for p in e], w, h)
+    clean = A.scan(cov, w, h, 1, CLEAN)
+    own, inkn, shared = owners(gp + rp, clean, w, h)
+    for k, g in enumerate(glyphs): g["ink_px_count"], g["shared_px_count"] = inkn[k], shared[k]
+    for r_, ru in enumerate(rules): ru["ink_px_count"], ru["shared_px_count"] = inkn[len(glyphs) + r_], shared[len(glyphs) + r_]
+    truth = {"page": {"format": "synth1", "dpi": dpi, "width_px": w, "height_px": h, "lang": lang,
+                      "frame": {"origin": "top-left", "y": "down", "box": "[x0,y0,x1,y1]", "unit": "px",
+                                "pixel": "pixel (i,j) covers [i,i+1)x[j,j+1)"},
+                      "source": ST.SOURCE, "seed": seed, "noise": dict(A.SCAN1, seed=seed),
+                      "owner": {"file": "owner.pgm", "values": "glyph k: k+1; rule r: G+1+r; 0 paper",
+                                "rule": OWNER_RULE},
+                      "limits": "one face family (CM/EC), one column, ragged right; no \\sqrt \\left \\mathbb"},
+             "glyphs": glyphs, "rules": rules, "lines": pg.lines, "formulas": pg.formulas}
+    return truth, w, h, clean, A.scan(cov, w, h, seed, A.SCAN1), own
+
+
+def write(outdir, page):
+    """the page's four files: clean.pgm, scan.pgm, owner.pgm (16 bit, big-endian as PGM requires), truth.json"""
+    truth, w, h, clean, scanned, own = page
+    os.makedirs(outdir, exist_ok=True)
+    _pgm(os.path.join(outdir, "clean.pgm"), w, h, clean)
+    _pgm(os.path.join(outdir, "scan.pgm"), w, h, scanned)
+    own = own[:]
+    if sys.byteorder == "little": own.byteswap()
+    _pgm(os.path.join(outdir, "owner.pgm"), w, h, own.tobytes(), 65535)
+    with open(os.path.join(outdir, "truth.json"), "w", encoding="utf-8") as fh:
+        json.dump(truth, fh, ensure_ascii=False)
+
+
+def main(argv=None) -> int:
+    import argparse
+    ap = argparse.ArgumentParser(prog="python3 -m inkdrill.synth", description="synthetic scan pages with truth")
+    ap.add_argument("outdir"); ap.add_argument("--pages", type=int, default=1)
+    ap.add_argument("--seed", type=int, default=1); ap.add_argument("--dpi", type=int, default=300)
+    a = ap.parse_args(argv)
+    ol = Outlines(a.dpi)
+    for i in range(a.pages):
+        page = build(a.seed * 100003 + i, a.dpi, ol)
+        write(os.path.join(a.outdir, "p%04d" % (i + 1)), page)
+        t = page[0]
+        print("p%04d glyphs %d formulas %d lines %d" % (i + 1, len(t["glyphs"]), len(t["formulas"]), len(t["lines"])),
+              flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

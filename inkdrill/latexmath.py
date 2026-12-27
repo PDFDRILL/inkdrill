@@ -88,6 +88,17 @@ def group(ts: list, k: int):
     raise Unsupported("open group")
 
 
+class Leaf:
+    """what a math char was written as: the token ("x", "\\alpha", "\\sin") and the font command around it
+    ("\\mathrm" or None). One object per written symbol, so every glyph set from it (\\sin: three) shares it, and
+    texmath.Char.src carries it to the page (synth.py's truth)"""
+    __slots__ = ('tok', 'cmd')
+    def __init__(self, tok, cmd=None): self.tok, self.cmd = tok, cmd
+
+
+def _leaf(t, fam): return Leaf(t, '\\mathrm' if fam == 0 else None)       # fam 0 is passed only by \mathrm
+
+
 def mathchar(t: str, fam=None):
     """a token's math char: (class, fam, code), or None if it is not a plain math character. fam: the \\fam a
     variable-family code takes (\\mathrm sets 0); letters, digits and upright capitals are the variable ones"""
@@ -115,7 +126,7 @@ def scan_math(ts, k, fam=None):
     if t == '{':
         arg, k2 = group(ts, k); return group_field(parse(arg, fam)), k2
     mc = mathchar(t, fam)
-    if mc: return ('char', mc[1], mc[2]), k + 1
+    if mc: return ('char', mc[1], mc[2], _leaf(t, fam)), k + 1
     raise Unsupported('script ' + t)
 
 def _tail_for(out, slot):
@@ -139,7 +150,7 @@ def _prime(ts, k, out, fam):
     n = 1
     while k + n < len(ts) and ts[k + n] == "'": n += 1
     k += n
-    primes = [Noad(ORD, ('char', 2, 0x30)) for _ in range(n)]
+    primes = [Noad(ORD, ('char', 2, 0x30, Leaf('\\prime'))) for _ in range(n)]
     if k < len(ts) and ts[k] == '^':
         arg, k = group(ts, k + 1); primes += parse(arg, fam)
     _tail_for(out, 'sup').sup = group_field(primes)
@@ -176,9 +187,10 @@ def _command(t: str):
     n = t[1:] if t.startswith('\\') else None
     if t in MUSKIP: return MuGlue(*MUSKIP[t])
     if n in BIGOP:
-        q = Noad(OP, ('char', 3, BIGOP[n][0])); q.limits = BIGOP[n][1]; return q
+        q = Noad(OP, ('char', 3, BIGOP[n][0], Leaf(t))); q.limits = BIGOP[n][1]; return q
     if n in LOGLIKE or n in LIMLIKE:
-        q = Noad(OP, ('mlist', [Kern(0)] + [Noad(ORD, ('char', 0, ord(c))) for c in n]))   # amsopn's \\qopname
+        lf = Leaf(t)                                    # one symbol, its letters' glyphs share it
+        q = Noad(OP, ('mlist', [Kern(0)] + [Noad(ORD, ('char', 0, ord(c), lf)) for c in n]))   # amsopn's \\qopname
         q.limits = 'nolimits' if n in LOGLIKE else 'normal'; return q
     return None
 
@@ -194,6 +206,6 @@ def parse(ts, fam=None):
         if item is None:
             mc = mathchar(t, fam)
             if mc is None: raise Unsupported(t)
-            item = Noad(mc[0], ('char', mc[1], mc[2]))
+            item = Noad(mc[0], ('char', mc[1], mc[2], _leaf(t, fam)))
         out.append(item); k += 1
     return out

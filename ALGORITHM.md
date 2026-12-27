@@ -206,3 +206,36 @@ Five lines per C algorithm, written before its code (drillgroup contracts/code-d
    the brief's five documents); TeX's listing and texpage's give the same bytes; colour switches reach the streams.
 5. Edge cases: a stretched box with 10fil (printed ratio off by several sp), a shrunk box's sign, every character
    code's printed form, an identifier naming several fonts (refused), leaders (refused), running rule dimensions.
+## c/aa/aa.c + inkdrill/aarender.py: polygons to anti-aliased grey by exact coverage (C via ctypes; Python oracle)
+
+1. Input: a page's flattened glyph outlines and rules in pixel coordinates (floats), page size in pixels. Largest real
+   value: a letter page at 400 dpi, 3400 x 4400 px, ~3000 glyphs of ~60 segments.
+2. Algorithm: signed-area accumulation (as font-rs): each segment adds, to the cells of every pixel row it crosses,
+   the signed area between it and the row's right end; one running sum over the buffer turns that into each pixel's
+   covered area. Coverage = min(1, |sum|): holes cancel by winding, overlapping glyphs saturate at 1 (their union).
+   Cost: segments x rows crossed, plus one pass over the pixels; no per-glyph search.
+3. Order: segments in any order (addition commutes up to float rounding); one prefix sum in raster order.
+4. Invariant: the coverage of a page sums to the polygons' area (non-overlapping), a pixel-aligned square gives
+   exactly 1 inside and 0 outside; C equals the Python loop to 1e-5 per pixel.
+5. Edge cases: horizontal segments (no area), segments within one pixel column, segments crossing many columns,
+   points on the canvas border, a hole, two overlapping squares (union, not 2).
+
+## inkdrill/synth.py: synthetic scan pages with exact per-glyph truth (Python; synth1, fields agreed with eqlists)
+
+1. Input: a seed and a page count; content from synthtext's own word lists and a formula grammar over what latexmath
+   sets (no library page, no evaluated text). Largest real value: a letter page at 10 pt, ~45 lines, ~2500 glyphs.
+2. Algorithm: each line set by texline/latexmath (displays by latexmath in D style, centred in \textwidth), stacked
+   with interline glue (§679) and display skips; one walk over the page's box tree (hlist_out/vlist_out, §619-629)
+   gives every char and rule its position, and each char's provenance (latexmath's Leaf: the token and font command)
+   ties it to its formula and mexpr leaf. The image is drawn from the same Type 1 outlines (type1 -> charstring ->
+   scan.flatten -> aarender), so truth and ink cannot disagree; then one noise model. Cost: linear in glyphs
+   (outline flattening per distinct glyph, cached) plus the pixels.
+3. Order: lines top to bottom; glyphs in hlist order, which is reading order within a line except scripts and
+   limits, whose order mexpr records.
+4. Invariant: every clean-ink pixel lies in its owner's ink box; coverage sums to the outlines' area minus overlaps;
+   each formula's mexpr leaves cover exactly its glyphs and rules; the same seed gives the same bytes.
+5. Edge cases: a line is the largest token prefix that fits \textwidth (binary search) and is justified (§1044 glue)
+   except a paragraph's last; an item that does not fit the page ends it and leaves no formula behind; a display
+   wider than \textwidth is dropped; overlapping ink (owner: the larger coverage, ties to the lower index; counts
+   kept); a glyph with no pixel at half coverage (a 0.4 pt bar at 100 dpi: ink_px_count 0); fractions (the bar is
+   a rule leaf and a relation endpoint); operator names (\sin: one leaf, three glyphs); primes; equation numbers.

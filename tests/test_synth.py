@@ -1,0 +1,173 @@
+"""synth: G1 every glyph and bar in the truth, every ink pixel owned and inside its owner's box; G2 the owner rule;
+G3 each formula's mexpr leaves are exactly its glyphs and bars; G4 the seed decides the bytes. Pages at 100 dpi
+(850 x 1100 px) keep the suite fast; the geometry is the same code at every dpi."""
+import random
+import unittest
+
+from inkdrill import aarender as A
+from inkdrill import synth as S
+from inkdrill import synthtext as ST
+from inkdrill import texline as TL
+from inkdrill import texmath as X
+from inkdrill import texpage as P
+
+DPI = 100
+_OL = {}
+
+
+def page(seed):
+    if seed not in _OL:
+        _OL[seed] = S.build(seed, DPI, S.Outlines(DPI))
+    return _OL[seed]
+
+
+def chars(box, out):
+    """an independent count of the glyphs TeX set: every Char in the item boxes, by recursion"""
+    for n in box.list:
+        if isinstance(n, X.Char): out.append(n)
+        elif isinstance(n, X.Box): chars(n, out)
+    return out
+
+
+def leaves(n, gl, rl):
+    if n["kind"] == "SYM": gl += n["glyphs"]
+    if n["kind"] == "FRAC" and n["rule"] is not None: rl.append(n["rule"])
+    for c in n["kids"]: leaves(c["node"], gl, rl)
+    return gl, rl
+
+
+class G1_Truth(unittest.TestCase):
+    def test_every_glyph_tex_set_has_one_record(self):
+        r = random.Random(3)
+        pg = S.compose(r, "en")
+        want = sum(len(chars(b, [])) for _, b, _, _, _ in pg.items)
+        glyphs, rules, _, _ = S.place(pg, S.Outlines(DPI))
+        self.assertEqual(len(glyphs), want)
+        self.assertGreater(want, 1000)
+
+    def test_every_ink_pixel_is_owned_and_inside_its_owners_box(self):
+        truth, w, h, clean, _, own = page(1)
+        g, rl = truth["glyphs"], truth["rules"]
+        boxes = [x["ink_px"] for x in g] + [x["box_px"] for x in rl]
+        unowned = outside = 0
+        for i in range(w * h):
+            o = own[i]
+            if clean[i] <= 127 and not o: unowned += 1
+            if o:
+                b, x, y = boxes[o - 1], i % w, i // w
+                if not (x + 1 > b[0] and x < b[2] and y + 1 > b[1] and y < b[3]): outside += 1
+        self.assertEqual((unowned, outside), (0, 0))
+        ink = sum(1 for c in clean if c <= 127)
+        self.assertEqual(sum(x["ink_px_count"] for x in g + rl), ink)       # each ink pixel owned exactly once
+        self.assertGreater(sum(x["ink_px_count"] > 0 for x in g), 0.95 * len(g))
+
+    def test_the_glyph_record_carries_the_agreed_fields(self):
+        truth = page(1)[0]
+        keys = {"ink_px", "adv_px", "origin_px", "label", "name", "tex", "font", "size_pt", "face", "mode", "cmd",
+                "line", "formula", "ink_px_count", "shared_px_count"}
+        self.assertEqual(set(truth["glyphs"][0]), keys)
+        self.assertEqual(truth["page"]["frame"]["origin"], "top-left")
+        modes = {x["mode"] for x in truth["glyphs"]}; faces = {x["face"] for x in truth["glyphs"]}
+        self.assertEqual((modes, faces), ({"text", "math"}, {"upright", "italic"}))
+        self.assertIn("\\mathrm", {x["cmd"] for x in truth["glyphs"]} | {x["cmd"] for x in page(2)[0]["glyphs"]})
+
+    def test_a_line_is_filled_with_the_largest_prefix_that_fits(self):
+        toks = ST.tokens(random.Random(9), "en", 24)
+        k = S.fill(toks, True)
+        self.assertTrue(S._fits(toks, k, True))
+        self.assertFalse(S._fits(toks, k + 1, True))
+
+
+class Layout(unittest.TestCase):
+    def test_justified_lines_end_at_the_right_margin(self):
+        truth = page(1)[0]
+        right = (S.LEFT + S.TEXTWIDTH) * DPI / 72.27 / S.PT
+        ends = [max(truth["glyphs"][k]["adv_px"][2] for k in ln["glyphs"]) for ln in truth["lines"] if ln["glyphs"]]
+        at = sum(abs(e - right) < 0.05 for e in ends)
+        self.assertGreater(at, len(ends) // 2)
+        self.assertTrue(all(e < right + 0.05 for e in ends))
+
+    def test_a_display_has_its_skip_above_and_below(self):
+        pg = S.compose(random.Random(1), "en")
+        kinds = [it[0] for it in pg.items]
+        self.assertIn("display", kinds)
+        for i, it in enumerate(pg.items[1:], 1):
+            if it[0] == "display" or kinds[i - 1] == "display":
+                self.assertGreaterEqual(it[4], S.DISPSKIP)
+
+
+class G2_Owner(unittest.TestCase):
+    def test_the_larger_coverage_wins_and_a_tie_goes_to_the_lower_index(self):
+        a = [[(0, 0), (3, 0), (3, 3), (0, 3)]]
+        b = [[(2.5, 0), (6, 0), (6, 3), (2.5, 3)]]
+        clean = A.scan(A.coverage(a + b, 6, 3), 6, 3, 1, S.CLEAN)
+        own, ink, shared = S.owners([a, b], clean, 6, 3)
+        self.assertEqual(own[2], 1)                      # a covers all of x=2, b half of it
+        own2, _, _ = S.owners([b, a], clean, 6, 3)
+        self.assertEqual(own2[2], 2)
+        c = [[(0, 0), (3, 0), (3, 3), (0, 3)]]
+        own3, ink3, shared3 = S.owners([a, c], clean, 6, 3)
+        self.assertEqual(own3[0], 1)
+        self.assertEqual((ink3[0], ink3[1], shared3[0], shared3[1]), (9, 0, 9, 9))
+        self.assertEqual((ink[0], ink[1], shared[0], shared[1]), (9, 9, 3, 3))
+
+
+class G3_Formulas(unittest.TestCase):
+    def test_mexpr_leaves_are_exactly_each_formulas_glyphs_and_bars(self):
+        for seed in (1, 2):
+            truth = page(seed)[0]
+            for fm in truth["formulas"]:
+                gl, rl = leaves(fm["mexpr"], [], [])
+                self.assertEqual((sorted(gl), sorted(rl)), (fm["glyphs"], fm["rules"]), fm["latex"])
+                if fm["number"]:
+                    self.assertTrue(fm["number"]["glyphs"])
+                    self.assertFalse(set(fm["number"]["glyphs"]) & set(fm["glyphs"]))
+
+    def test_every_relation_occurs_and_bars_are_endpoints(self):
+        rels, bar = set(), set()
+        for seed in (1, 2, 3):
+            for fm in page(seed)[0]["formulas"]:
+                for r in fm["relations"]:
+                    rels.add(r["rel"]); bar |= {"from_rule", "to_rule"} & set(r)
+        self.assertEqual(rels, {"right", "sub", "sup", "above", "below"})
+        self.assertEqual(bar, {"from_rule", "to_rule"})
+
+    def test_formulas_are_numbered_in_reading_order(self):
+        t = page(1)[0]
+        first = [min(t["formulas"][f]["glyphs"]) for f in range(len(t["formulas"]))]
+        self.assertEqual(first, sorted(first))
+        self.assertEqual([f for ln in t["lines"] for f in ln["formulas"]], list(range(len(t["formulas"]))))
+
+    def test_a_display_operators_limits_are_below_and_above_it(self):
+        ops = {"\\sum", "\\prod", "\\bigcup", "\\bigcap", "\\lim"}
+        seen = set()
+        for seed in (1, 2, 3):
+            t = page(seed)[0]
+            for fm in t["formulas"]:
+                for r in fm["relations"]:
+                    if "from" in r and t["glyphs"][r["from"]]["tex"] in ops and fm["kind"] == "display":
+                        seen.add(r["rel"])
+        self.assertTrue({"below"} <= seen and not seen & {"sub", "sup"}, seen)
+
+
+class G4_Seed(unittest.TestCase):
+    def test_the_same_seed_gives_the_same_bytes_and_another_differs(self):
+        a = S.build(1, DPI, S.Outlines(DPI))
+        b = page(1)
+        self.assertEqual((a[3], a[4], a[5].tobytes()), (b[3], b[4], b[5].tobytes()))
+        self.assertNotEqual(a[4], page(2)[4])
+
+
+class SpaceGlue(unittest.TestCase):
+    def test_interword_glue_prints_as_tex_printed_it(self):
+        """§1044 against pdfTeX's own listing (tests/fixtures/texpage-shipped.txt): sf 1000, 999 (a capital),
+        1250 (a comma), 1500 (a semicolon), 3000 (a full stop)"""
+        with open("tests/fixtures/texpage-shipped.txt", encoding="latin-1") as fh:
+            log = fh.read()
+        f = TL.font()
+        for sf in (1000, 999, 1250, 1500, 3000):
+            self.assertIn(P._glue(TL.space_glue(f, sf)) + "\n", log, sf)
+
+
+if __name__ == "__main__":
+    unittest.main()

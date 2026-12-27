@@ -91,6 +91,14 @@ OFF_THE_CLI_PATH = {
     "texpage": "a reading line's page as the scan judge's group document "
                "ships it (standalone varwidth, border, page box); same "
                "standing as texmath until the clean-room writer lands",
+    "synth": "synthetic scan pages with exact per-glyph truth (coordinator, "
+             "2026-12-27, owner decision drillgroup 627d70c7); its own entry "
+             "point, python3 -m inkdrill.synth, makes training and realism "
+             "pages, not readings",
+    "synthtext": "synth's content (own word lists, formula grammar); same "
+                 "standing as synth",
+    "aarender": "polygons to anti-aliased coverage and the scan noise model "
+                "for synth; same standing as synth",
     "texline": "a LaTeX text line set as TeX's horizontal mode sets it "
                "(tex.web main loop, LaTeX's T1 tables); same standing as "
                "texmath",

@@ -122,10 +122,11 @@ class G3_Refusals(unittest.TestCase):
 
     def test_a_lone_ord_group_is_its_nucleus_and_two_are_an_mlist(self):
         one = L.parse(L.tokens("{x}"))[0]
-        self.assertEqual(one.nuc, ("char", 1, ord("x")))
+        self.assertEqual((one.nuc[:3], one.nuc[3].tok), (("char", 1, ord("x")), "x"))
         two = L.parse(L.tokens("{xy}"))[0]
         self.assertEqual(two.nuc[0], "mlist")
-        self.assertEqual(L.parse(L.tokens("x^{y}"))[0].sup, ("char", 1, ord("y")))
+        sup = L.parse(L.tokens("x^{y}"))[0].sup
+        self.assertEqual((sup[:3], sup[3].tok), (("char", 1, ord("y")), "y"))
 
 
 if __name__ == "__main__":
