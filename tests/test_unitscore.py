@@ -12,10 +12,13 @@ W, H = 60, 30
 def page():
     """glyphs (owner value k+1), each a filled block [x0, y0, x1, y1) in px:
     0 'a' held; 1 'b' broken (two units, half each); 2 'c' and 3 '+' merged in one unit; 4 'x' lost (in the region,
-    no unit); 5 'y' not reached (outside every region); 6 '\\bar' no ink (owns no pixel); 7 'T' a text glyph"""
+    no unit); 5 'y' not reached (outside every region); 6 '\\bar' no ink (owns no pixel); 7 'T' a text glyph;
+    8 'u' under 9 '\\tilde', one unit (accent_joined); 10 'v' under 11 '\\hat', a unit each (accent_split);
+    12 'w' lost under 13 '\\dot' held (neither joined nor split: its base is in no unit)"""
     blocks = [(2, 2, 6, 8), (8, 2, 16, 8), (18, 2, 22, 8), (23, 2, 27, 8), (30, 2, 34, 8), (40, 20, 44, 26), None,
-              (50, 2, 54, 8)]
-    tex = ["a", "b", "c", "+", "x", "y", "\\bar", "T"]
+              (50, 2, 54, 8), (36, 4, 40, 8), (36, 1, 40, 3), (42, 4, 46, 8), (42, 1, 46, 3), (56, 4, 59, 8),
+              (56, 1, 59, 3)]
+    tex = ["a", "b", "c", "+", "x", "y", "\\bar", "T", "u", "\\tilde", "v", "\\hat", "w", "\\dot"]
     own = bytearray(2 * W * H)
     glyphs = []
     for k, (b, t) in enumerate(zip(blocks, tex)):
@@ -26,12 +29,17 @@ def page():
                        "ink_px": [b[0], b[1], b[2], b[3]] if b else [10, 1, 12, 1.5]})
     for j in (12, 13):                                   # a fraction bar, rule 0: owner value G + 1, held by a unit
         for i in range(2, 30): own[2 * (j * W + i) + 1] = len(glyphs) + 1
-    truth = {"page": {"dpi": 72}, "glyphs": glyphs, "rules": [{"box_px": [2, 12, 30, 14]}]}
+    sym = lambda k: {"kind": "SYM", "kids": [], "glyphs": [k]}
+    acc = lambda b, a: {"kind": "ACCENT", "kids": [{"role": "base", "node": sym(b)}, {"role": "accent", "node": sym(a)}]}
+    formulas = [{"mexpr": {"kind": "ROW", "kids": [{"role": "item", "node": acc(8, 9)}, {"role": "item", "node": acc(10, 11)},
+                                                   {"role": "item", "node": acc(12, 13)}]}}]
+    truth = {"page": {"dpi": 72}, "glyphs": glyphs, "rules": [{"box_px": [2, 12, 30, 14]}], "formulas": formulas}
     unit = lambda x0, y0, x1, y1: {"box_pt": [x0, y0, x1, y1], "cand": [["?", 1.0]]}
     reading = {"pages": [{"units_frame": {"px": {"dpi": 72}}, "lines": [
-        {"region": {"top_left_x": 0, "top_left_y": 0, "width": 36, "height": 15},
+        {"region": {"top_left_x": 0, "top_left_y": 0, "width": 60, "height": 15},
          "units": [unit(2, 2, 6, 8), unit(8, 2, 12, 8), unit(12, 2, 16, 8), unit(18, 2, 27, 8), unit(0, 9, 3, 10),
-                   unit(2, 12, 30, 14)]},
+                   unit(2, 12, 30, 14), unit(36, 1, 40, 8), unit(42, 4, 46, 8), unit(42, 1, 46, 3),
+                   unit(56, 1, 59, 3)]},
         {"region": {"top_left_x": 38, "top_left_y": 18, "width": 10, "height": 10}, "units": []}]}]}
     return truth, (W, H, bytes(own)), reading
 
@@ -44,9 +52,9 @@ class Classes(unittest.TestCase):
     def test_every_class_fires_once_where_it_was_built(self):
         a = self.sc["all"]
         self.assertEqual({f: a[f] for f in U.FIELDS},
-                         {"maths": 8, "reached": 6, "not_reached": 1, "held": 4, "broken": 1, "merged": 2, "lost": 1,
-                          "no_ink": 1})
-        self.assertEqual(dict(self.un), {"units": 6, "single": 4, "merged_units": 1, "noise": 1})
+                         {"maths": 14, "reached": 12, "not_reached": 1, "held": 9, "broken": 1, "merged": 2, "lost": 2,
+                          "no_ink": 1, "accent_joined": 1, "accent_split": 1})
+        self.assertEqual(dict(self.un), {"units": 10, "single": 8, "merged_units": 1, "noise": 1})
         self.assertEqual(self.sc["rule"]["held"], 1)
 
     def test_the_counts_add_up(self):
@@ -57,8 +65,10 @@ class Classes(unittest.TestCase):
 
     def test_classes_by_tex_math_codes(self):
         self.assertEqual(self.sc["binrel"]["merged"], 1)
-        self.assertEqual(self.sc["letter"]["maths"], 5)
+        self.assertEqual(self.sc["letter"]["maths"], 8)
         self.assertEqual(self.sc["accent"]["no_ink"], 1)
+        self.assertEqual((self.sc["accent"]["accent_joined"], self.sc["accent"]["accent_split"]), (1, 1))
+        self.assertEqual(U.accent_bases(self.truth), {10: {9}, 12: {11}, 14: {13}})
         for t, c in (("a", "letter"), ("7", "digit"), ("\\alpha", "greek"), ("\\Gamma", "greek"), ("=", "binrel"),
                      ("(", "delim"), ("\\sum", "bigop"), ("\\tilde", "accent"), ("\\sin", "func"), ("\\lim", "func"), (",", "punct"),
                      ("\\int", "bigop"), ("\\foo", "other")):
@@ -66,11 +76,11 @@ class Classes(unittest.TestCase):
 
     def test_the_share_threshold_decides(self):
         sc, _ = U.score_page(self.truth, self.owner, self.reading, t=0.6)
-        self.assertEqual((sc["all"]["broken"], sc["all"]["lost"]), (0, 2))      # 'b' half in each: held by neither
+        self.assertEqual((sc["all"]["broken"], sc["all"]["lost"]), (0, 3))      # 'b' half in each: held by neither (+x, w)
 
     def test_not_reached_is_never_dropped_and_no_reading_reaches_nothing(self):
         sc, un = U.score_page(self.truth, self.owner, None)
-        self.assertEqual((sc["all"]["maths"], sc["all"]["not_reached"], sc["all"]["reached"]), (8, 7, 0))
+        self.assertEqual((sc["all"]["maths"], sc["all"]["not_reached"], sc["all"]["reached"]), (14, 13, 0))
         self.assertEqual(un["units"], 0)
 
     def test_the_frame_scales_points_to_page_pixels(self):
@@ -123,5 +133,5 @@ class Rows(unittest.TestCase):
         alls = {r[0]: r for r in rows if r[2] == "all"}
         self.assertEqual(sorted(alls), ["ALL", "p0001", "p0002 (no reading)"])
         i = 3 + U.FIELDS.index("not_reached")
-        self.assertEqual((alls["p0001"][i], alls["p0002 (no reading)"][i], alls["ALL"][i]), (1, 7, 8))
-        self.assertEqual(alls["ALL"][3], 16)
+        self.assertEqual((alls["p0001"][i], alls["p0002 (no reading)"][i], alls["ALL"][i]), (1, 13, 14))
+        self.assertEqual(alls["ALL"][3], 28)

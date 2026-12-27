@@ -410,7 +410,9 @@ is set in a box of width 0 and overhangs (a \hat over v, 0.5 px); their base is 
    REACHED (layer L's loss, in the same row; never dropped from the count). Each unit box (box_pt * dpi / 72 on the
    media box) counts the owned ink pixels inside it per element: share = pixels of g in u / g's owned pixels. With T
    (default 0.25): a reached glyph is LOST (no unit holds >= T of it), BROKEN (two or more do) or held by one; a
-   unit is NOISE (no glyph >= T) or MERGED (two or more); a glyph is merged when its unit is. O(G + sum of unit box
+   unit is NOISE (no glyph >= T) or MERGED (two or more independent glyphs: an accent held with its base, the
+   truth's ACCENT node, folds into it and counts as ACCENT_JOINED; held apart from it, ACCENT_SPLIT); a glyph is
+   merged when its unit is. O(G + sum of unit box
    areas): one pass over each box's pixels.
 3. Order: units in reading order; glyphs by truth index; classes from TeX's math codes (latexmath.mathchar).
 4. Invariant: per row, reached + not reached = maths glyphs; lost + broken + held = reached; every unit is noise,

@@ -14,6 +14,10 @@ G3  share(g, u) = g's owned pixels inside u's box / g's owned pixels; T (an argu
     count as merged too), with none is noise
 G4  the frame: box_pt is PDF points from the media box's top-left (R-SCAN-13), so px = pt * dpi / 72 on synth's
     page; a region is px at units_frame's dpi on the crop box (= media box on these pages)
+G6  an accent and its base (the truth's ACCENT node) in one unit are one symbol, as a reader should give them
+    (eqlists 2026-12-28): the accent counts as accent_joined and folds into its base, so the unit is merged only
+    when two or more independent glyphs remain; an accent held where its base is held, never in one unit with it,
+    counts as accent_split
 G5  two reading forms: pdfreader's <page>.lines.json (maths lines carry units) and gd3's `gd3 units PDF PAGE` text,
     <page>.units (every band line: L l module x0 y0 x1 y1, U i line word tree x0 y0 x1 y1, px at GD3_DPI 400 on the
     crop box: GLYPHDRILL3 src/gd3.c cmd_units, src/page/page.h)
@@ -35,7 +39,8 @@ GD3_DPI = 400.0                                    # GLYPHDRILL3 src/page/page.h
 #: the glyph classes, in report order; a class column of "all" is the row's total
 CLASSES = ("letter", "digit", "greek", "binrel", "delim", "bigop", "punct", "accent", "func", "rule", "other")
 MC_CLASS = {OP: "bigop", BIN: "binrel", REL: "binrel", OPEN: "delim", CLOSE: "delim", PUNCT: "punct"}
-FIELDS = ("maths", "reached", "not_reached", "held", "broken", "merged", "lost", "no_ink")
+FIELDS = ("maths", "reached", "not_reached", "held", "broken", "merged", "lost", "no_ink", "accent_joined",
+          "accent_split")
 UNIT_FIELDS = ("units", "single", "merged_units", "noise")
 
 
@@ -66,6 +71,22 @@ def elements(truth):
     G = truth["glyphs"]
     out = [(k + 1, glyph_class(g["tex"]), g["ink_px"]) for k, g in enumerate(G) if g["mode"] == "math"]
     out += [(len(G) + 1 + r, "rule", ru["box_px"]) for r, ru in enumerate(truth["rules"])]
+    return out
+
+
+def accent_bases(truth):
+    """G6: accent owner value -> the owner values of its base's glyphs, from every formula's ACCENT nodes"""
+    out = {}
+    def glyphs_of(n):
+        return list(n.get("glyphs", [])) + [g for k in n.get("kids", []) for g in glyphs_of(k["node"])]
+    def walk(n):
+        if n["kind"] == "ACCENT":
+            kids = {k["role"]: k["node"] for k in n["kids"]}
+            base = {g + 1 for g in glyphs_of(kids["base"])}
+            for a in glyphs_of(kids["accent"]): out[a + 1] = base
+        for k in n.get("kids", []): walk(k["node"])
+    for f in truth.get("formulas", []):
+        if f.get("mexpr"): walk(f["mexpr"])
     return out
 
 
@@ -116,16 +137,20 @@ def score_page(truth, owner, reading, t=T_DEFAULT):
     n_own = shares((0, 0, w, h), w, h, own)
     dpi = truth["page"]["dpi"]
     lines = (gd3_unit_lines(reading, dpi) if isinstance(reading, str) else unit_lines(reading, dpi)) if reading else []
+    bases = accent_bases(truth)
     unit_hits, units = collections.defaultdict(int), collections.Counter()
-    merged_els = set()
+    merged_els, joined = set(), set()
     for _, boxes in lines:
         for b in boxes:
             sh = shares(b, w, h, own)
-            held = [v for v, n in sh.items() if n_own[v] and n >= t * n_own[v]]
+            held = {v for v, n in sh.items() if n_own[v] and n >= t * n_own[v]}
+            folded = {v for v in held if bases.get(v, set()) & held}       # G6: an accent with its base
+            joined |= folded
+            free = held - folded
             units["units"] += 1
-            units["noise" if not held else "single" if len(held) == 1 else "merged_units"] += 1
+            units["noise" if not held else "single" if len(free) <= 1 else "merged_units"] += 1
             for v in held: unit_hits[v] += 1
-            if len(held) > 1: merged_els.update(held)
+            if len(free) > 1: merged_els.update(free)
     out = collections.defaultdict(collections.Counter)
     for v, cls, box in els:
         for key in (cls, "all"): out[key]["maths"] += 1
@@ -134,6 +159,8 @@ def score_page(truth, owner, reading, t=T_DEFAULT):
         else:
             k = unit_hits[v]
             f = ("reached", "lost" if k == 0 else "held" if k == 1 else "broken") + (("merged",) if v in merged_els else ())
+            if v in joined: f += ("accent_joined",)
+            elif v in bases and k and any(unit_hits[b] for b in bases[v]): f += ("accent_split",)
         for key in (cls, "all"):
             for x in f: out[key][x] += 1
     return out, units
