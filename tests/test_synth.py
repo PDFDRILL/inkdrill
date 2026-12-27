@@ -231,6 +231,18 @@ class G4_Seed(unittest.TestCase):
         self.assertNotEqual(a[4], page(2)[4])
 
 
+class Models(unittest.TestCase):
+    def test_ibm1_is_a4_at_its_own_dpi_with_white_paper(self):
+        t, w, h, clean, scan, own = S.build(4, 175, S.Outlines(175), "ibm1")
+        self.assertEqual((w, h), (1447, 2047))
+        self.assertEqual((t["page"]["paper"], t["page"]["noise"]["model"], t["page"]["noise"]["jpeg"]), ("a4", "ibm1", 92))
+        right = (S.PAPERS["a4"][0] + S.TEXTWIDTH) / 2 * 175 / 72.27 / S.PT
+        ends = [max(t["glyphs"][k]["adv_px"][2] for k in ln["glyphs"]) for ln in t["lines"] if ln["glyphs"]]
+        self.assertTrue(all(e < right + 0.05 for e in ends) and any(abs(e - right) < 0.05 for e in ends))
+        self.assertEqual(sorted(scan[:w])[w // 2], 255)
+        self.assertEqual(sum(x["ink_px_count"] for x in t["glyphs"] + t["rules"]), sum(1 for c in clean if c <= 127))
+
+
 class SpaceGlue(unittest.TestCase):
     def test_interword_glue_prints_as_tex_printed_it(self):
         """§1044 against pdfTeX's own listing (tests/fixtures/texpage-shipped.txt): sf 1000, 999 (a capital),

@@ -110,8 +110,66 @@ def coverage(polys, w: int, h: int):
     return out
 
 
-#: the one noise model of synth1, version 1: print-scan grey (aa_scan in c/aa/aa.c)
+#: synth1's noise models (aa_scan, then aa_jpeg where "jpeg" is set). printscan1: a print-scan grey, set by eye.
+#: ibm1: fitted to ibm50's page statistics (ALGORITHM.md "aa_jpeg"): A4 at 175 dpi, white paper, q92 JPEG
 SCAN1 = {"model": "printscan1", "paper": 238.0, "ink": 28.0, "sigma": 0.6, "noise": 9.0, "speckle": 0.00005}
+IBM1 = {"model": "ibm1", "paper": 255.0, "ink": 0.0, "sigma": 0.40, "noise": 1.0, "speckle": 0.0, "jpeg": 92}
+JPEG_LUMA = (16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55, 14, 13, 16, 24, 40, 57, 69, 56,
+             14, 17, 22, 29, 51, 87, 80, 62, 18, 22, 37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81, 104, 113, 92,
+             49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99)
+
+
+def _qtable(quality):
+    scale = 5000 // quality if quality < 50 else 200 - 2 * quality
+    return [min(255, max(1, (t * scale + 50) // 100)) for t in JPEG_LUMA]
+
+
+def jpeg_py(img: bytes, w: int, h: int, quality: int) -> bytes:
+    """aa_jpeg in Python, the oracle for small pages"""
+    q = _qtable(quality)
+    c = [[(math.sqrt(0.125) if u == 0 else 0.5) * math.cos((2 * x + 1) * u * math.pi / 16.0) for x in range(8)]
+         for u in range(8)]
+    out = bytearray(w * h)
+    for by in range(0, h, 8):
+        for bx in range(0, w, 8):
+            blk = [[img[min(by + y, h - 1) * w + min(bx + x, w - 1)] - 128.0 for x in range(8)] for y in range(8)]
+            tmp = [[_dot(c[u], blk[y]) for u in range(8)] for y in range(8)]
+            co = [[0.0] * 8 for _ in range(8)]
+            for v in range(8):
+                for u in range(8):
+                    s = _dot(c[v], [tmp[y][u] for y in range(8)])
+                    co[v][u] = _round(s / q[v * 8 + u]) * q[v * 8 + u]
+            tmp = [[_dot([c[u][x] for u in range(8)], co[v]) for x in range(8)] for v in range(8)]
+            for y in range(min(8, h - by)):
+                for x in range(min(8, w - bx)):
+                    p = _dot([c[v][y] for v in range(8)], [tmp[v][x] for v in range(8)]) + 128.0
+                    out[(by + y) * w + bx + x] = 0 if p < 0 else 255 if p > 255 else int(p + 0.5)
+    return bytes(out)
+
+
+def _dot(a, b):
+    """left-to-right sum of products, as C adds (Python 3.12's sum() of floats is compensated and differs)"""
+    s = 0.0
+    for x, y in zip(a, b):
+        s += x * y
+    return s
+
+
+def _round(v):
+    """C's round(): halves away from zero (Python's round() goes to even)"""
+    return math.floor(v + 0.5) if v >= 0 else -math.floor(-v + 0.5)
+
+
+def jpeg(img: bytes, w: int, h: int, quality: int) -> bytes:
+    lib = _lib()
+    if not lib:
+        return jpeg_py(img, w, h, quality)
+    lib.aa_jpeg.restype = ctypes.c_int
+    lib.aa_jpeg.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_ubyte)]
+    out = (ctypes.c_ubyte * (w * h))()
+    if lib.aa_jpeg(img, w, h, quality, out) != 0:
+        raise ValueError("aa_jpeg refused its input")
+    return bytes(out)
 _M64 = (1 << 64) - 1
 
 
@@ -126,7 +184,9 @@ def scan_py(cov, w: int, h: int, seed: int, p: dict) -> bytes:
     a = [paper - c * (paper - ink) for c in cov]
     r = int(math.ceil(3.0 * sigma))
     k = [math.exp(-0.5 * i * i / (sigma * sigma)) if sigma > 0 else 1.0 for i in range(-r, r + 1)]
-    ks = sum(k); k = [v / ks for v in k]
+    ks = 0.0
+    for v in k: ks += v                                   # left to right, as C
+    k = [v / ks for v in k]
     for dx, dy in ((1, 0), (0, 1)) if r else ():
         b = [0.0] * (w * h)
         for y in range(h):
@@ -149,7 +209,12 @@ def scan_py(cov, w: int, h: int, seed: int, p: dict) -> bytes:
 
 
 def scan(cov, w: int, h: int, seed: int, p: dict = SCAN1) -> bytes:
-    """the scanned page: C where built, Python otherwise"""
+    """the scanned page: C where built, Python otherwise; then the JPEG loss where p names a quality"""
+    g = _scan(cov, w, h, seed, p)
+    return jpeg(g, w, h, p["jpeg"]) if p.get("jpeg") else g
+
+
+def _scan(cov, w, h, seed, p):
     lib = _lib()
     if not lib:
         return scan_py(cov, w, h, seed, p)

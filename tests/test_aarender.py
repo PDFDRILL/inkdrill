@@ -87,6 +87,48 @@ class G3_CEqualsPython(unittest.TestCase):
         self.assertEqual(A.scan(cov, 12, 10, 7), A.scan_py(list(cov), 12, 10, 7, A.SCAN1))
 
 
+class Jpeg(unittest.TestCase):
+    """aa_jpeg: quantisation of an 8 x 8 DCT by the IJG luminance table scaled to the quality"""
+    def img(self, w, h, seed=2):
+        r = random.Random(seed)
+        return bytes(r.choice((0, 30, 200, 255, r.randint(0, 255))) for _ in range(w * h))
+
+    def test_c_equals_python_byte_for_byte_at_odd_sizes(self):
+        for w, h in ((21, 13), (8, 8), (17, 9)):
+            img = self.img(w, h)
+            for q in (1, 10, 50, 92, 100):
+                self.assertEqual(A.jpeg(img, w, h, q), A.jpeg_py(img, w, h, q), (w, h, q))
+
+    def test_quality_100_moves_no_pixel_by_more_than_one_and_a_flat_block_none(self):
+        img = self.img(16, 16)
+        self.assertLessEqual(max(abs(a - b) for a, b in zip(A.jpeg(img, 16, 16, 100), img)), 1)
+        self.assertEqual(A.jpeg(bytes([77]) * 64, 8, 8, 92), bytes([77]) * 64)
+
+    def test_a_quantisation_tie_rounds_half_away_from_zero_as_c_does(self):
+        """a flat 129 at q50: DC 8 over the table's 16 is exactly 0.5 (Python's round() would give 0, pixel 128)"""
+        for v, want in ((129, 130), (127, 126)):
+            b = bytes([v]) * 64
+            self.assertEqual((A.jpeg(b, 8, 8, 50)[0], A.jpeg_py(b, 8, 8, 50)[0]), (want, want))
+
+    def test_lower_quality_loses_more(self):
+        img = self.img(16, 16)
+        err = [sum(abs(a - b) for a, b in zip(A.jpeg(img, 16, 16, q), img)) for q in (95, 75, 30, 5)]
+        self.assertEqual(err, sorted(err))
+        self.assertGreater(err[-1], 4 * err[0])
+
+    def test_the_scaled_table_is_ijgs(self):
+        self.assertEqual(A._qtable(50), list(A.JPEG_LUMA))
+        self.assertEqual(A._qtable(92)[:4], [3, 2, 2, 3])
+        self.assertEqual(A._qtable(1)[0], 255)
+
+    def test_the_model_applies_it_only_when_named(self):
+        cov = A.coverage([square(2, 2, 13, 13)], 16, 16)
+        p = dict(A.IBM1); q = dict(p); q.pop("jpeg")
+        raw = A.scan(cov, 16, 16, 3, q)
+        self.assertEqual(A.scan(cov, 16, 16, 3, p), A.jpeg(raw, 16, 16, 92))
+        self.assertNotEqual(A.scan(cov, 16, 16, 3, p), raw)
+
+
 class Noise(unittest.TestCase):
     def test_the_seed_decides_the_bytes(self):
         cov = A.coverage([square(2, 2, 8, 8)], 10, 10)

@@ -244,3 +244,24 @@ Five lines per C algorithm, written before its code (drillgroup contracts/code-d
    (first row flush left by \multlinegap, the continuation flush right a quad before the number). One formula per
    block, lines = its rows, mexpr GRID (cell, rowend; an empty left cell keeps its column), relations right within
    a row and below from each row's first non-empty cell; a block is placed whole or ends the page.
+
+## c/aa/aa.c aa_jpeg + aarender.jpeg_py: a JPEG's quantisation loss on a grey page (C; Python oracle)
+
+1. Input: a grey page, w x h bytes, and a JPEG quality 1-100. Largest real value: A4 at 175 dpi, 1447 x 2048, q92
+   (every ibm50 page: 48 of 50 4:4:4 grey, all q92, `identify %Q`).
+2. Algorithm: per 8 x 8 block (edge blocks padded by repeating the last row and column), level shift -128, the 2-D
+   DCT-II (separable, float), division by the IJG luminance table scaled to the quality (q < 50: 5000/q, else
+   200 - 2q, percent, clamped to 1..255) and rounding, multiplication back, the inverse DCT, +128, rounding and
+   clamping. No entropy coding: it is lossless, so the pixels equal a baseline JPEG's up to the decoder's IDCT
+   rounding. Cost: 2 x 8 x 8 x 8 x 2 multiplications per block, linear in pixels.
+3. Order: blocks in raster order; each block independent.
+4. Invariant: quality 100 changes no pixel by more than 1 (table all 1s); a flat block is returned unchanged; C
+   equals the Python loop byte for byte on small pages.
+5. Edge cases: w or h not a multiple of 8 (padding, the padded pixels dropped), values clamped at 0 and 255.
+
+The noise model `ibm1` (fitted to ibm50 page statistics, work/run-files/synth/exp/pagestats.py, medians over the 50
+pages; no reading and no display of ibm50 used): A4 at 175 dpi, paper 255, ink 0, grain sd 1.0, blur sigma 0.40, then
+aa_jpeg at q92. Measured (6 pages per setting, work/run-files/synth/exp/fit.py): ink 15.5 / noise 1.17 / edge 1.13 /
+stroke 1.85 px / specks 177 per Mpx, against ibm50's 16.5 / 1.2 / 1.13 / 2.02 / 159. Stroke stays 8 % thin, below
+ibm50's 1.87-2.38: CM is lighter than the Times of many ibm50 papers; sigma 0.5 reaches 2.07 but ink 37.5 and edge
+1.20 leave the range, so stroke waits for version 2's Times pages.

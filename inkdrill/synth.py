@@ -36,8 +36,12 @@ from .texmath import Box, Char, Glue, Kern, Rule, hpack
 
 PT = 65536
 TEXTWIDTH, TEXTHEIGHT = 345 * PT, 550 * PT        # LaTeX article at 10 pt
-PAPER_W, PAPER_H = int(8.5 * 72.27 * PT), int(11 * 72.27 * PT)
+PAPERS = {"letter": (int(8.5 * 72.27 * PT), int(11 * 72.27 * PT)), "a4": (int(210 / 25.4 * 72.27 * PT),
+                                                                          int(297 / 25.4 * 72.27 * PT))}
+PAPER_W = PAPERS["letter"][0]
 LEFT, TOP = (PAPER_W - TEXTWIDTH) // 2, int(1.5 * 72.27 * PT)
+#: noise model -> (paper, aarender model, dpi it was fitted at)
+MODELS = {"printscan1": ("letter", A.SCAN1, 300), "ibm1": ("a4", A.IBM1, 175)}
 PARINDENT, BASELINE, LINESKIP, DISPSKIP = 15 * PT, 12 * PT, PT, 10 * PT
 JOT, MULTLINEGAP, QUAD = 3 * PT, 10 * PT, 10 * PT   # amsmath's \jot, \multlinegap; the tag's minimum gap
 FACE = {"ecrm": "upright", "cmr": "upright", "cmmi": "italic", "cmsy": "upright", "cmex": "upright"}
@@ -334,7 +338,7 @@ def _face(tfm):
 
 # ---------------------------------------------------------------- truth
 
-def place(pg, ol):
+def place(pg, ol, left=LEFT):
     """walk each item of the page: glyph and rule records (px), their polygons, and the lines"""
     glyphs, rules, polys, rpolys = [], [], [], []
     seen = set()
@@ -344,7 +348,7 @@ def place(pg, ol):
     for i, (kind, b, src, ids, gap) in enumerate(pg.items):
         v += gap + b.h
         out = []
-        hlist_out(b, LEFT, v, out)
+        hlist_out(b, left, v, out)
         first = len(glyphs)
         for op in out:
             if op[0] == "char": _glyph(pg, ol, op, i, glyphs, polys)
@@ -512,14 +516,16 @@ def _pgm(path, w, h, data, maxval=255):
         fh.write(b"P5\n%d %d\n%d\n" % (w, h, maxval)); fh.write(data)
 
 
-def build(seed, dpi, ol):
+def build(seed, dpi, ol, model="printscan1"):
     """G4: one page from its seed, in memory: (truth, width, height, clean bytes, scan bytes, owner array)"""
     r = random.Random(seed)
     lang = "de" if r.random() < 0.3 else "en"
     pg = compose(r, lang)
-    glyphs, rules, gp, rp = place(pg, ol)
+    paper, noise, _ = MODELS[model]
+    pw, ph = PAPERS[paper]
+    glyphs, rules, gp, rp = place(pg, ol, (pw - TEXTWIDTH) // 2)
     finish(pg, glyphs, rules)
-    w, h = int(PAPER_W * ol.k + 0.999), int(PAPER_H * ol.k + 0.999)
+    w, h = int(pw * ol.k + 0.999), int(ph * ol.k + 0.999)
     cov = A.coverage([p for e in gp + rp for p in e], w, h)
     clean = A.scan(cov, w, h, 1, CLEAN)
     own, inkn, shared = owners(gp + rp, clean, w, h)
@@ -528,12 +534,12 @@ def build(seed, dpi, ol):
     truth = {"page": {"format": "synth1", "dpi": dpi, "width_px": w, "height_px": h, "lang": lang,
                       "frame": {"origin": "top-left", "y": "down", "box": "[x0,y0,x1,y1]", "unit": "px",
                                 "pixel": "pixel (i,j) covers [i,i+1)x[j,j+1)"},
-                      "source": ST.SOURCE, "seed": seed, "noise": dict(A.SCAN1, seed=seed),
+                      "paper": paper, "source": ST.SOURCE, "seed": seed, "noise": dict(noise, seed=seed),
                       "owner": {"file": "owner.pgm", "values": "glyph k: k+1; rule r: G+1+r; 0 paper",
                                 "rule": OWNER_RULE},
                       "limits": "one face family (CM/EC), one column, ragged right; no \\sqrt \\left \\mathbb"},
              "glyphs": glyphs, "rules": rules, "lines": pg.lines, "formulas": pg.formulas}
-    return truth, w, h, clean, A.scan(cov, w, h, seed, A.SCAN1), own
+    return truth, w, h, clean, A.scan(cov, w, h, seed, noise), own
 
 
 def write(outdir, page):
@@ -553,11 +559,14 @@ def main(argv=None) -> int:
     import argparse
     ap = argparse.ArgumentParser(prog="python3 -m inkdrill.synth", description="synthetic scan pages with truth")
     ap.add_argument("outdir"); ap.add_argument("--pages", type=int, default=1)
-    ap.add_argument("--seed", type=int, default=1); ap.add_argument("--dpi", type=int, default=300)
+    ap.add_argument("--seed", type=int, default=1); ap.add_argument("--dpi", type=int)
+    ap.add_argument("--model", choices=sorted(MODELS), default="printscan1",
+                    help="noise model; ibm1: A4, fitted to ibm50 at 175 dpi (its dpi unless --dpi is given)")
     a = ap.parse_args(argv)
-    ol = Outlines(a.dpi)
+    dpi = a.dpi or MODELS[a.model][2]
+    ol = Outlines(dpi)
     for i in range(a.pages):
-        page = build(a.seed * 100003 + i, a.dpi, ol)
+        page = build(a.seed * 100003 + i, dpi, ol, a.model)
         write(os.path.join(a.outdir, "p%04d" % (i + 1)), page)
         t = page[0]
         print("p%04d glyphs %d formulas %d lines %d" % (i + 1, len(t["glyphs"]), len(t["formulas"]), len(t["lines"])),

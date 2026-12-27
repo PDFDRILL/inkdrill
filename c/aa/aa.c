@@ -118,3 +118,52 @@ int aa_scan(const float *cov, int w, int h, unsigned long long seed, double pape
   free(a); free(b); free(k);
   return 0;
 }
+
+/* aa_jpeg(in, w, h, quality, out): a baseline JPEG's quantisation loss (ALGORITHM.md "aa_jpeg"): 8 x 8 DCT-II,
+   the IJG luminance table scaled to `quality`, rounding, the inverse. Returns 0, or -1 on bad input. */
+static const int JPEG_LUMA[64] = {
+  16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55, 14, 13, 16, 24, 40, 57, 69, 56,
+  14, 17, 22, 29, 51, 87, 80, 62, 18, 22, 37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81, 104, 113, 92,
+  49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99};
+
+int aa_jpeg(const unsigned char *in, int w, int h, int quality, unsigned char *out) {
+  if (!in || !out || w <= 0 || h <= 0 || quality < 1 || quality > 100) return -1;
+  int scale = quality < 50 ? 5000 / quality : 200 - 2 * quality;
+  double q[64], c[8][8];
+  for (int i = 0; i < 64; i++) {
+    int t = (JPEG_LUMA[i] * scale + 50) / 100;
+    q[i] = t < 1 ? 1 : t > 255 ? 255 : t;
+  }
+  for (int u = 0; u < 8; u++)
+    for (int x = 0; x < 8; x++)
+      c[u][x] = (u == 0 ? sqrt(0.125) : 0.5) * cos((2 * x + 1) * u * 3.141592653589793 / 16.0);
+  for (int by = 0; by < h; by += 8)
+    for (int bx = 0; bx < w; bx += 8) {
+      double blk[8][8], tmp[8][8], co[8][8];
+      for (int y = 0; y < 8; y++)
+        for (int x = 0; x < 8; x++) {
+          int yy = by + y < h ? by + y : h - 1, xx = bx + x < w ? bx + x : w - 1;
+          blk[y][x] = in[(size_t)yy * (size_t)w + xx] - 128.0;
+        }
+      for (int y = 0; y < 8; y++)                       /* rows, then columns */
+        for (int u = 0; u < 8; u++) {
+          double s = 0; for (int x = 0; x < 8; x++) s += c[u][x] * blk[y][x]; tmp[y][u] = s;
+        }
+      for (int v = 0; v < 8; v++)
+        for (int u = 0; u < 8; u++) {
+          double s = 0; for (int y = 0; y < 8; y++) s += c[v][y] * tmp[y][u];
+          co[v][u] = round(s / q[v * 8 + u]) * q[v * 8 + u];
+        }
+      for (int v = 0; v < 8; v++)
+        for (int x = 0; x < 8; x++) {
+          double s = 0; for (int u = 0; u < 8; u++) s += c[u][x] * co[v][u]; tmp[v][x] = s;
+        }
+      for (int y = 0; y < 8 && by + y < h; y++)
+        for (int x = 0; x < 8 && bx + x < w; x++) {
+          double s = 0; for (int v = 0; v < 8; v++) s += c[v][y] * tmp[v][x];
+          double p = s + 128.0;
+          out[(size_t)(by + y) * (size_t)w + bx + x] = (unsigned char)(p < 0 ? 0 : p > 255 ? 255 : (int)(p + 0.5));
+        }
+    }
+  return 0;
+}
