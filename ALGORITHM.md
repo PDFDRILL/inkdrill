@@ -355,3 +355,17 @@ is set in a box of width 0 and overhangs (a \hat over v, 0.5 px); their base is 
    with that preamble); CM pages byte-identical.
 5. Edge cases: a packet in a FONTAT 1.44 font (big delimiters), a slanted Symbol glyph (psyro), an accent's skew from
    zptmcm7m's skewchar, a char a family lacks (Unsupported, as in CM).
+
+## inkdrill/scanjudge.py ring_holes: a ring the cut at 128 broke keeps its hole (Python; sections 2-3 hold)
+
+1. Input: the page's grey (300 dpi), its components A at cut 128 with holes, the text-like indices; T text-like
+   components, b their box area (a letter: ~20 x 20 px).
+2. Algorithm: for each text-like component, crop its box plus one pixel from the grey, cut the crop at RING_CUT
+   (lighter: ink grows monotonically, so A lies in one component of the lighter cut), label the crop (ink_components)
+   and take the component whose box holds A's. If its box stays inside the one-pixel margin, it joined no
+   neighbour: holes = max(holes at 128, its holes). Otherwise A's holes stand. Cost O(T * b), no N x N.
+3. Order: per component, independent; A's own boxes are not changed, only the hole field.
+4. Invariant: holes never fall; a component whose lighter cut reaches past its margin is untouched; a filled counter
+   (no hole at the lighter cut either) stays a HOLES finding (lib:025faeafae2f, the docstring's rule).
+5. Edge cases (state): a component at the page edge (crop clipped); a lighter cut that splits nothing and adds
+   nothing (holes equal); two A components in one lighter component (refused by the margin test, or equal holes).

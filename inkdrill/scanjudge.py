@@ -42,6 +42,9 @@ line, in words of 3+ letters; work/run-files/scan-invented and scan-delete):
   unplanted readings were the reading's right text (maths, fractions, ligatures, a historic face) against 4 errors;
   keeping only text words with one page component more than the rendering, which the other column fits, kept 1 of
   those 60 and saw 57 %. Parked (coordinator): on scans a deletion is a text-side measure.
+- A RING THE CUT BROKE is not a filled counter: a page component's holes are its holes at 128 or at RING_CUT (170),
+  whichever is more, where the lighter cut joins it to nothing (`ring_holes`; set6 p1-20, synth Times at 175 dpi:
+  holes precision 40.2 -> 79.4 %, correct lines flagged 94.4 -> 40.1 %, planted swaps seen 35.0 -> 53.6 %).
 - A COUNTER THE SCAN FILLED (page holes < the setting's) stays a HOLES finding: at classify's 12 x 12 a page c and
   an e with its eye filled are one blob, so excusing it against CM's outline, against the page's own letters as the
   judged reading labels them, or as the other readings label them, also excused a reading that set every c as e
@@ -59,7 +62,7 @@ import re
 import shutil
 import sys
 
-from . import nest, pnmio
+from . import nest, pnmio, raster
 from . import tool
 
 DPI = 300
@@ -1173,8 +1176,45 @@ def _page_side(a_pdf: str, pno: int, wd: str) -> tuple:
     top = hs[len(hs) // 2:]
     big = top[len(top) // 2] if top else 1
     text_like = [j for j, c in enumerate(A) if c[3] - c[1] <= 2.5 * big and c[2] - c[0] <= 5 * big]
-    picture = pictures(pnmio.read_pnm(page_pgm, dpi=DPI), A, text_like, big)
+    img = pnmio.read_pnm(page_pgm, dpi=DPI)
+    picture = pictures(img, A, text_like, big)
+    A = ring_holes(img, A, text_like)
     return A, scan_mask, hs, big, [j for j in text_like if j not in picture], picture
+
+
+#: the lighter cut a broken ring is closed at (ring_holes). At 175 dpi grey the thin diagonals of a Times o, e, a come
+#: out at 140-190 in the 300 dpi render, above the cut at 128: the ring breaks, the counter leaks into the paper, and
+#: a right letter was a HOLES finding (set6 p1-20, synth Times: 6,431 of 6,641 holes marks page 0 / rendered 1,
+#: precision 40.2 %; real Times pages box-averaged to 175 dpi: 11-97 such marks per 1000 text-like components)
+RING_CUT = 170
+#: the margin, in px, a component may grow by at RING_CUT and still count as itself (beyond it, it may have joined a
+#: neighbour, and its holes stand)
+RING_PAD = 1
+
+
+def ring_holes(img, A: list, idx: list) -> list:
+    """A with the hole count of each component in idx raised to its count at RING_CUT, where the lighter cut joins it
+    to nothing beyond RING_PAD px of its own box (ALGORITHM.md). A new list; holes never fall. A counter the scan
+    FILLED has no hole at the lighter cut either and stays a HOLES finding (the module docstring's rule)"""
+    W, H, g = img.width, img.height, img.gray
+    lut = bytes(0xFF if v < RING_CUT else 0 for v in range(256))
+    out, crop = list(A), RING_PAD + 1                  # one px past the margin, to see a component leave it
+    for j in idx:
+        x0, y0, x1, y1, holes = A[j]                   # half-open
+        cx0, cy0, cx1, cy1 = max(0, x0 - crop), max(0, y0 - crop), min(W, x1 + crop), min(H, y1 + crop)
+        w = cx1 - cx0
+        data = b"".join(g[y * W + cx0: y * W + cx1] for y in range(cy0, cy1)).translate(lut)
+        lab = ink_components(raster.InkMask(data, w, cy1 - cy0))
+        lo_x, lo_y, hi_x, hi_y = x0 - cx0, y0 - cy0, x1 - 1 - cx0, y1 - 1 - cy0     # A's box in the crop, inclusive
+        home = [c for c in lab if c[0] <= lo_x and c[1] <= lo_y and c[2] >= hi_x and c[3] >= hi_y]
+        if not home:
+            continue
+        c = min(home, key=lambda c: (c[2] - c[0]) * (c[3] - c[1]))
+        inside = (c[0] >= lo_x - RING_PAD and c[1] >= lo_y - RING_PAD and c[2] <= hi_x + RING_PAD
+                  and c[3] <= hi_y + RING_PAD)
+        if inside and c[5] > holes:
+            out[j] = (x0, y0, x1, y1, c[5])
+    return out
 
 
 def _read_json(path: str):

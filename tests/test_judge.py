@@ -13198,3 +13198,86 @@ class ScanLineWarp(unittest.TestCase):
         self.assertEqual(scanjudge.warped(A, [0, 1, 2], c, q, {0, 2})[0], "ok")
         # a glyph broken into pieces: no more holes in them than it has
         self.assertEqual(scanjudge.warped(A, [0, 1, 2], c[:4] + (1,), q, {0, 1, 2})[0], "ok")
+
+
+class ScanRingHoles(unittest.TestCase):
+    """ring_holes: a ring the cut at 128 broke keeps its hole; a filled counter and a ring that the lighter cut joins
+    to a neighbour do not. The numbers are set6's (synth Times, 175 dpi grey, the judge's 300 dpi render): an o's box
+    17 x 17 px, its stroke 3-4 px at grey ~20, its thin diagonal at 140-190 where the ring broke"""
+    W, H = 80, 40
+
+    def page(self, gap=160, counter=255, bridge=None, frame=False):
+        g = bytearray([252]) * (self.W * self.H)
+        def put(x, y, v): g[y * self.W + x] = v
+        for y in range(10, 27):                         # an o: a ring of width 3 in a 17 x 17 box at (10, 10)
+            for x in range(10, 27):
+                r = ((x - 18) ** 2 + (y - 18) ** 2) ** 0.5
+                if 5.5 <= r <= 8.5: put(x, y, 20)
+                elif r < 5.5: put(x, y, counter)
+        for y in range(10, 27):                         # its thin top-right diagonal, lighter than the cut
+            for x in range(18, 27):
+                r = ((x - 18) ** 2 + (y - 18) ** 2) ** 0.5
+                if 5.5 <= r <= 8.5 and x - 18 > 3 and 18 - y > 3: put(x, y, gap)
+        if frame:                                       # a box drawn 2 px around the o (no l beside it)
+            for t in range(8, 29):
+                for a, b in ((t, 8), (t, 28), (8, t), (28, t)): put(a, b, 20)
+        else:
+            for y in range(10, 27):                     # an l two px right of the o
+                for x in range(29, 32): put(x, y, 20)
+        if bridge is not None:
+            for x in (27, 28): put(x, 18, bridge)
+        return g
+
+    def run_side(self, g):
+        import tempfile
+        with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as wd:
+            pgm = os.path.join(wd, "p-1.pgm")
+            with open(pgm, "wb") as fh:
+                fh.write(b"P5\n%d %d\n255\n" % (self.W, self.H) + bytes(g))
+            real = scanjudge.render
+            scanjudge.render = lambda *a, **k: [pgm]
+            try:
+                A = scanjudge._page_side("x.pdf", 1, wd)[0]
+            finally:
+                scanjudge.render = real
+        return sorted(A)
+
+    def o_holes(self, g):
+        return next(c[4] for c in self.run_side(g) if c[0] == 10)
+
+    def test_a_broken_ring_keeps_its_hole(self):
+        g = self.page()
+        m = raster.binarize(bytes(g), self.W, self.H)
+        self.assertEqual([h for *_, h in scanjudge.ink_components(m) if _[0] == 10], [0])   # broken at 128
+        self.assertEqual(self.o_holes(g), 1)
+
+    def test_an_unbroken_ring_and_a_filled_counter_are_unchanged(self):
+        self.assertEqual(self.o_holes(self.page(gap=20)), 1)
+        self.assertEqual(self.o_holes(self.page(counter=60)), 0)        # the scan filled it: still a HOLES finding
+
+    def test_a_hole_the_lighter_cut_closes_does_not_fall(self):
+        """a counter at grey 150: open at 128, ink at RING_CUT. The count at 128 stands (holes never fall)"""
+        self.assertEqual(self.o_holes(self.page(gap=20, counter=150)), 1)
+
+    def test_the_rings_own_component_not_a_frame_around_it(self):
+        """two components of the lighter cut hold the o's box, its own and the frame's: the smaller is the o"""
+        side = self.run_side(self.page(frame=True))
+        self.assertEqual([c[4] for c in side if c[0] == 10], [1])
+
+    def test_a_gap_lighter_than_the_ring_cut_stays_open(self):
+        self.assertGreaterEqual(200, scanjudge.RING_CUT)
+        self.assertEqual(self.o_holes(self.page(gap=200)), 0)
+
+    def test_a_ring_joined_to_its_neighbour_keeps_its_count(self):
+        """the bridge to the l closes at the lighter cut too: the component reaches past its margin, holes stand"""
+        self.assertEqual(self.o_holes(self.page(bridge=160)), 0)
+        self.assertEqual(self.o_holes(self.page(bridge=250)), 1)
+
+    def test_holes_never_fall_and_the_boxes_stay(self):
+        g = self.page()
+        side = self.run_side(g)
+        m = raster.binarize(bytes(g), self.W, self.H)
+        base = sorted((x0, y0, x1 + 1, y1 + 1, h) for x0, y0, x1, y1, a, h in scanjudge.ink_components(m) if a >= 4)
+        self.assertEqual([c[:4] for c in side], [c[:4] for c in base])
+        self.assertTrue(all(s[4] >= b[4] for s, b in zip(side, base)))
+        self.assertTrue(any(s[4] > b[4] for s, b in zip(side, base)))
