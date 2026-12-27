@@ -1506,7 +1506,11 @@ class ScanBatch(unittest.TestCase):
         return single, jobs
 
     def outs(self, js):
-        return [open(os.path.join(j[3], "judge.out"), encoding="utf-8").read() for j in js]
+        out = []
+        for j in js:
+            with open(os.path.join(j[3], "judge.out"), encoding="utf-8") as fh:
+                out.append(fh.read())
+        return out
 
     def test_one_run_per_preamble_equals_one_page_at_a_time(self):
         # faults: the batch's compiler not handed to the scan route (batched 0, three runs); the lines asked for
@@ -1528,6 +1532,47 @@ class ScanBatch(unittest.TestCase):
             self.assertEqual(self.outs(js), [single[n] for n, _, _ in self.CASES])
             self.assertEqual(seen.count((False, scanjudge.DPI)), 3, "each page rendered once")
             self.assertEqual(seen.count((True, scanjudge.SNIP_DPI)), 1, "the group's lines rendered once")
+
+    def test_the_readings_of_one_page_share_its_side(self):
+        # three readings of one page: the page is rendered and its fit taken once, and each judge.out is its own
+        # run's in both orders (a reading that changed the shared side would show in the next). faults: the side not
+        # memoised (three renders); the fit not memoised (three fits); release dropping the side before the page's
+        # last job (two renders)
+        with tempfile.TemporaryDirectory(prefix="test-scan-batch-side-", dir=os.environ.get("TMPDIR")) as d:
+            page = "The mean value of the sample, and the rest of it here."
+            _accent_case(d, "p", page, page, route="scan")
+            pdf, lj0 = os.path.join(d, "p", "page.pdf"), os.path.join(d, "p", "r.lines.json")
+            with open(lj0, encoding="utf-8") as fh:
+                doc = json.load(fh)
+            single, jobs = {}, []
+            for name, text in (("right", page), ("wrong", page.replace("mean", "moan")),
+                               ("unset", page.replace("rest", "rest \u27c1"))):
+                doc["pages"][0]["lines"][0]["text"] = text
+                lj = os.path.join(d, "p", name + ".lines.json")
+                with open(lj, "w", encoding="utf-8") as fh:
+                    json.dump(doc, fh)
+                os.makedirs(os.path.join(d, "p", "one-" + name))
+                out = io.StringIO()
+                judge.judge(pdf, 1, lj, os.path.join(d, "p", "one-" + name), out=out, route="scan")
+                single[name] = out.getvalue()
+                jobs.append((name, lj))
+            self.assertEqual(len(set(single.values())), 3, "three readings, three outputs")
+            for tag, order in (("fwd", jobs), ("rev", jobs[::-1])):
+                js = [(pdf, 1, lj, os.path.join(d, "p", tag + "-" + n)) for n, lj in order]
+                seen, fits, real, real_fit = [], [], scanjudge.render, scanjudge.page_fit
+
+                def spy(f, prefix, first=None, dpi=scanjudge.DPI):
+                    seen.append((os.path.abspath(f) == os.path.abspath(pdf), dpi))
+                    return real(f, prefix, first, dpi)
+
+                def fit(*a):
+                    fits.append(1)
+                    return real_fit(*a)
+                with mock.patch.object(scanjudge, "render", spy), mock.patch.object(scanjudge, "page_fit", fit):
+                    judge.judge_batch(js, route="scan", bwd=os.path.join(d, "b-" + tag))
+                self.assertEqual(seen.count((True, scanjudge.DPI)), 1, (tag, "the page rendered once"))
+                self.assertEqual(len(fits), 1, (tag, "its fit taken once"))
+                self.assertEqual(self.outs(js), [single[n] for n, _ in order], tag)
 
     def test_a_group_out_of_step_sets_each_job_alone(self):
         # fault: a job left without a compiler is given none of its own (`_set_alone` not the default)

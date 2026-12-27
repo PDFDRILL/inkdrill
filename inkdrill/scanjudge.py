@@ -1138,6 +1138,27 @@ def judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, s
                 os.remove(p)
 
 
+def _page_side(a_pdf: str, pno: int, wd: str) -> tuple:
+    """what the scan route takes from the page alone, whatever the reading (judge_batch shares it between a page's
+    jobs, judge.memo): its ink components, its mask, their heights sorted, the letter height, the text-like
+    components outside pictures, and the picture components. Nothing downstream changes them"""
+    page_pgm = render(a_pdf, os.path.join(wd, "scan-page"), pno)[0]
+    A = components(page_pgm)
+    scan_mask = pnmio.load_mask(page_pgm, dpi=DPI)
+    hs = sorted(c[3] - c[1] for c in A)
+    # the population, from the page alone: every ink component up to text size, small print and specks included.
+    # It was text-like heights (0.3-2.5 of the median) plus the ink under the reading's own lines, so it moved with
+    # the reading: a line taken out took its small print out of the count, and leaving lines out paid
+    # (lib:d8a2bb86b4e5 p2; the per-line cap below holds only over a population no reading can change)
+    # its size bound from the upper half of the heights: on a contents page the leader dots outnumber the letters, the
+    # median was a dot, and the letters themselves fell outside 2.5 of it (lib:d8a2bb86b4e5 p2)
+    top = hs[len(hs) // 2:]
+    big = top[len(top) // 2] if top else 1
+    text_like = [j for j, c in enumerate(A) if c[3] - c[1] <= 2.5 * big and c[2] - c[0] <= 5 * big]
+    picture = pictures(pnmio.read_pnm(page_pgm, dpi=DPI), A, text_like, big)
+    return A, scan_mask, hs, big, [j for j in text_like if j not in picture], picture
+
+
 def _set_alone(texts: list, sizes: list, pre: str, wd: str) -> tuple:
     """one page's lines in one pdflatex run of their own (a group of one, the fonts' page included), in `wd`"""
     from . import judge as J
@@ -1171,22 +1192,7 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
                            os.path.join(os.path.dirname(snip), "scan-snip"), None, SNIP_DPI)
     pw_pt, _ = J.page_size(a_pdf, pno)
     k = pw_pt / pg["page_width"] * DPI / 72 if pg.get("page_width") else 0.0   # reading px -> 300 dpi px
-    page_pgm = render(a_pdf, os.path.join(wd, "scan-page"), pno)[0]
-    A = components(page_pgm)
-    scan_mask = pnmio.load_mask(page_pgm, dpi=DPI)
-    hs = sorted(c[3] - c[1] for c in A)
-    med = hs[len(hs) // 2] if hs else 1
-    # the population, from the page alone: every ink component up to text size, small print and specks included.
-    # It was text-like heights (0.3-2.5 of the median) plus the ink under the reading's own lines, so it moved with
-    # the reading: a line taken out took its small print out of the count, and leaving lines out paid
-    # (lib:d8a2bb86b4e5 p2; the per-line cap below holds only over a population no reading can change)
-    # its size bound from the upper half of the heights: on a contents page the leader dots outnumber the letters, the
-    # median was a dot, and the letters themselves fell outside 2.5 of it (lib:d8a2bb86b4e5 p2)
-    top = hs[len(hs) // 2:]
-    big = top[len(top) // 2] if top else 1
-    text_like = [j for j, c in enumerate(A) if c[3] - c[1] <= 2.5 * big and c[2] - c[0] <= 5 * big]
-    picture = pictures(pnmio.read_pnm(page_pgm, dpi=DPI), A, text_like, big)
-    text_like = [j for j in text_like if j not in picture]
+    A, scan_mask, hs, big, text_like, picture = J.memo(("scan-page", a_pdf, pno), _page_side, a_pdf, pno, wd)
     # a line that failed as LaTeX is set again as written, in typewriter (`verbatim_tex`), and judged on its ink
     verbatim = {}
     redo = sorted(i for i in failed if i not in unset and lv[i].get("text", "").strip())
@@ -1325,7 +1331,7 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
     # page's own shapes judge the labels: the share of labelled components whose like-sized neighbour of the same
     # shape the reading calls another character (coordinator, 2026-12-01, B; 2026-11-28 kept it out elsewhere)
     # decided by the page, not the reading (page_fit): every reading of a page is judged alike
-    pfit = page_fit(A, scan_mask, wd, big)
+    pfit = J.memo(("scan-fit", a_pdf, pno), page_fit, A, scan_mask, wd, big)   # the page's alone, as its side
     blind = pfit is not None and pfit > SWAP_FIT_MAX
     shape_rate = shape / shape_labelled if blind and shape_labelled else 0.0
     res["shape_rate"] = "%.6f" % shape_rate if blind else "NA"

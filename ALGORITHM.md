@@ -86,3 +86,16 @@ Five lines per C algorithm, written before its code (drillgroup contracts/code-d
    not come out page for page (each job set alone); a job whose lines all fail; a job that is alone in its group;
    jobs of one page (readings) and of several pages in one group; the memo cleared under memory pressure (rendered
    again).
+
+## inkdrill/scanjudge.py _page_side and page_fit under judge_batch: once per page, not per job (Python; sections 2-3)
+
+1. Input: the jobs of one page (its readings); N the jobs per page, at most 3 on the board (MathPix, Gemma4, ours).
+2. Algorithm: what depends on the page alone (render at DPI, components, mask, sorted heights, letter height,
+   text-like and picture components; the page fit to CM's t and n) is computed by the page's first job and kept in
+   judge.memo under (tag, pdf, page); judge_batch's release drops it after the page's last job. Cost: one page side
+   per page, where it was N.
+3. Order: any; the side depends on nothing a job does.
+4. Invariant: each job's judge.out is its own run's; no caller changes the shared lists or the mask (checked: no
+   in-place write to A, the mask or text_like in scanjudge).
+5. Edge cases (state): a page with one job; jobs of one page in a group with other pages; the memo cleared under
+   memory pressure (computed again); a job alone (no batch: memo off, computed as before).
