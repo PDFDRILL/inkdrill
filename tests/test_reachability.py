@@ -97,6 +97,9 @@ OFF_THE_CLI_PATH = {
              "pages, not readings",
     "synthtext": "synth's content (own word lists, formula grammar); same "
                  "standing as synth",
+    "fonttable": "one degraded reference page per font (glyphdrill3-d0's "
+                 "font layer, 2026-12-28); its own entry point, python3 -m "
+                 "inkdrill.fonttable; same standing as synth",
     "aarender": "polygons to anti-aliased coverage and the scan noise model "
                 "for synth; same standing as synth",
     "vf": "virtual fonts (Times' ptmr8t over ptmr8r) run as the driver "

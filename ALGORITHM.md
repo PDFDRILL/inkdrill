@@ -386,3 +386,18 @@ is set in a box of width 0 and overhangs (a \hat over v, 0.5 px); their base is 
 5. Edge cases (state): a face at the line's start (no tail: no correction); a group ending before , or .; nested
    \emph (toggles the shape); a maths ligature that absorbs a char (its glyph keeps the first char's source; the
    absorbed char has none); cmti at 5 pt from cmti7.
+
+## inkdrill/fonttable.py: one reference page per font, degraded as synth's pages (Python; sections 2-3 hold)
+
+1. Input: a font (TFM name and size), a noise model (synth.MODELS), a dpi; N = the glyphs set: the codes 33-126
+   the font has, and its fi, fl, ff ligatures found in its own lig/kern program (f followed by i, l, f), each
+   repeated R = 12 times.
+2. Algorithm: each repeat of each glyph goes in a cell of a fixed grid inside 40 pt margins (cell = 1.6 quads wide,
+   1.9 sizes tall), its origin moved by a sub-pixel phase (repeat r: r * golden ratio mod 1 px, in x
+   and y) so the repeats sample the pixel grid; synth.Outlines gives the polygons, aarender the coverage, synth's
+   owners the owner map, aarender.scan the clean and the noisy page. O(N R) glyphs, each drawn once.
+3. Order: glyphs in code order, ligatures last; repeats row by row.
+4. Invariant: every ink pixel of the clean page is owned (ink_unowned 0), no two cells' ink boxes overlap
+   (shared_px_count 0 on every glyph), every glyph's ink box lies inside its cell.
+5. Edge cases (state): a code the font lacks (skipped and listed in the truth); a font with no fi/fl/ff ligature
+   (listed as missing); a virtual font (drawn through its packet, as synth does); cmr7/cmmi7 at 7 pt.

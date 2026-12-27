@@ -507,7 +507,7 @@ ENCODING_FONT = {"7m": "cmmi10", "7y": "cmsy10", "7v": "cmex10", "7t": "cmr10"}
 def _encoding_font(vf_name):
     """the CM font naming a virtual font's codes, or None for T1"""
     e = vf_name[-2:]
-    if e == "8t": return None
+    if e == "8t" or vf_name.endswith("-t1"): return None     # fontname's 8t; autoinst's -t1 (DejaVuSerif-tlf-t1)
     if e == "7t" and vf_name[-3] == "i": return "cmti10"      # ptmri7t, ptmbi7t
     if e not in ENCODING_FONT: raise ValueError("%s: no encoding known for a virtual font named so" % vf_name)
     return ENCODING_FONT[e]
