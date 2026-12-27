@@ -485,6 +485,11 @@ class Outlines:
         k, polys = self.k, []
         for bn, bs, c, h, dv in chars:
             for p in self._real(bn, bs, c)[0]: polys.append([(x + h * k, y + dv * k) for x, y in p])
+        enc = _encoding_font(f.name)
+        if enc:                                          # not T1: named as its encoding names the code (OMS 6 is
+            prog, names = self._font(enc)                # \pm in cmsy10 and in zptmcm7y alike, never T1's ring)
+            name = names[code] if names else prog.encoding.get(code)
+            return polys, name, _label(name, enc)
         if T1_NAMES[0] is None: T1_NAMES[0] = W.read_enc("cm-super-t1.enc")
         name = T1_NAMES[0][code]
         return polys, name, _label(name, "ecrm1000")
@@ -492,6 +497,18 @@ class Outlines:
 
 #: the T1 glyph names (cm-super-t1.enc), read once: a virtual T1 font's codes are named by them
 T1_NAMES = [None]
+#: a virtual font's encoding (its name's last two letters, fontname's scheme) -> the CM font whose own encoding names
+#: the codes: OML, OMS, OMX, OT1 (OT1 italic: cmti10, whose code 36 is the pound sign). T1 (8t): cm-super's T1 names
+ENCODING_FONT = {"7m": "cmmi10", "7y": "cmsy10", "7v": "cmex10", "7t": "cmr10"}
+
+
+def _encoding_font(vf_name):
+    """the CM font naming a virtual font's codes, or None for T1"""
+    e = vf_name[-2:]
+    if e == "8t": return None
+    if e == "7t" and vf_name[-3] == "i": return "cmti10"      # ptmri7t, ptmbi7t
+    if e not in ENCODING_FONT: raise ValueError("%s: no encoding known for a virtual font named so" % vf_name)
+    return ENCODING_FONT[e]
 #: tfm -> (SlantFont, ExtendFont) from pdftex.map's quoted effects (psyro: " .167 SlantFont "), read once
 _EFFECTS = {}
 
@@ -713,6 +730,26 @@ def _pgm(path, w, h, data, maxval=255):
         fh.write(b"P5\n%d %d\n%d\n" % (w, h, maxval)); fh.write(data)
 
 
+#: a maths font's family by its name (before the size): CM's and mathptmx's virtual ones
+FAMILY_OF = {"cmr": 0, "zptmcm7t": 0, "cmmi": 1, "zptmcm7m": 1, "cmsy": 2, "zptmcm7y": 2, "cmex": 3, "zptmcm7v": 3}
+CM_OF_FAMILY = ("cmr10", "cmmi10", "cmsy10", "cmex10")
+
+
+def misnamed(glyphs, ol):
+    """always-on guard: maths glyphs set as their token's own math char whose glyph name is not the name CM's font of
+    that family gives the char's code (set6, mathptmx: zptmcm7y's \\pm was named T1's ring, \\times circumflex, as a
+    virtual font's codes were read as T1). A grown delimiter or a display operator is another code: not compared"""
+    bad = 0
+    for g in glyphs:
+        if g["mode"] != "math": continue
+        mc = L.mathchar(g["tex"])
+        fam = FAMILY_OF.get(g["font"].rstrip("0123456789"))
+        if mc is None or fam is None or mc[1] != fam: continue
+        prog, names = ol._font(CM_OF_FAMILY[fam])
+        bad += g["name"] != (names[mc[2]] if names else prog.encoding.get(mc[2]))
+    return bad
+
+
 def checks(glyphs, rules, lines, clean, geo, k):
     """always-on guards, run on every page (coordinator 2026-12-27: a class of error stays visible): owned ink
     pixels against the clean page's ink, and glyphs whose advance (TFM) box leaves its column's box, a gutter or
@@ -756,7 +793,8 @@ def build(seed, dpi, ol, model="printscan1", columns=1, mix="prose", text="cm"):
     for k, g in enumerate(glyphs): g["ink_px_count"], g["shared_px_count"] = inkn[k], shared[k]
     for r_, ru in enumerate(rules): ru["ink_px_count"], ru["shared_px_count"] = inkn[len(glyphs) + r_], shared[len(glyphs) + r_]
     chk = checks(glyphs, rules, pg.lines, clean, geo, ol.k)
-    if chk["ink_unowned"] or chk["outside_column"] or chk["empty_lines"]:
+    chk["misnamed"] = misnamed(glyphs, ol)
+    if chk["ink_unowned"] or chk["outside_column"] or chk["empty_lines"] or chk["misnamed"]:
         raise ValueError("synth page %d breaks an always-on check: %r" % (seed, chk))
     truth = {"page": {"format": "synth1", "dpi": dpi, "width_px": w, "height_px": h, "lang": lang,
                       "frame": {"origin": "top-left", "y": "down", "box": "[x0,y0,x1,y1]", "unit": "px",

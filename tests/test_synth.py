@@ -508,3 +508,36 @@ class Mathptmx(unittest.TestCase):
         self.assertAlmostEqual(y1, y0, delta=0.02)
         self.assertAlmostEqual(x1 - x0, -0.167 * y0, delta=0.02)          # y is down in px, up in the font
         self.assertGreater(abs(y0), 3)
+
+
+class VirtualNames(unittest.TestCase):
+    """a virtual font outside T1 is named as its encoding names the code (OML, OMS, OMX, OT1 by CM's own fonts):
+    set6's zptmcm7y \\pm was named T1's ring at its code (425 such glyphs on five mathptmx pages, 0 now)"""
+    def test_every_mathptmx_code_has_cms_name(self):
+        ol, F, M = S.Outlines(175), L.fonts("cm"), L.fonts("mathptmx")
+        for k in range(4):
+            (_, fa), (_, fb) = F.f[k][0], M.f[k][0]
+            n = 0
+            for c in sorted(set(fa.info) & set(fb.info)):
+                try: got = ol.glyph(fb, c)[1:]
+                except ValueError: continue               # a code drawing a rule: refused, as before
+                self.assertEqual(got, ol.glyph(fa, c)[1:], (fb.name, c)); n += 1
+            self.assertGreater(n, 120)
+        self.assertEqual(ol.glyph(M.f[2][0][1], 6)[2], "\u00b1")           # \pm
+
+    def test_the_guard_is_zero_and_refuses_the_t1_reading(self):
+        t = S.build(600001, 175, S.Outlines(175), "ibm1", 2, "prose", "mathptmx")[0]
+        self.assertEqual(t["page"]["checks"]["misnamed"], 0)
+        real = S._encoding_font
+        try:
+            S._encoding_font = lambda n: None
+            with self.assertRaisesRegex(ValueError, "'misnamed': [1-9]"):
+                S.build(600001, 175, S.Outlines(175), "ibm1", 2, "prose", "mathptmx")
+        finally:
+            S._encoding_font = real
+
+    def test_t1_virtual_fonts_keep_t1_names_and_unknown_ones_raise(self):
+        self.assertIsNone(S._encoding_font("ptmr8t"))
+        self.assertEqual(S._encoding_font("ptmri7t"), "cmti10")
+        self.assertEqual(S._encoding_font("ptmb7t"), "cmr10")
+        with self.assertRaises(ValueError): S._encoding_font("ptmr8c")
