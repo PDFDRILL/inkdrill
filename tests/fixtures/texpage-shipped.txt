@@ -1049,6 +1049,460 @@
 ..\glue(\baselineskip) 0.0
 ..\hbox(0.0+0.0)x345.0
 ...\hbox(0.0+0.0)x345.0
+%% \[ y \]
+\vbox(34.0+0.0)x345.0
+.\glue 0.0
+.\vbox(34.0+0.0)x345.0
+..\vbox(0.0+0.0)x345.0
+...\glue 0.0 plus 1.0fil
+...\hbox(0.0+0.0)x345.0
+....\hbox(0.0+0.0)x345.0
+..\glue 0.0
+..\glue(\lineskip) 0.0
+..\vbox(34.0+0.0)x9.2616
+...\special{papersize=9.2616pt,34.0pt}
+...\glue(\topskip) 0.0
+...\hbox(34.0+0.0)x9.2616
+....\hbox(34.0+0.0)x9.2616
+.....\glue 2.0
+.....\hbox(19.5+14.5)x5.2616, shifted -14.5
+......\mathon
+......\pdfcolorstack 0 set {0 0 0.004 rg 0 0 0.004 RG}
+......\vbox(17.5+12.5)x5.2616
+.......\penalty 17324
+.......\pdfcolorstack 0 set {0 g 0 G}
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\hbox(0.0+0.0)x5.2616, glue set 5.2616fil
+........\kern 0.0
+........\hbox(0.0+0.0)x0.0
+........\penalty 10000
+........\glue(\parfillskip) 0.0 plus 1.0fil
+........\glue(\rightskip) 0.0
+........\kern 0.0
+.......\glue 7.69446
+.......\hbox(4.30554+1.94444)x5.2616
+........\kern 0.0
+........\pdfcolorstack 0 set {0 0 0.004 rg 0 0 0.004 RG}
+........\inkf@cmmi10 y
+........\kern0.35878
+........\kern 0.0
+.......\glue 6.0 plus 3.0 minus 3.0
+.......\glue 10.05556
+.......\hbox(0.0+0.0)x5.2616, glue set 5.2616fil
+........\kern 0.0
+........\pdfcolorstack 0 set {0 g 0 G}
+........\penalty 10000
+........\glue(\parfillskip) 0.0 plus 1.0fil
+........\glue(\rightskip) 0.0
+........\kern 0.0
+......\mathoff
+......\pdfcolorstack 0 set {0 g 0 G}
+.....\glue 2.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0 plus 1.0fil
+....\glue(\rightskip) 0.0
+...\glue 0.0 plus 1.0fil
+...\glue 0.0
+...\glue 0.0 plus 0.0001fil
+..\glue(\baselineskip) 0.0
+..\hbox(0.0+0.0)x345.0
+...\hbox(0.0+0.0)x345.0
+%% \[ x=\frac{a+b}{c_{1}} \]
+\vbox(36.70952+0.0)x345.0
+.\glue 0.0
+.\vbox(36.70952+0.0)x345.0
+..\vbox(0.0+0.0)x345.0
+...\glue 0.0 plus 1.0fil
+...\hbox(0.0+0.0)x345.0
+....\hbox(0.0+0.0)x345.0
+..\glue 0.0
+..\glue(\lineskip) 0.0
+..\vbox(36.70952+0.0)x47.24817
+...\special{papersize=47.24817pt,36.70952pt}
+...\glue(\topskip) 0.0
+...\hbox(36.70952+0.0)x47.24817
+....\hbox(36.70952+0.0)x47.24817
+.....\glue 2.0
+.....\hbox(20.85477+15.85475)x43.24817, shifted -15.85475
+......\mathon
+......\pdfcolorstack 0 set {0 0 0.004 rg 0 0 0.004 RG}
+......\vbox(18.85477+13.85475)x43.24817
+.......\penalty 17324
+.......\pdfcolorstack 0 set {0 g 0 G}
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\hbox(0.0+0.0)x43.24817, glue set 43.24817fil
+........\kern 0.0
+........\hbox(0.0+0.0)x0.0
+........\penalty 10000
+........\glue(\parfillskip) 0.0 plus 1.0fil
+........\glue(\rightskip) 0.0
+........\kern 0.0
+.......\glue 1.0
+.......\hbox(13.70952+8.3595)x43.24817
+........\kern 0.0
+........\pdfcolorstack 0 set {0 0 0.004 rg 0 0 0.004 RG}
+........\inkf@cmmi10 x
+........\glue(\thickmuskip) 2.77771 plus 2.77771
+........\OT1/cmr/m/n/10 =
+........\glue(\thickmuskip) 2.77771 plus 2.77771
+........\hbox(13.70952+8.3595)x24.19968
+.........\hbox(13.70952+8.3595)x24.19968
+..........\hbox(0.0+0.0)x1.2, shifted -2.5
+..........\vbox(13.70952+8.3595)x21.79968
+...........\hbox(6.94444+0.83333)x21.79968
+............\inkf@cmmi10 a
+............\glue(\medmuskip) 2.22217 plus 1.11108 minus 2.22217
+............\OT1/cmr/m/n/10 +
+............\glue(\medmuskip) 2.22217 plus 1.11108 minus 2.22217
+............\inkf@cmmi10 b
+...........\kern3.23175
+...........\rule(0.39998+0.0)x*
+...........\kern4.85397
+...........\hbox(4.30554+1.49998)x21.79968, glue set 6.493fil
+............\glue 0.0 plus 1.0fil minus 1.0fil
+............\inkf@cmmi10 c
+............\hbox(4.51111+0.0)x4.48613, shifted 1.49998
+.............\inkf@cmr7 1
+............\glue 0.0 plus 1.0fil minus 1.0fil
+..........\hbox(0.0+0.0)x1.2, shifted -2.5
+........\kern 0.0
+.......\glue 6.0 plus 3.0 minus 3.0
+.......\glue 3.6405
+.......\hbox(0.0+0.0)x43.24817, glue set 43.24817fil
+........\kern 0.0
+........\pdfcolorstack 0 set {0 g 0 G}
+........\penalty 10000
+........\glue(\parfillskip) 0.0 plus 1.0fil
+........\glue(\rightskip) 0.0
+........\kern 0.0
+......\mathoff
+......\pdfcolorstack 0 set {0 g 0 G}
+.....\glue 2.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0 plus 1.0fil
+....\glue(\rightskip) 0.0
+...\glue 0.0 plus 1.0fil
+...\glue 0.0
+...\glue 0.0 plus 0.0001fil
+..\glue(\baselineskip) 0.0
+..\hbox(0.0+0.0)x345.0
+...\hbox(0.0+0.0)x345.0
+%% \[ \sum_{k=1}^{n} \frac{\frac{a_{k}}{b}}{z^{k}} \]
+\vbox(41.54175+0.0)x345.0
+.\glue 0.0
+.\vbox(41.54175+0.0)x345.0
+..\vbox(0.0+0.0)x345.0
+...\glue 0.0 plus 1.0fil
+...\hbox(0.0+0.0)x345.0
+....\hbox(0.0+0.0)x345.0
+..\glue 0.0
+..\glue(\lineskip) 0.0
+..\vbox(41.54175+0.0)x33.72104
+...\special{papersize=33.72104pt,41.54175pt}
+...\glue(\topskip) 0.0
+...\hbox(41.54175+0.0)x33.72104
+....\hbox(41.54175+0.0)x33.72104
+.....\glue 2.0
+.....\hbox(23.27087+18.27087)x29.72104, shifted -18.27087
+......\mathon
+......\pdfcolorstack 0 set {0 0 0.004 rg 0 0 0.004 RG}
+......\vbox(21.27087+16.27087)x29.72104
+.......\penalty 17324
+.......\pdfcolorstack 0 set {0 g 0 G}
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\hbox(0.0+0.0)x29.72104, glue set 29.72104fil
+........\kern 0.0
+........\hbox(0.0+0.0)x0.0
+........\penalty 10000
+........\glue(\parfillskip) 0.0 plus 1.0fil
+........\glue(\rightskip) 0.0
+........\kern 0.0
+.......\glue 1.0
+.......\hbox(16.51393+13.02782)x29.72104
+........\kern 0.0
+........\pdfcolorstack 0 set {0 0 0.004 rg 0 0 0.004 RG}
+........\vbox(16.51393+13.02782)x14.54521
+.........\kern1.0
+.........\hbox(3.01389+0.0)x14.54521, glue set 4.80095fil
+..........\glue 0.0 plus 1.0fil minus 1.0fil
+..........\inkf@cmmi7 n
+..........\glue 0.0 plus 1.0fil minus 1.0fil
+.........\kern1.99998
+.........\hbox(10.50006+5.50006)x14.54521, glue set 0.05037fil
+..........\glue 0.0 plus 1.0fil minus 1.0fil
+..........\hbox(1.0+15.00012)x14.44447, shifted -9.50006
+...........\inkf@cmex10 X
+..........\glue 0.0 plus 1.0fil minus 1.0fil
+.........\kern1.66666
+.........\hbox(4.8611+0.0)x14.54521
+..........\inkf@cmmi7 k
+..........\kern0.16898
+..........\inkf@cmr7 =
+..........\inkf@cmr7 1
+.........\kern1.0
+........\glue(\thinmuskip) 1.66663
+........\hbox(14.52332+6.85951)x13.5092
+.........\hbox(14.52332+6.85951)x13.5092
+..........\hbox(0.0+0.0)x1.2, shifted -2.5
+..........\vbox(14.52332+6.85951)x11.1092
+...........\hbox(7.17497+3.44841)x11.1092
+............\hbox(7.17497+3.44841)x11.1092
+.............\hbox(0.0+0.0)x1.2, shifted -2.5
+.............\vbox(7.17497+3.44841)x8.70921
+..............\hbox(3.01389+1.06111)x8.70921
+...............\inkf@cmmi7 a
+...............\hbox(3.47221+0.0)x4.37157, shifted 1.06111
+................\inkf@cmmi5 k
+..............\kern0.39998
+..............\rule(0.39998+0.0)x*
+..............\kern0.88731
+..............\hbox(4.8611+0.0)x8.70921, glue set 2.59628fil
+...............\glue 0.0 plus 1.0fil minus 1.0fil
+...............\inkf@cmmi7 b
+...............\glue 0.0 plus 1.0fil minus 1.0fil
+.............\hbox(0.0+0.0)x1.2, shifted -2.5
+...........\kern1.19994
+...........\rule(0.39998+0.0)x*
+...........\kern1.40953
+...........\hbox(7.74998+0.0)x11.1092, glue set 0.54938fil
+............\glue 0.0 plus 1.0fil minus 1.0fil
+............\inkf@cmmi10 z
+............\kern0.4398
+............\hbox(4.8611+0.0)x4.92017, shifted -2.88889
+.............\inkf@cmmi7 k
+............\glue 0.0 plus 1.0fil minus 1.0fil
+..........\hbox(0.0+0.0)x1.2, shifted -2.5
+........\kern 0.0
+.......\glue 6.0 plus 3.0 minus 3.0
+.......\glue 1.0
+.......\hbox(0.0+0.0)x29.72104, glue set 29.72104fil
+........\kern 0.0
+........\pdfcolorstack 0 set {0 g 0 G}
+........\penalty 10000
+........\glue(\parfillskip) 0.0 plus 1.0fil
+........\glue(\rightskip) 0.0
+........\kern 0.0
+......\mathoff
+......\pdfcolorstack 0 set {0 g 0 G}
+.....\glue 2.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0 plus 1.0fil
+....\glue(\rightskip) 0.0
+...\glue 0.0 plus 1.0fil
+...\glue 0.0
+...\glue 0.0 plus 0.0001fil
+..\glue(\baselineskip) 0.0
+..\hbox(0.0+0.0)x345.0
+...\hbox(0.0+0.0)x345.0
+%% \[ f(x) = \int_{0}^{\infty} e^{-t} \]
+\vbox(37.15291+0.0)x345.0
+.\glue 0.0
+.\vbox(37.15291+0.0)x345.0
+..\vbox(0.0+0.0)x345.0
+...\glue 0.0 plus 1.0fil
+...\hbox(0.0+0.0)x345.0
+....\hbox(0.0+0.0)x345.0
+..\glue 0.0
+..\glue(\lineskip) 0.0
+..\vbox(37.15291+0.0)x71.36456
+...\special{papersize=71.36456pt,37.15291pt}
+...\glue(\topskip) 0.0
+...\hbox(37.15291+0.0)x71.36456
+....\hbox(37.15291+0.0)x71.36456
+.....\glue 2.0
+.....\hbox(21.07646+16.07645)x67.36456, shifted -16.07645
+......\mathon
+......\pdfcolorstack 0 set {0 0 0.004 rg 0 0 0.004 RG}
+......\vbox(19.07646+14.07645)x67.36456
+.......\penalty 17324
+.......\pdfcolorstack 0 set {0 g 0 G}
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\glue 0.0
+.......\hbox(0.0+0.0)x67.36456, glue set 67.36456fil
+........\kern 0.0
+........\hbox(0.0+0.0)x0.0
+........\penalty 10000
+........\glue(\parfillskip) 0.0 plus 1.0fil
+........\glue(\rightskip) 0.0
+........\kern 0.0
+.......\glue 1.0
+.......\hbox(14.15291+9.11122)x67.36456
+........\kern 0.0
+........\pdfcolorstack 0 set {0 0 0.004 rg 0 0 0.004 RG}
+........\inkf@cmmi10 f
+........\kern1.0764
+........\OT1/cmr/m/n/10 (
+........\inkf@cmmi10 x
+........\OT1/cmr/m/n/10 )
+........\glue(\thickmuskip) 2.77771 plus 2.77771
+........\OT1/cmr/m/n/10 =
+........\glue(\thickmuskip) 2.77771 plus 2.77771
+........\hbox(0.0+22.22246)x5.55557, shifted -13.61122
+.........\inkf@cmex10 Z
+........\vbox(23.26413+0.0)x12.91669, shifted 9.11122
+.........\hbox(3.01389+0.0)x8.47224, shifted 4.44444
+..........\inkf@cmsy7 1
+.........\kern15.73914
+.........\hbox(4.51111+0.0)x4.48613
+..........\inkf@cmr7 0
+........\glue(\thinmuskip) 1.66663
+........\inkf@cmmi10 e
+........\hbox(4.33334+0.83334)x9.77086, shifted -4.12892
+.........\inkf@cmsy7 ^^@
+.........\inkf@cmmi7 t
+........\kern 0.0
+.......\glue 6.0 plus 3.0 minus 3.0
+.......\glue 2.88878
+.......\hbox(0.0+0.0)x67.36456, glue set 67.36456fil
+........\kern 0.0
+........\pdfcolorstack 0 set {0 g 0 G}
+........\penalty 10000
+........\glue(\parfillskip) 0.0 plus 1.0fil
+........\glue(\rightskip) 0.0
+........\kern 0.0
+......\mathoff
+......\pdfcolorstack 0 set {0 g 0 G}
+.....\glue 2.0
+....\penalty 10000
+....\glue(\parfillskip) 0.0 plus 1.0fil
+....\glue(\rightskip) 0.0
+...\glue 0.0 plus 1.0fil
+...\glue 0.0
+...\glue 0.0 plus 0.0001fil
+..\glue(\baselineskip) 0.0
+..\hbox(0.0+0.0)x345.0
+...\hbox(0.0+0.0)x345.0
 %% This line is long enough to be wider than the output routine's hsize of 345 points, so the page box widens.
 \vbox(12.83118+0.0)x470.71936
 .\glue 0.0

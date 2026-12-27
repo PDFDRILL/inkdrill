@@ -34,6 +34,10 @@ LINES = [
     "yjgq descenders only",                             # depth larger than the maths axis offset
     "x",                                                # one character
     "  two blanks before the line",                     # blanks before the paragraph are vertical mode: none set
+    "\\[ y \\]",                                        # a display: empty lines, baselineskip glue both sides
+    "\\[ x=\\frac{a+b}{c_{1}} \\]",                     # a display fraction
+    "\\[ \\sum_{k=1}^{n} \\frac{\\frac{a_{k}}{b}}{z^{k}} \\]",  # taller than the baselineskip: lineskip above
+    "\\[ f(x) = \\int_{0}^{\\infty} e^{-t} \\]",           # a display with nolimits scripts
     "This line is long enough to be wider than the output routine's hsize of 345 points, so the page box widens.",
 ]
 

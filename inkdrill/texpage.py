@@ -6,7 +6,8 @@ natural width (varwidth: hsize = the widest line; one line here), \\\\vcenter in
 varwidth box), the 2 pt border, the page box and its \\\\special{papersize}. Every constant below was read from TeX's
 \\\\tracingoutput of the scan judge's own documents and is held there by tests/test_texpage.py.
 
-G1  page(src) is the box TeX ships for the line src (text with inline maths; no display): the same boxes, dimensions
+G1  page(src) is the box TeX ships for the line src (text with inline maths, or one display \\[ \\] alone: varwidth's
+    empty lines around it, interline glue §679, \\belowdisplayshortskip): the same boxes, dimensions
     in sp, chars, kerns, glue widths, rules and colour whatsits in the same order. Penalties and the zero-height
     vertical glue LaTeX leaves in varwidth's box move nothing and are not emitted
 G2  the page size is the line's natural width + 4 pt by its height + depth + 4 pt, the line's \\\\vcenter on the
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 from . import latexmath as L
 from . import texline as TL
+from . import texmath as X
 from .texmath import Box, Glue, Kern, Whatsit, half, hpack, vpack
 
 PT = 65536
@@ -46,10 +48,35 @@ def line_box(hl: list) -> Box:
     return hpack([Kern(0), Box("h"), *hl, Whatsit("\\penalty 10000"), Glue(0, PT, 1), Glue(0), Kern(0)])
 
 
+BASELINE, LINESKIP = 12 * PT, PT                               # \fontsize{10}{12}; LaTeX's \lineskip, \lineskiplimit 0
+BELOW = Glue(6 * PT, 3 * PT, 0, 3 * PT, 0)                         # \belowdisplayshortskip at 10 pt
+PAR_END = [Whatsit("\\penalty 10000"), Glue(0, PT, 1), Glue(0), Kern(0)]
+
+
+def interline(prev_depth: int, h: int) -> Glue:
+    """§679 append_to_vlist: baselineskip less the depths, or lineskip below lineskiplimit (0 pt)"""
+    d = BASELINE - prev_depth - h
+    return Glue(d) if d >= 0 else Glue(LINESKIP)
+
+
+def display_lines(body: str) -> list:
+    """a display alone on its line: varwidth's empty first line, the display row (e-TeX's app_display at the
+    formula's natural width: kern 0, the formula's list, kern 0), the short skip below, the empty last line"""
+    f = [Whatsit(TL.INKON)] + X.Setter(L.fonts()).mlist_to_hlist(L.parse(L.tokens(body)), X.D, False)
+    row = hpack([Kern(0), *f, Kern(0)])
+    w = row.w
+    first = hpack([Kern(0), Box("h"), *PAR_END], w)
+    last = hpack([Kern(0), Whatsit(TL.INKOFF), *PAR_END], w)          # judge.MATHMARK's \aftergroup\inkoff
+    return [first, interline(first.d, row.h), row, BELOW, interline(row.d, last.h), last]
+
+
 def page(src: str) -> Box:
-    """the shipped page of one text line (G1)"""
-    line = line_box(TL.hlist(src.lstrip()))                             # blanks before the paragraph: vertical mode
-    v = vpack([Whatsit(TL.INKOFF), line])                              # \inkoff runs before the paragraph
+    """the shipped page of one line (G1): text with inline maths, or one display alone"""
+    s = src.strip()
+    if s.startswith("\\[") and s.endswith("\\]"): lines = display_lines(s[2:-2])
+    elif "\\[" in s or "\\]" in s: raise X.Unsupported("display with text")
+    else: lines = [line_box(TL.hlist(src.lstrip()))]                 # blanks before the paragraph: vertical mode
+    v = vpack([Whatsit(TL.INKOFF), *lines])                           # \inkoff runs before the paragraph
     delta = v.h + v.d                                                  # §736 make_vcenter, cmsy10's axis
     v.h = L.fonts().sy(0, 22) + half(delta); v.d = delta - v.h
     framed = hpack([Whatsit("\\mathon"), Whatsit(TL.INKON), v, Whatsit("\\mathoff"), Whatsit(TL.INKOFF)])
