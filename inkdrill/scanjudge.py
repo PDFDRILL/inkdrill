@@ -698,31 +698,54 @@ def _shape_features(A: list, said: dict, mask) -> tuple:
 
 
 def _shape_nearest(lab: list, feat: dict, bandof: dict, said: dict) -> list:
-    """`_shape_nearest_scan`'s pairs without comparing every pair (ALGORITHM.md): the distance is at least its Hamming
-    part, so each component walks the page's distinct bitmaps in Hamming order and, per bitmap and band, binary-searches
-    the nearest aspect; the walk stops at the first bitmap whose Hamming distance alone exceeds the best found. An
-    outside page of 5450 labelled components and 454 distinct bitmaps compared 19.7 M pairs, 7.9 of its 11.8 s. Where
-    the distinct bitmaps are so many that U^2 reaches the scan's pairs, the scan itself runs (the same result)"""
+    """`_shape_nearest_scan`'s pairs without comparing every pair (ALGORITHM.md): an exact nearest neighbour in a
+    vantage-point tree over the page's distinct bitmaps, the distance being at least its Hamming part. A component is
+    a finding when its nearest carries another character and none of its own character stands at that distance or
+    nearer. An outside noisy scan of 3677 labelled components and 3527 distinct bitmaps: 3.0 s by the U^2 walk before,
+    0.56 s here (scratch prototype, the same pairs on 8 outside pages)"""
     uniq = sorted({feat[j][0] for j in lab})
-    per = collections.Counter(bandof[j] for j in lab)
-    pairs = sum(per[b] * (per[b - 1] + per[b] + per[b + 1]) for b in per)
-    if len(uniq) ** 2 >= pairs:                      # few repeated shapes: the walk's U^2 distances cost the scan's
-        return _shape_nearest_scan(lab, feat, bandof, said)    # own; both give the same pairs
-    return _shape_nearest_walk(lab, feat, bandof, said, uniq)
-
-
-def _shape_nearest_walk(lab: list, feat: dict, bandof: dict, said: dict, uniq: list) -> list:
-    """the bounded walk of `_shape_nearest` over the page's distinct bitmaps `uniq` (sorted)"""
     uid = {u: i for i, u in enumerate(uniq)}
-    hams = [list(map(_ONES, map(u.__xor__, uniq))) for u in uniq]           # C speed, as the scan's own distances
-    order = [sorted(range(len(uniq)), key=h.__getitem__) for h in hams]     # stable: equal distances by bitmap
-    groups = collections.defaultdict(list)           # (band, bitmap) and (character, band, bitmap) -> [(aspect, id)]
+    table = _shape_table(lab, feat, bandof, said, uid)
+    root = _vp_tree(uniq)
+    reach = collections.Counter((frozenset(said[j]), bandof[j]) for j in lab)
+    memo = {}
+
+    def nearest(j, prefix, bound):
+        bj, aj = feat[j]
+        b, u = bandof[j], uid[bj]
+        asps, ids = table[prefix + (b, u)]
+        here = ids[bisect.bisect_left(asps, aj)]
+        key = (prefix, b, u, aj, here.index(j) if j in here else 2, bound)   # j reaches the result only through here
+        if key not in memo:
+            memo[key] = _vp_nearest(root, uniq, table, j, bj, aj, b, prefix, bound)
+        return memo[key]
+
+    out = []
+    for j in lab:
+        own, b = frozenset(said[j]), bandof[j]
+        if reach[(own, b - 1)] + reach[(own, b)] + reach[(own, b + 1)] < 2:
+            continue                                 # a character set once in reach has no class to be nearer to
+        best = nearest(j, (), math.inf)
+        if said[best[1]] == said[j]:
+            continue
+        if nearest(j, (own,), best[0])[1] is None:   # no component of its own character at that distance or nearer
+            out.append((j, best[1]))
+    return out
+
+
+#: the leaf size of the shape test's vantage-point tree (ALGORITHM.md); 4, 8 and 16 cost alike on 8 outside pages
+SHAPE_LEAF = 8
+
+
+def _shape_table(lab: list, feat: dict, bandof: dict, said: dict, uid: dict) -> dict:
+    """(band, bitmap) and (character, band, bitmap) -> (distinct aspects ascending, the two lowest ids at each)"""
+    groups = collections.defaultdict(list)
     for j in lab:
         b, u = bandof[j], uid[feat[j][0]]
         groups[(b, u)].append((feat[j][1], j))
         groups[(frozenset(said[j]), b, u)].append((feat[j][1], j))
     table = {}
-    for key, ents in groups.items():                 # distinct aspects ascending, each with its two lowest ids
+    for key, ents in groups.items():
         ents.sort()
         asps, ids = [], []
         for a, j in ents:
@@ -733,42 +756,64 @@ def _shape_nearest_walk(lab: list, feat: dict, bandof: dict, said: dict, uniq: l
                 asps.append(a)
                 ids.append([j])
         table[key] = (asps, ids)
+    return table
 
-    def nearest(j, prefix):
-        bj, aj = feat[j]
-        b, best = bandof[j], (math.inf, None)
-        hu = hams[uid[bj]]
-        for v in order[uid[bj]]:
-            h = hu[v]
-            if h > best[0]:
-                break
-            for bb in (b - 1, b, b + 1):
-                got = table.get(prefix + (bb, v))
-                if got is None:
+
+def _vp_tree(uniq: list):
+    """a vantage-point tree over the indices of `uniq` by Hamming distance: a leaf is a list of at most SHAPE_LEAF
+    indices; a node is (vantage, inner lo, inner hi, outer lo, outer hi, inner, outer), the bounds being the least and
+    greatest distance from the vantage point on each side (inner hi -1 when the inner side is empty)"""
+    def build(ids):
+        if len(ids) <= SHAPE_LEAF:
+            return ids
+        p = ids[0]
+        ds = sorted((_ONES(uniq[p] ^ uniq[i]), i) for i in ids[1:])
+        inner, outer = ds[:len(ds) // 2], ds[len(ds) // 2:]
+        return (p, inner[0][0] if inner else 0, inner[-1][0] if inner else -1, outer[0][0], outer[-1][0],
+                build([i for _, i in inner]), build([i for _, i in outer]))
+    return build(list(range(len(uniq))))
+
+
+def _vp_nearest(root, uniq: list, table: dict, j: int, bj: int, aj: float, b: int, prefix: tuple, bound: float):
+    """the (distance, id) least over the components under `prefix` in bands b-1..b+1 other than j, at most `bound`
+    away, or (inf, None): every bitmap whose Hamming distance is within the best found (and the bound) is visited"""
+    best = [math.inf, None]
+
+    def visit(h, v):
+        if h > best[0] or h > bound:
+            return
+        for bb in (b - 1, b, b + 1):
+            got = table.get(prefix + (bb, v))
+            if got is None:
+                continue
+            asps, ids = got
+            k = bisect.bisect_left(asps, aj)
+            for t in (k - 1, k, k + 1):              # k + 1 only past j's own aspect when j alone stands there
+                if not 0 <= t < len(asps) or (t == k + 1 and not (k < len(asps) and asps[k] == aj)):
                     continue
-                asps, ids = got
-                k = bisect.bisect_left(asps, aj)
-                for t in (k - 1, k, k + 1):          # k + 1 only past j's own aspect when j alone stands there
-                    if not 0 <= t < len(asps) or (t == k + 1 and not (k < len(asps) and asps[k] == aj)):
-                        continue
-                    o = next((i for i in ids[t] if i != j), None)
-                    if o is None:
-                        continue
-                    d = h + 20 * abs(aj - asps[t])
-                    if (d, o) < best:
-                        best = (d, o)
-        return best
+                o = next((i for i in ids[t] if i != j), None)
+                if o is None:
+                    continue
+                d = h + 20 * abs(aj - asps[t])
+                if d <= bound and (d, o) < (best[0], best[1] if best[1] is not None else math.inf):
+                    best[0], best[1] = d, o
 
-    out = []
-    for j in lab:
-        sj = said[j]
-        mine = nearest(j, (frozenset(sj),))
-        if mine[1] is None:                          # a character set once on the page has no class to be nearer to
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        if type(node) is list:
+            for v in node:
+                visit(_ONES(bj ^ uniq[v]), v)
             continue
-        best = nearest(j, ())
-        if said[best[1]] != sj and best[0] < mine[0]:
-            out.append((j, best[1]))
-    return out
+        p, ilo, ihi, olo, ohi, inner, outer = node
+        dq = _ONES(bj ^ uniq[p])
+        visit(dq, p)
+        tau = min(best[0], bound)                    # a side all farther than tau in Hamming alone holds nothing
+        sides = [(outer, max(olo - dq, dq - ohi, 0) <= tau), (inner, ihi >= 0 and max(ilo - dq, dq - ihi, 0) <= tau)]
+        if dq > (ihi + olo) / 2:
+            sides.reverse()                          # the nearer side last, so it is searched first
+        stack.extend(side for side, keep in sides if keep)
+    return best[0], best[1]
 
 
 def _shape_nearest_scan(lab: list, feat: dict, bandof: dict, said: dict) -> list:

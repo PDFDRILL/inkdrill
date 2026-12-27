@@ -3094,9 +3094,9 @@ class ScanFloorUnit(unittest.TestCase):
 
 
 class ScanShapeNearest(unittest.TestCase):
-    """scanjudge._shape_nearest_walk, the bounded 1-NN of the shape test, by its edge cases (ALGORITHM.md; drillgroup
-    contracts/code-doctrine.md section 3: table lookup, geometry with a threshold). Each was first seen red on the
-    planted fault named beside it; _shape_nearest_scan, the full scan, is the oracle"""
+    """scanjudge._shape_nearest, the shape test's 1-NN in a vantage-point tree, by its edge cases (ALGORITHM.md;
+    drillgroup contracts/code-doctrine.md section 3: table lookup, geometry with a threshold). Each was first seen red
+    on the planted fault named beside it; _shape_nearest_scan, the full scan, is the oracle"""
     B0, B1, B5 = 0, 0b1, 0b11111                     # Hamming 1 and 5 from B0
 
     def walk(self, rows):
@@ -3105,12 +3105,12 @@ class ScanShapeNearest(unittest.TestCase):
         said = {r[0]: {r[1]} for r in rows}
         feat = {r[0]: (r[2], r[3]) for r in rows}
         bandof = {r[0]: r[4] for r in rows}
-        got = scanjudge._shape_nearest_walk(lab, feat, bandof, said, sorted({r[2] for r in rows}))
+        got = scanjudge._shape_nearest(lab, feat, bandof, said)
         self.assertEqual(got, scanjudge._shape_nearest_scan(lab, feat, bandof, said))
         return got
 
     def test_a_character_set_once_is_not_judged(self):
-        # fault: the `mine[1] is None` skip removed (1, set once, is paired with its nearest)
+        # fault: the `reach < 2` skip removed (1, set once, is paired with its nearest)
         self.assertEqual(self.walk([(1, "a", self.B0, 1.0, 10), (2, "b", self.B0, 1.0, 10), (3, "b", self.B1, 1.0, 10)]),
                          [(2, 1)])
 
@@ -3139,14 +3139,38 @@ class ScanShapeNearest(unittest.TestCase):
 
     def test_a_nearest_at_exactly_the_bound_is_still_visited(self):
         # 11 is 5 away by aspect in the query's own bitmap; 3 is 5 away by Hamming alone, with the lower id: 3.
-        # fault: the walk stops at `h >= best` (B5 is not visited, 11 wins)
+        # fault: a bitmap is left at `h >= best` (B5 is not visited, 11 wins)
         rows = [(10, "x", self.B0, 1.0, 10), (11, "y", self.B0, 1.25, 10), (3, "y", self.B5, 1.0, 10), (12, "x", self.B0, 2.0, 10)]
         self.assertIn((10, 3), self.walk(rows))
+
+    def test_an_own_character_at_exactly_the_nearest_distance_is_no_finding(self):
+        # 2 ("y") and 3 ("x", the query's own) both 1 away from 1; 2 has the lower id, so it is the nearest, but an own
+        # character stands at that distance: no finding. fault: the own search bounded by `d < bound`
+        rows = [(1, "x", self.B0, 1.0, 10), (2, "y", self.B1, 1.0, 10), (3, "x", self.B1 << 1, 1.0, 10)]
+        self.assertNotIn((1, 2), self.walk(rows))
+
+    def test_the_rank_among_the_lowest_ids_keys_the_memo(self):
+        # 1 and 2 share bitmap, band and aspect: 1's nearest is 2, 2's is 1; a memo blind to the rank gives both the
+        # same answer (one would be paired with itself). fault: the rank dropped from the memo key
+        rows = [(1, "x", self.B0, 1.0, 10), (2, "y", self.B0, 1.0, 10), (3, "x", self.B5, 1.0, 10), (4, "y", self.B5, 1.0, 10)]
+        got = self.walk(rows)
+        self.assertIn((1, 2), got)
+        self.assertIn((2, 1), got)
+
+    def test_inner_nodes_prune_only_what_is_farther(self):
+        # forty distinct bitmaps (inner nodes above SHAPE_LEAF): a side is skipped only when all of it is farther in
+        # Hamming alone. faults: the prune at `< tau`; the inner side's bound from the outer's; a side never searched
+        rnd = random.Random(7)
+        for _ in range(60):
+            base = [rnd.getrandbits(144) for _ in range(4)]
+            bits = [b ^ (1 << rnd.randrange(144)) ^ (1 << rnd.randrange(144)) for b in base for _ in range(10)]
+            self.walk([(j, rnd.choice("abcd"), rnd.choice(bits), rnd.choice([0.5, 1.0, 1.5]), rnd.randint(10, 11))
+                       for j in rnd.sample(range(1000), 120)])
 
     def test_one_bitmap_and_random_pages_equal_the_scan(self):
         rnd = random.Random(4)
         for _ in range(400):
-            n, nb = rnd.randint(1, 50), rnd.choice([1, 2, 5, 12])
+            n, nb = rnd.randint(1, 50), rnd.choice([1, 2, 5, 12, 40])
             bits = [rnd.getrandbits(rnd.choice([3, 8, 144])) for _ in range(nb)]
             self.walk([(j, rnd.choice("abc"), rnd.choice(bits), rnd.choice([0.5, 0.75, 1.0, rnd.random() * 2]),
                         rnd.randint(10, 13)) for j in rnd.sample(range(500), n)])
