@@ -100,6 +100,9 @@ OFF_THE_CLI_PATH = {
     "unitscore": "layer B: a reader's symbol units scored against synth's "
                  "owner map (coordinator 2026-12-28, the per-layer CLIs); "
                  "its own entry point, python3 -m inkdrill.unitscore",
+    "rtscore": "layer R/T: a reader's display relations scored against "
+               "synth's truth tree (coordinator 2026-12-28); its own entry "
+               "point, python3 -m inkdrill.rtscore",
     "fonttable": "one degraded reference page per font (glyphdrill3-d0's "
                  "font layer, 2026-12-28); its own entry point, python3 -m "
                  "inkdrill.fonttable; same standing as synth",

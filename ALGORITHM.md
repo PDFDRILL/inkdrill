@@ -435,3 +435,23 @@ is set in a box of width 0 and overhangs (a \hat over v, 0.5 px); their base is 
 5. Edge cases (state): an accent folded into its base (scored with its base's unit? no: the unit's label is the
    base's; the accent is not scored, counted as joined); a unit with no label (counted wrong, label "");
    \prime, big operators, delimiters by their token.
+
+## inkdrill/rtscore.py: layer R/T, a reader's display LaTeX against the truth's relations (Python; 2-3 hold)
+
+1. Input: a synth page and a reading (pdfreader lines.json / gd3 --hypotheses); per reader display line its LaTeX
+   and its units or symbols; E the truth's relations of the display formulas, n leaves per display row.
+2. Algorithm: the owner pixels under the line's units pick the truth formula and its printed rows (>= 10% of the
+   ink). The reader's LaTeX, rows split on \\ with environments, & , \tag and size commands removed, goes through
+   latexmath and synth's own mexpr builder and relations (the code that made the truth's). Leaves of both trees, in
+   canonical order (base sub sup; bar num den; base accent), are aligned by edit distance on normalised labels
+   (unitscore.norm_label): O(n m) per row, n, m <= one display row's leaves (tens), never page-wide. Each truth
+   edge within a row is RIGHT (the aligned ends carry the same kind), WRONG_KIND, MISSING, or UNALIGNED (an end
+   not aligned: B/G/L); a reader edge between aligned ends with no truth edge is EXTRA. Kinds: right, sub, sup,
+   limit_above, limit_below, frac_num, frac_den, accent. A display the reader wrote that does not parse keeps its
+   rows' edges as MISSING_UNPARSED; display rows no reader line covers are NOT_REACHED.
+3. Order: reader lines in reading order; edges by truth index.
+4. Invariant: per row, truth edges = right + wrong_kind + missing + missing_unparsed + unaligned + not_reached;
+   truth against itself scores every within-row edge right.
+5. Edge cases (state): an edge across printed rows (a grid's below, a multline join) is layer L's, counted apart
+   (cross_row) and not scored; a multi-glyph leaf (\sin) by its first glyph, as synth's relations are; a fraction
+   bar is a leaf "-" in both trees.
