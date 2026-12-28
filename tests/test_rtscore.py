@@ -99,6 +99,10 @@ class Fields(unittest.TestCase):
         self.assertEqual(self.sc["row_below"]["cross_row"], 1)
         self.assertEqual(self.sc["right"]["extra"], 1)
         self.assertEqual(self.conf, {("sup", "sub"): 1})
+        where = []
+        T.score_page(self.truth, self.owner, self.reading, where=where)
+        self.assertEqual([x[:2] + x[3:] for x in where], [(0, 0, "sup", "sub")])
+        self.assertIn("x_{2}", where[0][2])
 
     def test_the_counts_add_up(self):
         for k, c in self.sc.items():
@@ -195,9 +199,16 @@ class Rows(unittest.TestCase):
             with open(os.path.join(d, "rd", "p0001", "p0001.lines.json"), "w") as fh: json.dump(reading, fh)
             rows = T.rows(os.path.join(d, "set"), os.path.join(d, "rd"), "r1")
             st = T.rows(os.path.join(d, "set"), None, "truth", self_test=True)
+            out = os.path.join(d, "disp.tsv")
+            with mock.patch("sys.stdout"): T.main([os.path.join(d, "set"), os.path.join(d, "rd"), "--displays", out])
+            with open(out) as fh: disp = fh.read().splitlines()
+        self.assertEqual(disp[1].split("\t")[:6], ["p0001", "0", "0", "sup", "sub", "1"])
         alls = {r[0]: r for r in rows if r[2] == "all"}
         self.assertEqual(alls["ALL"][3:3 + len(T.FIELDS)], [14, 6, 1, 1, 1, 2, 2, 1, 1])
         self.assertEqual(len(alls["ALL"]), len(T.header()))
+        at = lambda c: alls["ALL"][T.header().index(c)]
+        self.assertEqual((at("reached"), at("right_of_reached"), at("right_of_truth")), (11, "54.5", "42.9"))   # 6/11, 6/14
+        self.assertEqual(T.rates(collections.Counter()), [0, "", ""])
         sall = [r for r in st if r[0] == "ALL" and r[2] == "all"][0]
         self.assertEqual(sall[3:5], [14, 13])
 

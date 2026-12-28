@@ -23,6 +23,8 @@ G5  a reader display that does not parse keeps its rows' edges as MISSING_UNPARS
     missing_unparsed + unaligned + not_reached + cross_row
 G6  truth_reading(truth): the truth's own display LaTeX on lines whose units are its glyphs' boxes; scored
     against itself every scored edge is right (the self-test)
+G8  every row carries reached, right_kind of reached (the headline) and of truth (eqlists 2026-12-28): not
+    reached and cross row stay visible beside the rate that leaves them out
 G7  reader LaTeX: \\[ \\], \\tag, \\label, \\nonumber, \\displaystyle, \\left/\\right and size commands are dropped;
     an environment (aligned, multline, cases, array, ...) is synth's GRID of its rows' & cells, a cases' brace a
     \\{ leaf before it as synth builds it; \\overline is \\bar, other alphabets \\mathrm (SPELL); a symbol latexmath
@@ -230,7 +232,7 @@ def _reader_lines(reading):
             if ln.get("units") or ln.get("symbols"): yield ln
 
 
-def score_page(truth, owner, reading, conf=None):
+def score_page(truth, owner, reading, conf=None, where=None):
     """G2-G5: {kind: Counter(FIELDS)} with "all", and Counter(STATS): reader lines, lines scored, unparsed, no
     maths under their units; truth leaves in the scored rows, aligned (G3), aligned with an equal label"""
     w, h, own = owner
@@ -260,7 +262,9 @@ def score_page(truth, owner, reading, conf=None):
         try: rt = reader_tree(ln.get("text") or "")
         except Unsupported: rt = None; stats["unparsed"] += 1
         stats["scored"] += 1
-        stats.update(_score_rows(truth, tl[f], te[f], rows, rt, out, conf))
+        loc = [] if where is not None else None
+        stats.update(_score_rows(truth, tl[f], te[f], rows, rt, out, conf, loc))
+        if loc: where += [(li, f, ln.get("text") or "", k, got) for k, got in loc]
     for f in tl:
         for a, b, k in te[f]:
             ra, rb = _leaf_row(a, truth), _leaf_row(b, truth)
@@ -287,7 +291,7 @@ def _add(out, k, field):
         c[field] += 1
 
 
-def _score_rows(truth, leaves_, edges_, rows, rt, out, conf):
+def _score_rows(truth, leaves_, edges_, rows, rt, out, conf, loc=None):
     """G3-G5 for the truth rows one reader line reads; rt None: the reader's source did not parse"""
     ti = [n for n in leaves_ if _leaf_row(n, truth) in rows]
     pos = {id(n): i for i, n in enumerate(ti)}
@@ -306,7 +310,9 @@ def _score_rows(truth, leaves_, edges_, rows, rt, out, conf):
         if i not in amap or j not in amap: _add(out, k, "unaligned"); continue
         got = redges.get((amap[i], amap[j]))
         field = "right_kind" if got == k else "wrong_kind" if got is not None else "missing"
-        if conf is not None and field == "wrong_kind": conf[(k, got)] += 1
+        if field == "wrong_kind":
+            if conf is not None: conf[(k, got)] += 1
+            if loc is not None: loc.append((k, got))
         _add(out, k, field)
     back = {v: u for u, v in amap.items()}
     for (x, y), k in redges.items():                                 # between two printed rows: layer L's
@@ -335,7 +341,7 @@ def truth_reading(truth):
 
 # ---------------------------------------------------------------- set and CLI
 
-def rows(setdir, rdir, reader, pages=None, conf=None, self_test=False):
+def rows(setdir, rdir, reader, pages=None, conf=None, self_test=False, where=None):
     """TSV rows: page, reader, kind, FIELDS; a set total as page ALL, with lines/scored/unparsed on kind "all\""""
     out, tot, st = [], collections.defaultdict(collections.Counter), collections.Counter()
     for p in pages or sorted(d for d in os.listdir(setdir) if os.path.isfile(os.path.join(setdir, d, "truth.json"))):
@@ -346,7 +352,9 @@ def rows(setdir, rdir, reader, pages=None, conf=None, self_test=False):
             reading = None
             if rp and rp.endswith(".json"):
                 with open(rp, encoding="utf-8") as fh: reading = json.load(fh)
-        sc, s = score_page(truth, U.read_owner(os.path.join(setdir, p, "owner.pgm")), reading, conf)
+        w = [] if where is not None else None
+        sc, s = score_page(truth, U.read_owner(os.path.join(setdir, p, "owner.pgm")), reading, conf, w)
+        if w: where += [(p,) + x for x in w]
         for k, c in sc.items(): tot[k].update(c)
         st.update(s)
         out += _emit(p, reader, sc, s)
@@ -356,13 +364,24 @@ def rows(setdir, rdir, reader, pages=None, conf=None, self_test=False):
 STATS = ("lines", "scored", "unparsed", "no_maths", "leaves", "aligned", "same")
 
 
+RATES = ("reached", "right_of_reached", "right_of_truth")
+
+
 def header():
-    return ("page", "reader", "kind") + FIELDS + STATS
+    return ("page", "reader", "kind") + FIELDS + RATES + STATS
+
+
+def rates(c):
+    """G8: reached = truth - not_reached - cross_row; right_kind as a percentage of reached (layer R's own rate)
+    and of all truth (what was missed stays visible); "" where the denominator is 0"""
+    reached = c["truth"] - c["not_reached"] - c["cross_row"]
+    pct = lambda d: "%.1f" % (100.0 * c["right_kind"] / d) if d else ""
+    return [reached, pct(reached), pct(c["truth"])]
 
 
 def _emit(page, reader, sc, st):
-    return [[page, reader, k] + [sc[k][f] for f in FIELDS] + ([st[f] for f in STATS] if k == "all" else
-            [""] * len(STATS)) for k in ("all",) + KINDS if sc[k]["truth"] or sc[k]["extra"]]
+    return [[page, reader, k] + [sc[k][f] for f in FIELDS] + rates(sc[k]) + ([st[f] for f in STATS] if k == "all"
+            else [""] * len(STATS)) for k in ("all",) + KINDS if sc[k]["truth"] or sc[k]["extra"]]
 
 
 def main(argv=None):
@@ -372,12 +391,21 @@ def main(argv=None):
     ap.add_argument("--reader", default="reader")
     ap.add_argument("--self-test", action="store_true", help="score the truth's own LaTeX (G6): all right")
     ap.add_argument("--confusions", help="write (truth kind, reader kind, count) for wrong kinds here")
+    ap.add_argument("--displays", help="write each wrong kind per display here: page, line (the reading's n-th "
+                    "line with units, from 0), formula, truth kind, reader kind, count, the reader's LaTeX")
     a = ap.parse_args(argv)
     if not a.self_test and not a.readings: ap.error("readings are required unless --self-test")
-    conf = collections.Counter()
+    conf, where = collections.Counter(), []
     print("\t".join(header()))
-    for r in rows(a.setdir, a.readings, "truth" if a.self_test else a.reader, conf=conf, self_test=a.self_test):
+    for r in rows(a.setdir, a.readings, "truth" if a.self_test else a.reader, conf=conf, self_test=a.self_test,
+                  where=where):
         print("\t".join(str(x) for x in r))
+    if a.displays:
+        per = collections.Counter((p, li, f, " ".join(txt.split()), k, g) for p, li, f, txt, k, g in where)
+        with open(a.displays, "w", encoding="utf-8") as fh:
+            fh.write("page\tline\tformula\ttruth\treader\tcount\tlatex\n")
+            for (p, li, f, txt, k, g), n in sorted(per.items()):
+                fh.write("%s\t%d\t%d\t%s\t%s\t%d\t%s\n" % (p, li, f, k, g, n, txt))
     if a.confusions:
         with open(a.confusions, "w", encoding="utf-8") as fh:
             fh.write("truth\treader\tcount\n")
