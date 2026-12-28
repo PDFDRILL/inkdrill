@@ -482,3 +482,19 @@ is set in a box of width 0 and overhangs (a \hat over v, 0.5 px); their base is 
 5. Edge cases (state): a ligature glyph (fi) is its letters, in maths if any is; an unparsed run falls back to its
    symbol tokens (counted unparsed_spans); Unicode Greek and operators in text map to their commands, so a maths
    glyph a reader wrote as text still aligns (and counts in_text).
+
+## tools/synthdisplays.py: synth sets of matrix and stacked displays, for a reader's display-box join (Python)
+
+1. Input: a kind (matrix | stacked), a page count, a first seed; output OUTDIR/pNNNN/{truth,scan,clean,owner} as
+   synth set4 (model ibm1, 175 dpi). Text lines are synth's (_line); displays come from synthfixture's items.
+2. Algorithm: matrix: pmatrix / bmatrix, 2-5 rows of 2-4 cells (amsmath's array: text style, columns centred
+   2\arraycolsep apart, rows on \@arstrut touching, vcentred on the axis), \left \right grown to it (§762), led
+   by a formula 40 %, with ", \quad rest" 30 %; stacked: two numbered one-row displays with no line between, the
+   second led by a big operator with limits or \biggl( \biggr) (amsmath: 2 x 1.2 \ht\strutbox), the skip
+   between them drawn from {10, 7, 4, 2, 0} pt; one in four groups is a control, a 2-row aligned display
+   numbered once.
+3. Order: per page, paragraphs of 2-4 lines, then a display group, until the column is full.
+4. Invariant: every page passes synth.build's always-on checks (ink owned, nothing outside the column, no empty
+   line); truth: a matrix is ROW[lhs, SYM ( \left, GRID, SYM ) \right, rest]; each stacked display its own formula.
+5. Edge cases (state): a group wider than the column is drawn again (up to 6 times, then left out); the skip
+   is the total glue between the two (\belowdisplayskip of the first included), never below TeX's \lineskip.

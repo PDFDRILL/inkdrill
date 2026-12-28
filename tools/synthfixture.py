@@ -11,6 +11,13 @@ G2  a bracketed display ("brackets") is lhs \\left( inner \\right) rest: the del
     texmath's left_right (§762) and var_delimiter, as synth grows the cases brace; truth: SYM ( and ) with cmd
     \\left / \\right around the inner list's mexpr
 G3  the born PDF is tools/bornsynth.py's from that truth; the text is this file's own (no library or set text)
+G4  a matrix ("matrix") is amsmath's pmatrix / bmatrix: an array of cells in text style, columns centred
+    2\\arraycolsep apart, rows on \\@arstrut touching, vcentred on the axis, \\left \\right grown to it; truth
+    ROW[lhs, SYM ( \\left, GRID, SYM ) \\right, rest]. A rest is set after ", \\quad"
+G5  ("bigg", ...) is a bracketed display with amsmath's \\biggl \\biggr: the delimiters cover a \\vcenter of
+    2 x 1.2 \\ht\\strutbox, whatever they enclose; truth SYM ( \\biggl, SYM ) \\biggr
+G6  ("gap", pt) sets the total skip between the display before it and the display group after it (the first's
+    \\belowdisplayskip included); interline glue then adds max(\\baselineskip - d - h, \\lineskip) as TeX does
 """
 from __future__ import annotations
 
@@ -25,7 +32,7 @@ from inkdrill import latexmath as L     # noqa: E402
 from inkdrill import pdfwrite as W      # noqa: E402
 from inkdrill import synth as S         # noqa: E402
 from inkdrill import texmath as X       # noqa: E402
-from inkdrill.texmath import Glue, hpack  # noqa: E402
+from inkdrill.texmath import Glue, Kern, hpack, vpack  # noqa: E402
 import bornsynth as B                   # noqa: E402
 
 PT = 65536
@@ -68,18 +75,24 @@ def _sym(pg, fm, tok, cmd):
     return leaf, n
 
 
-def _brackets(pg, lhs, inner, rest, delims, number, width):
-    """G2: one display row"""
+#: amsmath: \\arraycolsep 5pt (article), \\bigg = \\bBigg@\\tw@: a \\vcenter 2 x \\big@size, \\big@size = 1.2 \\ht\\strutbox
+ARRAYCOLSEP, BIGG = 5 * PT, 2 * S._scaled(S.STRUT_H, 78643)
+
+
+def _brackets(pg, lhs, inner, rest, delims, number, width, bigg=False):
+    """G2: one display row; G5 with bigg"""
     o, c = ("(", ")") if delims is PAREN else ("[", "]")
-    latex = ("%s \\left%s %s \\right%s %s" % (lhs, o, inner, c, rest)).strip()
+    cl, cr = ("\\biggl", "\\biggr") if bigg else ("\\left", "\\right")
+    latex = ("%s %s%s %s %s%s %s" % (lhs, cl, o, inner, cr, c, rest)).strip()
     fm = {"kind": "display", "latex": latex, "number": None, "reason": None, "mexpr": None}
     st = X.Setter(L.fonts(pg.math))
     ml_l, ml_i, ml_r = (L.parse(L.tokens(x)) if x else [] for x in (lhs, inner, rest))
     m_l, m_i, m_r = (S._list(m, pg.reg, fm, True) if m else None for m in (ml_l, ml_i, ml_r))
     box = hpack(st.mlist_to_hlist(ml_i, X.D, False))
-    size = st.left_right(box.h, box.d, X.D)
-    lo, no = _sym(pg, fm, o, "\\left")
-    lc, nc = _sym(pg, fm, c, "\\right")
+    ax = st.F.sy(X.D, 22)
+    size = st.left_right(ax + BIGG // 2, BIGG - BIGG // 2 - ax, X.D) if bigg else st.left_right(box.h, box.d, X.D)
+    lo, no = _sym(pg, fm, o, cl)
+    lc, nc = _sym(pg, fm, c, cr)
     group = hpack([st.var_delimiter(delims[0], X.D, size, lo), box, st.var_delimiter(delims[1], X.D, size, lc)])
     fb = hpack(st.mlist_to_hlist(list(ml_l) + [X.Noad(X.INNER, ("box", group))] + list(ml_r), X.D, False))
     row = S._node("ROW")
@@ -92,19 +105,97 @@ def _brackets(pg, lhs, inner, rest, delims, number, width):
     return [("display", hpack(line, width), latex, [fm], S.DISPSKIP)]
 
 
+def _array(pg, fm, rows):
+    """G4: the matrix's array -> (cells' mexpr per row, the box vcentred on the axis)"""
+    st, cells, boxes = X.Setter(L.fonts(pg.math)), [], []
+    for rw in rows:
+        pr = []
+        for src in rw:
+            ml = L.parse(L.tokens(src))
+            pr.append((S._list(ml, pg.reg, fm, False), hpack(st.mlist_to_hlist(ml, X.T, False))))
+        cells.append([m for m, _ in pr if m is not None]); boxes.append([b for _, b in pr])
+    wc = [max(r_[j].w for r_ in boxes if j < len(r_)) for j in range(max(len(r_) for r_ in boxes))]
+    out = []
+    for rb in boxes:
+        hl = []
+        for j, b in enumerate(rb):
+            pad = wc[j] - b.w
+            hl += ([Kern(2 * ARRAYCOLSEP)] if j else []) + [Kern(pad // 2), b, Kern(pad - pad // 2)]
+        row = hpack(hl)
+        row.h, row.d = max(row.h, S.STRUT_H), max(row.d, S.STRUT_D)
+        out.append(row)
+    v = vpack(out)
+    delta = v.h + v.d
+    v.h = st.F.sy(X.D, 22) + X.half(delta); v.d = delta - v.h
+    return cells, v
+
+
+def _matrix(pg, lhs, rows, rest, delims, number, width):
+    """G4: one display row, or None when overfull"""
+    env = "pmatrix" if delims is PAREN else "bmatrix"
+    body = " \\\\ ".join(" & ".join(rw) for rw in rows)
+    latex = ("%s \\begin{%s}%s\\end{%s}%s" % (lhs, env, body, env, (", \\quad " + rest) if rest else "")).strip()
+    fm = {"kind": "display", "latex": latex, "number": None, "reason": None, "mexpr": None}
+    st = X.Setter(L.fonts(pg.math))
+    ml_l = L.parse(L.tokens(lhs)) if lhs else []
+    m_l = S._list(ml_l, pg.reg, fm, True) if ml_l else None
+    cells, arr = _array(pg, fm, rows)
+    lo, no = _sym(pg, fm, "(" if delims is PAREN else "[", "\\left")
+    lc, nc = _sym(pg, fm, ")" if delims is PAREN else "]", "\\right")
+    size = st.left_right(arr.h, arr.d, X.D)
+    group = hpack([st.var_delimiter(delims[0], X.D, size, lo), arr, st.var_delimiter(delims[1], X.D, size, lc)])
+    tail = L.parse(L.tokens(",")) if rest else []
+    m_t = S._list(tail, pg.reg, fm, True) if tail else None
+    hl = [Glue(0, PT, 1), hpack(st.mlist_to_hlist(list(ml_l) + [X.Noad(X.INNER, ("box", group))] + list(tail), X.D, False))]
+    m_r = None
+    if rest:
+        ml_r = L.parse(L.tokens(rest))
+        m_r = S._list(ml_r, pg.reg, fm, True)
+        hl += [Kern(S.QUAD), hpack(st.mlist_to_hlist(ml_r, X.D, False))]
+    hl.append(Glue(0, PT, 1))
+    row = S._node("ROW")
+    for m in (m_l, no, S._grid(cells), nc, m_t, m_r):
+        if m is None: continue
+        for k in (m["kids"] if m["kind"] == "ROW" else [{"node": m}]): S._kid(row, "item", k["node"])
+    fm["mexpr"] = row
+    if number is not None: hl.append(S._number(fm, number, pg.text))
+    if hpack(hl).w + (S.QUAD if number is not None else 0) > width: return None
+    return [("display", hpack(hl, width), latex, [fm], S.DISPSKIP)]
+
+
+def group_of(pg, it, width):
+    """one item's group of (kind, box, src, ids, skip), or None when overfull"""
+    if it[0] == "text":
+        b, ids = S._text_box(pg, it[1], False, False, width)
+        return [("line", b, it[1], ids, 0)]
+    if it[0] == "display": return S._display_box(pg, it[1], it[2], width)
+    if it[0] == "aligned": return S._block_box(pg, "aligned", it[1], it[2], width)
+    if it[0] == "matrix": return _matrix(pg, *it[1:], width)
+    if it[0] == "bigg": return _brackets(pg, *it[1:], width, bigg=True)
+    return _brackets(pg, *it[1:], width)
+
+
+def regap(group, pt):
+    """G6: the group's first skip set so the total skip after a display is pt"""
+    kind, b, src, ids, _ = group[0]
+    return [(kind, b, src, ids, pt * PT - S.DISPSKIP)] + group[1:]
+
+
 def compose(items, geo):
     """G1: the page of these items, in one column; raises if one does not fit"""
-    pg, col, first = S.Page(), S.Column(0), True
+    pg, col, first, gap = S.Page(), S.Column(0), True, None
     for it in items:
+        if it[0] == "gap":
+            if col.kind not in ("display", "drow"): raise ValueError("a gap follows a display")
+            gap = it[1]; continue
         if it[0] == "text":
             b, ids = S._text_box(pg, it[1], first, False, geo.width)
             group = [("line", b, it[1], ids, 0)]
         elif it[0] == "display":
             group = S._display_box(pg, it[1], it[2], geo.width)
-        elif it[0] == "aligned":
-            group = S._block_box(pg, "aligned", it[1], it[2], geo.width)
         else:
-            group = _brackets(pg, it[1], it[2], it[3], it[4], it[5], geo.width)
+            group = group_of(pg, it, geo.width)
+        if group is not None and gap is not None: group, gap = regap(group, gap), None
         if group is None or not col.place(pg, group, geo.height): raise ValueError("%r does not fit" % (it,))
         first = it[0] != "text"
     return pg
