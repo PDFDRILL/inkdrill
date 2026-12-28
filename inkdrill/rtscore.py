@@ -25,8 +25,8 @@ G6  truth_reading(truth): the truth's own display LaTeX on lines whose units are
     against itself every scored edge is right (the self-test)
 G8  every row carries reached, right_kind of reached (the headline) and of truth (eqlists 2026-12-28): not
     reached and cross row stay visible beside the rate that leaves them out
-G9  --scope: display (math records; the default), inline (a text line's k-th \\( \\) run with its symbols of
-    "run" k, against the inline formulas) or all; the formulas and the reader items of the other scope are not read
+G9  --scope: display (math records; the default), inline (a text line's k-th \\( \\) run, from 1, with its symbols
+    of "run" k, against the inline formulas) or all; the formulas and the reader items of the other scope are not read
 G7  reader LaTeX: \\[ \\], \\tag, \\label, \\nonumber, \\displaystyle, \\left/\\right and size commands are dropped;
     an environment (aligned, multline, cases, array, ...) is synth's GRID of its rows' & cells, a cases' brace a
     \\{ leaf before it as synth builds it; \\overline is \\bar, other alphabets \\mathrm (SPELL); a symbol latexmath
@@ -235,7 +235,8 @@ RUN = re.compile(r"\\\((.*?)\\\)", re.S)
 
 def _reader_items(reading, dpi, kinds):
     """G9: [(unit boxes in page px, LaTeX)]: a math record with units or symbols is one display item; a text line's
-    k-th \\( \\) run is one inline item, with the symbols whose "run" is k (runs with no symbols: none)"""
+    k-th \\( \\) run is one inline item, with the symbols whose "run" is k, counted from 1 as gd3 24749bf writes it
+    (set1: the least run is 1 on all 1772 text lines with symbols); runs with no symbols: no item"""
     out = []
     for page in reading.get("pages", []):
         s = dpi / float((page.get("units_frame") or {}).get("px", {}).get("dpi", 400))
@@ -245,7 +246,7 @@ def _reader_items(reading, dpi, kinds):
                 if "inline" not in kinds or not ln.get("symbols"): continue
                 by = collections.defaultdict(list)
                 for u in ln["symbols"]: by[u.get("run")].append(tuple(v * s for v in u["bbox"]))
-                out += [(by[k], src) for k, src in enumerate(RUN.findall(text)) if by.get(k)]
+                out += [(by[k], src) for k, src in enumerate(RUN.findall(text), 1) if by.get(k)]   # run 1 = the first
             elif "display" in kinds and (ln.get("units") or ln.get("symbols")):
                 if ln.get("units"): boxes = [tuple(v * dpi / 72.0 for v in u["box_pt"]) for u in ln["units"]]
                 else: boxes = [tuple(v * s for v in u["bbox"]) for u in ln["symbols"]]
@@ -349,13 +350,13 @@ def _score_rows(truth, leaves_, edges_, rows, rt, out, conf, loc=None):
 
 def truth_reading(truth):
     """G6: a reading that is the truth: per display formula one math line, its LaTeX, a unit per glyph (box_pt);
-    per inline formula one text line holding it as run 0, a symbol per glyph (bbox at the page's dpi)"""
+    per inline formula one text line holding it as run 1, a symbol per glyph (bbox at the page's dpi)"""
     s = 72.0 / truth["page"]["dpi"]
     lines = []
     for f, fm in enumerate(truth["formulas"]):
         if fm["kind"] == "inline" and fm.get("glyphs"):
             lines.append({"type": "text", "text": "t \\( %s \\) t" % fm["latex"],
-                          "symbols": [{"c": truth["glyphs"][k]["tex"], "p": 1.0, "run": 0,
+                          "symbols": [{"c": truth["glyphs"][k]["tex"], "p": 1.0, "run": 1,
                                        "bbox": list(truth["glyphs"][k]["ink_px"])} for k in fm["glyphs"]]})
         if fm["kind"] != "display" or not fm.get("glyphs"): continue
         units = [{"box_pt": [v * s for v in truth["glyphs"][k]["ink_px"]], "cand": [[truth["glyphs"][k]["tex"], 1.0]]}

@@ -74,8 +74,8 @@ def page():
         {"type": "math", "region": region, "units": [unit(b) for b in boxes[0]],
          "text": "\\[ x_{2}+\\frac{a}{c} m k n g h \\tag{3} \\]"},
         {"type": "math", "region": region, "units": [unit(b) for b in boxes[2]], "text": "\\[ \\sqrt{p} \\]"},
-        {"type": "text", "region": region, "text": "so \\(q\\) and \\( r^{s} \\) end",      # run 0 has no symbols
-         "symbols": [{"c": "?", "p": 1.0, "run": 1, "bbox": list(b)} for b in boxes[3]]}]}]}
+        {"type": "text", "region": region, "text": "so \\(q\\) and \\( r^{s} \\) end",      # run 1 has no symbols
+         "symbols": [{"c": "?", "p": 1.0, "run": 2, "bbox": list(b)} for b in boxes[3]]}]}]}
     return truth, (W, H, bytes(own)), reading
 
 
@@ -145,7 +145,7 @@ class Inline(unittest.TestCase):
         sc, st = T.score_page(truth, owner, reading, conf, where, scope="inline")
         self.assertEqual((sc["all"]["truth"], sc["sub"]["wrong_kind"]), (1, 1))
         self.assertEqual(conf, {("sub", "sup"): 1})
-        self.assertEqual(where[0][2].strip(), "r^{s}")                                 # run 1's source, not run 0's
+        self.assertEqual(where[0][2].strip(), "r^{s}")                                 # run 2's source, not run 1's
         self.assertEqual((st["lines"], st["scored"]), (1, 1))
         al, _ = T.score_page(truth, owner, reading, scope="all")
         self.assertEqual(al["all"]["truth"], 15)                                        # 14 display + 1 inline
