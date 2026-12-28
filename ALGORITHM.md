@@ -420,3 +420,18 @@ is set in a box of width 0 and overhangs (a \hat over v, 0.5 px); their base is 
    merged or single.
 5. Edge cases (state): a glyph with no owned pixel (counted apart, "no ink"); a unit off the page; a page with no
    reading (every glyph not reached, row marked); units overlapping (a pixel counts in each box).
+
+## inkdrill/unitscore.py --layer G: a unit's label against its glyph's (Python; sections 2-3 hold)
+
+1. Input: as layer B, plus each unit's top label (pdfreader: cand[0][0]; gd3 symbols: c); G the glyphs a unit
+   holds ALONE (one unit holds it and that unit holds no other independent glyph): the only glyphs whose label
+   a reader can be held to; broken, merged and lost glyphs stay layer B's.
+2. Algorithm: the glyph's key is its token normalised (ALIAS: \leq -> \le, \ast -> *, ...; \mathrm{x} -> x; a
+   function name's glyph by its own printed letter, the truth's label); the unit's label normalised the same way.
+   RIGHT if equal, CASE if equal ignoring case (o/O, c/C, s/S, ... at scan resolution), else WRONG; a confusion
+   table counts (key, label) pairs. O(G) after layer B's pass.
+3. Order: as layer B; confusions sorted by count, then key.
+4. Invariant: per row, right + case + wrong = alone (the glyphs scored), and alone <= held.
+5. Edge cases (state): an accent folded into its base (scored with its base's unit? no: the unit's label is the
+   base's; the accent is not scored, counted as joined); a unit with no label (counted wrong, label "");
+   \prime, big operators, delimiters by their token.

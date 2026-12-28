@@ -1,5 +1,6 @@
 """unitscore: G1 the counts add up; G2 reached by a units line's region; G3 held, broken, merged, lost, noise by the
 share T; G4 box_pt * dpi / 72 on the page. One hand-built page (72 dpi, so a point is a pixel) reaches every class."""
+import collections
 import json
 import os
 import tempfile
@@ -36,12 +37,12 @@ def page():
     formulas = [{"mexpr": {"kind": "ROW", "kids": [{"role": "item", "node": acc(8, 9)}, {"role": "item", "node": acc(10, 11)},
                                                    {"role": "item", "node": acc(12, 13)}]}}]
     truth = {"page": {"dpi": 72}, "glyphs": glyphs, "rules": [{"box_px": [2, 12, 30, 14]}], "formulas": formulas}
-    unit = lambda x0, y0, x1, y1: {"box_pt": [x0, y0, x1, y1], "cand": [["?", 1.0]]}
+    unit = lambda x0, y0, x1, y1, lab="?": {"box_pt": [x0, y0, x1, y1], "cand": [[lab, 1.0]]}
     reading = {"pages": [{"units_frame": {"px": {"dpi": 72}}, "lines": [
         {"region": {"top_left_x": 0, "top_left_y": 0, "width": 60, "height": 15},
-         "units": [unit(2, 2, 6, 8), unit(8, 2, 12, 8), unit(12, 2, 16, 8), unit(18, 2, 27, 8), unit(0, 9, 3, 10),
-                   unit(2, 12, 30, 14), unit(36, 1, 40, 8), unit(42, 4, 46, 8), unit(42, 1, 46, 3),
-                   unit(56, 1, 59, 3)]},
+         "units": [unit(2, 2, 6, 8, "\\mathrm{a}"), unit(8, 2, 12, 8), unit(12, 2, 16, 8), unit(18, 2, 27, 8), unit(0, 9, 3, 10),
+                   unit(2, 12, 30, 14), unit(36, 1, 40, 8, "u"), unit(42, 4, 46, 8, "V"),
+                   unit(42, 1, 46, 3, "\\hat"), unit(56, 1, 59, 3, "\\dot")]},
         {"region": {"top_left_x": 38, "top_left_y": 18, "width": 10, "height": 10}, "units": []},
         {"region": {"top_left_x": 0, "top_left_y": 16, "width": 10, "height": 12}, "text": "t \\(z\\) t"}]}]}
     return truth, (W, H, bytes(own)), reading
@@ -90,7 +91,8 @@ class Classes(unittest.TestCase):
         r = {"pages": [{"units_frame": {"px": {"dpi": 400}}, "lines": [
             {"region": {"top_left_x": 400, "top_left_y": 800, "width": 400, "height": 400},
              "units": [{"box_pt": [72, 144, 144, 216]}]}]}]}
-        (region, boxes), = U.unit_lines(r, 175)
+        (region, boxes, labels), = U.unit_lines(r, 175)
+        self.assertEqual(labels, [""])                                          # a unit with no cand
         self.assertEqual(region, (175.0, 350.0, 350.0, 525.0))
         self.assertEqual(boxes, [(175.0, 350.0, 350.0, 525.0)])
         r["pages"][0]["lines"].append({"region": {"top_left_x": 400, "top_left_y": 800, "width": 400, "height": 400},
@@ -117,12 +119,42 @@ class Gd3Units(unittest.TestCase):
         b, ub = U.score_page(truth, owner, self.gd3_text(reading))
         for c in a.values():                    # gd3's text holds no line text: unreported cannot be told there
             c["not_reached"] += c.pop("unreported", 0)
-        drop = lambda d: {k: {f: n for f, n in v.items() if n} for k, v in d.items()}
+        drop = lambda d: {k: {f: n for f, n in v.items() if n and f not in U.G_FIELDS} for k, v in d.items()}
         self.assertEqual(drop(a), drop(b))
         self.assertEqual(ua, ub)
 
     def test_a_unit_on_a_line_with_no_region_is_refused(self):
         with self.assertRaises(ValueError): U.gd3_unit_lines("U 1 3 0 1 1 1 2 2", 72)
+
+
+class LayerG(unittest.TestCase):
+    """G8: a glyph one unit holds alone, its unit's label against the glyph's key"""
+    def setUp(self):
+        self.truth, self.owner, self.reading = page()
+        self.conf = collections.Counter()
+        self.sc, _ = U.score_page(self.truth, self.owner, self.reading, conf=self.conf)
+
+    def test_right_case_wrong_fire_and_add_up(self):
+        a = self.sc["all"]
+        self.assertEqual((a["alone"], a["right"], a["case"], a["wrong"]), (6, 4, 1, 1))
+        for k, c in self.sc.items():
+            self.assertEqual(c["alone"], c["right"] + c["case"] + c["wrong"], k)
+            self.assertLessEqual(c["alone"], c["held"], k)
+
+    def test_the_confusions_and_the_spellings(self):
+        self.assertEqual(self.conf[("v", "V")], 1)
+        self.assertEqual(self.conf[("a", "a")], 1)                              # \mathrm{a} unwrapped
+        self.assertEqual(self.conf[("-", "?")], 1)                              # the bar's key is its shape
+        self.assertEqual(sum(self.conf.values()), 6)
+        for a, b in (("\\leq", "\\le"), ("\\ast", "*"), ("\\mathbf{x}", "x"), ("'", "\\prime"), ("x", "x"),
+                     ("\\bigl(", "("), ("\\Bigr)", ")"), ("\\bigg\\{", "\\{"), ("\\bar", "-"), ("\\big", "\\big"),
+                     ("\\tilde", "\\tilde")):
+            self.assertEqual(U.norm_label(a), b)
+        self.assertEqual(U.glyph_key({"tex": "\\cos", "label": "o"}), "o")    # a function name: its letter
+        self.assertEqual(U.glyph_key({"tex": "\\le", "label": "≤"}), "\\le")
+
+    def test_groups_carry_no_label_and_score_no_g(self):
+        self.assertEqual(U.gd3_unit_lines("L 1 text 0 0 9 9\nU 1 1 0 1 1 1 2 2", 72)[0][2], [None])
 
 
 class Gd3Symbols(unittest.TestCase):
@@ -136,7 +168,7 @@ class Gd3Symbols(unittest.TestCase):
             for ln in pg["lines"]:
                 ln["region"] = {k: v * 400 / 72.0 for k, v in ln["region"].items()}
                 if "units" in ln:
-                    ln["symbols"] = [{"c": "?", "p": 1.0, "bbox": [v * 400 / 72.0 for v in u["box_pt"]]}
+                    ln["symbols"] = [{"c": u["cand"][0][0], "p": 1.0, "bbox": [v * 400 / 72.0 for v in u["box_pt"]]}
                                      for u in ln.pop("units")]
         b, ub = U.score_page(truth, owner, hyp)
         self.assertEqual(len(U.bare_maths_lines(hyp, 72)), 1)              # the \\( \\) text line, not a symbols line
@@ -158,6 +190,8 @@ class Rows(unittest.TestCase):
                     fh.write(b"P5\n%d %d\n65535\n" % (w, h) + own)
             json.dump(reading, open(os.path.join(d, "rd", "p0001", "deep", "p0001.lines.json"), "w"))
             rows = U.rows(os.path.join(d, "set"), os.path.join(d, "rd"), "r1")
+            conf = collections.Counter()
+            grows = U.rows(os.path.join(d, "set"), os.path.join(d, "rd"), "r1", layer="G", conf=conf)
             open(os.path.join(d, "rd", "p0001", "p0001.units"), "w").write("")
             with self.assertRaises(ValueError): U.rows(os.path.join(d, "set"), os.path.join(d, "rd"), "r1")
         alls = {r[0]: r for r in rows if r[2] == "all"}
@@ -165,3 +199,7 @@ class Rows(unittest.TestCase):
         i = 3 + U.FIELDS.index("not_reached")
         self.assertEqual((alls["p0001"][i], alls["p0002 (no reading)"][i], alls["ALL"][i]), (1, 14, 15))
         self.assertEqual(alls["ALL"][3], 30)
+        gall = [r for r in grows if r[0] == "ALL" and r[2] == "all"][0]
+        self.assertEqual(len(gall), len(U.header("G")))
+        self.assertEqual(gall[3:], [9, 6, 4, 1, 1])                         # held alone right case wrong (p0001 only)
+        self.assertEqual(conf[("v", "V")], 1)

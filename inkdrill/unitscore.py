@@ -26,6 +26,8 @@ G7  gd3's symbol level (d0 2026-12-28): `gd3 lines --hypotheses PDF` writes, on 
     [{c, p, bbox}], bbox in page px at gd3's 400 dpi (the GD3Sym blob2tex reads); scored as units. `gd3 units`
     writes band groups (a stacked script pair, a bar with its denominator, one group by design): its rows are
     groups, not symbols, and the reader name must say so
+G8  --layer G: for each glyph a unit holds alone, the unit's top label against the glyph's key (the token, ALIAS
+    normalised; a function name's glyph by its printed letter): right, case (equal ignoring case), wrong
 G5  two reading forms: pdfreader's <page>.lines.json (maths lines carry units) and gd3's `gd3 units PDF PAGE` text,
     <page>.units (every band line: L l module x0 y0 x1 y1, U i line word tree x0 y0 x1 y1, px at GD3_DPI 400 on the
     crop box: GLYPHDRILL3 src/gd3.c cmd_units, src/page/page.h)
@@ -37,6 +39,7 @@ import collections
 import glob
 import json
 import os
+import re
 import sys
 
 from . import latexmath as L
@@ -50,6 +53,18 @@ MC_CLASS = {OP: "bigop", BIN: "binrel", REL: "binrel", OPEN: "delim", CLOSE: "de
 FIELDS = ("maths", "reached", "unreported", "not_reached", "held", "broken", "merged", "lost", "no_ink", "accent_joined",
           "accent_split")
 UNIT_FIELDS = ("units", "single", "merged_units", "noise")
+G_FIELDS = ("held", "alone", "right", "case", "wrong")
+#: one spelling per symbol for layer G (readers write \leq, the truth \le); \mathrm{x} and the like are unwrapped
+ALIAS = {"\\leq": "\\le", "\\geq": "\\ge", "\\ast": "*", "\\neq": "\\ne", "\\to": "\\rightarrow",
+         "\\gets": "\\leftarrow", "\\lbrace": "\\{", "\\rbrace": "\\}", "\\vert": "|", "\\lvert": "|",
+         "\\rvert": "|", "\\colon": ":", "\\varnothing": "\\emptyset", "\\land": "\\wedge", "\\lor": "\\vee",
+         "\\lnot": "\\neg", "\\owns": "\\ni", "'": "\\prime", "\\textasteriskcentered": "*", "−": "-",
+         # one printed shape, whatever structure it serves (that is layer S's): a macron, an overline, a fraction
+         # bar and a minus are one horizontal bar (set5: \\bar read "-" 191 times was spelling, not misreading)
+         "\\bar": "-", "\\overline": "-", "\\frac-bar": "-"}
+#: a delimiter's size command is not its identity: \\bigl( is ( (set1: 12 such pairs)
+SIZED = re.compile(r"^\\(?:Bigg|bigg|Big|big)[lrm]?(?=\S)")   # longest first
+WRAPPERS = ("\\mathrm{", "\\mathbf{", "\\mathit{", "\\mathsf{", "\\boldsymbol{", "\\text{", "\\operatorname{")
 
 
 def glyph_class(tex):
@@ -63,6 +78,19 @@ def glyph_class(tex):
     mc = L.mathchar(tex)
     if mc is None: return "other"
     return MC_CLASS.get(mc[0], "other") if mc[0] != ORD else "other"
+
+
+def norm_label(x):
+    """G8: one spelling: a wrapper's argument (\\mathrm{d} -> d), then ALIAS"""
+    x = SIZED.sub("", (x or "").strip())
+    for w in WRAPPERS:
+        if x.startswith(w) and x.endswith("}"): x = x[len(w):-1].strip(); break
+    return ALIAS.get(x, x)
+
+
+def glyph_key(g):
+    """G8: what a reader should call this glyph: a function name's glyph its printed letter, else its token"""
+    return norm_label(g["label"] if glyph_class(g["tex"]) == "func" else g["tex"])
 
 
 def read_owner(path):
@@ -124,9 +152,13 @@ def unit_lines(reading, dpi):
             rg = ln["region"]; s = dpi / float(rdpi)
             region = (rg["top_left_x"] * s, rg["top_left_y"] * s, (rg["top_left_x"] + rg["width"]) * s,
                       (rg["top_left_y"] + rg["height"]) * s)
-            if ln.get("units"): boxes = [tuple(v * dpi / 72.0 for v in u["box_pt"]) for u in ln["units"]]
-            else: boxes = [tuple(v * s for v in u["bbox"]) for u in ln["symbols"]]          # G7
-            out.append((region, boxes))
+            if ln.get("units"):
+                boxes = [tuple(v * dpi / 72.0 for v in u["box_pt"]) for u in ln["units"]]
+                labels = [(u.get("cand") or [[""]])[0][0] for u in ln["units"]]
+            else:                                                                        # G7
+                boxes = [tuple(v * s for v in u["bbox"]) for u in ln["symbols"]]
+                labels = [u.get("c", "") for u in ln["symbols"]]
+            out.append((region, boxes, labels))
     return out
 
 
@@ -139,7 +171,7 @@ def gd3_unit_lines(text, dpi):
         elif f[:1] == ["U"] and len(f) == 9: boxes[int(f[2])].append(tuple(float(v) * s for v in f[5:9]))
     missing = set(boxes) - set(regions)
     if missing: raise ValueError("gd3 units: units on lines with no L record: %s" % sorted(missing)[:5])
-    return [(regions[l], boxes[l]) for l in sorted(boxes)]
+    return [(regions[l], boxes[l], [None] * len(boxes[l])) for l in sorted(boxes)]   # groups: no label
 
 
 def shares(box, w, h, own):
@@ -154,9 +186,9 @@ def shares(box, w, h, own):
     return c
 
 
-def score_page(truth, owner, reading, t=T_DEFAULT):
-    """G1-G3: {class: Counter(FIELDS)} with "all", and Counter(UNIT_FIELDS). reading: a lines.json object, gd3
-    units' text (str), or None"""
+def score_page(truth, owner, reading, t=T_DEFAULT, conf=None):
+    """G1-G3, G8: {class: Counter(FIELDS + G_FIELDS)} with "all", and Counter(UNIT_FIELDS). reading: a lines.json
+    object, gd3 units' text (str), or None; conf: a Counter to receive layer G's (key, label) pairs"""
     w, h, own = owner
     els = elements(truth)
     n_own = shares((0, 0, w, h), w, h, own)
@@ -165,9 +197,9 @@ def score_page(truth, owner, reading, t=T_DEFAULT):
     bare = bare_maths_lines(reading, dpi) if reading and not isinstance(reading, str) else []
     bases = accent_bases(truth)
     unit_hits, units = collections.defaultdict(int), collections.Counter()
-    merged_els, joined = set(), set()
-    for _, boxes in lines:
-        for b in boxes:
+    merged_els, joined, alone = set(), set(), {}
+    for _, boxes, labels in lines:
+        for b, lab in zip(boxes, labels):
             sh = shares(b, w, h, own)
             held = {v for v, n in sh.items() if n_own[v] and n >= t * n_own[v]}
             folded = {v for v in held if bases.get(v, set()) & held}       # G6: an accent with its base
@@ -177,20 +209,31 @@ def score_page(truth, owner, reading, t=T_DEFAULT):
             units["noise" if not held else "single" if len(free) <= 1 else "merged_units"] += 1
             for v in held: unit_hits[v] += 1
             if len(free) > 1: merged_els.update(free)
+            if len(free) == 1 and lab is not None: alone.setdefault(next(iter(free)), []).append(lab)
     out = collections.defaultdict(collections.Counter)
+    G = truth["glyphs"]
     for v, cls, box in els:
         for key in (cls, "all"): out[key]["maths"] += 1
         if box is None or not n_own[v]: f = ("no_ink",)
-        elif not any(_inside(_centre(box), rg) for rg, _ in lines):
+        elif not any(_inside(_centre(box), ln[0]) for ln in lines):
             f = ("unreported",) if any(_inside(_centre(box), rg) for rg in bare) else ("not_reached",)
         else:
             k = unit_hits[v]
             f = ("reached", "lost" if k == 0 else "held" if k == 1 else "broken") + (("merged",) if v in merged_els else ())
             if v in joined: f += ("accent_joined",)
             elif v in bases and k and any(unit_hits[b] for b in bases[v]): f += ("accent_split",)
+            if k == 1 and len(alone.get(v, ())) == 1: f += _layer_g(G[v - 1] if v <= len(G) else None, alone[v][0], conf)
         for key in (cls, "all"):
             for x in f: out[key][x] += 1
     return out, units
+
+
+def _layer_g(g, label, conf):
+    """G8: ("alone", "right" | "case" | "wrong") for a glyph one unit holds alone; a rule's key is "-" (a bar)"""
+    key = glyph_key(g) if g is not None else "-"
+    got = norm_label(label)
+    if conf is not None: conf[(key, got)] += 1
+    return ("alone", "right" if got == key else "case" if got.lower() == key.lower() else "wrong")
 
 
 def _centre(b): return ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0)
@@ -206,8 +249,9 @@ def find_reading(rdir, page):
     return (hits[0] or hits[1] or [None])[0]
 
 
-def rows(setdir, rdir, reader, t=T_DEFAULT, pages=None):
-    """TSV rows: page, reader, class, FIELDS, UNIT_FIELDS (units only on class "all"); a set total as page ALL"""
+def rows(setdir, rdir, reader, t=T_DEFAULT, pages=None, layer="B", conf=None):
+    """TSV rows: page, reader, class, then layer B's FIELDS and UNIT_FIELDS (units only on class "all") or layer
+    G's G_FIELDS; a set total as page ALL. conf: a Counter for layer G's (key, label) pairs over the set"""
     pages = pages or sorted(p for p in os.listdir(setdir) if os.path.exists(os.path.join(setdir, p, "truth.json")))
     tot, utot, out = collections.defaultdict(collections.Counter), collections.Counter(), []
     for p in pages:
@@ -216,14 +260,19 @@ def rows(setdir, rdir, reader, t=T_DEFAULT, pages=None):
         reading = None
         if rp:
             with open(rp, encoding="utf-8") as fh: reading = fh.read() if rp.endswith(".units") else json.load(fh)
-        sc, un = score_page(truth, read_owner(os.path.join(setdir, p, "owner.pgm")), reading, t)
-        out += _emit(p + ("" if rp else " (no reading)"), reader, sc, un)
+        sc, un = score_page(truth, read_owner(os.path.join(setdir, p, "owner.pgm")), reading, t, conf)
+        out += _emit(p + ("" if rp else " (no reading)"), reader, sc, un, layer)
         for k, c in sc.items(): tot[k].update(c)
         utot.update(un)
-    return out + _emit("ALL", reader, tot, utot)
+    return out + _emit("ALL", reader, tot, utot, layer)
 
 
-def _emit(page, reader, sc, un):
+def header(layer="B"):
+    return ("page", "reader", "class") + (FIELDS + UNIT_FIELDS if layer == "B" else G_FIELDS)
+
+
+def _emit(page, reader, sc, un, layer="B"):
+    if layer == "G": return [[page, reader, k] + [sc[k][f] for f in G_FIELDS] for k in ("all",) + CLASSES if sc[k]["maths"]]
     return [[page, reader, k] + [sc[k][f] for f in FIELDS] + ([un[f] for f in UNIT_FIELDS] if k == "all" else
             [""] * len(UNIT_FIELDS)) for k in ("all",) + CLASSES if sc[k]["maths"]]
 
@@ -235,9 +284,17 @@ def main(argv=None) -> int:
                                      "<page>.units (gd3 units PDF PAGE)")
     ap.add_argument("--reader", required=True, help="the reader's name for the rows (e.g. pdfreader-976b45a)")
     ap.add_argument("--t", type=float, default=T_DEFAULT, help="the share a unit must hold of a glyph (G3)")
+    ap.add_argument("--layer", choices=("B", "G"), default="B", help="B: segmentation (default); G: labels (G8)")
+    ap.add_argument("--confusions", help="layer G: write the set's (key, label, count) table here, wrong and case")
     a = ap.parse_args(argv)
-    print("\t".join(("page", "reader", "class") + FIELDS + UNIT_FIELDS))
-    for r in rows(a.setdir, a.readings, a.reader, a.t): print("\t".join(str(x) for x in r))
+    conf = collections.Counter()
+    print("\t".join(header(a.layer)))
+    for r in rows(a.setdir, a.readings, a.reader, a.t, layer=a.layer, conf=conf): print("\t".join(str(x) for x in r))
+    if a.confusions:
+        with open(a.confusions, "w", encoding="utf-8") as fh:
+            fh.write("key\tlabel\tcount\n")
+            for (k, g), n in sorted(conf.items(), key=lambda x: (-x[1], x[0])):
+                if k != g: fh.write("%s\t%s\t%d\n" % (k, g, n))
     return 0
 
 
