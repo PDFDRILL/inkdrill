@@ -463,3 +463,22 @@ is set in a box of width 0 and overhangs (a \hat over v, 0.5 px); their base is 
    leaves under its own units, a leaf owning no pixel joining its tree-order neighbour's fragment; an unparsed
    fragment takes the edges at its own ink. Gate: inked_aligned / inked (the alignment's rate on what the
    reader's units hold), apart from leaves / aligned, which also counts what a reader left out of its runs.
+
+## inkdrill/lscore.py: layer L, the extent of each maths formula in a reader's text (Python; 2-3 hold)
+
+1. Input: a synth page (truth glyphs with mode, formula, line; formulas display/inline) and a reading's lines
+   (region, type, text with \( \) runs; a math record is one maths span). No units are read.
+2. Algorithm: each truth glyph goes to the reader line whose region holds its ink centre (lines sorted by top, a
+   scan per glyph that stops at the first line below it). Per reader line, its token stream (text characters
+   outside runs; a run's LaTeX leaves via rtscore.reader_tree, fraction bars dropped, \sin as letters; a math
+   record's leaves, its \tag as text) is aligned by edit distance with the line's truth keys (a text glyph's
+   label letters, a maths glyph's unitscore.glyph_key): O(n m) per line, never page-wide. A glyph is IN_MATH (with
+   the span id) if aligned to a maths token, IN_TEXT if to a text token, else UNALIGNED; NOT_REACHED with no line.
+3. Per formula: exact (every glyph in maths, one span per printed row, its spans hold no other formula's or text
+   glyph), split (two or more spans within one printed row), merged (a span of it holds another formula's or a text
+   glyph). Order: pages sorted, formulas by index.
+4. Invariant: glyphs = in_math + in_text + unaligned + not_reached per row; exact formulas are neither split nor
+   merged; the truth's own text scored against itself is all exact, recall and precision 100.
+5. Edge cases (state): a ligature glyph (fi) is its letters, in maths if any is; an unparsed run falls back to its
+   symbol tokens (counted unparsed_spans); Unicode Greek and operators in text map to their commands, so a maths
+   glyph a reader wrote as text still aligns (and counts in_text).
