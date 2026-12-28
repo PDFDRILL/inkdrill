@@ -258,6 +258,8 @@ class Edges(unittest.TestCase):
             with self.assertRaises(Unsupported, msg=bad): T.reader_tree(bad)
         self.assertIsNotNone(T.reader_tree("\\[ x \\]"))                               # both sides of a refusal
         self.assertEqual(self.kinds("\\stackrel{a}{=}"), [("=", "a", "sup")])
+        for frac in ("\\tfrac", "\\dfrac"):                                           # a style: the same edges
+            self.assertEqual(self.kinds(frac + "{a}{b}"), self.kinds("\\frac{a}{b}"))
         self.assertEqual(self.kinds("\\underset{i}{\\sum}"), [("\\sum", "i", "sub")])
         self.assertEqual(self.kinds("\\sqrt{x}"), [("?", "x", "right")])                  # a radical: a ? leaf
         self.assertEqual(self.kinds("\\widetilde{x}"), [("x", "\\tilde", "accent")])

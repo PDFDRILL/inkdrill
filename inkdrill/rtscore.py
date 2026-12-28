@@ -126,9 +126,10 @@ SPELL = {"\\overline": "\\bar", "\\mathbb": "\\mathrm", "\\mathcal": "\\mathrm",
          "\\mathfrak": "\\mathrm", "\\mathscr": "\\mathrm", "\\boldsymbol": "\\mathbf", "\\bm": "\\mathbf",
          "\\text": "\\mathrm", "\\textrm": "\\mathrm", "\\operatorname": "\\mathrm", "\\lbrace": "\\{",
          "\\rbrace": "\\}", "\\leqslant": "\\le", "\\geqslant": "\\ge", "\\widetilde": "\\tilde", "\\widehat": "\\hat",
-         "\\sqrt": UNKNOWN}           # a radical (no synth glyph is one): a "?" leaf, its argument a group after it
+         "\\sqrt": UNKNOWN,          # a radical (no synth glyph is one): a "?" leaf, its argument a group after it
+         "\\tfrac": "\\frac", "\\dfrac": "\\frac"}   # a style, not a relation (the stream route: 296 of 1,955 records)
 #: commands with arguments latexmath does not build: left refused (G5), never read as a symbol
-ARGUED = {"\\underline", "\\overbrace", "\\underbrace", "\\binom", "\\dfrac", "\\tfrac", "\\begin", "\\end"}
+ARGUED = {"\\underline", "\\overbrace", "\\underbrace", "\\binom", "\\begin", "\\end"}
 #: \\stackrel{a}{b} and \\overset{a}{b} are b with a above, \\underset{a}{b} b with a below: as {b}^{a}, {b}_{a}
 STACKED = {"\\stackrel": "^", "\\overset": "^", "\\underset": "_"}
 
