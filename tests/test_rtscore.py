@@ -14,10 +14,11 @@ from inkdrill import rtscore as T
 from inkdrill import synth as S
 from inkdrill.texmath import Unsupported
 
-W, H = 140, 40
+W, H = 140, 50
 ROW0 = "x^{2}+\\frac{a}{b} m n g + h"
 ROW1 = "= y_{1}"
 F1 = "p^{q}"
+F2 = "r_{s}"
 
 
 def tree(src):
@@ -34,7 +35,7 @@ def page():
     g = S._node("GRID")
     for src in (ROW0, ROW1):
         S._kid(g, "cell", tree(src)); S._kid(g, "rowend", S._node("ROW"))
-    f1 = tree(F1)
+    f1, f2 = tree(F1), tree(F2)
     glyphs, rules, own = [], [], bytearray(2 * W * H)
     boxes = collections.defaultdict(list)                     # row -> leaf boxes, in canonical order
 
@@ -45,7 +46,7 @@ def page():
         boxes[row].append((x0, y0, x0 + 4, y0 + 6))
         return [x0, y0, x0 + 4, y0 + 6]
 
-    for f, (root, rows) in enumerate(((g, (0, 1)), (f1, (2,)))):
+    for f, (root, rows) in enumerate(((g, (0, 1)), (f1, (2,)), (f2, (3,)))):
         for n in T.leaves(root, []):
             row = rows[0] if len(rows) == 1 else (0 if _in(n, g["kids"][0]["node"]) else 1)
             if n["kind"] == "FRAC":
@@ -55,15 +56,15 @@ def page():
                 n["glyphs"] = [len(glyphs)]
                 glyphs.append({"tex": n["label"], "label": n["label"], "mode": "math", "line": row, "formula": f})
     G = len(glyphs)
-    for f, root in enumerate((g, f1)):                         # ink in canonical order, row by row
+    for f, root in enumerate((g, f1, f2)):                     # ink in canonical order, row by row
         for n in T.leaves(root, []):
             if n["kind"] == "FRAC": r = rules[n["rule"]]; r["box_px"] = block(r["_row"], G + 1 + n["rule"])
             else: k = n["glyphs"][0]; glyphs[k]["ink_px"] = block(glyphs[k]["line"], k + 1); glyphs[k]["ink_px_count"] = 24
     formulas = [{"kind": "display", "mexpr": g, "latex": "\\begin{multline}%s \\\\ %s\\end{multline}" % (ROW0, ROW1),
                  "glyphs": [k for k in range(G) if glyphs[k]["formula"] == 0]},
                 {"kind": "display", "mexpr": f1, "latex": F1, "glyphs": [k for k in range(G) if glyphs[k]["formula"] == 1]},
-                {"kind": "inline", "mexpr": None, "latex": "", "glyphs": []}]
-    for fm in formulas[:2]:
+                {"kind": "inline", "mexpr": f2, "latex": F2, "glyphs": [k for k in range(G) if glyphs[k]["formula"] == 2]}]
+    for fm in formulas:
         bs = [glyphs[k]["ink_px"] for k in fm["glyphs"]]
         fm["box_px"] = [min(b[0] for b in bs), min(b[1] for b in bs), max(b[2] for b in bs), max(b[3] for b in bs)]
     truth = {"page": {"dpi": 72}, "glyphs": glyphs, "rules": rules, "formulas": formulas}
@@ -72,7 +73,9 @@ def page():
     reading = {"pages": [{"units_frame": {"px": {"dpi": 72}}, "lines": [
         {"type": "math", "region": region, "units": [unit(b) for b in boxes[0]],
          "text": "\\[ x_{2}+\\frac{a}{c} m k n g h \\tag{3} \\]"},
-        {"type": "math", "region": region, "units": [unit(b) for b in boxes[2]], "text": "\\[ \\sqrt{p} \\]"}]}]}
+        {"type": "math", "region": region, "units": [unit(b) for b in boxes[2]], "text": "\\[ \\sqrt{p} \\]"},
+        {"type": "text", "region": region, "text": "so \\(q\\) and \\( r^{s} \\) end",      # run 0 has no symbols
+         "symbols": [{"c": "?", "p": 1.0, "run": 1, "bbox": list(b)} for b in boxes[3]]}]}]}
     return truth, (W, H, bytes(own)), reading
 
 
@@ -132,6 +135,21 @@ class Fields(unittest.TestCase):
     def test_no_reading_is_all_not_reached(self):
         sc, st = T.score_page(self.truth, self.owner, None)
         self.assertEqual((sc["all"]["truth"], sc["all"]["not_reached"], sc["all"]["cross_row"]), (14, 13, 1))
+
+
+class Inline(unittest.TestCase):
+    """G9: a text line's k-th run against the inline formulas, apart from the displays"""
+    def test_the_run_is_scored_and_displays_are_not(self):
+        truth, owner, reading = page()
+        conf, where = collections.Counter(), []
+        sc, st = T.score_page(truth, owner, reading, conf, where, scope="inline")
+        self.assertEqual((sc["all"]["truth"], sc["sub"]["wrong_kind"]), (1, 1))
+        self.assertEqual(conf, {("sub", "sup"): 1})
+        self.assertEqual(where[0][2].strip(), "r^{s}")                                 # run 1's source, not run 0's
+        self.assertEqual((st["lines"], st["scored"]), (1, 1))
+        al, _ = T.score_page(truth, owner, reading, scope="all")
+        self.assertEqual(al["all"]["truth"], 15)                                        # 14 display + 1 inline
+        self.assertEqual(T.score_page(truth, owner, T.truth_reading(truth), scope="all")[0]["all"]["right_kind"], 14)
 
 
 class SelfTest(unittest.TestCase):

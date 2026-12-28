@@ -25,6 +25,8 @@ G6  truth_reading(truth): the truth's own display LaTeX on lines whose units are
     against itself every scored edge is right (the self-test)
 G8  every row carries reached, right_kind of reached (the headline) and of truth (eqlists 2026-12-28): not
     reached and cross row stay visible beside the rate that leaves them out
+G9  --scope: display (math records; the default), inline (a text line's k-th \\( \\) run with its symbols of
+    "run" k, against the inline formulas) or all; the formulas and the reader items of the other scope are not read
 G7  reader LaTeX: \\[ \\], \\tag, \\label, \\nonumber, \\displaystyle, \\left/\\right and size commands are dropped;
     an environment (aligned, multline, cases, array, ...) is synth's GRID of its rows' & cells, a cases' brace a
     \\{ leaf before it as synth builds it; \\overline is \\bar, other alphabets \\mathrm (SPELL); a symbol latexmath
@@ -212,36 +214,56 @@ def _leaf_row(n, truth):
     return truth["glyphs"][n["glyphs"][0]]["line"] if n.get("glyphs") else None
 
 
-def _line_rows(boxes, truth, w, h, own):
-    """G2: (formula index, {row: owned px}) for the units of one reader line; (None, {}) when they hold no maths"""
+def _line_rows(boxes, truth, w, h, own, kinds=("display",)):
+    """G2: (formula index, {row: owned px}) for the units of one reader item, over formulas of these kinds; (None,
+    {}) when they hold no such maths"""
     G, ru = truth["glyphs"], truth["rules"]
     votes, rows = collections.Counter(), collections.defaultdict(collections.Counter)
     for b in boxes:
         for v, n in U.shares(b, w, h, own).items():
             el = G[v - 1] if v <= len(G) else ru[v - len(G) - 1]
-            if el.get("formula") is None or truth["formulas"][el["formula"]]["kind"] != "display": continue
+            if el.get("formula") is None or truth["formulas"][el["formula"]]["kind"] not in kinds: continue
             votes[el["formula"]] += n; rows[el["formula"]][el["line"]] += n
     if not votes: return None, {}
     f = votes.most_common(1)[0][0]
     return f, rows[f]
 
 
-def _reader_lines(reading):
+SCOPES = {"display": ("display",), "inline": ("inline",), "all": ("display", "inline")}
+RUN = re.compile(r"\\\((.*?)\\\)", re.S)
+
+
+def _reader_items(reading, dpi, kinds):
+    """G9: [(unit boxes in page px, LaTeX)]: a math record with units or symbols is one display item; a text line's
+    k-th \\( \\) run is one inline item, with the symbols whose "run" is k (runs with no symbols: none)"""
+    out = []
     for page in reading.get("pages", []):
+        s = dpi / float((page.get("units_frame") or {}).get("px", {}).get("dpi", 400))
         for ln in page.get("lines", []):
-            if ln.get("units") or ln.get("symbols"): yield ln
+            text = ln.get("text") or ""
+            if ln.get("type") == "text":
+                if "inline" not in kinds or not ln.get("symbols"): continue
+                by = collections.defaultdict(list)
+                for u in ln["symbols"]: by[u.get("run")].append(tuple(v * s for v in u["bbox"]))
+                out += [(by[k], src) for k, src in enumerate(RUN.findall(text)) if by.get(k)]
+            elif "display" in kinds and (ln.get("units") or ln.get("symbols")):
+                if ln.get("units"): boxes = [tuple(v * dpi / 72.0 for v in u["box_pt"]) for u in ln["units"]]
+                else: boxes = [tuple(v * s for v in u["bbox"]) for u in ln["symbols"]]
+                out.append((boxes, text))
+    return out
 
 
-def score_page(truth, owner, reading, conf=None, where=None):
+def score_page(truth, owner, reading, conf=None, where=None, scope="display"):
     """G2-G5: {kind: Counter(FIELDS)} with "all", and Counter(STATS): reader lines, lines scored, unparsed, no
     maths under their units; truth leaves in the scored rows, aligned (G3), aligned with an equal label"""
     w, h, own = owner
     dpi = truth["page"]["dpi"]
-    lines = list(zip(U.unit_lines(reading, dpi), _reader_lines(reading))) if reading is not None else []
+    kinds = SCOPES[scope]
+    lines = _reader_items(reading, dpi, kinds) if reading is not None else []
     assigned, per_line = {}, []                                      # (formula, row) -> (ink, line index)
     size = _row_ink(truth)
-    for li, ((_, boxes, _), ln) in enumerate(lines):
-        f, rows = _line_rows(boxes, truth, w, h, own)
+    for li, (boxes, _) in enumerate(lines):
+        f, rows = _line_rows(boxes, truth, w, h, own, kinds)
         tot = sum(rows.values())
         keep = {r for r, n in rows.items() if n >= ROW_SHARE * tot or n >= 0.5 * size[f, r]}
         per_line.append((f, keep))
@@ -250,21 +272,21 @@ def score_page(truth, owner, reading, conf=None, where=None):
     out = collections.defaultdict(collections.Counter)
     stats = collections.Counter(lines=len(lines))
     tl = {f: leaves(fm["mexpr"], []) for f, fm in enumerate(truth["formulas"])
-          if fm["kind"] == "display" and fm.get("mexpr")}
+          if fm["kind"] in kinds and fm.get("mexpr")}
     te = {f: edges(truth["formulas"][f]["mexpr"], []) for f in tl}
     done = set()
-    for li, (_, ln) in enumerate(lines):
+    for li, (_, src) in enumerate(lines):
         f, keep = per_line[li]
         if f is None: stats["no_maths"] += 1; continue
         rows = {r for r in keep if assigned[f, r][1] == li}
         if not rows: continue
         done |= {(f, r) for r in rows}
-        try: rt = reader_tree(ln.get("text") or "")
+        try: rt = reader_tree(src)
         except Unsupported: rt = None; stats["unparsed"] += 1
         stats["scored"] += 1
         loc = [] if where is not None else None
         stats.update(_score_rows(truth, tl[f], te[f], rows, rt, out, conf, loc))
-        if loc: where += [(li, f, ln.get("text") or "", k, got) for k, got in loc]
+        if loc: where += [(li, f, src, k, got) for k, got in loc]
     for f in tl:
         for a, b, k in te[f]:
             ra, rb = _leaf_row(a, truth), _leaf_row(b, truth)
@@ -326,10 +348,15 @@ def _score_rows(truth, leaves_, edges_, rows, rt, out, conf, loc=None):
 # ---------------------------------------------------------------- the self-test (G6)
 
 def truth_reading(truth):
-    """G6: a reading that is the truth: per display formula one line, its LaTeX, a unit per glyph (box_pt)"""
+    """G6: a reading that is the truth: per display formula one math line, its LaTeX, a unit per glyph (box_pt);
+    per inline formula one text line holding it as run 0, a symbol per glyph (bbox at the page's dpi)"""
     s = 72.0 / truth["page"]["dpi"]
     lines = []
     for f, fm in enumerate(truth["formulas"]):
+        if fm["kind"] == "inline" and fm.get("glyphs"):
+            lines.append({"type": "text", "text": "t \\( %s \\) t" % fm["latex"],
+                          "symbols": [{"c": truth["glyphs"][k]["tex"], "p": 1.0, "run": 0,
+                                       "bbox": list(truth["glyphs"][k]["ink_px"])} for k in fm["glyphs"]]})
         if fm["kind"] != "display" or not fm.get("glyphs"): continue
         units = [{"box_pt": [v * s for v in truth["glyphs"][k]["ink_px"]], "cand": [[truth["glyphs"][k]["tex"], 1.0]]}
                  for k in fm["glyphs"]]
@@ -341,7 +368,7 @@ def truth_reading(truth):
 
 # ---------------------------------------------------------------- set and CLI
 
-def rows(setdir, rdir, reader, pages=None, conf=None, self_test=False, where=None):
+def rows(setdir, rdir, reader, pages=None, conf=None, self_test=False, where=None, scope="display"):
     """TSV rows: page, reader, kind, FIELDS; a set total as page ALL, with lines/scored/unparsed on kind "all\""""
     out, tot, st = [], collections.defaultdict(collections.Counter), collections.Counter()
     for p in pages or sorted(d for d in os.listdir(setdir) if os.path.isfile(os.path.join(setdir, d, "truth.json"))):
@@ -353,7 +380,7 @@ def rows(setdir, rdir, reader, pages=None, conf=None, self_test=False, where=Non
             if rp and rp.endswith(".json"):
                 with open(rp, encoding="utf-8") as fh: reading = json.load(fh)
         w = [] if where is not None else None
-        sc, s = score_page(truth, U.read_owner(os.path.join(setdir, p, "owner.pgm")), reading, conf, w)
+        sc, s = score_page(truth, U.read_owner(os.path.join(setdir, p, "owner.pgm")), reading, conf, w, scope)
         if w: where += [(p,) + x for x in w]
         for k, c in sc.items(): tot[k].update(c)
         st.update(s)
@@ -389,6 +416,8 @@ def main(argv=None):
     ap.add_argument("setdir", help="a synth set: <page>/truth.json and owner.pgm")
     ap.add_argument("readings", nargs="?", help="a reader's output: <page>/**/<page>.lines.json")
     ap.add_argument("--reader", default="reader")
+    ap.add_argument("--scope", choices=sorted(SCOPES), default="display",
+                    help="display (math records, default), inline (text lines' \\( \\) runs) or all (G9)")
     ap.add_argument("--self-test", action="store_true", help="score the truth's own LaTeX (G6): all right")
     ap.add_argument("--confusions", help="write (truth kind, reader kind, count) for wrong kinds here")
     ap.add_argument("--displays", help="write each wrong kind per display here: page, line (the reading's n-th "
@@ -398,7 +427,7 @@ def main(argv=None):
     conf, where = collections.Counter(), []
     print("\t".join(header()))
     for r in rows(a.setdir, a.readings, "truth" if a.self_test else a.reader, conf=conf, self_test=a.self_test,
-                  where=where):
+                  where=where, scope=a.scope):
         print("\t".join(str(x) for x in r))
     if a.displays:
         per = collections.Counter((p, li, f, " ".join(txt.split()), k, g) for p, li, f, txt, k, g in where)

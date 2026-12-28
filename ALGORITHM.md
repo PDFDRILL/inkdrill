@@ -456,3 +456,5 @@ is set in a box of width 0 and overhangs (a \hat over v, 0.5 px); their base is 
    (cross_row) and not scored; a multi-glyph leaf (\sin) by its first glyph, as synth's relations are; a fraction
    bar is a leaf "-" in both trees.
    The row carries reached (truth - not_reached - cross_row) and right_kind as a share of reached and of truth.
+   --scope inline: a text line's k-th \( \) run is one reader item, its boxes the symbols with "run" k (gd3
+   24749bf), scored against the inline formulas the same way; all: both. Default display.
