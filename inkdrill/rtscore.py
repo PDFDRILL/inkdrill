@@ -30,9 +30,11 @@ G8  every row carries reached, right_kind of reached (the headline) and of truth
     reached and cross row stay visible beside the rate that leaves them out
 G9  --scope: display (math records; the default), inline (a text line's k-th \\( \\) run, from 1, with its symbols
     of "run" k, against the inline formulas) or all; the formulas and the reader items of the other scope are not read
-G7  reader LaTeX: \\[ \\], \\tag, \\label, \\nonumber, \\displaystyle, \\left/\\right and size commands are dropped;
+G7  reader LaTeX: \\[ \\], \\tag, \\label, \\nonumber, \\displaystyle, \\quad, \\qquad,
+    \\left/\\right and size commands are dropped;
     an environment (aligned, multline, cases, array, ...) is synth's GRID of its rows' & cells, a cases' brace a
-    \\{ leaf before it as synth builds it; \\overline is \\bar, other alphabets \\mathrm (SPELL); a symbol latexmath
+    \\{ leaf before it as synth builds it, a matrix's delimiters (pmatrix ( ), bmatrix [ ], ...) leaves either side
+    as tools/synthfixture.py builds it; \\overline is \\bar, other alphabets \\mathrm (SPELL); a symbol latexmath
     lacks is a "?" leaf (a G error in place). A construct with arguments latexmath does not build (\\sqrt,
     \\stackrel: ARGUED) and anything else it refuses stays refused (G5)
 """
@@ -54,8 +56,12 @@ KINDS = ("right", "sub", "sup", "frac_num", "frac_den", "accent", "row_below")
 FIELDS = ("truth", "right_kind", "wrong_kind", "missing", "missing_unparsed", "unaligned", "not_reached",
           "cross_row", "extra")
 ROW_SHARE = 0.10
-DROP = re.compile(r"\\(?:tag\*?|label)\s*\{[^{}]*\}|\\(?:nonumber|notag|displaystyle|textstyle|right\.)")
+DROP = re.compile(r"\\(?:tag\*?|label)\s*\{[^{}]*\}|\\(?:nonumber|notag|displaystyle|textstyle|right\.)"
+                  r"|\\q?quad(?![A-Za-z])")      # spacing latexmath lacks (it sets \, \; \: \! itself)
 SIZED = re.compile(r"\\(?:Bigg|bigg|Big|big)[lrm]?(?![A-Za-z])|\\(?:left|right)(?![A-Za-z])")
+#: a matrix environment's delimiters, leaves either side of its GRID (synthfixture G4)
+MATRIX = {"pmatrix": ("(", ")"), "bmatrix": ("[", "]"), "Bmatrix": ("\\{", "\\}"), "vmatrix": ("|", "|"),
+          "Vmatrix": ("\\|", "\\|")}
 ENV = re.compile(r"\\begin\{([a-zA-Z*]+)\}(?:\{[^{}]*\})?|\\end\{[a-zA-Z*]+\}")
 
 
@@ -193,7 +199,10 @@ def reader_tree(src):
         for c in (n["kids"] if n["kind"] == "ROW" else [{"node": n}]): S._kid(row, "item", c["node"])
     if brace:
         S._kid(row, "item", S._node("SYM", "\\{", "\\left"))                 # synth's cases: the brace, then the GRID
+    dl = MATRIX.get(m.group(1))
+    if dl: S._kid(row, "item", S._node("SYM", dl[0], "\\left"))
     S._kid(row, "item", _grid(body))
+    if dl: S._kid(row, "item", S._node("SYM", dl[1], "\\right"))
     n = _cells(post)
     if n is not None: S._kid(row, "item", n)
     return row["kids"][0]["node"] if len(row["kids"]) == 1 else row

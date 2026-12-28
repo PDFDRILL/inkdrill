@@ -241,6 +241,8 @@ class Edges(unittest.TestCase):
 
     def test_braces_and_tails_do_not_matter(self):
         self.assertEqual(self.kinds("a {b c} d"), self.kinds("a b c d"))
+        self.assertEqual(self.kinds("a, \\quad b \\, c \\qquad d \\; e"), self.kinds("a, b c d e"))   # spacing
+        self.assertIn(("a", "?", "right"), self.kinds("a \\quadx"))                 # a longer name is no \\quad
         self.assertIn(("c", "=", "right"), self.kinds("a + c & = d"))                   # the cell's tail
 
     def test_environments_cases_and_rows(self):
@@ -248,6 +250,12 @@ class Edges(unittest.TestCase):
         self.assertIn(("=", "\\{", "right"), k)
         self.assertIn(("a", "c", "row_below"), k)
         self.assertIn(("a", "b", "right"), k)
+        k = self.kinds("G = \\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}")              # the parens as built
+        self.assertIn(("=", "(", "right"), k)
+        self.assertIn(("(", "a", "right"), k)
+        self.assertIn(("a", ")", "right"), k)                                        # from the GRID's head, as synth
+        self.assertIn(("=", "[", "right"), self.kinds("G = \\begin{bmatrix} a \\end{bmatrix}"))
+        self.assertNotIn(("=", "(", "right"), self.kinds("G = \\begin{matrix} a \\end{matrix}"))
         self.assertEqual(self.kinds("\\begin{aligned} a &= b \\\\ c &= d \\end{aligned} \\tag{2}"),
                          self.kinds("\\begin{array}{ll} a &= b \\\\ c &= d \\end{array}"))
 
