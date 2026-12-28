@@ -1,5 +1,6 @@
 """unitscore: G1 the counts add up; G2 reached by a units line's region; G3 held, broken, merged, lost, noise by the
 share T; G4 box_pt * dpi / 72 on the page. One hand-built page (72 dpi, so a point is a pixel) reaches every class."""
+import json
 import os
 import tempfile
 import unittest
@@ -14,11 +15,12 @@ def page():
     0 'a' held; 1 'b' broken (two units, half each); 2 'c' and 3 '+' merged in one unit; 4 'x' lost (in the region,
     no unit); 5 'y' not reached (outside every region); 6 '\\bar' no ink (owns no pixel); 7 'T' a text glyph;
     8 'u' under 9 '\\tilde', one unit (accent_joined); 10 'v' under 11 '\\hat', a unit each (accent_split);
-    12 'w' lost under 13 '\\dot' held (neither joined nor split: its base is in no unit)"""
+    12 'w' lost under 13 '\\dot' held (neither joined nor split: its base is in no unit); 14 'z' unreported (in a
+    text line with \\( \\) and no units)"""
     blocks = [(2, 2, 6, 8), (8, 2, 16, 8), (18, 2, 22, 8), (23, 2, 27, 8), (30, 2, 34, 8), (40, 20, 44, 26), None,
               (50, 2, 54, 8), (36, 4, 40, 8), (36, 1, 40, 3), (42, 4, 46, 8), (42, 1, 46, 3), (56, 4, 59, 8),
-              (56, 1, 59, 3)]
-    tex = ["a", "b", "c", "+", "x", "y", "\\bar", "T", "u", "\\tilde", "v", "\\hat", "w", "\\dot"]
+              (56, 1, 59, 3), (2, 20, 6, 26)]
+    tex = ["a", "b", "c", "+", "x", "y", "\\bar", "T", "u", "\\tilde", "v", "\\hat", "w", "\\dot", "z"]
     own = bytearray(2 * W * H)
     glyphs = []
     for k, (b, t) in enumerate(zip(blocks, tex)):
@@ -40,7 +42,8 @@ def page():
          "units": [unit(2, 2, 6, 8), unit(8, 2, 12, 8), unit(12, 2, 16, 8), unit(18, 2, 27, 8), unit(0, 9, 3, 10),
                    unit(2, 12, 30, 14), unit(36, 1, 40, 8), unit(42, 4, 46, 8), unit(42, 1, 46, 3),
                    unit(56, 1, 59, 3)]},
-        {"region": {"top_left_x": 38, "top_left_y": 18, "width": 10, "height": 10}, "units": []}]}]}
+        {"region": {"top_left_x": 38, "top_left_y": 18, "width": 10, "height": 10}, "units": []},
+        {"region": {"top_left_x": 0, "top_left_y": 16, "width": 10, "height": 12}, "text": "t \\(z\\) t"}]}]}
     return truth, (W, H, bytes(own)), reading
 
 
@@ -52,20 +55,20 @@ class Classes(unittest.TestCase):
     def test_every_class_fires_once_where_it_was_built(self):
         a = self.sc["all"]
         self.assertEqual({f: a[f] for f in U.FIELDS},
-                         {"maths": 14, "reached": 12, "not_reached": 1, "held": 9, "broken": 1, "merged": 2, "lost": 2,
+                         {"maths": 15, "reached": 12, "unreported": 1, "not_reached": 1, "held": 9, "broken": 1, "merged": 2, "lost": 2,
                           "no_ink": 1, "accent_joined": 1, "accent_split": 1})
         self.assertEqual(dict(self.un), {"units": 10, "single": 8, "merged_units": 1, "noise": 1})
         self.assertEqual(self.sc["rule"]["held"], 1)
 
     def test_the_counts_add_up(self):
         for k, c in self.sc.items():
-            self.assertEqual(c["maths"], c["reached"] + c["not_reached"] + c["no_ink"], k)
+            self.assertEqual(c["maths"], c["reached"] + c["unreported"] + c["not_reached"] + c["no_ink"], k)
             self.assertEqual(c["reached"], c["held"] + c["broken"] + c["lost"], k)
         self.assertEqual(self.un["units"], self.un["single"] + self.un["merged_units"] + self.un["noise"])
 
     def test_classes_by_tex_math_codes(self):
         self.assertEqual(self.sc["binrel"]["merged"], 1)
-        self.assertEqual(self.sc["letter"]["maths"], 8)
+        self.assertEqual(self.sc["letter"]["maths"], 9)
         self.assertEqual(self.sc["accent"]["no_ink"], 1)
         self.assertEqual((self.sc["accent"]["accent_joined"], self.sc["accent"]["accent_split"]), (1, 1))
         self.assertEqual(U.accent_bases(self.truth), {10: {9}, 12: {11}, 14: {13}})
@@ -80,7 +83,7 @@ class Classes(unittest.TestCase):
 
     def test_not_reached_is_never_dropped_and_no_reading_reaches_nothing(self):
         sc, un = U.score_page(self.truth, self.owner, None)
-        self.assertEqual((sc["all"]["maths"], sc["all"]["not_reached"], sc["all"]["reached"]), (14, 13, 0))
+        self.assertEqual((sc["all"]["maths"], sc["all"]["not_reached"], sc["all"]["reached"]), (15, 14, 0))
         self.assertEqual(un["units"], 0)
 
     def test_the_frame_scales_points_to_page_pixels(self):
@@ -90,6 +93,9 @@ class Classes(unittest.TestCase):
         (region, boxes), = U.unit_lines(r, 175)
         self.assertEqual(region, (175.0, 350.0, 350.0, 525.0))
         self.assertEqual(boxes, [(175.0, 350.0, 350.0, 525.0)])
+        r["pages"][0]["lines"].append({"region": {"top_left_x": 400, "top_left_y": 800, "width": 400, "height": 400},
+                                       "text": "a \\(x\\) b"})
+        self.assertEqual(U.bare_maths_lines(r, 175), [(175.0, 350.0, 350.0, 525.0)])
 
 
 class Gd3Units(unittest.TestCase):
@@ -97,7 +103,7 @@ class Gd3Units(unittest.TestCase):
     def gd3_text(self, reading):
         out = ["F 0 CMR10 10"]
         u = 0
-        for l, ln in enumerate(reading["pages"][0]["lines"], 1):
+        for l, ln in enumerate((x for x in reading["pages"][0]["lines"] if "units" in x), 1):
             rg = ln["region"]; s = 400 / 72.0
             out.append("L %d math %g %g %g %g" % (l, rg["top_left_x"] * s, rg["top_left_y"] * s,
                                                   (rg["top_left_x"] + rg["width"]) * s, (rg["top_left_y"] + rg["height"]) * s))
@@ -109,11 +115,35 @@ class Gd3Units(unittest.TestCase):
         truth, owner, reading = page()
         a, ua = U.score_page(truth, owner, reading)
         b, ub = U.score_page(truth, owner, self.gd3_text(reading))
-        self.assertEqual({k: dict(v) for k, v in a.items()}, {k: dict(v) for k, v in b.items()})
+        for c in a.values():                    # gd3's text holds no line text: unreported cannot be told there
+            c["not_reached"] += c.pop("unreported", 0)
+        drop = lambda d: {k: {f: n for f, n in v.items() if n} for k, v in d.items()}
+        self.assertEqual(drop(a), drop(b))
         self.assertEqual(ua, ub)
 
     def test_a_unit_on_a_line_with_no_region_is_refused(self):
         with self.assertRaises(ValueError): U.gd3_unit_lines("U 1 3 0 1 1 1 2 2", 72)
+
+
+class Gd3Symbols(unittest.TestCase):
+    """G7: `gd3 lines --hypotheses` symbols (bbox in px at 400 dpi) score as units do"""
+    def test_symbols_score_as_units(self):
+        truth, owner, reading = page()
+        a, ua = U.score_page(truth, owner, reading)
+        hyp = json.loads(json.dumps(reading))
+        for pg in hyp["pages"]:
+            pg.pop("units_frame")                                   # gd3's lines.json has none: 400 dpi page px
+            for ln in pg["lines"]:
+                ln["region"] = {k: v * 400 / 72.0 for k, v in ln["region"].items()}
+                if "units" in ln:
+                    ln["symbols"] = [{"c": "?", "p": 1.0, "bbox": [v * 400 / 72.0 for v in u["box_pt"]]}
+                                     for u in ln.pop("units")]
+        b, ub = U.score_page(truth, owner, hyp)
+        self.assertEqual(len(U.bare_maths_lines(hyp, 72)), 1)              # the \\( \\) text line, not a symbols line
+        hyp["pages"][0]["lines"][0]["text"] = "\\[ x \\]"
+        self.assertEqual(len(U.bare_maths_lines(hyp, 72)), 1)
+        self.assertEqual({k: dict(v) for k, v in a.items()}, {k: dict(v) for k, v in b.items()})
+        self.assertEqual(ua, ub)
 
 
 class Rows(unittest.TestCase):
@@ -133,5 +163,5 @@ class Rows(unittest.TestCase):
         alls = {r[0]: r for r in rows if r[2] == "all"}
         self.assertEqual(sorted(alls), ["ALL", "p0001", "p0002 (no reading)"])
         i = 3 + U.FIELDS.index("not_reached")
-        self.assertEqual((alls["p0001"][i], alls["p0002 (no reading)"][i], alls["ALL"][i]), (1, 13, 14))
-        self.assertEqual(alls["ALL"][3], 28)
+        self.assertEqual((alls["p0001"][i], alls["p0002 (no reading)"][i], alls["ALL"][i]), (1, 14, 15))
+        self.assertEqual(alls["ALL"][3], 30)

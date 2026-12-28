@@ -25,13 +25,17 @@ SOURCE = {"file": "inkdrill/fonttable.py", "licence": "MIT (inkdrill, generated)
 #: renamed (pncr8t over uncr8a.pfb); Times is NimbusRomNo9L (ptmr8t); LiberationSerif has no Type 1 here (dropped)
 FONTS = (("CMR10", "cmr10", 10), ("CMMI10", "cmmi10", 10), ("CMR7", "cmr7", 7), ("CMMI7", "cmmi7", 7),
          ("C059-Roman", "pncr8t", 10), ("Utopia-Regular", "putr8t", 10), ("DejaVuSerif", "DejaVuSerif-tlf-t1", 10),
-         ("NimbusRomNo9L-Regu", "ptmr8t", 10))
+         ("NimbusRomNo9L-Regu", "ptmr8t", 10),
+         # d0 2026-12-28, ibm50 has typewriter and sans pages: Courier (NimbusMono, pcrr8t: no fi fl ff, it is
+         # monospaced), DejaVuSans, Helvetica (NimbusSanL, phvr8t)
+         ("NimbusMonL-Regu", "pcrr8t", 10), ("DejaVuSans", "DejaVuSans-tlf-t1", 10), ("NimbusSanL-Regu", "phvr8t", 10))
 REPEATS = 12                                      # 97 glyphs x 12 fit one A4 page at 10 pt (32 x 40 cells)
 MARGIN = 40         # pt on every side: a reference page, not a LaTeX text block
 PHASE = 0.6180339887498949                        # the golden ratio's fraction: repeat r is moved r * PHASE mod 1 px
 LIGATURES = (("fi", "i"), ("fl", "l"), ("ff", "f"))
 #: each table font's face (synth.FACE knows the fonts synth sets; these three it does not)
-FACE = {"pncr8t": "upright", "putr8t": "upright", "DejaVuSerif-tlf-t1": "upright"}
+FACE = {"pncr8t": "upright", "putr8t": "upright", "DejaVuSerif-tlf-t1": "upright", "pcrr8t": "upright",
+        "DejaVuSans-tlf-t1": "upright", "phvr8t": "upright"}
 
 
 def glyph_codes(f):
@@ -116,10 +120,14 @@ def main(argv=None) -> int:
     ap.add_argument("--model", choices=sorted(S.MODELS), default="ibm1")
     ap.add_argument("--dpi", type=int, default=0, help="default: the noise model's own")
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--only", nargs="*", help="only these fonts, by their name in FONTS (default: all)")
     a = ap.parse_args(argv)
+    unknown = set(a.only or ()) - {req for req, _, _ in FONTS}
+    if unknown: ap.error("not in FONTS: %s" % ", ".join(sorted(unknown)))
     dpi = a.dpi or S.MODELS[a.model][2]
     ol = S.Outlines(dpi)
     for i, (req, tfm, size) in enumerate(FONTS):
+        if a.only and req not in a.only: continue
         page = build(tfm, size, dpi, a.model, a.seed * 100003 + i, ol)
         S.write(os.path.join(a.outdir, "%s-%dpt" % (req, size)), page)
         c = page[0]["page"]

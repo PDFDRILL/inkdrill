@@ -77,3 +77,18 @@ class Table(unittest.TestCase):
         self.assertIsNone(S._encoding_font("DejaVuSerif-tlf-t1"))
         self.assertIsNone(S._encoding_font("ptmr8t"))
         with self.assertRaises(ValueError): S._encoding_font("DejaVuSerif-tlf-xy")
+
+
+class Courier(unittest.TestCase):
+    @unittest.skipUnless(HAVE and bool(kpse.which("pcrr8t.tfm").strip()), "needs Courier (pcrr8t)")
+    def test_a_monospace_face_lacks_the_ligatures_and_every_cell_holds(self):
+        t = F.build("pcrr8t", 10, 100, "ibm1", 3)[0]
+        self.assertEqual(t["page"]["lacks"], ["fi", "fl", "ff"])
+        self.assertEqual(len(t["glyphs"]), 94 * F.REPEATS)
+        c = t["page"]["checks"]
+        self.assertEqual((c["ink_unowned"], c["shared"], c["outside_cell"]), (0, 0, 0))
+        widths = {round(g["adv_px"][2] - g["adv_px"][0], 6) for g in t["glyphs"]}
+        self.assertEqual(len(widths), 1)                                   # monospaced: one advance
+
+    def test_only_refuses_a_font_it_does_not_know(self):
+        with self.assertRaises(SystemExit): F.main(["unused", "--only", "Comic"])

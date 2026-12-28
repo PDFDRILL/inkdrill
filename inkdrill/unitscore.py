@@ -6,9 +6,13 @@ symbol, R-SCAN-10/13) can be scored with no judging: a glyph cut into several un
 glyph in no unit, a unit on no glyph. Coordinator 2026-12-28: every row carries coverage, the maths glyphs the reader
 never sent to the maths path counted as NOT REACHED (layer L's loss), never dropped from the denominator.
 
-G1  per page: maths glyphs (truth glyphs in maths mode, and fraction bars) = reached + not_reached; reached =
+G1  per page: maths glyphs (truth glyphs in maths mode, and fraction bars) = reached + unreported + not_reached
+    (+ no_ink); reached =
     held + broken + lost (+ no_ink, glyphs that own no pixel, apart); units = single + merged + noise
-G2  a glyph is reached when its ink box centre lies in the region of a reading line that carries units
+G2  a glyph is reached when its ink box centre lies in the region of a reading line that carries units; else
+    UNREPORTED when it lies in a line whose text holds maths (\\( or \\[) yet carries no units: the reader read it
+    and --units did not write it (pdfreader 85a1f29: units on display records only, linesjson.c; fb 2026-12-28), an
+    output gap, not layer L; else NOT REACHED
 G3  share(g, u) = g's owned pixels inside u's box / g's owned pixels; T (an argument, default 0.25) decides held
     (one unit >= T), broken (two or more), lost (none); a unit with two or more glyphs >= T is merged (its glyphs
     count as merged too), with none is noise
@@ -18,6 +22,10 @@ G6  an accent and its base (the truth's ACCENT node) in one unit are one symbol,
     (eqlists 2026-12-28): the accent counts as accent_joined and folds into its base, so the unit is merged only
     when two or more independent glyphs remain; an accent held where its base is held, never in one unit with it,
     counts as accent_split
+G7  gd3's symbol level (d0 2026-12-28): `gd3 lines --hypotheses PDF` writes, on every math record, "symbols"
+    [{c, p, bbox}], bbox in page px at gd3's 400 dpi (the GD3Sym blob2tex reads); scored as units. `gd3 units`
+    writes band groups (a stacked script pair, a bar with its denominator, one group by design): its rows are
+    groups, not symbols, and the reader name must say so
 G5  two reading forms: pdfreader's <page>.lines.json (maths lines carry units) and gd3's `gd3 units PDF PAGE` text,
     <page>.units (every band line: L l module x0 y0 x1 y1, U i line word tree x0 y0 x1 y1, px at GD3_DPI 400 on the
     crop box: GLYPHDRILL3 src/gd3.c cmd_units, src/page/page.h)
@@ -39,7 +47,7 @@ GD3_DPI = 400.0                                    # GLYPHDRILL3 src/page/page.h
 #: the glyph classes, in report order; a class column of "all" is the row's total
 CLASSES = ("letter", "digit", "greek", "binrel", "delim", "bigop", "punct", "accent", "func", "rule", "other")
 MC_CLASS = {OP: "bigop", BIN: "binrel", REL: "binrel", OPEN: "delim", CLOSE: "delim", PUNCT: "punct"}
-FIELDS = ("maths", "reached", "not_reached", "held", "broken", "merged", "lost", "no_ink", "accent_joined",
+FIELDS = ("maths", "reached", "unreported", "not_reached", "held", "broken", "merged", "lost", "no_ink", "accent_joined",
           "accent_split")
 UNIT_FIELDS = ("units", "single", "merged_units", "noise")
 
@@ -90,6 +98,21 @@ def accent_bases(truth):
     return out
 
 
+def bare_maths_lines(reading, dpi):
+    """G2: region boxes (page px) of reading lines whose text holds maths but that carry no units"""
+    out = []
+    for page in reading.get("pages", []):
+        rdpi = (page.get("units_frame") or {}).get("px", {}).get("dpi", 400)
+        for ln in page.get("lines", []):
+            t = ln.get("text") or ""
+            if ln.get("units") or ln.get("symbols") or not ("\\(" in t or "\\[" in t) or not ln.get("region"):
+                continue
+            rg = ln["region"]; s = dpi / float(rdpi)
+            out.append((rg["top_left_x"] * s, rg["top_left_y"] * s, (rg["top_left_x"] + rg["width"]) * s,
+                        (rg["top_left_y"] + rg["height"]) * s))
+    return out
+
+
 def unit_lines(reading, dpi):
     """G2, G4: [(region box in page px, [unit boxes in page px])] for each reading line that carries units"""
     out = []
@@ -97,11 +120,13 @@ def unit_lines(reading, dpi):
         fr = page.get("units_frame") or {}
         rdpi = fr.get("px", {}).get("dpi", 400)
         for ln in page.get("lines", []):
-            if not ln.get("units"): continue
+            if not (ln.get("units") or ln.get("symbols")): continue
             rg = ln["region"]; s = dpi / float(rdpi)
             region = (rg["top_left_x"] * s, rg["top_left_y"] * s, (rg["top_left_x"] + rg["width"]) * s,
                       (rg["top_left_y"] + rg["height"]) * s)
-            out.append((region, [tuple(v * dpi / 72.0 for v in u["box_pt"]) for u in ln["units"]]))
+            if ln.get("units"): boxes = [tuple(v * dpi / 72.0 for v in u["box_pt"]) for u in ln["units"]]
+            else: boxes = [tuple(v * s for v in u["bbox"]) for u in ln["symbols"]]          # G7
+            out.append((region, boxes))
     return out
 
 
@@ -137,6 +162,7 @@ def score_page(truth, owner, reading, t=T_DEFAULT):
     n_own = shares((0, 0, w, h), w, h, own)
     dpi = truth["page"]["dpi"]
     lines = (gd3_unit_lines(reading, dpi) if isinstance(reading, str) else unit_lines(reading, dpi)) if reading else []
+    bare = bare_maths_lines(reading, dpi) if reading and not isinstance(reading, str) else []
     bases = accent_bases(truth)
     unit_hits, units = collections.defaultdict(int), collections.Counter()
     merged_els, joined = set(), set()
@@ -155,7 +181,8 @@ def score_page(truth, owner, reading, t=T_DEFAULT):
     for v, cls, box in els:
         for key in (cls, "all"): out[key]["maths"] += 1
         if box is None or not n_own[v]: f = ("no_ink",)
-        elif not any(_inside(_centre(box), rg) for rg, _ in lines): f = ("not_reached",)
+        elif not any(_inside(_centre(box), rg) for rg, _ in lines):
+            f = ("unreported",) if any(_inside(_centre(box), rg) for rg in bare) else ("not_reached",)
         else:
             k = unit_hits[v]
             f = ("reached", "lost" if k == 0 else "held" if k == 1 else "broken") + (("merged",) if v in merged_els else ())

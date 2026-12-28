@@ -400,14 +400,15 @@ is set in a box of width 0 and overhangs (a \hat over v, 0.5 px); their base is 
 4. Invariant: every ink pixel of the clean page is owned (ink_unowned 0), no two cells' ink boxes overlap
    (shared_px_count 0 on every glyph), every glyph's ink box lies inside its cell.
 5. Edge cases (state): a code the font lacks (skipped and listed in the truth); a font with no fi/fl/ff ligature
-   (listed as missing); a virtual font (drawn through its packet, as synth does); cmr7/cmmi7 at 7 pt.
+   (listed as missing: cmmi, Courier); a virtual font (drawn through its packet, as synth does); cmr7/cmmi7 at 7 pt.
 
 ## inkdrill/unitscore.py: layer B, a reader's symbol units against synth's owner map (Python; sections 2-3 hold)
 
 1. Input: a synth page (truth.json, owner.pgm) and a reading of it with units (pdfreader/gd3 --units: per maths
    line its region and units, each a box_pt); G the page's maths glyphs and bars, U the units, P the pixels.
 2. Algorithm: a glyph is REACHED when its ink box centre lies in the region of a line that carries units, else NOT
-   REACHED (layer L's loss, in the same row; never dropped from the count). Each unit box (box_pt * dpi / 72 on the
+   REACHED (layer L's loss, in the same row; never dropped from the count), or UNREPORTED where the line's text holds
+   maths but the reader wrote no units for it (an output gap of --units). Each unit box (box_pt * dpi / 72 on the
    media box) counts the owned ink pixels inside it per element: share = pixels of g in u / g's owned pixels. With T
    (default 0.25): a reached glyph is LOST (no unit holds >= T of it), BROKEN (two or more do) or held by one; a
    unit is NOISE (no glyph >= T) or MERGED (two or more independent glyphs: an accent held with its base, the
