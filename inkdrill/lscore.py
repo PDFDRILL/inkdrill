@@ -148,7 +148,7 @@ def _regions(reading, dpi):
     """[(x0, y0, x1, y1) in page px, line, line index)] for every reader line with a region"""
     out = []
     for page in reading.get("pages", []):
-        s = dpi / float((page.get("units_frame") or {}).get("px", {}).get("dpi", 400))
+        s = dpi / T.region_dpi(page)
         for ln in page.get("lines", []):
             rg = ln.get("region")
             if not rg: continue

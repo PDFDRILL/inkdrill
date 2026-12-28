@@ -158,6 +158,23 @@ class MoreCases(unittest.TestCase):
         self.assertEqual((sc["all"]["exact"], st["boxes_reader"], st["tp75"]), (1, 1, 1))
 
 
+class Frame(unittest.TestCase):
+    def test_region_dpi_from_each_reader_form(self):
+        self.assertEqual(T.region_dpi({"units_frame": {"px": {"dpi": 400}}, "px_per_pt": 5.555556}), 400.0)
+        self.assertEqual(T.region_dpi({"px_per_pt": 3.472222}), 250.0)                 # the stream route
+        self.assertEqual(T.region_dpi({}), 400.0)                                      # gd3
+
+    def test_a_stream_page_at_250_dpi_scores_as_at_72(self):
+        truth, reading = page()
+        pg = reading["pages"][0]
+        del pg["units_frame"]
+        pg["px_per_pt"] = 250 / 72.0
+        for ln in pg["lines"]:
+            ln["region"] = {k: v * 250 / 72.0 for k, v in ln["region"].items()}
+        sc, st = S.score_page(truth, reading)
+        self.assertEqual((sc["all"]["exact"], st["tp75"], st["reached"]), (1, 1, 17))
+
+
 class Spelling(unittest.TestCase):
     def test_text_characters_map_to_commands(self):
         self.assertEqual([S.char_key(c) for c in "x≤α×Ω−ϕφεϵ"],

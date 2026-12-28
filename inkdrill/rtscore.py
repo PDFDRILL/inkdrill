@@ -244,13 +244,22 @@ SCOPES = {"display": ("display",), "inline": ("inline",), "all": ("display", "in
 RUN = re.compile(r"\\\((.*?)\\\)", re.S)
 
 
+def region_dpi(page) -> float:
+    """the dpi of a reading page's px regions: units_frame's (pdfreader's scan route, 400), else px_per_pt * 72
+    (the stream route writes no units_frame: 3.472222 = 250 dpi), else 400 (gd3's lines.json)"""
+    fr = (page.get("units_frame") or {}).get("px", {}).get("dpi")
+    if fr: return float(fr)
+    if page.get("px_per_pt"): return round(page["px_per_pt"] * 72, 2)
+    return 400.0
+
+
 def _reader_items(reading, dpi, kinds):
     """G9: [(unit boxes in page px, LaTeX)]: a math record with units or symbols is one display item; a text line's
     k-th \\( \\) run is one inline item, with the symbols whose "run" is k, counted from 1 as gd3 24749bf writes it
     (set1: the least run is 1 on all 1772 text lines with symbols); runs with no symbols: no item"""
     out = []
     for page in reading.get("pages", []):
-        s = dpi / float((page.get("units_frame") or {}).get("px", {}).get("dpi", 400))
+        s = dpi / region_dpi(page)
         for ln in page.get("lines", []):
             text = ln.get("text") or ""
             if ln.get("type") == "text":
