@@ -256,7 +256,8 @@ def region_dpi(page) -> float:
 def _reader_items(reading, dpi, kinds):
     """G9: [(unit boxes in page px, LaTeX)]: a math record with units or symbols is one display item; a text line's
     k-th \\( \\) run is one inline item, with the symbols whose "run" is k, counted from 1 as gd3 24749bf writes it
-    (set1: the least run is 1 on all 1772 text lines with symbols); runs with no symbols: no item"""
+    (set1: the least run is 1 on all 1772 text lines with symbols); runs with no symbols: no item. A math record
+    with neither (pdfreader's stream route) is one item whose one unit is its region"""
     out = []
     for page in reading.get("pages", []):
         s = dpi / region_dpi(page)
@@ -271,6 +272,10 @@ def _reader_items(reading, dpi, kinds):
                 if ln.get("units"): boxes = [tuple(v * dpi / 72.0 for v in u["box_pt"]) for u in ln["units"]]
                 else: boxes = [tuple(v * s for v in u["bbox"]) for u in ln["symbols"]]
                 out.append((boxes, text))
+            elif "display" in kinds and ln.get("type") == "math" and ln.get("region"):
+                rg = ln["region"]                       # the stream route: no units, the region is the one unit
+                x, y = rg["top_left_x"] * s, rg["top_left_y"] * s
+                out.append(([(x, y, x + rg["width"] * s, y + rg["height"] * s)], text))
     return out
 
 

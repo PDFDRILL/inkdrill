@@ -782,14 +782,15 @@ def checks(glyphs, rules, lines, clean, geo, k):
 TEXTS = {"cm": ("ecrm1000", "cm"), "times": ("ptmr8t", "cm"), "mathptmx": ("ptmr8t", "mathptmx")}
 
 
-def build(seed, dpi, ol, model="printscan1", columns=1, mix="prose", text="cm", faces=False):
-    """G4: one page from its seed, in memory: (truth, width, height, clean bytes, scan bytes, owner array)"""
+def build(seed, dpi, ol, model="printscan1", columns=1, mix="prose", text="cm", faces=False, pg=None):
+    """G4: one page from its seed, in memory: (truth, width, height, clean bytes, scan bytes, owner array). pg: a page
+    already composed (tools/synthfixture.py's fixed pages) instead of the seed's"""
     r = random.Random(seed)
     r.faces = faces                                  # synthtext's \\mathbf \\mathit \\textit \\emph \\textbf (off: no draw)
     lang = "de" if r.random() < 0.3 else "en"
     paper, noise, _ = MODELS[model]
     geo = Geo(paper, columns)
-    pg = compose(r, lang, geo, mix, *TEXTS[text])
+    pg = compose(r, lang, geo, mix, *TEXTS[text]) if pg is None else pg
     glyphs, rules, gp, rp = place(pg, ol, geo)
     finish(pg, glyphs, rules)
     w, h = int(geo.pw * ol.k + 0.999), int(geo.ph * ol.k + 0.999)

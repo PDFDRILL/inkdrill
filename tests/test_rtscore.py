@@ -208,6 +208,16 @@ class SelfTest(unittest.TestCase):
         self.assertEqual((a["truth"], a["right_kind"], a["cross_row"], a["extra"]), (14, 13, 1, 0))
         self.assertEqual((st["leaves"], st["aligned"], st["same"], st["inked"]), (16, 16, 16, 16))   # the bar too
 
+    def test_a_record_with_no_units_is_its_region(self):
+        """G9: pdfreader's stream route writes math records with a region and no units"""
+        truth, owner, _ = page()
+        rd = T.truth_reading(truth)
+        for ln in rd["pages"][0]["lines"]: ln.pop("units", None)
+        sc, st = T.score_page(truth, owner, rd)
+        self.assertEqual((sc["all"]["truth"], sc["all"]["right_kind"], st["scored"]), (14, 13, 2))
+        for ln in rd["pages"][0]["lines"]: ln.pop("region", None)        # text lines have none
+        self.assertEqual(T.score_page(truth, owner, rd)[1]["lines"], 0)                  # neither: no item
+
     def test_a_small_row_is_kept_by_its_own_ink(self):
         """G2: row 1 holds 3 of formula 0's 14 leaves; with the share floor raised past it, the half-of-the-row
         rule alone keeps it"""
