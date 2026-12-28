@@ -10,15 +10,18 @@ G1  edges(tree): (from, to, kind) over the tree's leaves in canonical order (SCR
     tail of one item to the head of the next, so braces do not matter), sub, sup (a limit is the same LaTeX as a
     script and is scored as one), frac_num, frac_den, accent, row_below (a grid's rows). \\sqrt and matrices are
     not in latexmath nor synth: their kinds cannot occur and are not listed
-G2  the owner pixels under a reader line's units pick the truth formula (most ink) and the printed rows it reads
-    (>= ROW_SHARE of the line's owned ink); a row two lines read is scored once, by the line with more of its ink
-G3  the truth leaves of those rows and the reader's leaves are aligned by edit distance on unitscore.norm_label;
+G2  the owner pixels under a reader item's units pick the truth formula (most ink) and the printed rows it reads
+    (>= ROW_SHARE of the item's owned ink, or half the row's); all items that read one formula are its fragments,
+    scored together in reading order, less an item whose glyphs are all within another's (a second reading)
+G3  each parsed fragment's leaves are aligned with the truth leaves under its own units' ink (tree order) by edit
+    distance on unitscore.norm_label; a truth leaf under no fragment's ink (owning no pixel, or missed by every unit)
+    goes with its tree-order neighbour's fragment, one under an unparsed fragment's ink with none;
     an aligned pair with different labels is a G error in place: its edges are scored here as for an equal pair
 G4  a truth edge with both ends in the scored rows is RIGHT (the aligned reader ends carry an edge of that kind),
     WRONG_KIND (an edge of another kind), MISSING (none), UNALIGNED (an end has no reader leaf: B, G or L's);
     with its ends in two printed rows it is CROSS_ROW (layer L's) and not scored. A reader edge between aligned
     ends with no truth edge is EXTRA
-G5  a reader display that does not parse keeps its rows' edges as MISSING_UNPARSED (never out of the denominator);
+G5  a reader fragment that does not parse keeps the edges at its ink as MISSING_UNPARSED (never out of the denominator);
     display rows no reader line reads: NOT_REACHED. Per kind: truth = right + wrong_kind + missing +
     missing_unparsed + unaligned + not_reached + cross_row
 G6  truth_reading(truth): the truth's own display LaTeX on lines whose units are its glyphs' boxes; scored
@@ -117,15 +120,17 @@ def key(n):
 
 # ---------------------------------------------------------------- the reader's LaTeX (G7)
 
+UNKNOWN = "?"           # a symbol latexmath lacks: a leaf no truth glyph is keyed by, so a G error in place
 #: G7: what readers write for what latexmath knows: an overline is the bar accent, other alphabets are an alphabet
 SPELL = {"\\overline": "\\bar", "\\mathbb": "\\mathrm", "\\mathcal": "\\mathrm", "\\mathsf": "\\mathrm",
          "\\mathfrak": "\\mathrm", "\\mathscr": "\\mathrm", "\\boldsymbol": "\\mathbf", "\\bm": "\\mathbf",
          "\\text": "\\mathrm", "\\textrm": "\\mathrm", "\\operatorname": "\\mathrm", "\\lbrace": "\\{",
-         "\\rbrace": "\\}", "\\leqslant": "\\le", "\\geqslant": "\\ge"}
+         "\\rbrace": "\\}", "\\leqslant": "\\le", "\\geqslant": "\\ge", "\\widetilde": "\\tilde", "\\widehat": "\\hat",
+         "\\sqrt": UNKNOWN}           # a radical (no synth glyph is one): a "?" leaf, its argument a group after it
 #: commands with arguments latexmath does not build: left refused (G5), never read as a symbol
-ARGUED = {"\\sqrt", "\\stackrel", "\\overset", "\\underset", "\\underline", "\\overbrace", "\\underbrace",
-          "\\binom", "\\dfrac", "\\tfrac", "\\widehat", "\\widetilde", "\\begin", "\\end"}
-UNKNOWN = "?"           # a symbol latexmath lacks: a leaf no truth glyph is keyed by, so a G error in place
+ARGUED = {"\\underline", "\\overbrace", "\\underbrace", "\\binom", "\\dfrac", "\\tfrac", "\\begin", "\\end"}
+#: \\stackrel{a}{b} and \\overset{a}{b} are b with a above, \\underset{a}{b} b with a below: as {b}^{a}, {b}_{a}
+STACKED = {"\\stackrel": "^", "\\overset": "^", "\\underset": "_"}
 
 
 def _known(t):
@@ -135,10 +140,16 @@ def _known(t):
 
 def _reader_tokens(src):
     """G7: the reader's tokens with SPELL applied and an unknown symbol as UNKNOWN; ARGUED stays (refused)"""
-    out = []
-    for t in L.tokens(src):
-        t = SPELL.get(t, t)
+    ts, out, k = L.tokens(src), [], 0
+    while k < len(ts):
+        t = SPELL.get(ts[k], ts[k])
+        if t in STACKED:
+            a, k = L.group(ts, k + 1)
+            b, k = L.group(ts, k)
+            out += ["{"] + b + ["}", STACKED[t], "{"] + a + ["}"]
+            continue
         out.append(t if _known(t) or t in ARGUED or not (t.startswith("\\") or not t.isascii()) else UNKNOWN)
+        k += 1
     return out
 
 
@@ -215,18 +226,18 @@ def _leaf_row(n, truth):
 
 
 def _line_rows(boxes, truth, w, h, own, kinds=("display",)):
-    """G2: (formula index, {row: owned px}) for the units of one reader item, over formulas of these kinds; (None,
-    {}) when they hold no such maths"""
+    """G2: (formula index, {row: owned px}, {owner values of that formula}) for the units of one reader item, over
+    formulas of these kinds; (None, {}, set()) when they hold no such maths"""
     G, ru = truth["glyphs"], truth["rules"]
-    votes, rows = collections.Counter(), collections.defaultdict(collections.Counter)
+    votes, rows, vals = collections.Counter(), collections.defaultdict(collections.Counter), collections.defaultdict(set)
     for b in boxes:
         for v, n in U.shares(b, w, h, own).items():
             el = G[v - 1] if v <= len(G) else ru[v - len(G) - 1]
             if el.get("formula") is None or truth["formulas"][el["formula"]]["kind"] not in kinds: continue
-            votes[el["formula"]] += n; rows[el["formula"]][el["line"]] += n
-    if not votes: return None, {}
+            votes[el["formula"]] += n; rows[el["formula"]][el["line"]] += n; vals[el["formula"]].add(v)
+    if not votes: return None, {}, set()
     f = votes.most_common(1)[0][0]
-    return f, rows[f]
+    return f, rows[f], vals[f]
 
 
 SCOPES = {"display": ("display",), "inline": ("inline",), "all": ("display", "inline")}
@@ -255,45 +266,53 @@ def _reader_items(reading, dpi, kinds):
 
 
 def score_page(truth, owner, reading, conf=None, where=None, scope="display"):
-    """G2-G5: {kind: Counter(FIELDS)} with "all", and Counter(STATS): reader lines, lines scored, unparsed, no
-    maths under their units; truth leaves in the scored rows, aligned (G3), aligned with an equal label"""
+    """G2-G5: {kind: Counter(FIELDS)} with "all", and Counter(STATS): reader items, items scored, unparsed, no
+    maths under their units; truth leaves in the scored rows, aligned (G3), aligned with an equal label; inked: of
+    those, under a parsed fragment's own units, and how many of them aligned (the gate: the alignment's own rate,
+    apart from what the reader left out of its runs)"""
     w, h, own = owner
-    dpi = truth["page"]["dpi"]
     kinds = SCOPES[scope]
-    lines = _reader_items(reading, dpi, kinds) if reading is not None else []
-    assigned, per_line = {}, []                                      # (formula, row) -> (ink, line index)
-    size = _row_ink(truth)
-    for li, (boxes, _) in enumerate(lines):
-        f, rows = _line_rows(boxes, truth, w, h, own, kinds)
+    lines = _reader_items(reading, truth["page"]["dpi"], kinds) if reading is not None else []
+    size, groups = _row_ink(truth), collections.defaultdict(list)
+    stats = collections.Counter(lines=len(lines))
+    for li, (boxes, src) in enumerate(lines):
+        f, rows, vals = _line_rows(boxes, truth, w, h, own, kinds)
+        if f is None: stats["no_maths"] += 1; continue
         tot = sum(rows.values())
         keep = {r for r, n in rows.items() if n >= ROW_SHARE * tot or n >= 0.5 * size[f, r]}
-        per_line.append((f, keep))
-        for r in keep:
-            if (f, r) not in assigned or rows[r] > assigned[f, r][0]: assigned[f, r] = (rows[r], li)
+        if keep: groups[f].append((li, keep, vals, src))
     out = collections.defaultdict(collections.Counter)
-    stats = collections.Counter(lines=len(lines))
     tl = {f: leaves(fm["mexpr"], []) for f, fm in enumerate(truth["formulas"])
           if fm["kind"] in kinds and fm.get("mexpr")}
     te = {f: edges(truth["formulas"][f]["mexpr"], []) for f in tl}
     done = set()
-    for li, (_, src) in enumerate(lines):
-        f, keep = per_line[li]
-        if f is None: stats["no_maths"] += 1; continue
-        rows = {r for r in keep if assigned[f, r][1] == li}
-        if not rows: continue
+    for f, items in groups.items():
+        items = _fragments(items)
+        rows = set().union(*(it[1] for it in items))
         done |= {(f, r) for r in rows}
-        try: rt = reader_tree(src)
-        except Unsupported: rt = None; stats["unparsed"] += 1
-        stats["scored"] += 1
+        frags = []
+        for li, _, vals, src in items:
+            try: frags.append((reader_tree(src), vals))
+            except Unsupported: frags.append((None, vals)); stats["unparsed"] += 1
+        stats["scored"] += len(items)
         loc = [] if where is not None else None
-        stats.update(_score_rows(truth, tl[f], te[f], rows, rt, out, conf, loc))
-        if loc: where += [(li, f, src, k, got) for k, got in loc]
+        stats.update(_score_rows(truth, tl[f], te[f], rows, frags, out, conf, loc))
+        if loc: where += [(items[0][0], f, " | ".join(it[3] for it in items), k, got) for k, got in loc]
     for f in tl:
         for a, b, k in te[f]:
             ra, rb = _leaf_row(a, truth), _leaf_row(b, truth)
             if ra != rb or ra is None: _add(out, k, "cross_row")
             elif (f, ra) not in done: _add(out, k, "not_reached")
     return out, stats
+
+
+def _fragments(items):
+    """G2: the reader items that read one formula, in reading order, less any whose ink is within another's (a
+    second reading of the same glyphs; of two equal, the first stays)"""
+    keep = []
+    for i, it in enumerate(items):
+        if not any(j != i and it[2] <= o[2] and (it[2] != o[2] or j < i) for j, o in enumerate(items)): keep.append(it)
+    return keep
 
 
 def _row_ink(truth):
@@ -314,22 +333,51 @@ def _add(out, k, field):
         c[field] += 1
 
 
-def _score_rows(truth, leaves_, edges_, rows, rt, out, conf, loc=None):
-    """G3-G5 for the truth rows one reader line reads; rt None: the reader's source did not parse"""
+def _value(n, truth):
+    """a truth leaf's owner value: glyph k -> k + 1, a bar's rule r -> G + 1 + r"""
+    if n["kind"] == "FRAC": return len(truth["glyphs"]) + 1 + n["rule"] if n.get("rule") is not None else None
+    return n["glyphs"][0] + 1 if n.get("glyphs") else None
+
+
+def _score_rows(truth, leaves_, edges_, rows, frags, out, conf, loc=None):
+    """G3-G5 for the truth rows the reader fragments of one formula read. frags: [(tree or None when its source did
+    not parse, owner values under its units)]; parsed trees are concatenated for the alignment, each keeping its own
+    edges (no edge between two fragments: their split is L's); an edge with an end under an unparsed fragment's ink,
+    or any edge when nothing parsed, is missing_unparsed"""
     ti = [n for n in leaves_ if _leaf_row(n, truth) in rows]
     pos = {id(n): i for i, n in enumerate(ti)}
-    rl = leaves(rt, []) if rt is not None else []
-    rpos = {id(n): i for i, n in enumerate(rl)}
-    amap = align([key(n) for n in ti], [key(n) for n in rl]) if rt is not None else {}
-    redges = {}
-    for a, b, k in (edges(rt, []) if rt is not None else []): redges[rpos[id(a)], rpos[id(b)]] = k
+    bad = set().union(*[v for rt, v in frags if rt is None])
+    owner = {}                                                       # owner value -> the first parsed fragment on it
+    for j, (rt, v) in enumerate(frags):
+        if rt is not None:
+            for x in v: owner.setdefault(x, j)
+    rl, redges, amap = [], {}, {}
+    tk = [key(n) for n in ti]
+    home, last = [], None                  # each truth leaf's fragment: by its ink; a leaf under no fragment's ink
+    for n in ti:                           # (owning no pixel, or missed by every unit) follows its neighbour in order
+        v = _value(n, truth)
+        j = owner.get(v)
+        if j is None and v not in bad: j = last
+        home.append(j)
+        if j is not None: last = j
+    first = next((j for j in home if j is not None), None)
+    home = [first if j is None and _value(n, truth) not in bad else j for j, n in zip(home, ti)]
+    for j, (rt, _) in enumerate(frags):
+        if rt is None: continue
+        ls, base = leaves(rt, []), len(rl)
+        rpos = {id(n): base + i for i, n in enumerate(ls)}
+        rl += ls
+        for a, b, k in edges(rt, []): redges[rpos[id(a)], rpos[id(b)]] = k
+        mine = [i for i in range(len(ti)) if home[i] == j]                  # G3: its own ink, in tree order
+        local = align([tk[i] for i in mine], [key(n) for n in ls])
+        amap.update({mine[u]: base + v for u, v in local.items()})
     tpairs = set()
     for a, b, k in edges_:
         ra, rb = _leaf_row(a, truth), _leaf_row(b, truth)
         if ra != rb or ra not in rows: continue                      # cross_row: counted once, by score_page
         i, j = pos[id(a)], pos[id(b)]
         tpairs.add((i, j))
-        if rt is None: _add(out, k, "missing_unparsed"); continue
+        if not rl or _value(a, truth) in bad or _value(b, truth) in bad: _add(out, k, "missing_unparsed"); continue
         if i not in amap or j not in amap: _add(out, k, "unaligned"); continue
         got = redges.get((amap[i], amap[j]))
         field = "right_kind" if got == k else "wrong_kind" if got is not None else "missing"
@@ -342,8 +390,10 @@ def _score_rows(truth, leaves_, edges_, rows, rt, out, conf, loc=None):
         if x in back and y in back and (back[x], back[y]) not in tpairs and \
                 _leaf_row(ti[back[x]], truth) == _leaf_row(ti[back[y]], truth):
             _add(out, k, "extra")
-    tk, rk = [key(n) for n in ti], [key(n) for n in rl]
-    return {"leaves": len(ti), "aligned": len(amap), "same": sum(tk[i] == rk[j] for i, j in amap.items())}
+    rk = [key(n) for n in rl]
+    inked = [i for i, n in enumerate(ti) if _value(n, truth) in owner]   # under a parsed fragment's own units
+    return {"leaves": len(ti), "aligned": len(amap), "same": sum(tk[i] == rk[j] for i, j in amap.items()),
+            "inked": len(inked), "inked_aligned": sum(i in amap for i in inked)}
 
 
 # ---------------------------------------------------------------- the self-test (G6)
@@ -357,10 +407,14 @@ def truth_reading(truth):
         if fm["kind"] == "inline" and fm.get("glyphs"):
             lines.append({"type": "text", "text": "t \\( %s \\) t" % fm["latex"],
                           "symbols": [{"c": truth["glyphs"][k]["tex"], "p": 1.0, "run": 1,
-                                       "bbox": list(truth["glyphs"][k]["ink_px"])} for k in fm["glyphs"]]})
+                                       "bbox": list(truth["glyphs"][k]["ink_px"])} for k in fm["glyphs"]]
+                          + [{"c": "-", "p": 1.0, "run": 1, "bbox": list(r["box_px"])}
+                             for r in truth["rules"] if r.get("formula") == f]})
         if fm["kind"] != "display" or not fm.get("glyphs"): continue
         units = [{"box_pt": [v * s for v in truth["glyphs"][k]["ink_px"]], "cand": [[truth["glyphs"][k]["tex"], 1.0]]}
                  for k in fm["glyphs"]]
+        units += [{"box_pt": [v * s for v in r["box_px"]], "cand": [["-", 1.0]]}           # a bar is a unit too
+                  for r in truth["rules"] if r.get("formula") == f]
         x0, y0, x1, y1 = fm["box_px"]
         lines.append({"type": "math", "text": "\\[ %s \\]" % fm["latex"], "units": units,
                       "region": {"top_left_x": x0, "top_left_y": y0, "width": x1 - x0, "height": y1 - y0}})
@@ -389,7 +443,7 @@ def rows(setdir, rdir, reader, pages=None, conf=None, self_test=False, where=Non
     return out + _emit("ALL", reader, tot, st)
 
 
-STATS = ("lines", "scored", "unparsed", "no_maths", "leaves", "aligned", "same")
+STATS = ("lines", "scored", "unparsed", "no_maths", "leaves", "aligned", "same", "inked", "inked_aligned")
 
 
 RATES = ("reached", "right_of_reached", "right_of_truth")

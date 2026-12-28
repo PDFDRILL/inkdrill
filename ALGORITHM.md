@@ -458,3 +458,8 @@ is set in a box of width 0 and overhangs (a \hat over v, 0.5 px); their base is 
    The row carries reached (truth - not_reached - cross_row) and right_kind as a share of reached and of truth.
    --scope inline: a text line's k-th \( \) run (k from 1, as gd3 writes it) is one reader item, its boxes the symbols with "run" k (gd3
    24749bf), scored against the inline formulas the same way; all: both. Default display.
+   Fragments: every reader item that reads one formula is scored with the others (gd3 splits an inline formula
+   into several runs), less an item whose glyphs are within another's; each fragment aligns only with the truth
+   leaves under its own units, a leaf owning no pixel joining its tree-order neighbour's fragment; an unparsed
+   fragment takes the edges at its own ink. Gate: inked_aligned / inked (the alignment's rate on what the
+   reader's units hold), apart from leaves / aligned, which also counts what a reader left out of its runs.
