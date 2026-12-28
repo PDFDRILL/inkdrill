@@ -44,7 +44,7 @@ KINDS = ("display", "inline")
 FIELDS = ("formulas", "exact", "split", "merged", "glyphs", "in_math", "in_text", "unaligned", "not_reached")
 SET_FIELDS = ("text_glyphs", "text_in_math", "text_in_display", "text_in_inline", "text_in_text", "reached", "aligned", "spans", "unparsed_spans",
               "boxes_truth", "boxes_reader", "tp50", "tp75")
-RATES = ("recall", "precision", "exact_rate", "box_f50", "box_f75")
+RATES = ("exact_rate", "split_rate", "merged_rate", "recall", "precision", "box_f50", "box_f75")
 TAG = re.compile(r"\\tag\*?\s*\{([^{}]*)\}")
 #: what readers write in text for a maths symbol, as its command (norm_label then applies)
 CHAR = {"−": "-", "×": "\\times", "·": "\\cdot", "≤": "\\le", "≥": "\\ge", "≠": "\\ne", "±": "\\pm", "∓": "\\mp",
@@ -316,15 +316,16 @@ def _union(bs):
 # ---------------------------------------------------------------- rows and CLI
 
 def rates(c, st, kind="all"):
-    """G4, G5: recall, precision (text glyphs in this kind's spans: a math record's for display, a run's for
-    inline), exact rate, box F at 0.5 and 0.75 ("" where a denominator is 0)"""
+    """G4, G5: exact, split and merged as shares of formulas (the headline, eqlists 2026-12-28), recall, precision
+    (text glyphs in this kind's spans: a math record's for display, a run's for inline), box F at 0.5 and 0.75
+    ("" where a denominator is 0)"""
     tim = st["text_in_math" if kind == "all" else "text_in_" + kind]
     pct = lambda a, b: "%.1f" % (100.0 * a / b) if b else ""
     def f1(tp):
         p, r = st["boxes_reader"], st["boxes_truth"]
         return "%.3f" % (2.0 * tp / (p + r)) if p + r else ""
-    return [pct(c["in_math"], c["glyphs"]), pct(c["in_math"], c["in_math"] + tim),
-            pct(c["exact"], c["formulas"]), f1(st["tp50"]), f1(st["tp75"])]
+    return [pct(c["exact"], c["formulas"]), pct(c["split"], c["formulas"]), pct(c["merged"], c["formulas"]),
+            pct(c["in_math"], c["glyphs"]), pct(c["in_math"], c["in_math"] + tim), f1(st["tp50"]), f1(st["tp75"])]
 
 
 def header():

@@ -94,9 +94,9 @@ class Fields(unittest.TestCase):
             self.assertLessEqual(c["exact"] + max(c["split"], c["merged"]), c["formulas"], k)
 
     def test_rates_and_box_f(self):
-        self.assertEqual(S.rates(self.sc["all"], self.st), ["84.6", "91.7", "14.3", "1.000", "1.000"])
-        self.assertEqual(S.rates(self.sc["display"], self.st, "display")[:2], ["100.0", "100.0"])
-        self.assertEqual(S.rates(collections.Counter(), collections.Counter()), ["", "", "", "", ""])
+        self.assertEqual(S.rates(self.sc["all"], self.st), ["14.3", "14.3", "42.9", "84.6", "91.7", "1.000", "1.000"])
+        self.assertEqual(S.rates(self.sc["display"], self.st, "display")[3:5], ["100.0", "100.0"])
+        self.assertEqual(S.rates(collections.Counter(), collections.Counter()), [""] * 7)
         self.assertEqual((self.st["tp50"], self.st["tp75"]), (1, 1))
 
     def test_box_f_thresholds(self):
