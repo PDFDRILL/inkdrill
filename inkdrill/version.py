@@ -51,15 +51,20 @@ G5  a linked worktree reports what `git rev-parse HEAD` reports IN THAT
     WORKTREE, on a branch as well as detached -- which means resolving
     a ref against `commondir` when the worktree's own directory does
     not hold it, loose or packed
+G6  only the repository whose root holds this package counts; outside
+    one, the commit `git archive` substituted into inkdrill/VERSION
+    (.gitattributes export-subst); never an enclosing repository's
 """
 
 from __future__ import annotations
 
 import pathlib
+import re
 
 __all__ = ["UNKNOWN", "resolve"]
 
 UNKNOWN = "unknown"
+_SHA = re.compile(r"^[0-9a-f]{40}$")
 
 _cached: str | None = None
 
@@ -138,34 +143,43 @@ def _head_of(git_dir: pathlib.Path) -> str | None:
 def resolve() -> str:
     """The producer version, cached for the process (G4).
 
-    Short-form commit, or `UNKNOWN` outside a checkout (G3).
+    Short-form commit, or `UNKNOWN` outside a checkout or an export (G3, G6).
     """
     global _cached
     if _cached is not None:
         return _cached
     here = pathlib.Path(__file__).resolve()
-    for parent in here.parents:
-        git = parent / ".git"
-        if git.is_dir():
-            sha = _head_of(git)
-            if sha:
-                _cached = sha[:12]
-                return _cached
-            break
-        if git.is_file():
-            # A worktree or submodule: `.git` is a file naming the real
-            # directory. Followed rather than ignored, because a
-            # worktree is exactly where a comparison run happens.
-            try:
-                line = git.read_text(encoding="utf-8",
-                                     errors="replace").strip()
-            except OSError:
-                break
-            if line.startswith("gitdir:"):
-                sha = _head_of(pathlib.Path(line[7:].strip()))
-                if sha:
-                    _cached = sha[:12]
-                    return _cached
-            break
-    _cached = UNKNOWN
+    _cached = _resolve_at(here.parents[1], here.parent / "VERSION")
     return _cached
+
+
+def _resolve_at(root: pathlib.Path, version_file: pathlib.Path) -> str:
+    """G6: the commit of the repository whose ROOT holds this package (a
+    `.git` directory, or the `.git` file of a worktree or submodule), else
+    the commit `git archive` wrote into VERSION (export-subst), else
+    `UNKNOWN`. An enclosing repository's `.git` is never read: an export
+    unpacked inside another checkout reported that checkout's commit."""
+    git = root / ".git"
+    sha = None
+    if git.is_dir():
+        sha = _head_of(git)
+    elif git.is_file():
+        # A worktree or submodule: `.git` is a file naming the real
+        # directory. Followed rather than ignored, because a worktree is
+        # exactly where a comparison run happens.
+        try:
+            line = git.read_text(encoding="utf-8", errors="replace").strip()
+        except OSError:
+            line = ""
+        if line.startswith("gitdir:"):
+            sha = _head_of(pathlib.Path(line[7:].strip()))
+    if sha:
+        return sha[:12]
+    if version_file.is_file():
+        try:
+            v = version_file.read_text(encoding="ascii", errors="replace").strip()
+        except OSError:
+            v = ""
+        if _SHA.match(v):        # a checkout holds the unsubstituted $Format:%H$
+            return v[:12]
+    return UNKNOWN
