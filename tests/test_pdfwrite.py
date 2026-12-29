@@ -27,6 +27,11 @@ class G1_ReadsEveryItem(unittest.TestCase):
                          ("hbox", 644757, 167895, 5845377, -1, 0.5, 1, -256627))
         b = W.parse_item("\\vbox(0.0+0.0)x345.0")
         self.assertEqual((b.kind, b.glue_sign, b.shift), ("vbox", 0, 0))
+        b = W.parse_item("\\hbox(6.76+2.165)x345.0, glue set 0.36328")              # a justified line: no order
+        self.assertEqual((b.glue_sign, b.glue_set, b.glue_order), (1, 0.36328, 0))
+        b = W.parse_item("\\hbox(6.76+2.165)x345.0, glue set - 0.5, shifted 1.5")
+        self.assertEqual((b.glue_sign, b.glue_set, b.glue_order, b.shift), (-1, 0.5, 0, 98304))
+        self.assertEqual(W.parse_item("\\vbox(600.0+0.0)x345.0, glue set 2.1").glue_sign, 1)
         r = W.parse_item("\\rule(*+*)x0.4")
         self.assertEqual((r.kind, r.running, r.w), ("rule", (True, True, False), 26214))
         g = W.parse_item("\\glue(\\parfillskip) 0.0 plus 1.0fil minus 2.0")
@@ -114,6 +119,21 @@ class G1_StretchedGlue(unittest.TestCase):
         self.assertEqual(chars[1][3], w - wb)                    # b ends flush at the box's right edge
         self.assertNotEqual(chars[1][3], wa + round(shown * tot))
 
+    def test_a_justified_line_sets_its_finite_glue(self):
+        """a paragraph's line is packed to \\hsize over finite glue, and the listing prints the set with no order
+        ("glue set 0.36328"); read as no set, the line was laid out at its natural width (faceset, 2026-12-29: 70 %
+        of a page's ink off Ghostscript's). Stretched and shrunk, b ends flush at the box's right edge"""
+        f = W.FontRef.get("cmr10", 10 << 16).tfm
+        wa, wb, g, st, sh = f.width(97), f.width(98), 3 << 16, 2 << 16, 1 << 16
+        for sign, w in ((1, wa + wb + g + st // 2), (-1, wa + wb + g - sh // 2)):
+            lines = ["\\hbox(6.94444+0.0)x%s, glue set %s0.5" % (P.print_scaled(w), "- " if sign < 0 else ""),
+                     ".\\OT1/cmr/m/n/10 a", ".\\glue 3.0 plus 2.0 minus 1.0", ".\\OT1/cmr/m/n/10 b"]
+            root, _ = W.parse_box_tree(lines, 0)
+            self.assertEqual((root.glue_sign, root.glue_order), (sign, 0))
+            W.resolve_fonts(root, {})
+            chars = [op for op in W.layout(root) if op[0] == "char"]
+            self.assertEqual(chars[1][3], w - wb)
+            self.assertNotEqual(chars[1][3], wa + g)               # the natural width
 
 def _contents(pdf):
     """the page content streams' text, in file order"""

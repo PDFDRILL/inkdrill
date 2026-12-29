@@ -109,27 +109,6 @@ def pdflatex(d, name, tex):
 
 # ---------------------------------------------------------------- the shipped box -> fonts, lines, glyphs
 
-def _p_box_finite(body):
-    """pdfwrite's box reader takes a glue set only with an order (its (fil{0,3}) needs "fi"), so a finite one, every
-    justified line's, was read as none and the line set at its natural width (gs_disagree 0.70 on the first page).
-    This reads the finite one too; pdfwrite itself is not changed here (it is the clean-room writer)"""
-    n = W._p_box(body)
-    gm = re.search(r", glue set (- )?(\d+\.\d+)(?=,|$)", W.BOX_RE.match(body).group(5))
-    if gm and not n.glue_sign: n.glue_sign, n.glue_set, n.glue_order = (-1 if gm.group(1) else 1), float(gm.group(2)), 0
-    return n
-
-
-def read_log(path):
-    """pdfwrite.read_log with _p_box_finite as its box reader for this one read; pdfwrite's table is restored, so
-    no other caller in the process sees the change"""
-    saved = W.ITEMS
-    W.ITEMS = ((saved[0][0], _p_box_finite),) + tuple(saved[1:])
-    try:
-        return W.read_log(path)
-    finally:
-        W.ITEMS = saved
-
-
 def font_idents(d, face, idents, cache):
     """identifier -> (tfm, size sp): TeX names each font by its NFSS identifier (OML/ntxmi/m/it/7.3), so a probe with
     the same preamble selects each and prints \\fontname; the selected font must carry the same identifier"""
@@ -355,7 +334,7 @@ def build(face, seed, d, cache):
     tex, disp, lang = page_source(r, face)
     log = pdflatex(d, "born", tex)
     pw, ph = (W.sp(x) for x in re.search(r"FSPAPER=([\d.]+)pt,([\d.]+)pt", log).groups())
-    loaded, roots = read_log(os.path.join(d, "born.log"))
+    loaded, roots = W.read_log(os.path.join(d, "born.log"))
     root = roots[0]
     W.resolve_fonts(root, font_idents(d, face, _chars(root, set()), cache))
     ol = S.Outlines(DPI)

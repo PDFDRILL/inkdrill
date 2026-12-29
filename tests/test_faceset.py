@@ -1,5 +1,5 @@
-"""tools/faceset.py's hermetic parts: glyph roles, the count guard, the Ghostscript oracle's profile fit, the finite
-glue set reader, the histogram's ratios. The set itself needs pdflatex and gs and is not built here."""
+"""tools/faceset.py's hermetic parts: glyph roles, the count guard, the Ghostscript oracle's ink boxes, the
+histogram's ratios. The set itself needs pdflatex and gs and is not built here."""
 import ast
 import os
 import random
@@ -83,26 +83,6 @@ class Oracle(unittest.TestCase):
             self.assertEqual(role_d <= F.GS_ROLE_LIMIT and line_d <= F.GS_LINE_LIMIT, ok, (dy, line_d, role_d))
         line_d, role_d = F.gs_boxes([g], [{"glyphs": [0]}], (60, 60, _page(60, 60, [])))
         self.assertGreater(role_d, F.GS_ROLE_LIMIT)
-
-
-class FiniteGlue(unittest.TestCase):
-    def test_a_finite_glue_set_is_read_and_an_order_kept(self):
-        n = F._p_box_finite("\\hbox(6.76+2.165)x345.0, glue set 0.36328")
-        self.assertEqual((n.glue_sign, n.glue_set, n.glue_order), (1, 0.36328, 0))
-        n = F._p_box_finite("\\hbox(6.76+2.165)x345.0, glue set - 0.5, shifted 1.5")
-        self.assertEqual((n.glue_sign, n.glue_set, n.glue_order, n.shift), (-1, 0.5, 0, W.sp("1.5")))
-        n = F._p_box_finite("\\hbox(6.76+2.165)x345.0, glue set 201.59001fil")
-        self.assertEqual((n.glue_sign, n.glue_order), (1, 1))
-        n = F._p_box_finite("\\hbox(6.76+2.165)x345.0")
-        self.assertEqual(n.glue_sign, 0)
-
-    def test_pdfwrite_reads_no_finite_set_and_its_table_is_restored(self):
-        """the reason for _p_box_finite, and that faceset's read leaves pdfwrite as it was"""
-        self.assertEqual(W._p_box("\\hbox(6.76+2.165)x345.0, glue set 0.36328").glue_sign, 0)
-        saved = W.ITEMS
-        with self.assertRaises(FileNotFoundError):
-            F.read_log(os.path.join(os.path.dirname(__file__), "no-such.log"))
-        self.assertIs(W.ITEMS, saved)
 
 
 class Ratios(unittest.TestCase):

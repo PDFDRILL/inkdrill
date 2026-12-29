@@ -304,7 +304,7 @@ def _p_box(body):
     n = Node(m.group(1) + 'box')
     n.h, n.d, n.w = sp(m.group(2)), sp(m.group(3)), sp(m.group(4))
     rest = m.group(5)
-    gm = re.search(r', glue set (- )?(\d+\.\d+)(fil{0,3})', rest)
+    gm = re.search(r', glue set (- )?(\d+\.\d+)((?:fil{1,3})?)', rest)    # a finite set prints no order
     if gm:
         n.glue_sign = -1 if gm.group(1) else 1
         n.glue_set = float(gm.group(2))

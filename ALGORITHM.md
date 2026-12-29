@@ -506,7 +506,7 @@ is set in a box of width 0 and overhangs (a \hat over v, 0.5 px); their base is 
    measured by c7 on CM only) can be checked per face (coordinator 2026-12-29).
 2. Algorithm: synthtext's prose and this file's displays (big operators with limits, \left \right, \big..\Bigg,
    plain delimiters) are set by pdflatex in the face's own packages; TeX's shipped box (\tracingoutput) is read
-   by pdfwrite's reader (finite glue sets read here too) and laid out at pdfTeX's 1in origin; each glyph's ink is
+   by pdfwrite's reader and laid out at pdfTeX's 1in origin; each glyph's ink is
    its own Type 1 outline through vf.py; scan and owner as synth's.
 3. Order: per page, 9 paragraph + display pairs (more than a page holds); only the first page is kept.
 4. Invariant: every source operator and delimiter of a kept display is found as a glyph (an extensible stack
