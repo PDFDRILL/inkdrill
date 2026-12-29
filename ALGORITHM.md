@@ -498,3 +498,19 @@ is set in a box of width 0 and overhangs (a \hat over v, 0.5 px); their base is 
    line); truth: a matrix is ROW[lhs, SYM ( \left, GRID, SYM ) \right, rest]; each stacked display its own formula.
 5. Edge cases (state): a group wider than the column is drawn again (up to 6 times, then left out); the skip
    is the total glue between the two (\belowdisplayskip of the first included), never below TeX's \lineskip.
+
+## tools/faceset.py
+
+1. Purpose: a synth set in four other maths faces (newtx, libertinust1math, Euler, Fourier), display-heavy, with
+   exact truth, born PDFs and ibm1 scans, so a reader's height rules (gd3's limit-strip cut at 1.2 line heights,
+   measured by c7 on CM only) can be checked per face (coordinator 2026-12-29).
+2. Algorithm: synthtext's prose and this file's displays (big operators with limits, \left \right, \big..\Bigg,
+   plain delimiters) are set by pdflatex in the face's own packages; TeX's shipped box (\tracingoutput) is read
+   by pdfwrite's reader (finite glue sets read here too) and laid out at pdfTeX's 1in origin; each glyph's ink is
+   its own Type 1 outline through vf.py; scan and owner as synth's.
+3. Order: per page, 9 paragraph + display pairs (more than a page holds); only the first page is kept.
+4. Invariant: every source operator and delimiter of a kept display is found as a glyph (an extensible stack
+   counts one), all ink owned, and each glyph's ink box in Ghostscript's 700 dpi render of the born PDF matches
+   its outline box (per line median <= 0.75 page px, an operator or delimiter <= 1.0).
+5. Edge cases (state): inline maths is not marked (its glyphs are text glyphs); a tag's glyphs are role number,
+   outside the formula; the histogram's denominator is the median line box over lines with no display (c7's).
