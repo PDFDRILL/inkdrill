@@ -514,3 +514,19 @@ is set in a box of width 0 and overhangs (a \hat over v, 0.5 px); their base is 
    its outline box (per line median <= 0.75 page px, an operator or delimiter <= 1.0).
 5. Edge cases (state): inline maths is not marked (its glyphs are text glyphs); a tag's glyphs are role number,
    outside the formula; the histogram's denominator is the median line box over lines with no display (c7's).
+
+## tools/facescore.py
+
+1. Purpose: one committed scoring command for faceset1 (coordinator 2026-12-29, for the pdfreader release report):
+   a reader binary in; per route (scan, born) and face, the display edit total, exact displays, missed displays
+   and false displays against the TeX-box truth out. It replaces d0's and c7's scratch scorers with c7's measure.
+2. Algorithm: each page is read by the binary in a folder of its own, from born.pdf (born) or from scan.pgm
+   wrapped as an image-only 175 dpi PDF (scan); a truth display collects the reader's maths lines whose region
+   centre lies in its box widened by 5 truth px (2.06 pt), top first; the score is the character edit distance
+   between both after c7's normalisation (no spaces, &, \\, \tag, \[ \], aligned wrapper).
+3. Order: pages in face and name order; one reader process at a time; truth page 1 against reading page 1.
+4. Invariant: every truth display gets exactly one row (a display with nothing read scores its full length, and
+   counts as missed); a reader maths line whose centre lies in no widened truth box counts as one false display.
+5. Edge cases (state): a reader that writes no lines.json and no JSON on stdout scores every display missed and
+   is counted in the failed-page column; reading regions are scaled by rtscore.region_dpi (units_frame, then
+   px_per_pt, then 400); born.pdf may hold two pages, and only page 1 is scored.
