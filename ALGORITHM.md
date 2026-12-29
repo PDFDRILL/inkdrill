@@ -515,6 +515,22 @@ is set in a box of width 0 and overhangs (a \hat over v, 0.5 px); their base is 
 5. Edge cases (state): inline maths is not marked (its glyphs are text glyphs); a tag's glyphs are role number,
    outside the formula; the histogram's denominator is the median line box over lines with no display (c7's).
 
+## tools/groupset.py
+
+1. Purpose: groupset1, a small synth set of display groups for a reader's display join (pdfreader's sd_proseless
+   over-merge, coordinator 2026-12-29), so the join is tested without the reserved books: what is one display,
+   which displays share a relation column, and where prose separates them.
+2. Algorithm: four page kinds of invented content, set by pdflatex in Computer Modern: (a) displays with no prose,
+   lap-centred `=` (\\mathllap, \\mathrlap) against plain ones; (b) catalogues of name and number rows without rules,
+   two or three columns (\\halign in vertical mode, one row a line); (c) continued and mixed align groups in prose;
+   (d) German derivations, a short prose row between steps. Truth is faceset's: TeX's shipped box, outlines, ibm1.
+3. Order: each row's first cell carries a \\special naming its group and row, so the truth's rows come from the
+   box, not from the source; only the first page is kept, and a group is refused if it has a row on a later page.
+4. Invariant: every row of a kept group is found as one line with its own marker; each maths group's source
+   operators and delimiters are found as glyphs (faceset's count guard); faceset's ink and Ghostscript checks hold.
+5. Edge cases (state): whether two groups' relation signs line up is measured (the x of each first relation glyph,
+   within 1 px), never taken from the source; a group's kind is single, aligned, continued, mixed, list or table.
+
 ## tools/facescore.py
 
 1. Purpose: one committed scoring command for faceset1 (coordinator 2026-12-29, for the pdfreader release report):

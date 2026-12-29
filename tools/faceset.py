@@ -109,9 +109,10 @@ def pdflatex(d, name, tex):
 
 # ---------------------------------------------------------------- the shipped box -> fonts, lines, glyphs
 
-def font_idents(d, face, idents, cache):
+def font_idents(d, face, idents, cache, pre=None):
     """identifier -> (tfm, size sp): TeX names each font by its NFSS identifier (OML/ntxmi/m/it/7.3), so a probe with
-    the same preamble selects each and prints \\fontname; the selected font must carry the same identifier"""
+    the same preamble (pre, else the face's) selects each and prints \\fontname; the selected font must carry the
+    same identifier"""
     todo = sorted(i for i in idents if (face, i) not in cache)
     if todo:
         sel = []
@@ -119,7 +120,7 @@ def font_idents(d, face, idents, cache):
             e, f, s, h, z = i.split("/")
             sel.append("\\fontencoding{%s}\\fontfamily{%s}\\fontseries{%s}\\fontshape{%s}\\fontsize{%s}{0}\\selectfont"
                        "\\typeout{FSFONT \\expandafter\\string\\the\\font=\\fontname\\font}" % (e, f, s, h, z))
-        log = pdflatex(d, "fonts", BASE + FACES[face] + "\\begin{document}" + "\n".join(sel) + "\\end{document}\n")
+        log = pdflatex(d, "fonts", (pre or BASE + FACES[face]) + "\\begin{document}" + "\n".join(sel) + "\\end{document}\n")
         for m in re.finditer(r"FSFONT \\(\S+)=(\S+?)(?: at (\d+(?:\.\d+)?)pt)?$", log, re.M):
             name, size = m.group(2), W.sp(m.group(3)) if m.group(3) else W.TFM(m.group(2)).designsize
             cache[face, m.group(1)] = (name, size)
@@ -179,13 +180,14 @@ def outline(ol, f, code):
     return polys, "+".join(names)
 
 
-def page_glyphs(root, ol):
-    """per line: (line box, h, baseline, display index or None, [('char', FontRef, code, h, v) | ('rule', ...)])"""
+def page_glyphs(root, ol, marker=None):
+    """per line: (line box, h, baseline, display index or None, [('char', FontRef, code, h, v) | ('rule', ...)]);
+    marker reads a line's display index (this file's _marker unless given)"""
     out = []
     for box, h, v in lines_of(root, 0, 0, []):
         ops = []
         W._hlist(box, h, v, ops)
-        out.append((box, h, v, _marker(box), [o for o in ops if o[0] != "color"]))
+        out.append((box, h, v, (marker or _marker)(box), [o for o in ops if o[0] != "color"]))
     return out
 
 
@@ -193,7 +195,7 @@ def page_glyphs(root, ol):
 
 #: the large-symbols font of each face (its \\textfont3), and glyph-name stems: an n-ary operator of c7's list,
 #: the integral, a delimiter; an extensible delimiter's piece ends so
-EXT = {"newtx": "ntxexx", "libertinus": "libertinust1-mathex", "euler": "zeuex", "fourier": "fourier-mex"}
+EXT = {"cm": "cmex10", "newtx": "ntxexx", "libertinus": "libertinust1-mathex", "euler": "zeuex", "fourier": "fourier-mex"}
 OPNAME = re.compile(r"^(summation|product|union|intersection|coproduct|circleplus|circlemultiply|logicalor|logicaland|"
                     r"uni2211|uni220F|uni22C3|uni22C2|uni2210|uni2A01|uni2A02|uni22C1|uni22C0)")
 INTNAME = re.compile(r"^(integral|uni222B)")
@@ -242,27 +244,33 @@ def _rect(x0, y0, x1, y1):
     return [[(x0, y0), (x1, y0), (x1, y1), (x0, y1)]]
 
 
+def line_ops(face, li, mk, ops, ol, glyphs, rules, polys, rpolys):
+    """one line's chars and rules appended as truth glyphs and rules (px), with their polygons"""
+    k = ol.k
+    for o in ops:
+        if o[0] == "rule":
+            _, x, vb, w, ht = o
+            b = [(x + ORIGIN) * k, (vb - ht + ORIGIN) * k, (x + w + ORIGIN) * k, (vb + ORIGIN) * k]
+            rules.append({"box_px": b, "line": li, "formula": mk}); rpolys.append(_rect(*b)); continue
+        _, f, code, x, y = o
+        shape, name = outline(ol, f, code)
+        x0, y0 = (x + ORIGIN) * k, (y + ORIGIN) * k
+        pp = [[(px + x0, py + y0) for px, py in p] for p in shape]
+        pts = [q for p in pp for q in p]
+        t = f.tfm
+        glyphs.append({"ink_px": S._box(pts) if pts else None, "origin_px": [x0, y0],
+                       "adv_px": [x0, y0 - t.height(code) * k, x0 + t.width(code) * k, y0 + t.depth(code) * k],
+                       "label": S._label(name, f.name), "name": name, "font": f.name, "code": code,
+                       "size_pt": f.size / PT, "line": li, "formula": mk, "role": role(face, f.name, name)})
+        polys.append(pp)
+
+
 def truth_of(face, root, ol, disp):
     """glyphs, rules, lines, formulas (synth's fields where they mean the same) and the polygons, in px"""
     k, glyphs, rules, lines, polys, rpolys = ol.k, [], [], [], [], []
     for li, (box, h, v, mk, ops) in enumerate(page_glyphs(root, ol)):
         first, rfirst = len(glyphs), len(rules)
-        for o in ops:
-            if o[0] == "rule":
-                _, x, vb, w, ht = o
-                b = [(x + ORIGIN) * k, (vb - ht + ORIGIN) * k, (x + w + ORIGIN) * k, (vb + ORIGIN) * k]
-                rules.append({"box_px": b, "line": li, "formula": mk}); rpolys.append(_rect(*b)); continue
-            _, f, code, x, y = o
-            shape, name = outline(ol, f, code)
-            x0, y0 = (x + ORIGIN) * k, (y + ORIGIN) * k
-            pp = [[(px + x0, py + y0) for px, py in p] for p in shape]
-            pts = [q for p in pp for q in p]
-            t = f.tfm
-            glyphs.append({"ink_px": S._box(pts) if pts else None, "origin_px": [x0, y0],
-                           "adv_px": [x0, y0 - t.height(code) * k, x0 + t.width(code) * k, y0 + t.depth(code) * k],
-                           "label": S._label(name, f.name), "name": name, "font": f.name, "code": code,
-                           "size_pt": f.size / PT, "line": li, "formula": mk, "role": role(face, f.name, name)})
-            polys.append(pp)
+        line_ops(face, li, mk, ops, ol, glyphs, rules, polys, rpolys)
         gl = glyphs[first:]
         if mk is not None and disp[mk]["numbered"]:
             for i in _number_glyphs(gl): gl[i]["role"] = "number"; gl[i]["formula"] = None
@@ -328,6 +336,20 @@ def gs_boxes(glyphs, lines, gs):
     return round(worst_line, 3), round(worst_role, 3)
 
 
+def render(d, pw, ph, ol, glyphs, rules, lines, gp, rp):
+    """(w, h, coverage, clean, owner, checks): the page's outline coverage, its clean render and owner counts (written into
+    glyphs and rules), and the Ghostscript check against d/born.pdf; the caller refuses a page that breaks a limit"""
+    w, h = int(pw * ol.k + 0.999), int(ph * ol.k + 0.999)
+    cov = A.coverage([p for e in gp + rp for p in e], w, h)
+    clean = A.scan(cov, w, h, 1, S.CLEAN)
+    own, inkn, shared = S.owners(gp + rp, clean, w, h)
+    for i, e in enumerate(glyphs + rules): e["ink_px_count"], e["shared_px_count"] = inkn[i], shared[i]
+    ink = sum(1 for c in clean if c <= 127)
+    line_d, role_d = gs_boxes(glyphs, lines, gs_page(os.path.join(d, "born.pdf"), DPI * GS_ZOOM))
+    return w, h, cov, clean, own, {"ink_px": ink, "ink_unowned": ink - sum(inkn), "gs_line_px": line_d,
+                                   "gs_role_px": role_d}
+
+
 def build(face, seed, d, cache):
     """one page: born.pdf by pdflatex, truth from its shipped box, clean/scan/owner rendered from the outlines"""
     r = random.Random(seed); r.faces = False
@@ -339,16 +361,9 @@ def build(face, seed, d, cache):
     W.resolve_fonts(root, font_idents(d, face, _chars(root, set()), cache))
     ol = S.Outlines(DPI)
     glyphs, rules, lines, formulas, gp, rp = truth_of(face, root, ol, disp)
-    w, h = int(pw * ol.k + 0.999), int(ph * ol.k + 0.999)
-    cov = A.coverage([p for e in gp + rp for p in e], w, h)
-    clean = A.scan(cov, w, h, 1, S.CLEAN)
-    own, inkn, shared = S.owners(gp + rp, clean, w, h)
-    for i, e in enumerate(glyphs + rules): e["ink_px_count"], e["shared_px_count"] = inkn[i], shared[i]
-    ink = sum(1 for c in clean if c <= 127)
-    line_d, role_d = gs_boxes(glyphs, lines, gs_page(os.path.join(d, "born.pdf"), DPI * GS_ZOOM))
-    chk = {"ink_px": ink, "ink_unowned": ink - sum(inkn), "gs_line_px": line_d, "gs_role_px": role_d,
-           "pages_set": len(roots), "displays_kept": len(formulas)}
-    if chk["ink_unowned"] or line_d > GS_LINE_LIMIT or role_d > GS_ROLE_LIMIT:
+    w, h, cov, clean, own, chk = render(d, pw, ph, ol, glyphs, rules, lines, gp, rp)
+    chk.update(pages_set=len(roots), displays_kept=len(formulas))
+    if chk["ink_unowned"] or chk["gs_line_px"] > GS_LINE_LIMIT or chk["gs_role_px"] > GS_ROLE_LIMIT:
         raise ValueError("%s seed %d breaks a check: %r" % (face, seed, chk))
     noise = S.MODELS[MODEL][1]
     truth = {"page": {"format": "faceset1", "dpi": DPI, "width_px": w, "height_px": h, "lang": lang, "face": face,
