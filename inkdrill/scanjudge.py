@@ -54,6 +54,7 @@ from __future__ import annotations
 
 import bisect
 import collections
+import functools
 import glob
 import json
 import math
@@ -288,6 +289,8 @@ BLOB_WIDTH = 1.5
 SCALE_SPREAD = 1.5
 #: a page with this many judged lines takes its scale from their extents' median (`page_scale`)
 PAGE_SCALE_LINES = 3
+#: with fewer, a line whose width and height ratios agree within this factor says the scale (`page_scale`)
+SCALE_AGREES = 1.25
 #: a rendered component under this share of its line's median height (a dot, a comma) is placed in y by its word
 SMALL_MARK = 0.5
 #: the line warp's coarse pass compares cells of this many page columns, its fine pass column by column within two
@@ -459,15 +462,20 @@ def _warp_columns_py(fr: list, fp: list, band: int, step: float, k: float | None
 
 def page_scale(A: list, todo: list) -> float | None:
     """the page's scale, page px per rendered px (`todo`: (line, page components, rendered components, ...)): the
-    median over its judged lines of their extents' ratio, where it has PAGE_SCALE_LINES of them; else its letters'
+    median over its judged lines of their extents' ratio, where it has PAGE_SCALE_LINES of them; else over those whose
+    width and height ratios agree (ibm50f, 9 pages of one or two displays: 0.84 to 1.2 of each other); else its letters'
     heights, the median height of the page components under its lines over that of their rendered ones. A line's
     extents follow the reading (one three times too long squeezes its own ratio), so a page of one line has no
     other line to stand against; letter heights follow the scan, whose broken letters halve them (ibm50
     0112253_page15: 168 page components against 79 rendered, heights 0.49 against extents 1.05, every line
     guarded); None with no line"""
-    r = sorted((max(A[j][2] for j in js) - min(A[j][0] for j in js)) / max(max(c[2] for c in B) - min(c[0] for c in B), 1)
-               for _, js, B, *_ in todo if js and B)
-    if len(r) >= PAGE_SCALE_LINES:
+    ratio = lambda js, B, a, b: ((max(A[j][b] for j in js) - min(A[j][a] for j in js))
+                                 / max(max(c[b] for c in B) - min(c[a] for c in B), 1))
+    wh = [(ratio(js, B, 0, 2), ratio(js, B, 1, 3)) for _, js, B, *_ in todo if js and B]
+    if len(wh) < PAGE_SCALE_LINES:
+        wh = [(w, h) for w, h in wh if h and 1 / SCALE_AGREES <= w / h <= SCALE_AGREES]
+    r = sorted(w for w, _ in wh)
+    if r:
         return r[len(r) // 2]
     ha = sorted(A[j][3] - A[j][1] for _, js, B, *_ in todo for j in js)
     hb = sorted(c[3] - c[1] for _, js, B, *_ in todo for c in B)
@@ -516,7 +524,87 @@ def _line_map_py(rend: bytes, sw: int, grid, W: int, H: int, xs: list, band: int
     return f
 
 
-def line_warp(A: list, js: list, B: list, page_mask, snip_mask, scale: float | None = None):
+#: where fewer of a line's rendered letters than this share stand on page ink of their own size, the line may break
+#: elsewhere than the page's: it is also mapped without its outer words (`line_warp`). It saves time only, HOLDS_MORE decides:
+#: lines broken as the page's hold 0.69 to 1.0, lines broken a word off 0.49 (0001113_page01) to 0.76 (a short word)
+LINE_HOLDS = 0.9
+#: and such a map is taken where it holds this share of the letters more, and this share of them all
+HOLDS_MORE, HOLDS_LEAST = 0.15, 0.5
+#: how many words may be left out at an end
+OUTER_WORDS = 3
+
+
+def on_ink(ink: list, B: list, at, scale: float) -> int:
+    """how many rendered components stand on a component of the page's ink of their own size, within a quarter and 2 px"""
+    xs = sorted((a[0] + a[2], k) for k, a in enumerate(ink))
+    n = 0
+    for c in B:
+        q = at(c)
+        w, h = (c[2] - c[0]) * scale, (c[3] - c[1]) * scale
+        for k in range(bisect.bisect_left(xs, (2 * q[0], -1)), len(xs)):
+            x, j = xs[k]
+            if x > 2 * q[2]:
+                break
+            a = ink[j]
+            if (q[1] <= (a[1] + a[3]) / 2 <= q[3] and abs(a[2] - a[0] - w) <= w / 4 + 2 and abs(a[3] - a[1] - h) <= h / 4 + 2):
+                n += 1
+                break
+    return n
+
+
+def line_warp(A: list, js: list, B: list, page_mask, snip_mask, scale: float | None = None, light=None):
+    """c -> the page box of rendered component c (`_line_warp`), for a line that breaks where the page's does. A reading that
+    ends its line a word early, or has the next line's first word, has every letter right and the line's ends wrong: one
+    map from end to end shifted them all (0001113_page01 L23, read by gemma4; coordinator 2027-01-01). So where the map
+    does not hold, the line is mapped without up to OUTER_WORDS words of the page's or of its own at one end. What is
+    left out is charged as before: page words as missing ink, its own as ink beside the line. light(): the page's components at
+    a lighter cut, asked for only where the line does not hold at the page's own, where a scan's letters are whole (at 128 that page had 130 pieces for a line's 66): they say which letters
+    stand on ink, and where its words are"""
+    at = _line_warp(A, js, B, page_mask, snip_mask, scale)
+    if not scale or not light or len(B) < 8 or not js:
+        return at
+    x0, y0, x1, y1 = (f(A[j][k] for j in js) for k, f in enumerate((min, min, max, max)))
+    if on_ink([A[j] for j in js], B, at, scale) >= LINE_HOLDS * len(B):
+        return at
+    ink = [a for a in light() if x0 - 3 <= a[0] and a[2] <= x1 + 3 and y0 <= (a[1] + a[3]) / 2 <= y1]
+    best = on_ink(ink, B, at, scale)
+    if best >= LINE_HOLDS * len(B):
+        return at
+    need = max(best + HOLDS_MORE * len(B), HOLDS_LEAST * len(B))
+    wa, wb = words(ink), words(B)
+    tries = []
+    for k in range(1, OUTER_WORDS + 1):
+        if len(wa) > k + 1:
+            tries += [(wa[k:], wb), (wa[:-k], wb)]
+        if len(wb) > k + 1:
+            tries += [(wa, wb[k:]), (wa, wb[:-k])]
+    for pa, pb in tries:
+        ja, b = js, [c for w in pb for c in w]
+        if pa is not wa:
+            px0, px1 = min(c[0] for c in pa[0]) - 2, max(c[2] for c in pa[-1]) + 2
+            ja = [j for j in js if px0 <= (A[j][0] + A[j][2]) / 2 <= px1]
+            if not ja:
+                continue
+        part = _line_warp(A, ja, b, page_mask, snip_mask, scale)
+        bx0, bx1 = min(c[0] for c in b), max(c[2] for c in b)
+        ax0, ax1 = min(A[j][0] for j in ja), max(A[j][2] for j in ja)
+        beside = placer(A, ja, b)
+
+        def whole(c, part=part, bx0=bx0, bx1=bx1, ax0=ax0, ax1=ax1, beside=beside):
+            if bx0 <= c[0] and c[2] <= bx1:
+                return part(c)
+            q = beside(c)                            # a word left out: beside the line, at the page's scale
+            x = ax1 + (c[0] - bx1) * scale if c[2] > bx1 else ax0 - (bx0 - c[0]) * scale
+            return (x - 2, q[1], x + (c[2] - c[0]) * scale + 2, q[3])
+        n = on_ink(ink, B, whole, scale)
+        if n >= need and n > best:
+            best, at = n, whole
+            if best >= LINE_HOLDS * len(B):
+                break
+    return at
+
+
+def _line_warp(A: list, js: list, B: list, page_mask, snip_mask, scale: float | None = None):
     """c -> the page box of rendered component c: x by the warp of the rendered line's column profile onto the page
     line's (the page's own components only, a neighbour line's ascender left out), y by the line's extent map"""
     if not js or not B:
@@ -591,7 +679,7 @@ def line_warp(A: list, js: list, B: list, page_mask, snip_mask, scale: float | N
 
 #: a row of a reading's display stands for a row of the page only where their heights agree within this factor at the
 #: page's scale (`row_parts`); else the line keeps one map, and a reading with a row too few or in the wrong order is
-#: not stretched onto the page's. Chosen on 24 open ibm50 pages (not held out): 41 of 42 right rows stand within
+#: not stretched onto the page's. Chosen on 24 open pages of ibm50c, d and f (not held out): 41 of 42 right rows stand within
 #: 0.84-1.24, one at 0.63 (TeX's \\bigg brace is higher than the page's); a row missing of three costs 0.157 with it,
 #: 0.072 without
 ROW_SPREAD = 2.0
@@ -608,6 +696,31 @@ def row_cuts(boxes: list, n: int) -> list | None:
     return sorted(y for _, y in sorted(bands, reverse=True)[:n - 1]) if len(bands) >= n - 1 else None
 
 
+#: a component this share of a display's height or more is a bracket beside its rows, no row's ink: no gap is lost for it
+TALL = 0.6
+
+
+def low(boxes: list) -> list:
+    """the components without the brackets that stand beside several rows"""
+    high = max(c[3] for c in boxes) - min(c[1] for c in boxes)
+    return [c for c in boxes if c[3] - c[1] < TALL * high]
+
+
+def touching_cuts(boxes: list, heights: list) -> list | None:
+    """where rows part that leave no white band: the cuts with the least sum of page px that the rows are off the heights
+    and that the cuts stand inside components (from the nearer end: a tilde's tip costs little, a letter's middle much)"""
+    ends = sorted({c[1] for c in boxes} | {c[3] for c in boxes})
+    ys = [(a + b) / 2 for a, b in zip(ends, ends[1:])]
+    cross = {y: sum(min(y - c[1], c[3] - y) for c in boxes if c[1] < y < c[3]) for y in ys}
+    best = {ends[0]: (0, [])}                         # {where the rows so far end: (their cost, the cuts)}
+    for h in heights[:-1]:
+        best = {y: min((cost + abs(y - at - h) + cross[y], cuts + [y]) for at, (cost, cuts) in best.items() if at < y)
+                for y in ys if y > min(best)}
+        if not best:
+            return None
+    return min((cost + abs(ends[-1] - at - heights[-1]), cuts) for at, (cost, cuts) in best.items())[1]
+
+
 def row_parts(text: str, A: list, js: list, B: list, scale: float | None) -> list:
     """[(page components, rendered components)] of a line's rows, each mapped as a line of its own; [(js, B)] for a
     line of one row. A reading of n rows (`judge.display_rows`) states no row pitch: TeX's is the judge's, and on a
@@ -618,17 +731,25 @@ def row_parts(text: str, A: list, js: list, B: list, scale: float | None) -> lis
     from . import judge as J
     got = J.display_rows(text) if js and B and scale else None
     n = len(got[3]) + 1 if got else 1
-    ya, yb = (row_cuts([A[j] for j in js], n), row_cuts(B, n)) if n > 1 else (None, None)
-    if not ya or not yb:
+    yb = row_cuts(low(B), n) if n > 1 else None
+    if not yb:
         return [(js, B)]
     rows = [([], []) for _ in range(n)]
-    for j in js:
-        rows[bisect.bisect(ya, (A[j][1] + A[j][3]) / 2)][0].append(j)
     for c in B:
         rows[bisect.bisect(yb, (c[1] + c[3]) / 2)][1].append(c)
     high = lambda cs: max(c[3] for c in cs) - min(c[1] for c in cs)
+    ink = low([A[j] for j in js])
+    if not ink or not all(b for _, b in rows):
+        return [(js, B)]
+    ya = row_cuts(ink, n) or touching_cuts(ink, [scale * high(b) for _, b in rows])
+    if not ya:
+        return [(js, B)]
+    for j in js:
+        rows[bisect.bisect(ya, (A[j][1] + A[j][3]) / 2)][0].append(j)
+    tall = {j for j in js if A[j] not in ink}
     for ja, b in rows:
-        if not ja or not b or not 1 / ROW_SPREAD <= high([A[j] for j in ja]) / max(scale * high(b), 1) <= ROW_SPREAD:
+        ja = [j for j in ja if j not in tall]
+        if not ja or not 1 / ROW_SPREAD <= high([A[j] for j in ja]) / max(scale * high(b), 1) <= ROW_SPREAD:
             return [(js, B)]
     return rows
 
@@ -1236,15 +1357,12 @@ RING_CUT = 170
 RING_PAD = 1
 
 
-def _page_cuts(a_pdf: str, pno: int, wd: str) -> list:
-    """[(ink components, mask)] of the page at each of cellshape.CUTS (the cell test; once per page, judge.memo)"""
-    pgm = render(a_pdf, os.path.join(wd, "scan-cuts"), pno)[0]
-    out = []
-    for cut in cellshape.CUTS:
-        mask = pnmio.load_mask(pgm, dpi=DPI, threshold=cut)
-        out.append(([(x0, y0, x1 + 1, y1 + 1, holes) for x0, y0, x1, y1, area, holes in ink_components(mask) if area >= 4], mask))
-    os.remove(pgm)
-    return out
+def _page_cut(a_pdf: str, pno: int, wd: str, cut: int) -> tuple:
+    """(ink components, mask) of the page at one of cellshape.CUTS (once per page, judge.memo), from the page's image
+    where this run rendered it (`_page_side`); a later job of a batch has that side from the memo and renders again"""
+    here = glob.glob(os.path.join(glob.escape(wd), "scan-page-*.pgm"))
+    mask = pnmio.load_mask(here[0] if here else render(a_pdf, os.path.join(wd, "scan-page"), pno)[0], dpi=DPI, threshold=cut)
+    return [(x0, y0, x1 + 1, y1 + 1, holes) for x0, y0, x1, y1, area, holes in ink_components(mask) if area >= 4], mask
 
 
 def ring_holes(img, A: list, idx: list) -> list:
@@ -1376,14 +1494,13 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
         boxes = char_boxes(snip, bo + min(t[0] for t in todo) + 1, bo + max(t[0] for t in todo) + 1) if todo else {}
     except Exception:
         boxes = {}
-    page_cuts = (J.memo(("scan-cuts", a_pdf, pno), _page_cuts, a_pdf, pno, wd)
-                 if scale and any(lv[t[0]].get("type") == "math" for t in todo) else [])
+    at_cut = functools.cache(lambda cut: J.memo(("scan-cut", a_pdf, pno, cut), _page_cut, a_pdf, pno, wd, cut))
     for i, under_box, B, line_pgm in todo:
         glyphs = boxes[bo + i + 1] if bo + i + 1 in boxes else char_boxes(snip, bo + i + 1)
         snip_mask = pnmio.load_mask(line_pgm, dpi=SNIP_DPI)
         qs = []
         for ja, b in row_parts(texts[i], A, under_box, B, scale):
-            warp = line_warp(A, ja, b, scan_mask, snip_mask, scale)
+            warp = line_warp(A, ja, b, scan_mask, snip_mask, scale, lambda: at_cut(RING_CUT)[0])
             qs += [(c, warp(c)) for c in b]
         held = collections.Counter(j for _, q in qs for j in centred(A, under_box, q))
         sole = {j for j, n in held.items() if n == 1}
@@ -1393,7 +1510,7 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
             edge = [min(A[j][0] for j in under_box) - 9, min(A[j][1] for j in under_box) - 9,
                     max(A[j][2] for j in under_box) + 9, max(A[j][3] for j in under_box) + 9]
             cuts = [([a for a in cs if edge[0] <= (a[0] + a[2]) / 2 <= edge[2] and edge[1] <= (a[1] + a[3]) / 2 <= edge[3]], m)
-                    for cs, m in page_cuts]
+                    for cs, m in map(at_cut, cellshape.CUTS)]
             weighed = cellshape.weigh(cuts, glyphs, qs, snip_mask, scale, _normalise_box)
         fitting = cellshape.fits(weighed)
         charged = set()                              # its rendered components with a finding of their own

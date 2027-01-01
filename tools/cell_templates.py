@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """cell_templates.py: writes inkdrill/cell_templates.json, the characters the scan judge's cell test knows
 (inkdrill/cellshape.py): each as the scan route sets it, 10 pt Computer Modern at 600 dpi: its 12 x 12 bitmap
-(classify.normalise), width and height in em, its class ("sign" or "letter") and the character a reading sets.
+(classify.normalise), width and height in em, its number of holes, its class ("sign" or "letter") and the character a reading sets.
 Needs pdflatex and mutool; run only to change the alphabet.
 
   python3 tools/cell_templates.py WORKDIR"""
@@ -41,7 +41,7 @@ def main() -> int:
     for (kind, char, _), p in zip(rows, pages):
         cs, m = S.components(p, S.SNIP_DPI), pnmio.load_mask(p, dpi=S.SNIP_DPI)
         b = (min(c[0] for c in cs), min(c[1] for c in cs), max(c[2] for c in cs), max(c[3] for c in cs))
-        out.append([kind, char, "%036x" % S._normalise_box(m, *b), round((b[2] - b[0]) / em, 4), round((b[3] - b[1]) / em, 4)])
+        out.append([kind, char, "%036x" % S._normalise_box(m, *b), round((b[2] - b[0]) / em, 4), round((b[3] - b[1]) / em, 4), sum(c[4] for c in cs)])
         os.remove(p)
     with open(os.path.join(ROOT, "inkdrill", "cell_templates.json"), "w", encoding="utf-8") as fh:
         fh.write("[\n" + ",\n".join(json.dumps(r, ensure_ascii=False) for r in out) + "\n]\n")

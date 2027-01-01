@@ -393,6 +393,30 @@ thin-stroke miss, and an expected-failure test holds it open.
     of 1299, style 46 -> 0, OK_STANDIN -> OK. 67 of the 69 are brackets the page sets large (Kp--M-Ex) and the reading
     plain. No page of bornmp (100) or the board (28) holds the font; the light weight (Kp-Light-*) stays unmapped. Pages
     still in no TeX family here: 7 of bornmp's 100, 1 of the board's 28.
+  - **changed 2027-01-01 (coordinator, after A20): a line that breaks a word off the page's; e as c; rows beside a brace or
+    touching; the scale of a page of one or two lines.**
+    - **Line breaks (`line_warp`).** A right line that ends a word early or late was mapped end to end, and most of its letters
+      were charged: since 560b7f8 (2026-12-26), which alone raises five open pages over its parent (0.108 -> 0.256, 0.100 ->
+      0.177, 0.376 -> 0.457, 0.135 -> 0.187, 0.095 -> 0.150). Where under 0.9 of a line's letters stand on ink of their own
+      size, it is also mapped without up to 3 words at one end, and that map is taken where 0.15 of its letters more hold. The
+      moved word stays charged (coordinator: a word on the wrong line is a real, small error). A right page with one word moved:
+      0.0893 -> 0.0099, unmoved 0.0000 (a test).
+    - The number of holes at the lightest cut (200) is evidence (`RING_MARGIN`): an e's bar is paper at 128 and closes its ring at
+      200. ibm50c: 77 of 77 right c have no hole there, 47 of 47 right e have one. A set s is left out, its bows close.
+    - `row_parts` leaves out ink as tall as the display (a brace beside its rows), and parts rows that touch where the cuts
+      stand least inside components and the rows come nearest to the rendering's heights (`touching_cuts`).
+    - A sign may stand 40, not 30, from the one the ink fits (`SIGN_FIT`).
+    - `page_scale` with fewer than PAGE_SCALE_LINES lines: the lines whose width and height ratios agree, not letter heights,
+      which a scan's broken letters halve.
+    - Planted errors found, 497a299 -> this, on ibm50c / ibm50d / ibm50f (38 pages), **all three seen in development**: e as c
+      1 -> 12 of 13 / 1 -> 13 of 16 / 2 -> 8 of 9; = as - 146 -> 149 of 162 / 137 -> 138 of 158 / 101 -> 113 of 127; - as + 87 -> 88 of
+      96 / 65 -> 67 of 76 / 62 -> 71 of 79; a letter as B 121 -> 120 of 144 / 102 -> 104 of 122 / 90 -> 94 of 129; a letter as o
+      118 -> 124 of 144 / 89 -> 99 of 122 / 88 -> 96 of 129. Cell findings on right displays: 4 on 176 (ibm50c), 2 on 174 (ibm50d).
+    - 24 open scan pages (11 of ibm50c, 11 of ibm50d, 2 of ibm50f; the row and line rules were set on them): mean 0.1311 ->
+      0.1132, 9 lower, one +0.0003.
+    - The one run on fresh pages was before the line-break and page-scale changes (ibm50f, 29 pages with 3 lines or more, one
+      of them a development page): e as c 7 of 8, = as - 101 of 114, - as + 61 of 72. **Below 8 of 10: a letter as B 85 of 115, a
+      letter as o 88 of 115, and displays of several rows: = as - 8 of 15, - as + 14 of 19, a letter as B 17 of 23.**
   - **changed 2027-01-01 (ledger A20): a sign or letter for another is charged in a display (`inkdrill/cellshape.py`).**
     - A minus for an equals sign or a plus for a minus has no missing ink, no invented ink and the same holes, so it cost nothing.
       Each character's page ink is now compared, by size and 12 x 12 bitmap, with the character as rendered and with 185

@@ -25,7 +25,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from inkdrill import judge, ownfont, raster, rects, scanjudge, setter, tool
+from inkdrill import cellshape, judge, ownfont, raster, rects, scanjudge, setter, tool
 
 TOOLS = ("pdflatex", "mutool", "pdftoppm", "pdfinfo", "pdftotext")
 LINES = [
@@ -2684,7 +2684,7 @@ class JudgeScanRoute(unittest.TestCase):
     def test_a_sign_or_letter_for_another_is_charged(self):
         # ledger A20 (2027-01-01): a minus for an equals sign, a plus for a minus and the like have neither missing nor
         # invented ink, and the same number of holes (`cellshape.py`). The right reading costs no finding
-        right = "\\[ a_1 x + b_2 y - c = f(x) - 5 k + \\alpha z - u_3 \\leq w + 2 v \\]"
+        right = "\\[ a_1 x + b_2 y - c = f(x) - 5 k + \\alpha z - u_3 \\leq w + 2 v e \\]"
         wrong = {"= as -": ("c =", "c -"), "- as =": ("y -", "y ="), "- as +": ("y -", "y +"), "+ as -": ("x +", "x -"),
                  "+ as =": ("x +", "x ="), "leq as geq": ("\\leq", "\\geq"), "x as B": ("1 x", "1 B"),
                  "k as h": ("k", "h"), "5 as 3": ("5", "3"), "index 2 as 7": ("b_2", "b_7"), "alpha as nu": ("\\alpha", "\\nu")}
@@ -2714,6 +2714,48 @@ class JudgeScanRoute(unittest.TestCase):
                     found, res = cells(right.replace(a, b))
                     self.assertGreater(len(found), len(clean))
                     self.assertGreater(res, base)
+
+    def test_an_e_with_a_pale_bar_read_as_c_is_charged(self):
+        # coordinator, 2027-01-01: a scan's thin strokes are paper at the cut of 128, and an e without its bar is a c there.
+        # At the lightest cut the bar closes the e's ring (`cellshape.RING_MARGIN`). The page: blurred, as a scan is
+        right = "\\[ a_1 x + e y - c = f(x) - 5 k + e \\]"
+        with tempfile.TemporaryDirectory(prefix="test-judge-scan-pale-", dir=os.environ.get("TMPDIR")) as d:
+            run = lambda *a: subprocess.run(a, cwd=d, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+            text = "Let the two functions be given on the interval and suppose that both are bounded there."
+            with open(os.path.join(d, "p.tex"), "w") as fh:
+                fh.write("\\documentclass[10pt]{article}\\usepackage[a4paper,margin=28mm]{geometry}\\pagestyle{empty}"
+                         "\\begin{document}\\noindent %s\n%s\n%s\n\\end{document}\n" % (text, right, text))
+            run("pdflatex", "-interaction=batchmode", "p.tex")
+            run("mutool", "draw", "-r", "300", "-c", "gray", "-o", "p.pgm", "p.pdf", "1")
+            run("magick", "p.pgm", "-blur", "0x1.1", "-density", "300", "-units", "PixelsPerInch", "s.pdf")
+
+            def found(display):
+                lines = [{"id": str(i), "type": t, "text": x, "region": {"top_left_x": 120, "top_left_y": y, "width": 760,
+                                                                         "height": h}}
+                         for i, (t, x, y, h) in enumerate((("text", text, 134, 24), ("math", display, 162, 32),
+                                                           ("text", text, 198, 24)))]
+                with open(os.path.join(d, "r.lines.json"), "w") as fh:
+                    json.dump({"pages": [{"page": 1, "page_width": 1000, "page_height": 1414, "lines": lines}]}, fh)
+                out = io.StringIO()
+                judge.judge(os.path.join(d, "s.pdf"), 1, os.path.join(d, "r.lines.json"), os.path.join(d, "w"), out=out,
+                            route="scan")
+                return {w[0]: w[1:2] + w[7:] for w in weighed[-1] if w[0] in "ec"}, out.getvalue()
+            weighed, real = [], cellshape.weigh
+
+            def weigh(*a):
+                weighed.append(real(*a))
+                return weighed[-1]
+            cellshape.weigh = weigh
+            self.addCleanup(setattr, cellshape, "weigh", real)
+            right_, out = found(right)
+            self.assertEqual({c: w[1] for c, w in right_.items()}, {"e": False, "c": False}, "the holes are the characters'")
+            self.assertNotIn(" cell ", out)
+            self.assertEqual(found("\\[ a_1 x + c y - k = f(x) - 5 k + e \\]")[0]["c"], ("e", True))
+        cell = lambda c, other, own, best, ring: (c, other, (0, 0, 9, 9), [], own, best, False, ring)
+        rest = [cell("x", "k", 5, 60, False)] * 9
+        self.assertEqual([f[:2] for f in cellshape.findings(rest + [cell("c", "e", 23, 20, True)])], [("c", "e")])
+        self.assertEqual(cellshape.findings(rest + [cell("c", "e", 23, 20, False)]), [], "near shapes alone are no evidence")
+        self.assertEqual(cellshape.findings(rest + [cell("c", "e", 18, 20, True)]), [], "the ink is nearer to the set one")
 
     def test_rows_of_a_display_farther_apart_than_tex_sets_them(self):
         # ibm50 0112086_page09 (2027-01-01): a right reading of a double-spaced page's displays cost 193 findings, as one
@@ -2770,6 +2812,71 @@ class JudgeScanRoute(unittest.TestCase):
         self.assertEqual(scanjudge.row_parts(text, row(100, 10) + row(160, 40), list(range(6)), B, 0.5), whole)
         self.assertEqual(scanjudge.row_parts(text, row(100, 10) + row(105, 10), list(range(6)), B, 0.5), whole, "one band")
         self.assertEqual(scanjudge.row_parts("$a$", far, list(range(6)), B, 0.5), whole, "one row")
+
+    def test_a_page_of_one_line_has_the_scale_its_width_and_height_agree_on(self):
+        # ibm50f (2027-01-01): 9 pages of one or two displays took their scale from letter heights, which a scan's broken
+        # letters halve: 0.24 to 0.71 for 1.0, and no character there fitted its ink
+        set_ = [(x, 0, x + 20, 40, 0) for x in range(0, 400, 40)]
+        broken = [(x, y, x + 20, y + 18, 0) for x in range(0, 400, 40) for y in (0, 21)]
+        line = lambda A, B: (A, [(0, list(range(len(A))), B)])
+        self.assertAlmostEqual(scanjudge.page_scale(*line(broken, set_)), 1.0, delta=0.05)
+        long_ = set_ + [(x + 400, 0, x + 420, 40, 0) for x in range(0, 800, 40)]
+        self.assertAlmostEqual(scanjudge.page_scale(*line(set_, long_)), 1.0, delta=0.05, msg="a reading three times too long")
+        self.assertIsNone(scanjudge.page_scale([], []))
+
+    def test_a_line_that_breaks_a_word_off_the_page_s_is_not_charged_for_its_letters(self):
+        # 0001113_page01 L23 and L24 (2027-01-01): a right line that ends a word early was mapped end to end, and most of
+        # its letters were charged. What is off may cost the moved word, as missing and as drawn beside the line
+        rows = ["paper is hardly accessible in many of the institutions while most of them have We",
+                "would like to thank the two professors for their useful suggestions in placing it",
+                "here and for the many discussions that we had with them on the first version of it",
+                "which was read by several people who found the mistakes that are now corrected so",
+                "that the reader may follow every step of the proof without the help of other books"]
+        early = [rows[0][:-3], "We " + rows[1]] + rows[2:]
+        with tempfile.TemporaryDirectory(prefix="test-judge-break-") as d:
+            tex = "".join("\\hbox to 360pt{%s}\n" % r.replace(" ", "\\hfil\\ ") for r in rows)
+            with open(os.path.join(d, "page.tex"), "w") as fh:
+                fh.write("\\documentclass{article}\\pagestyle{empty}\\parindent0pt\\begin{document}\\vbox{\\baselineskip14pt\n"
+                         + tex + "}\\end{document}\n")
+            subprocess.run(["pdflatex", "-interaction=batchmode", "page.tex"], cwd=d, stdout=subprocess.DEVNULL, check=True)
+            pdf = os.path.join(d, "page.pdf")
+            xml = subprocess.run(["pdftotext", "-bbox-layout", pdf, "-"], capture_output=True, text=True, check=True).stdout
+            first = [float(v) for v in WORD.findall(xml)[0]]
+            x0, y0 = first[:2]
+            wide, high = judge.page_size(pdf, 1)
+
+            def score(name, texts):
+                lines = [{"type": "text", "text": t, "region": {"top_left_x": x0 - 2, "top_left_y": y0 + 14 * k,
+                          "width": 364, "height": 12}} for k, t in enumerate(texts)]
+                os.makedirs(os.path.join(d, name), exist_ok=True)
+                with open(os.path.join(d, name + ".json"), "w") as fh:
+                    json.dump({"pages": [{"page": 1, "page_width": wide, "page_height": high, "lines": lines}]}, fh)
+                out = io.StringIO()
+                judge.judge(pdf, 1, os.path.join(d, name + ".json"), os.path.join(d, name), out=out, route="scan")
+                s1 = re.search(r"^SCAN1 .*$", out.getvalue(), re.M)[0]
+                return [int(re.search(r" %s (\d+)" % k, s1)[1]) for k in ("missing", "invented", "holes", "shape")]
+            right, off = score("right", rows), score("early", early)
+            self.assertLessEqual(sum(off) - sum(right), 2 * len("We"), (right, off))
+            with mock.patch.object(scanjudge, "OUTER_WORDS", 0):
+                self.assertGreater(sum(score("ends", early)) - sum(right), 20, "one map from end to end")
+
+    def test_rows_beside_a_brace_or_touching_are_parted(self):
+        # 0012090_page10 (2027-01-01): a brace over three rows left no white band, and a fraction's foot stood lower than
+        # the next row's tilde: one map over all rows, and no sign planted there was seen
+        row = lambda y, h, at=(20, 40, 60): [(x, y, x + 10, y + h, 0) for x in at]
+        text = "\\begin{aligned} a \\\\ b \\\\ c \\end{aligned}"
+        B = row(0, 40) + row(60, 40) + row(120, 40)
+        want = [[0, 1, 2], [3, 4, 5], [6, 7, 8]]
+        parts = lambda A: [js for js, _ in scanjudge.row_parts(text, A, list(range(len(A))), B, 0.5)]
+        plain = row(100, 20) + row(130, 20) + row(160, 20)
+        self.assertEqual(parts(plain), want)
+        brace = plain + [(0, 98, 9, 182, 0)]
+        got = parts(brace)
+        self.assertEqual([js[:3] for js in got], want)
+        self.assertEqual(sorted(j for js in got for j in js), list(range(10)), "the brace stays in one row: missing ink")
+        touching = row(100, 20) + row(130, 20) + row(147, 20)
+        self.assertEqual(parts(touching), want)
+        self.assertEqual(len(parts(row(100, 20) + row(103, 20) + row(106, 20))), 1, "one row of ink is not three")
 
     def test_scan_route(self):
         with tempfile.TemporaryDirectory(prefix="test-judge-scan-") as d:

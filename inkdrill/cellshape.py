@@ -24,7 +24,7 @@ a margin. Broken or merged ink fits nothing and is no finding.
 
 Known limits: the templates are Computer Modern's; a page in another face fits worse, so fewer findings, not wrong ones, are
 to be expected, and this is not measured. A sign read as a letter, or a letter as a sign, is not a finding here.
-An e read as c is seldom one (1 of 13 and 1 of 16 planted): the scan's e fits a c nearly as well. An n as o, 0 as 6 likewise.
+An n read as o or a 0 as 6, near in shape and with the same holes at the lightest cut, is often none.
 Displays whose rows are mapped together (a matrix or cases inside) seldom hold their map."""
 from __future__ import annotations
 
@@ -39,8 +39,12 @@ CUTS = (128, 170, 200)
 PER_EM = 120
 #: the set character must be this much farther from the ink than the other one (letters; signs)
 MARGIN, SIGN_MARGIN = 20, 45
-#: and the other one at most this far
-FIT = 30
+#: but none, only no less, where the ink's number of holes at the lightest cut is the other one's and not the set one's:
+#: there a thin stroke closes its ring, an e's bar too, and the holes were right for 77 of 77 c and 47 of 47 e (ibm50c).
+#: Not for a set s, whose bows close
+RING_MARGIN = 0
+#: and the other one at most this far (letters; signs, whose bars a scan thins: an = has stood 30 from its own shape)
+FIT, SIGN_FIT = 30, 40
 #: a cell this near to its own character is right, whatever else it is near to
 SURE = 28
 #: a near character of the reading this much worse than the other one, or less, explains the ink as well
@@ -61,11 +65,11 @@ _TEMPLATES: dict = {}
 
 
 def templates() -> dict:
-    """{"sign" | "letter": [(character, bitmap, width em, height em)]}"""
+    """{"sign" | "letter": [(character, bitmap, width em, height em, holes)]}"""
     if not _TEMPLATES:
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "cell_templates.json"), encoding="utf-8") as fh:
-            for kind, char, bits, w, h in json.load(fh):
-                _TEMPLATES.setdefault(kind, []).append((char, int(bits, 16), w, h))
+            for kind, char, bits, w, h, holes in json.load(fh):
+                _TEMPLATES.setdefault(kind, []).append((char, int(bits, 16), w, h, holes))
     return _TEMPLATES
 
 
@@ -129,7 +133,7 @@ def _inks(comps: list, todo: list, n: int, em: float) -> list:
 
 def weigh(pages: list, glyphs: list, placed: list, snip, scale: float, bitmap) -> list:
     """[(the character set, the one the page's ink fits best, the page box, its rendered components, the distance to the
-    character set, to the other one, whether a near character explains the ink)] for each tested cell of one display.
+    character set, to the other one, whether a near character explains the ink, whether its holes are the other one's)] for each tested cell of one display.
     pages: [(the page's components near the line, the page's mask)] by CUTS; snip: the rendered line's mask; scale: page px
     per rendered px; bitmap(mask, x0, y0, x1, y1): the 12 x 12 int"""
     todo = cells(glyphs, placed)
@@ -167,13 +171,16 @@ def weigh(pages: list, glyphs: list, placed: list, snip, scale: float, bitmap) -
             continue
         mine, at = min((far(ink, own(n)), ink[3]) for cut in here for ink in cut)
         z = design(font)
-        best = min(((far(ink, t[1:], z), t[0], ink) for cut in here for ink in cut for t in templates()[kind]
+        best = min(((far(ink, t[1:], z), t[0], ink, t[4]) for cut in here for ink in cut for t in templates()[kind]
                     if not alike(char, t[0])), key=lambda b: b[0])
+        b = best[2][3]
+        rings = [c[4] for c in pages[-1][0] if b[0] - 3 <= c[0] and c[2] <= b[2] + 3 and b[1] - 3 <= c[1] and c[3] <= b[3] + 3]
+        ring = bool(rings) and sum(rings) == best[3] != sum(c[4] for c in comps) and char != "s"
         near = [m for m, o in enumerate(todo) if m != n and not alike(o[0], char)
                 and abs(o[3][0] - q[0]) <= NEAR * em and abs(o[3][1] - q[1]) <= NEAR * em]
-        excused = best[0] <= FIT and any(far(best[2], own(m)) <= best[0] + NEAR_FIT and not settled(m, best[2][3])
+        excused = best[0] <= max(FIT, SIGN_FIT) and any(far(best[2], own(m)) <= best[0] + NEAR_FIT and not settled(m, best[2][3])
                                          for m in near)
-        out.append((char, best[1], at if mine <= best[0] else best[2][3], comps, mine, best[0], excused))
+        out.append((char, best[1], at if mine <= best[0] else best[2][3], comps, mine, best[0], excused, ring))
     return out
 
 
@@ -190,7 +197,7 @@ def fits(weighed: list) -> dict:
 
 def findings(cells_: list) -> list:
     """[(the character set, the one the page's ink fits, the page box, its rendered components)] of one display's weigh"""
-    out = [w[:4] for w in cells_ if w[4] >= SURE and not w[6] and w[5] <= FIT
-           and w[4] - w[5] >= (SIGN_MARGIN if kind_of(w[0]) == "sign" else MARGIN)]
+    out = [w[:4] for w in cells_ if (w[4] >= SURE or w[7]) and not w[6] and w[5] <= (SIGN_FIT if kind_of(w[0]) == "sign" else FIT)
+           and w[4] - w[5] >= (RING_MARGIN if w[7] else SIGN_MARGIN if kind_of(w[0]) == "sign" else MARGIN)]
     held = sum(map(_fit, cells_))
     return [] if len(out) > max(1.5, SHARE * len(cells_)) or held < HELD * len(cells_) - 1 else out
