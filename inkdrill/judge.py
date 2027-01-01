@@ -1791,6 +1791,16 @@ def maths_digit(t: str, tb: str, fa: str, fb: str, fam: str) -> bool:
             and bool(re.match(CM_DIGITS, na)) and not re.match(CM_DIGITS, nb))
 
 
+def text_digit(t: str, tb: str, fa: str, fb: str, fam: str) -> bool:
+    """`maths_digit` the other way: a digit or point the page set in its text face (Times, DejaVu Serif) and the reading
+    wrote in maths, where the judge's TeX draws it in Computer Modern: the same character in another face, a style
+    finding (1847ba26c951 p6, a number with a subscript, which a reading can only write in maths; ctandrill-88's list
+    of 20 pages, 2027-01-01)"""
+    na, nb = fa.split("+")[-1], fb.split("+")[-1]
+    return (t == tb and len(t) == 1 and (t.isdigit() or t in ".,") and fam not in ("cm", "unmapped")
+            and not re.match(CM_DIGITS, na) and bool(re.match(CM_DIGITS, nb)))
+
+
 def repair(pairs: list, ua: list, ub: list, ca: list, cb: list, near: float = 0.03) -> tuple:
     """the sequence pairing's leftovers matched again by position: an unpaired page glyph, or one paired with another
     character, takes an unpaired (or wrongly paired) rendered glyph of its own character at the same place along the
@@ -8220,6 +8230,8 @@ def _judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route
                     _, sa, sb = known_code(ga, fa, sa, sb)
                 if maths_digit(t, tb, fa, fb, fam) and "x" not in sa:
                     sa = "x" if sa == "-" else sa + "x"  # a digit the page set as maths, the reading as text
+                if text_digit(t, tb, fa, fb, fam) and "x" not in sb:
+                    sb = "x" if sb == "-" else sb + "x"  # and the other way round
                 if flag and legacy_italic(t, tb, sa, sb, fa, pairs[k][0][8], pairs[k][1][8]):
                     flag = False                    # the page's maths letter in a design TeX no longer ships
                     res["legacy_italic"] += 1

@@ -388,6 +388,11 @@ thin-stroke miss, and an expected-failure test holds it open.
     - Board, 49 jobs: only 1805 p3 differs, in all 3 columns: one glyph finding becomes style (ours 25 -> 24,
       MathPix 6 -> 5, Gemma4 3 -> 2).
     - The call site is held by that board row: today's libertine sets g, so no fixture can draw this glyph.
+  - **changed 2027-01-01: a digit the page set as text and the reading wrote in maths is a style finding (`text_digit`).**
+    `maths_digit` knew one direction only. A digit or point printed in the page's text face (Times, DejaVu Serif) and read in maths
+    is drawn in Computer Modern by the judge, and was charged as a glyph. Only the same character, and not on a CM page. ctandrill-88's
+    20 pages, two readings: glyph findings 550 -> 500 and 635 -> 499, as many more style findings, no other G row changed. Still
+    charged: 845e91831319 p10, whose family is taken for cm beside DejaVu Serif text.
   - **changed 2027-01-01 (audit A17): a page in kpfonts is set in kpfonts.** FAMILIES had no entry for Kp-Regular, so the
     page was set in the Computer Modern stand-in and every letter's shape counted. 136ffa025d24 p62, one reading: flagged 1026 -> 69
     of 1299, style 46 -> 0, OK_STANDIN -> OK. 67 of the 69 are brackets the page sets large (Kp--M-Ex) and the reading

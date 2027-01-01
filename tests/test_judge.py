@@ -3883,6 +3883,16 @@ class JudgeMathsDigitsReadAsText(unittest.TestCase):
         self.assertFalse(judge.maths_digit("7", "7", "CMR10", "CMR10", "times"))       # set as maths on both sides
         self.assertFalse(judge.maths_digit("7", "7", "CMR10", "NimbusRomNo9L-Regu", "cm"))   # a CM page: text too
         self.assertFalse(judge.maths_digit("a", "a", "CMR10", "NimbusRomNo9L-Regu", "times"))
+
+    def test_text_digits_read_as_maths_are_style(self):
+        f = judge.text_digit
+        self.assertTrue(f("7", "7", "ABCDEF+NimbusRomNo9L-Regu", "CMR10", "times"))
+        self.assertTrue(f(".", ".", "DejaVuSerif", "CMMI10", "dejavuserif"))           # TeX's maths point is CMMI's
+        self.assertFalse(f("7", "1", "NimbusRomNo9L-Regu", "CMR10", "times"))          # another digit stays charged
+        self.assertFalse(f("7", "7", "CMR10", "CMR10", "times"))
+        self.assertFalse(f("7", "7", "NimbusRomNo9L-Regu", "NimbusRomNo9L-Regu", "times"))
+        self.assertFalse(f("7", "7", "NimbusRomNo9L-Regu", "CMR10", "cm"))             # on a CM page the face is the reading's
+        self.assertFalse(f("a", "a", "NimbusRomNo9L-Regu", "CMR10", "times"))
         with tempfile.TemporaryDirectory(prefix="test-judge-mdig-") as d:
             line = "In particular, $15$ cases have at least a factor of $2$ and $760$ more."
             _accent_case(d, "m", line, "In particular, 15 cases have at least a factor of 2 and 760 more.",
