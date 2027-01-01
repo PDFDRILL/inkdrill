@@ -113,8 +113,12 @@ test-c: all
 	python3 tests-c/test_shape.py
 	sh tests-c/test_pin.sh
 	sh tests-c/test_sources.sh
+# in a folder of this run, not the caller's TMPDIR: pdflatex reads every folder above the one it runs in and stops with "No
+# such file or directory" where a file vanishes there, as a compiler's ccXXXX.o of another session did (2027-01-01: 19
+# of 60 runs with files coming and going one folder up, 9 and 4 of 60 two and three up, 0 of 60 with none)
 test-py:
-	python3 -m unittest discover -s tests -t .
+	@d=$(CURDIR)/work/run-files/test-$$$$; mkdir -p $$d && echo "TMPDIR=$$d python3 -m unittest discover -s tests -t ." \
+	&& { TMPDIR=$$d python3 -m unittest discover -s tests -t .; r=$$?; rm -rf $$d; exit $$r; }
 # the C tests with AddressSanitizer/UBSan builds, then a normal rebuild
 ASAN = -O1 -g -std=c17 -Wall -Wextra -Wpedantic -Werror -fsanitize=address,undefined -fno-omit-frame-pointer
 test-c-asan:
