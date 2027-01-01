@@ -2,11 +2,13 @@
 #   make         checks gd3.pin, then builds every C program into build/
 #   make test    the C tests (tests-c/), then the Python suite (tests/)
 #   make clean   removes build/
-#   make repin   writes gd3.pin from GLYPHDRILL3's checked-out commit (a deliberate commit takes it in)
+#   make repin   writes gd3.pin from GLYPHDRILL3's commit GD3_SHA (default: its HEAD; a deliberate commit takes it in)
 #
-# GLYPHDRILL3's sources are compiled from its own checkout, GD3 (default ../GLYPHDRILL3), into build/;
-# they are never copied into inkdrill and GLYPHDRILL3 is never written. gd3.pin holds the sha256 of every
-# GLYPHDRILL3 file the build reads, and every make checks it first and stops naming the files that differ.
+# GLYPHDRILL3's sources are compiled at the commit gd3.pin names, taken out of git into build/gd3-<commit>
+# (tools/gd3-export.sh) from GD3_REPO, or from a clone of GD3_URL where GD3_REPO lacks it. What GD3_REPO has checked out
+# plays no part. They are never committed here and GLYPHDRILL3 is never written. gd3.pin holds the sha256 of every
+# GLYPHDRILL3 file the build reads, and every make checks it first and stops naming the files that differ. GD3=<dir>
+# builds from a tree of your own instead, under the same check.
 CC ?= cc
 # the minimum every C program here is compiled and linked with (owner, 2026-11-24, drillgroup PROTOCOL). It stands
 # after CFLAGS on every line, so a CFLAGS from the environment (-O2 -g, say) cannot lower it: the last -O wins.
@@ -15,14 +17,12 @@ CC ?= cc
 OPT = -O3 -march=native
 CFLAGS ?= -std=c17 -Wall -Wextra -Wpedantic -Werror
 B = build
-GD3 ?= ../GLYPHDRILL3
-# a missing checkout fails here, by name, rather than as "No rule to make target '../GLYPHDRILL3/inkcmp/page.c'"
-ifeq ($(filter clean,$(MAKECMDGOALS)),)
-ifeq ($(wildcard $(GD3)/inkcmp/page.c),)
-$(error no GLYPHDRILL3 checkout at GD3=$(GD3): set GD3=<GLYPHDRILL3 checkout>, e.g. make GD3=$$HOME/GLYPHDRILL3)
-endif
-endif
 PIN ?= gd3.pin
+GD3_REPO ?= ../GLYPHDRILL3
+GD3_URL ?= https://github.com/WulfKolbe/GLYPHDRILL3.git
+GD3_COMMIT := $(shell sed -n 's/^\# commit \([0-9a-f]*\).*/\1/p' $(PIN))
+EXPORT := $(B)/gd3-$(GD3_COMMIT)
+GD3 ?= $(EXPORT)
 GD3_FILES = src/gd3_adapter.c src/gd3_white.c src/gd3_blocks.c src/gd3_rle.h src/layout/blocks.c src/layout/blocks.h \
             inkcmp/lines.c inkcmp/lines.h inkcmp/white.c inkcmp/white.h inkcmp/page.c inkcmp/page.h
 PROGRAMS = $(B)/inkcmp $(B)/inkcmp-selftest-two $(B)/gd3-adapter $(B)/gd3-blocks $(B)/gd3-white $(B)/inkcmp-formula \
@@ -30,6 +30,9 @@ PROGRAMS = $(B)/inkcmp $(B)/inkcmp-selftest-two $(B)/gd3-adapter $(B)/gd3-blocks
 all: $(PROGRAMS)
 $(B):
 	mkdir -p $(B)
+# the pinned commit's files, out of git; no prerequisite: a commit's files never change
+$(addprefix $(EXPORT)/,$(GD3_FILES)) &: | $(B)
+	tools/gd3-export.sh $(GD3_REPO) $(GD3_URL) "$(GD3_COMMIT)" $(EXPORT) $(GD3_FILES)
 # order-only: runs before every build, does not force a rebuild by itself
 $(PROGRAMS): | pin $(B)
 # the checksum of the C sources and of gd3.pin. inkcmp carries it (`inkcmp sources`) and the judge refuses one that is
@@ -44,19 +47,23 @@ $(PROGRAMS): $(B)/sources-$(SOURCES)
 $(B)/sources-$(SOURCES): | $(B)
 	@rm -f $(B)/sources-*
 	@touch $@
-pin:
+pin: $(addprefix $(GD3)/,$(GD3_FILES))
 	@cd $(GD3) && grep -v '^#' $(abspath $(PIN)) | LC_ALL=C sha256sum -c --quiet - || \
 	  { echo "make: GLYPHDRILL3 sources in $(GD3) differ from $(PIN) (files above). Take a new version in with 'make repin' and a commit naming the GLYPHDRILL3 commit." >&2; exit 1; }
-# the commit line: tools/gd3-commit.sh. A checkout's own HEAD (git only at its top level); an export names its commit,
-# make repin GD3=<export> GD3_SHA=<sha>, and its pinned files are checked against that commit in GD3_REPO (read only)
+# the commit line: tools/gd3-commit.sh. By default GD3_REPO's commit GD3_SHA (HEAD), out of git: changes not committed
+# there are not seen. With GD3=<dir> given: a checkout's own HEAD, or an export with GD3_SHA=<its commit>
 GD3_SHA ?=
-GD3_REPO ?= ../GLYPHDRILL3
-repin:
+repin: | $(B)
+ifeq ($(origin GD3),file)
+	@c=$$(git -C $(GD3_REPO) rev-parse --verify "$(or $(GD3_SHA),HEAD)^{commit}") && \
+	tools/gd3-export.sh $(GD3_REPO) $(GD3_URL) $$c $(B)/gd3-$$c $(GD3_FILES) && $(MAKE) -s repin GD3=$(B)/gd3-$$c GD3_SHA=$$c
+else
 	@c=$$(tools/gd3-commit.sh $(GD3) "$(GD3_SHA)" $(GD3_REPO) $(GD3_FILES)) && \
-	{ echo "# GLYPHDRILL3 files the inkdrill build compiles from GD3 (default ../GLYPHDRILL3); written by make repin."; \
+	{ echo "# GLYPHDRILL3 files the inkdrill build compiles, at the commit below (Makefile); written by make repin."; \
 	   echo "# commit $$c"; \
 	   (cd $(GD3) && sha256sum $(GD3_FILES)); } > $(PIN).new && mv $(PIN).new $(PIN)
 	@cat $(PIN)
+endif
 
 # inkcmp: the C judge (c/inkcmp/CONTRACT.md). Units 1, 3 and 7 (page, white, lines) live in GLYPHDRILL3's inkcmp/
 # since its 7941726 (coordinator decision (d), 2026-11-17) and are pinned; glyphs, rules and the CLI live here

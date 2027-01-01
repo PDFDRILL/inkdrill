@@ -3,17 +3,14 @@
 Scan-event topology for document layout analysis and mathematics
 expression recognition. The Python is standard library only — no numpy,
 no GPU, no installer. The C judge (`build/inkcmp`) compiles from this
-repository plus pinned sources of a GLYPHDRILL3 checkout (`gd3.pin`);
-`GD3` names that checkout and defaults to `../GLYPHDRILL3`:
+repository plus 12 source files of GLYPHDRILL3 at the commit `gd3.pin` names:
 
-    make GD3=<GLYPHDRILL3 checkout>         # e.g. GD3=$HOME/GLYPHDRILL3; checks gd3.pin, builds build/
-    make test GD3=<GLYPHDRILL3 checkout>    # C tests, then python3 -m unittest discover -s tests -t .
+    make            # takes those files out of git into build/gd3-<commit>, checks gd3.pin, builds build/
+    make test       # C tests, then python3 -m unittest discover -s tests -t .
 
-A plain `make` stops at "no GLYPHDRILL3 checkout" unless `../GLYPHDRILL3` exists, which is the case in a `git archive`
-export. Give it GLYPHDRILL3 at the commit `gd3.pin` names (its second line), a checkout or an export of that commit:
-
-    git -C <GLYPHDRILL3 repo> archive <commit from gd3.pin> | tar -x -C <dir>
-    make GD3=<dir>
+The commit is taken from the repository `../GLYPHDRILL3` (another: `make GD3_REPO=<dir>`), whatever that has checked
+out; where it is missing, from a clone of `GD3_URL`, which needs access to that repository. So a `git archive` export of
+inkdrill builds too. `make GD3=<dir>` builds from files of your own, which must match `gd3.pin`.
 
 Acceptance of the formula comparison (`bin/inkcmp-formula`; needs pdflatex, gs and, for raster images, magick):
 
