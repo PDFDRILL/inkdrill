@@ -243,6 +243,9 @@ FAMILIES = [  # (regex on the PDF font name, preamble, family)
     (r"^HFBR|^SFBM|^CMBR", r"\usepackage{cmbright}", "cmbright"),
     (r"^CM|^LM|SFRM|LMRoman", "", "cm"),
     (r"LinLibertine|LinBiolinum|Libertine", r"\usepackage{libertine}", "libertine"),
+    # kpfonts, text and maths (Kp--M-*) in one package; its light weight (Kp-Light-*) stays unmapped (audit A17, 2027-01-01:
+    # 136ffa025d24 p62 was set in the Computer Modern stand-in)
+    (r"^Kp-(?!Light)", r"\usepackage{kpfonts}", "kpfonts"),
     # a page wholly in DejaVu Sans, its code in DejaVu Sans Mono (board RE4B-DE p559: FONT_UNMAPPED before)
     (r"DejaVuSans(?!Mono|Condensed)", r"\usepackage{DejaVuSans}\usepackage{DejaVuSansMono}"
      r"\renewcommand{\familydefault}{\sfdefault}", "dejavusans"),
@@ -391,7 +394,7 @@ SANS_NFSS = {"phv", "pag", "cmbr", "DejaVuSans-TLF", "DejaVuSansCondensed-TLF", 
              "NotoSans-LF"}
 NFSS = {"times": "ptm", "helvetica": "phv", "palatino": "ppl", "cm": "cmr", "libertine": "LinuxLibertineT-TLF",
         "dejavusans": "DejaVuSans-TLF", "dejavuserif": "DejaVuSerif-TLF", "sourcesanspro": "SourceSansPro-LF",
-        "notosans": "NotoSans-LF", "cmbright": "cmbr"}
+        "notosans": "NotoSans-LF", "cmbright": "cmbr", "kpfonts": "jkp"}
 #: \texttt on a page whose typewriter is CMTT: OT1 sets cmtt itself (CMTT8 at 7 pt on the page -> cmtt8), where the
 #: judge's T1 sets cm-super's sftt, an outline of the same design whose m and - flag against CMTT
 OT1_TT = (r"\DeclareTextFontCommand{\texttt}{\fontencoding{OT1}\ttfamily}"

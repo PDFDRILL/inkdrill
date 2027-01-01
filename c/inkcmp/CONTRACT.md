@@ -388,6 +388,11 @@ thin-stroke miss, and an expected-failure test holds it open.
     - Board, 49 jobs: only 1805 p3 differs, in all 3 columns: one glyph finding becomes style (ours 25 -> 24,
       MathPix 6 -> 5, Gemma4 3 -> 2).
     - The call site is held by that board row: today's libertine sets g, so no fixture can draw this glyph.
+  - **changed 2027-01-01 (audit A17): a page in kpfonts is set in kpfonts.** FAMILIES had no entry for Kp-Regular, so the
+    page was set in the Computer Modern stand-in and every letter's shape counted. 136ffa025d24 p62, one reading: flagged 1026 -> 69
+    of 1299, style 46 -> 0, OK_STANDIN -> OK. 67 of the 69 are brackets the page sets large (Kp--M-Ex) and the reading
+    plain. No page of bornmp (100) or the board (28) holds the font; the light weight (Kp-Light-*) stays unmapped. Pages
+    still in no TeX family here: 7 of bornmp's 100, 1 of the board's 28.
   - **changed 2027-01-01 (coordinator, from ocrllm-bb's scans): a display's rows are mapped one by one (`row_parts`).**
     - A reading of n rows (aligned, gathered, split, align, gather; no environment inside another) states no row pitch.
       Set at TeX's own, one map over all rows stretched the letters with the gaps where the page's rows stand farther

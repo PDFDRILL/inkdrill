@@ -2597,6 +2597,39 @@ class JudgeUnmappedFamilySetter(unittest.TestCase):
 
 
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and shutil.which("kpsewhich"), "needs " + ", ".join(TOOLS))
+class JudgeKpfonts(unittest.TestCase):
+    def test_a_kpfonts_page_is_set_in_kpfonts(self):
+        # audit A17 (2027-01-01, 136ffa025d24 p62): no FAMILIES entry set Kp-Regular, so a right reading was set in the
+        # Computer Modern stand-in and its letters' shapes counted as findings. A planted letter, sign or relation is
+        # one finding each, over none
+        if not subprocess.run(["kpsewhich", "kpfonts.sty"], capture_output=True, text=True).stdout.strip():
+            self.skipTest("no kpfonts")
+        text = "Let the two functions be given on the interval and suppose that both are bounded there."
+        show = "\\[ f(x) + g(y) = \\sum_{n=1}^{N} a_n x^n - \\alpha \\leq \\Gamma(z) \\]"
+        with tempfile.TemporaryDirectory(prefix="test-judge-kpfonts-", dir=os.environ.get("TMPDIR")) as d:
+            with open(os.path.join(d, "p.tex"), "w") as fh:
+                fh.write("\\documentclass{article}\\usepackage[T1]{fontenc}\\usepackage{kpfonts}\\usepackage[a4paper,"
+                         "margin=25mm]{geometry}\\pagestyle{empty}\\begin{document}\\noindent %s\n%s\n\\end{document}\n" % (text, show))
+            subprocess.run(["pdflatex", "-interaction=batchmode", "p.tex"], cwd=d, stdout=subprocess.DEVNULL, check=True)
+
+            def findings(a, b):
+                lines = [{"id": str(i), "type": t, "text": x, "region": {"top_left_x": 110, "top_left_y": y, "width": 780,
+                                                                          "height": h}}
+                         for i, (t, x, y, h) in enumerate((("text", a, 124, 20), ("math", b, 148, 64)))]
+                with open(os.path.join(d, "r.lines.json"), "w") as fh:
+                    json.dump({"pages": [{"page": 1, "page_width": 1000, "page_height": 1414, "lines": lines}]}, fh)
+                out = io.StringIO()
+                judge.judge(os.path.join(d, "p.pdf"), 1, os.path.join(d, "r.lines.json"), os.path.join(d, "w"), out=out, route="glyph")
+                m = re.search(r"^JUDGE1 .*$", out.getvalue(), re.M)[0]
+                self.assertEqual(re.search(r" unpaired_A (\d+) unpaired_B (\d+)", m).groups(), ("0", "0"))
+                return int(re.search(r" flagged (\d+)", m)[1]), re.search(r"^STATUS (.*)$", out.getvalue(), re.M)[1]
+            self.assertEqual(findings(text, show), (0, "OK"))
+            for a, b in ((text.replace("bounded", "baunded"), show), (text, show.replace("- ", "+ ")),
+                         (text, show.replace("\\leq", "\\geq")), (text, show.replace("x^n", "y^n"))):
+                self.assertEqual(findings(a, b)[0], 1, (a, b))
+
+
+@unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and shutil.which("kpsewhich"), "needs " + ", ".join(TOOLS))
 class JudgeScanRoute(unittest.TestCase):
     """--route scan (inkdrill/scanjudge.py): a page judged by its ink alone"""
     LINE = "Wenn also die Koefficienten gegeben sind, so findet man leicht die Wurzeln der Gleichung."
