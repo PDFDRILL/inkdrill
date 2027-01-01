@@ -393,6 +393,11 @@ thin-stroke miss, and an expected-failure test holds it open.
     of 1299, style 46 -> 0, OK_STANDIN -> OK. 67 of the 69 are brackets the page sets large (Kp--M-Ex) and the reading
     plain. No page of bornmp (100) or the board (28) holds the font; the light weight (Kp-Light-*) stays unmapped. Pages
     still in no TeX family here: 7 of bornmp's 100, 1 of the board's 28.
+  - **changed 2027-01-01: ink a little off every letter (`WIDE_FIT`, `cellshape.py`).** A letter whose ink stands 31 to 34 from the
+    nearest template is charged where the one set is 50 or more further off. Planted errors found on development pages (ibm50c /
+    ibm50d / ibm50f): a letter as B 120 -> 123 of 144 / 104 -> 105 of 122 / 94 -> 105 of 129, a Greek letter as delta 91 -> 94 of
+    108 / 69 -> 73 of 85 / 68 -> 69 of 76; no kind lower. Character findings on right displays unchanged: 4 in 176, 2 in 174 and, on
+    ibm50f, left out of the entry below, 8 (in 5 of 147 displays; 497a299: 8 in 6). One of 24 open pages +0.0004.
   - **changed 2027-01-01 (coordinator, after A20): a line that breaks a word off the page's; e as c; rows beside a brace or
     touching; the scale of a page of one or two lines.**
     - **Line breaks (`line_warp`).** A right line that ends a word early or late was mapped end to end, and most of its letters

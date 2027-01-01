@@ -2824,6 +2824,16 @@ class JudgeScanRoute(unittest.TestCase):
         self.assertAlmostEqual(scanjudge.page_scale(*line(set_, long_)), 1.0, delta=0.05, msg="a reading three times too long")
         self.assertIsNone(scanjudge.page_scale([], []))
 
+    def test_ink_a_little_off_every_letter_is_charged_where_the_set_one_is_far_off(self):
+        # ibm50f (2027-01-01): a broken n stood 31 to 34 from every template and a B set on it 80 to 105, never charged
+        cell = lambda ch, other, own, best: (ch, other, (0, 0, 1, 1), [0], own, best, False, False)
+        right = [("x", "x", (0, 0, 1, 1), [0], 5, 5, False, False)] * 8
+        found = lambda *w: len(cellshape.findings(right + [cell(*w)]))
+        self.assertEqual(found("B", "n", 82, 31), 1)
+        self.assertEqual(found("B", "n", 82, 36), 0, "the ink fits nothing")
+        self.assertEqual(found("o", "n", 50, 33), 0, "an o is not far enough from a broken n")
+        self.assertEqual(found("o", "n", 52, 29), 1)
+
     def test_a_line_that_breaks_a_word_off_the_page_s_is_not_charged_for_its_letters(self):
         # 0001113_page01 L23 and L24 (2027-01-01): a right line that ends a word early was mapped end to end, and most of
         # its letters were charged. What is off may cost the moved word, as missing and as drawn beside the line

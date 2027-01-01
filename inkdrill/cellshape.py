@@ -195,9 +195,22 @@ def fits(weighed: list) -> dict:
     return {id(c): w[2] for w in weighed if _fit(w) for c in w[3]}
 
 
+#: a letter's ink may fit another character this much worse than FIT where the one set is WIDE_MARGIN further off: a bold or
+#: broken letter stands 31 to 34 from every template and a B set on it 80 to 105. On right displays of ibm50c, d and f
+#: (development) 2 of 13,442 characters meet it
+WIDE_FIT, WIDE_MARGIN = 34, 50
+
+
+def near_enough(w: tuple) -> bool:
+    """whether the ink of a weighed cell fits the other character well enough to charge the one set"""
+    if kind_of(w[0]) == "sign":
+        return w[5] <= SIGN_FIT
+    return w[5] <= FIT or w[5] <= WIDE_FIT and w[4] - w[5] >= WIDE_MARGIN
+
+
 def findings(cells_: list) -> list:
     """[(the character set, the one the page's ink fits, the page box, its rendered components)] of one display's weigh"""
-    out = [w[:4] for w in cells_ if (w[4] >= SURE or w[7]) and not w[6] and w[5] <= (SIGN_FIT if kind_of(w[0]) == "sign" else FIT)
+    out = [w[:4] for w in cells_ if (w[4] >= SURE or w[7]) and not w[6] and near_enough(w)
            and w[4] - w[5] >= (RING_MARGIN if w[7] else SIGN_MARGIN if kind_of(w[0]) == "sign" else MARGIN)]
     held = sum(map(_fit, cells_))
     return [] if len(out) > max(1.5, SHARE * len(cells_)) or held < HELD * len(cells_) - 1 else out
