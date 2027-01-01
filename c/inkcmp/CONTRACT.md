@@ -393,6 +393,35 @@ thin-stroke miss, and an expected-failure test holds it open.
     of 1299, style 46 -> 0, OK_STANDIN -> OK. 67 of the 69 are brackets the page sets large (Kp--M-Ex) and the reading
     plain. No page of bornmp (100) or the board (28) holds the font; the light weight (Kp-Light-*) stays unmapped. Pages
     still in no TeX family here: 7 of bornmp's 100, 1 of the board's 28.
+  - **changed 2027-01-01 (ledger A20): a sign or letter for another is charged in a display (`inkdrill/cellshape.py`).**
+    - A minus for an equals sign or a plus for a minus has no missing ink, no invented ink and the same holes, so it cost nothing.
+      Each character's page ink is now compared, by size and 12 x 12 bitmap, with the character as rendered and with 185
+      others (`cell_templates.json`, written by `tools/cell_templates.py`). Output: `S L<i> cell <set> <ink> <x> <y>`, `SCAN1 cells n`.
+      A cell counts once; a character already charged is not charged again. Maths lines only; the glyph route is as before.
+    - The other way round: an "invented" or "holes" finding is withdrawn where the ink fits the character set best.
+    - One planted error per display, charged before -> after, MathPix readings. ibm50c (176 displays) set the limits;
+      ibm50d (174) did not, though its totals were seen once before the last rules (withdrawal, `HELD`):
+
+      | planted | ibm50c | ibm50d |
+      |---|---|---|
+      | = as - | 34 -> 146 of 162 | 24 -> 137 of 158 |
+      | - as + | 2 -> 87 of 96 | 2 -> 65 of 76 |
+      | - as = | 45 -> 88 of 96 | 35 -> 70 of 76 |
+      | + as - | 10 -> 88 of 94 | 6 -> 68 of 75 |
+      | + as = | 87 -> 91 of 94 | 71 -> 70 of 75 |
+      | a letter as B | 42 -> 121 of 144 | 27 -> 102 of 122 |
+      | a letter as o | 41 -> 118 of 144 | 37 -> 89 of 122 |
+      | a digit as another | 25 -> 124 of 153 | 22 -> 103 of 131 |
+      | a Greek letter as delta | 20 -> 90 of 108 | 13 -> 68 of 85 |
+      | e as c | 0 -> 1 of 13 | (not measured) -> 1 of 16 |
+    - The unplanted readings: mean residual 0.0775 -> 0.0760 and 0.0838 -> 0.0823; `cell` findings in 5 of 176 and 2 of 174
+      displays. 24 ibm50 pages, one LLM reading: 0.1323 -> 0.1311, 16 lower, 1 higher (+0.0028: 0002133_page05, a matrix inside
+      aligned rows, whose map does not hold: 8 findings, all wrong).
+    - Not seen: two characters set on one piece of ink. In the test's display with a row too many, u = v of the extra row
+      stand on a sum's n = 1; its charge fell from 11 findings to 3, as the 8 others were characters that are on the page.
+      The 19 displays with a row twice are all still charged (median 101 -> 84 findings).
+    - On those 24 harder pages, displays of several rows: = as - 1 -> 12 of 17, - as + 0 -> 7 of 10, a letter as B
+      1 -> 6 of 10; a term added 17 -> 15 of 17 (one of the two had been charged for a neighbour's filled hole only).
   - **changed 2027-01-01 (coordinator, from ocrllm-bb's scans): a display's rows are mapped one by one (`row_parts`).**
     - A reading of n rows (aligned, gathered, split, align, gather; no environment inside another) states no row pitch.
       Set at TeX's own, one map over all rows stretched the letters with the gaps where the page's rows stand farther

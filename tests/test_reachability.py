@@ -37,6 +37,7 @@ OFF_THE_CLI_PATH = {
                "(bin/inkcmp-judge, through judge): mutool rounds /Widths",
     "scanjudge": "the judge's scan route for a page with no glyph layer "
                  "(bin/inkcmp-judge --route scan, through judge)",
+    "cellshape": "the scan route's cell test, a sign or letter for another (through scanjudge)",
     "reference": "a compiled reference (Gemini's LaTeX) judged against a scan beside MathPix: its own command "
                  "bin/inkcmp-reference, through judge's scan route (coordinator, 2026-12-23)",
     "linecontent": "the one reader of a line's content (reading.md section 7, 2026-12-23), for the tools "

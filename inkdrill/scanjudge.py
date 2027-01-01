@@ -62,7 +62,7 @@ import re
 import shutil
 import sys
 
-from . import nest, pnmio, raster
+from . import cellshape, nest, pnmio, raster
 from . import tool
 
 DPI = 300
@@ -1236,6 +1236,17 @@ RING_CUT = 170
 RING_PAD = 1
 
 
+def _page_cuts(a_pdf: str, pno: int, wd: str) -> list:
+    """[(ink components, mask)] of the page at each of cellshape.CUTS (the cell test; once per page, judge.memo)"""
+    pgm = render(a_pdf, os.path.join(wd, "scan-cuts"), pno)[0]
+    out = []
+    for cut in cellshape.CUTS:
+        mask = pnmio.load_mask(pgm, dpi=DPI, threshold=cut)
+        out.append(([(x0, y0, x1 + 1, y1 + 1, holes) for x0, y0, x1, y1, area, holes in ink_components(mask) if area >= 4], mask))
+    os.remove(pgm)
+    return out
+
+
 def ring_holes(img, A: list, idx: list) -> list:
     """A with the hole count of each component in idx raised to its count at RING_CUT, where the lighter cut joins it
     to nothing beyond RING_PAD px of its own box (ALGORITHM.md). A new list; holes never fall. A counter the scan
@@ -1317,7 +1328,7 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
                 del failed[i]
     covered, invented, holes, rendered, judged, not_set = set(), 0, 0, 0, 0, 0
     beyond = set()                                   # page ink under a line whose characters TeX cannot set
-    unplaced = 0
+    unplaced = cells = 0
     todo = []                                        # (line, page ink under its box, rendered components, its page)
     own, found = {}, collections.Counter()           # line -> the page ink under its box; line -> its findings
     free = collections.Counter()                     # line -> its invented ink over paper or a picture (`over_paper`)
@@ -1365,6 +1376,8 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
         boxes = char_boxes(snip, bo + min(t[0] for t in todo) + 1, bo + max(t[0] for t in todo) + 1) if todo else {}
     except Exception:
         boxes = {}
+    page_cuts = (J.memo(("scan-cuts", a_pdf, pno), _page_cuts, a_pdf, pno, wd)
+                 if scale and any(lv[t[0]].get("type") == "math" for t in todo) else [])
     for i, under_box, B, line_pgm in todo:
         glyphs = boxes[bo + i + 1] if bo + i + 1 in boxes else char_boxes(snip, bo + i + 1)
         snip_mask = pnmio.load_mask(line_pgm, dpi=SNIP_DPI)
@@ -1375,14 +1388,35 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
         held = collections.Counter(j for _, q in qs for j in centred(A, under_box, q))
         sole = {j for j, n in held.items() if n == 1}
         main = main_bodies(glyphs, B)
+        weighed = []
+        if lv[i].get("type") == "math" and scale:    # the cell test (cellshape.py): a sign or letter for another
+            edge = [min(A[j][0] for j in under_box) - 9, min(A[j][1] for j in under_box) - 9,
+                    max(A[j][2] for j in under_box) + 9, max(A[j][3] for j in under_box) + 9]
+            cuts = [([a for a in cs if edge[0] <= (a[0] + a[2]) / 2 <= edge[2] and edge[1] <= (a[1] + a[3]) / 2 <= edge[3]], m)
+                    for cs, m in page_cuts]
+            weighed = cellshape.weigh(cuts, glyphs, qs, snip_mask, scale, _normalise_box)
+        fitting = cellshape.fits(weighed)
+        charged = set()                              # its rendered components with a finding of their own
         for bs, js in [(B, under_box)]:
-            for c, (kind, q, j) in ((c, warped(A, js, c, q, sole)) for c, q in qs):
+            mapped = [(c, warped(A, js, c, q, sole)) for c, q in qs]
+            claimed = {x for _, (kind, _, j) in mapped if kind != "invented" for x in j}
+            for c, (kind, q, j) in mapped:
                 if kind != "invented" and len(j) == 1 and id(c) in main:
                     ch = char_of(glyphs, c)
                     if ch:
                         said.setdefault(j[0], set()).add(ch)
                         said_line.setdefault(j[0], i)
                         said_font.setdefault(j[0], set()).add(char_of(glyphs, c, 5))
+                if kind != "ok" and id(c) in fitting:    # its ink is there (cellshape.fits), and no other character's
+                    at = fitting[id(c)]
+                    ink = j if kind == "holes" else [x for x in js if at[0] <= (A[x][0] + A[x][2]) / 2 <= at[2]
+                                                     and at[1] <= (A[x][1] + A[x][3]) / 2 <= at[3]]
+                    if ink and (kind == "holes" or not claimed.intersection(ink)):
+                        covered.update(ink)
+                        claimed.update(ink)
+                        continue
+                if kind != "ok":
+                    charged.add(id(c))
                 if kind == "invented":
                     invented += 1
                     if over_paper(A, q, pics):
@@ -1396,6 +1430,12 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
                     holes += 1
                     found[i] += 1
                     print(f"S L{i} holes {A[j[0]][4]} {q} {A[j[0]][0]} {A[j[0]][1]}", file=out)
+        if weighed:
+            for char, other, at, parts in cellshape.findings(weighed):
+                if not any(id(c) in charged for c in parts):   # a character costs once
+                    cells += 1
+                    found[i] += 1
+                    print(f"S L{i} cell {char} {other} {at[0]} {at[1]}", file=out)
     feats = J.memo(("scan-feat", a_pdf, pno), dict)   # each component's 12 x 12 once per page (ALGORITHM.md)
     swapped, swap_tested, swap_fit = swaps(A, said, scan_mask, wd, said_font, feats) if said else ([], 0, None)
     for j, c, rival in swapped:                      # a t/n substitution: its line's finding, under the line's cap
@@ -1430,7 +1470,7 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
     res = dict(comps=n, missing=len(missing), invented=invented, holes=holes, rendered=rendered, lines=len(lv),
                lines_judged=judged, picture=len(picture), not_set=not_set, unplaced=unplaced, unsettable=len(unset), capped=capped, shape=shape,
                shape_labelled=shape_labelled,
-               capped_comps=capped_comps, swaps=len(swapped), swap_tested=swap_tested, invented_paper=sum(free.values()),
+               capped_comps=capped_comps, cells=cells, swaps=len(swapped), swap_tested=swap_tested, invented_paper=sum(free.values()),
                swap_fit="NA" if swap_fit is None else "%.1f" % swap_fit)
     # leaders are the page's, found among all its components (a run the reading partly covered stays whole), at
     # the page's 90th height percentile: on a contents page the dots outnumber the letters and `big` drifts toward

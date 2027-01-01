@@ -2681,6 +2681,40 @@ class JudgeScanRoute(unittest.TestCase):
             self.assertAlmostEqual(float(re.search(r" shape_rate (\S+)", s2)[1]), rate, places=5)
             self.assertAlmostEqual(self.residual(off) - self.residual(cm), rate, places=5)
 
+    def test_a_sign_or_letter_for_another_is_charged(self):
+        # ledger A20 (2027-01-01): a minus for an equals sign, a plus for a minus and the like have neither missing nor
+        # invented ink, and the same number of holes (`cellshape.py`). The right reading costs no finding
+        right = "\\[ a_1 x + b_2 y - c = f(x) - 5 k + \\alpha z - u_3 \\leq w + 2 v \\]"
+        wrong = {"= as -": ("c =", "c -"), "- as =": ("y -", "y ="), "- as +": ("y -", "y +"), "+ as -": ("x +", "x -"),
+                 "+ as =": ("x +", "x ="), "leq as geq": ("\\leq", "\\geq"), "x as B": ("1 x", "1 B"),
+                 "k as h": ("k", "h"), "5 as 3": ("5", "3"), "index 2 as 7": ("b_2", "b_7"), "alpha as nu": ("\\alpha", "\\nu")}
+        text = "Let the two functions be given on the interval and suppose that both are bounded there."
+        with tempfile.TemporaryDirectory(prefix="test-judge-scan-cell-", dir=os.environ.get("TMPDIR")) as d:
+            with open(os.path.join(d, "p.tex"), "w") as fh:
+                fh.write("\\documentclass[11pt]{article}\\usepackage[a4paper,margin=28mm]{geometry}\\pagestyle{empty}"
+                         "\\begin{document}\\noindent %s\n%s\n\\end{document}\n" % (text, right))
+            subprocess.run(["pdflatex", "-interaction=batchmode", "p.tex"], cwd=d, stdout=subprocess.DEVNULL, check=True)
+
+            def cells(display):
+                lines = [{"id": str(i), "type": t, "text": x, "region": {"top_left_x": 120, "top_left_y": y, "width": 740,
+                                                                         "height": h}}
+                         for i, (t, x, y, h) in enumerate((("text", text, 134, 26), ("math", display, 166, 40)))]
+                with open(os.path.join(d, "r.lines.json"), "w") as fh:
+                    json.dump({"pages": [{"page": 1, "page_width": 1000, "page_height": 1414, "lines": lines}]}, fh)
+                out = io.StringIO()
+                judge.judge(os.path.join(d, "p.pdf"), 1, os.path.join(d, "r.lines.json"), os.path.join(d, "w"), out=out,
+                            route="scan")
+                found = re.findall(r"^S L1 (?:cell|invented|holes|swap) .*$", out.getvalue(), re.M)
+                return found, self.residual(out.getvalue())
+            clean, base = cells(right)
+            self.assertEqual([f for f in clean if " cell " in f], [])
+            for name, (a, b) in wrong.items():
+                self.assertEqual(right.count(a), 1, name)
+                with self.subTest(name):
+                    found, res = cells(right.replace(a, b))
+                    self.assertGreater(len(found), len(clean))
+                    self.assertGreater(res, base)
+
     def test_rows_of_a_display_farther_apart_than_tex_sets_them(self):
         # ibm50 0112086_page09 (2027-01-01): a right reading of a double-spaced page's displays cost 193 findings, as one
         # map over all rows stretched the letters with the gaps. Each row is mapped as a line of its own (`row_parts`);
@@ -2718,7 +2752,8 @@ class JudgeScanRoute(unittest.TestCase):
             for name, a, b, least in (
                     ("a row missing", [one[0], one[2]], two, 0.1), ("the last row missing", one[:2], two, 0.1),
                     ("rows in another order", one[::-1], two, 0.08), ("rows in another order", one, two[::-1], 0.05),
-                    ("a row twice", [one[0], one[0], one[2]], two, 0.05), ("a row too many", one + one[2:], two, 0.03),
+                    ("a row twice", [one[0], one[0], one[2]], two, 0.05), ("a row too many", one + one[2:], two, 0.008),   # + and w; u = v stand on the sum's n = 1
+                    
                     ("two rows in one", [one[0] + one[1].replace("&", ""), one[2]], two, 0.1),
                     ("= for +", one[:2] + ["u &= v = w"], two, 0.01), ("a term too many", one, ["\\alpha x + \\beta y + B = \\gamma",
                      two[1]], 0.005), ("B for x", one, [two[0], two[1].replace("x^2", "B^2")], 0.003)):
