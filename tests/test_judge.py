@@ -2648,6 +2648,61 @@ class JudgeScanRoute(unittest.TestCase):
             self.assertAlmostEqual(float(re.search(r" shape_rate (\S+)", s2)[1]), rate, places=5)
             self.assertAlmostEqual(self.residual(off) - self.residual(cm), rate, places=5)
 
+    def test_rows_of_a_display_farther_apart_than_tex_sets_them(self):
+        # ibm50 0112086_page09 (2027-01-01): a right reading of a double-spaced page's displays cost 193 findings, as one
+        # map over all rows stretched the letters with the gaps. Each row is mapped as a line of its own (`row_parts`);
+        # wrong rows, a wrong sign of other parts and a wrong letter of other holes still cost more than the right reading
+        one = ["f(x) + g(y) &= a_1 x - b_2 y + c", "h(x) - k(y) &= \\frac{a + b}{c - d} + \\sum_{n=1}^{N} x_n", "u &= v + w"]
+        two = ["\\alpha x + \\beta y = \\gamma", "x^2 - y^2 = (x - y)(x + y)"]
+        show = lambda env, rows: "\\[\\begin{%s} %s \\end{%s}\\]" % (env, " \\\\ ".join(rows), env)
+        with tempfile.TemporaryDirectory(prefix="test-judge-scan-rows-", dir=os.environ.get("TMPDIR")) as d:
+            with open(os.path.join(d, "p.tex"), "w") as fh:
+                fh.write("\\documentclass[11pt]{article}\\usepackage{amsmath}\\usepackage[a4paper,margin=28mm]{geometry}"
+                         "\\pagestyle{empty}\\linespread{2}\\begin{document}\\noindent Let the two functions be given on "
+                         "the interval and suppose that both are bounded there.\n%s\n\\noindent Then the sum of the two is "
+                         "bounded as well and the limit exists for every point.\n%s\n\\noindent The same holds for the "
+                         "product of both, which follows from the first statement above.\\end{document}\n"
+                         % (show("aligned", one), show("gathered", two)))
+            subprocess.run(["pdflatex", "-interaction=batchmode", "p.tex"], cwd=d, stdout=subprocess.DEVNULL, check=True)
+            box = lambda y0, y1: {"top_left_x": 120, "top_left_y": y0, "width": 740, "height": y1 - y0}
+
+            def cost(a, b):
+                lines = [{"id": str(i), "type": t, "text": x, "region": box(*y)} for i, (t, x, y) in enumerate((
+                    ("text", "Let the two functions be given on the interval and suppose that both are bounded there.",
+                     (134, 160)), ("math", show("aligned", a), (189, 332)),
+                    ("text", "Then the sum of the two is bounded as well and the limit exists for every point.",
+                     (353, 378)), ("math", show("gathered", b), (408, 484)),
+                    ("text", "The same holds for the product of both, which follows from the first statement above.",
+                     (505, 531))))]
+                with open(os.path.join(d, "r.lines.json"), "w") as fh:
+                    json.dump({"pages": [{"page": 1, "page_width": 1000, "page_height": 1414, "lines": lines}]}, fh)
+                out = io.StringIO()
+                judge.judge(os.path.join(d, "p.pdf"), 1, os.path.join(d, "r.lines.json"), os.path.join(d, "w"), out=out,
+                            route="scan")
+                return self.residual(out.getvalue())
+            right = cost(one, two)
+            self.assertLess(right, 0.02, "a right reading at another row pitch")
+            for name, a, b, least in (
+                    ("a row missing", [one[0], one[2]], two, 0.1), ("the last row missing", one[:2], two, 0.1),
+                    ("rows in another order", one[::-1], two, 0.08), ("rows in another order", one, two[::-1], 0.05),
+                    ("a row twice", [one[0], one[0], one[2]], two, 0.05), ("a row too many", one + one[2:], two, 0.03),
+                    ("two rows in one", [one[0] + one[1].replace("&", ""), one[2]], two, 0.1),
+                    ("= for +", one[:2] + ["u &= v = w"], two, 0.01), ("a term too many", one, ["\\alpha x + \\beta y + B = \\gamma",
+                     two[1]], 0.005), ("B for x", one, [two[0], two[1].replace("x^2", "B^2")], 0.003)):
+                with self.subTest(name):
+                    self.assertGreater(cost(a, b) - right, least)
+
+    def test_a_display_row_of_another_height_is_no_row_of_the_page(self):
+        row = lambda y, h: [(x, y, x + 10, y + h, 0) for x in (0, 20, 40)]
+        text, B = "\\begin{gathered} a \\\\ b \\end{gathered}", row(0, 20) + row(30, 20)
+        far = row(100, 10) + row(160, 10)
+        self.assertEqual(scanjudge.row_parts(text, far, list(range(6)), B, 0.5),
+                         [([0, 1, 2], B[:3]), ([3, 4, 5], B[3:])])
+        whole = [(list(range(6)), B)]
+        self.assertEqual(scanjudge.row_parts(text, row(100, 10) + row(160, 40), list(range(6)), B, 0.5), whole)
+        self.assertEqual(scanjudge.row_parts(text, row(100, 10) + row(105, 10), list(range(6)), B, 0.5), whole, "one band")
+        self.assertEqual(scanjudge.row_parts("$a$", far, list(range(6)), B, 0.5), whole, "one row")
+
     def test_scan_route(self):
         with tempfile.TemporaryDirectory(prefix="test-judge-scan-") as d:
             res, good = self.run_scan(d, "good", self.LINE)

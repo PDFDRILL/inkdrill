@@ -388,6 +388,19 @@ thin-stroke miss, and an expected-failure test holds it open.
     - Board, 49 jobs: only 1805 p3 differs, in all 3 columns: one glyph finding becomes style (ours 25 -> 24,
       MathPix 6 -> 5, Gemma4 3 -> 2).
     - The call site is held by that board row: today's libertine sets g, so no fixture can draw this glyph.
+  - **changed 2027-01-01 (coordinator, from ocrllm-bb's scans): a display's rows are mapped one by one (`row_parts`).**
+    - A reading of n rows (aligned, gathered, split, align, gather; no environment inside another) states no row pitch.
+      Set at TeX's own, one map over all rows stretched the letters with the gaps where the page's rows stand farther
+      apart, and one column profile over all rows followed none of them. The n - 1 widest white bands cut the page's ink and the
+      rendering into rows; row k is mapped onto row k as a line of its own, where all heights agree within ROW_SPREAD.
+    - 24 open ibm50 pages, one reading: mean residual 0.1713 -> 0.1323, 8 pages lower, 1 higher (+0.0013), 15 the same;
+      0112086_page09 0.525 -> 0.044. 0005012_page05 equals the reading split by hand (0.0570).
+    - Planted in the 19 displays of several rows, charged before -> after: a row twice at the end 17 -> 19 of 19, two rows swapped
+      16 -> 18 of 19, a row's content twice 16 -> 18 of 19, a term added 13 -> 17 of 17, a row dropped 9 -> 9 of 10, + as = 5 -> 7 of 9.
+    - Not seen, as in displays of one row (= as - 7 of 50, a letter as B 2 of 19, - as + 0 of 18 there, before and
+      after): = as - (1 of 17), a letter as B (1 of 10; the scans' letters are in pieces), - as + (0 of 10). The
+      former 10 of 17 and 4 of 10 came with 5 and 5 that got cheaper: noise of the one map, no sight.
+    - Not reached: displays with an array, cases or matrix inside, and tables.
   - **changed 2026-11-28 (board 114, the scan floor): the scan route sets the reading closer to a scan.**
     - Rule 6. OCR evaluations (ISRI/UNLV ocreval, OCR-D dinglehopper) compare text with ground-truth text and never
       with ink. The closest ink method is Document Image Decoding (Kopec and Chou, Xerox): it aligns a transcription

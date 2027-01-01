@@ -589,6 +589,50 @@ def line_warp(A: list, js: list, B: list, page_mask, snip_mask, scale: float | N
     return at
 
 
+#: a row of a reading's display stands for a row of the page only where their heights agree within this factor at the
+#: page's scale (`row_parts`); else the line keeps one map, and a reading with a row too few or in the wrong order is
+#: not stretched onto the page's. Chosen on 24 open ibm50 pages (not held out): 41 of 42 right rows stand within
+#: 0.84-1.24, one at 0.63 (TeX's \\bigg brace is higher than the page's); a row missing of three costs 0.157 with it,
+#: 0.072 without
+ROW_SPREAD = 2.0
+
+
+def row_cuts(boxes: list, n: int) -> list | None:
+    """where n rows of components part: the middles of the n - 1 widest white bands across them all, top to bottom;
+    None with fewer bands"""
+    bands, bottom = [], None
+    for c in sorted(boxes, key=lambda c: c[1]):
+        if bottom is not None and c[1] > bottom:
+            bands.append((c[1] - bottom, (c[1] + bottom) / 2))
+        bottom = c[3] if bottom is None else max(bottom, c[3])
+    return sorted(y for _, y in sorted(bands, reverse=True)[:n - 1]) if len(bands) >= n - 1 else None
+
+
+def row_parts(text: str, A: list, js: list, B: list, scale: float | None) -> list:
+    """[(page components, rendered components)] of a line's rows, each mapped as a line of its own; [(js, B)] for a
+    line of one row. A reading of n rows (`judge.display_rows`) states no row pitch: TeX's is the judge's, and on a
+    page with its rows farther apart one map over all of them stretched the letters with the gaps, and one column
+    profile over all of them followed no row (coordinator 2027-01-01). amsmath keeps \\lineskip and \\jot between rows,
+    more than stands inside a fraction or over a limit, so the widest white bands are the row gaps on both sides.
+    How many rows, in what order and what is in them stays the reading's"""
+    from . import judge as J
+    got = J.display_rows(text) if js and B and scale else None
+    n = len(got[3]) + 1 if got else 1
+    ya, yb = (row_cuts([A[j] for j in js], n), row_cuts(B, n)) if n > 1 else (None, None)
+    if not ya or not yb:
+        return [(js, B)]
+    rows = [([], []) for _ in range(n)]
+    for j in js:
+        rows[bisect.bisect(ya, (A[j][1] + A[j][3]) / 2)][0].append(j)
+    for c in B:
+        rows[bisect.bisect(yb, (c[1] + c[3]) / 2)][1].append(c)
+    high = lambda cs: max(c[3] for c in cs) - min(c[1] for c in cs)
+    for ja, b in rows:
+        if not ja or not b or not 1 / ROW_SPREAD <= high([A[j] for j in ja]) / max(scale * high(b), 1) <= ROW_SPREAD:
+            return [(js, B)]
+    return rows
+
+
 def centred(A: list, js: list, q: tuple) -> list:
     """the page components of js whose centres lie in box q"""
     return [j for j in js if q[0] <= (A[j][0] + A[j][2]) / 2 < q[2] and q[1] <= (A[j][1] + A[j][3]) / 2 < q[3]]
@@ -1323,8 +1367,11 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
         boxes = {}
     for i, under_box, B, line_pgm in todo:
         glyphs = boxes[bo + i + 1] if bo + i + 1 in boxes else char_boxes(snip, bo + i + 1)
-        warp = line_warp(A, under_box, B, scan_mask, pnmio.load_mask(line_pgm, dpi=SNIP_DPI), scale)
-        qs = [(c, warp(c)) for c in B]
+        snip_mask = pnmio.load_mask(line_pgm, dpi=SNIP_DPI)
+        qs = []
+        for ja, b in row_parts(texts[i], A, under_box, B, scale):
+            warp = line_warp(A, ja, b, scan_mask, snip_mask, scale)
+            qs += [(c, warp(c)) for c in b]
         held = collections.Counter(j for _, q in qs for j in centred(A, under_box, q))
         sole = {j for j, n in held.items() if n == 1}
         main = main_bodies(glyphs, B)
