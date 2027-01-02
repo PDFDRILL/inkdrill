@@ -388,6 +388,11 @@ thin-stroke miss, and an expected-failure test holds it open.
     - Board, 49 jobs: only 1805 p3 differs, in all 3 columns: one glyph finding becomes style (ours 25 -> 24,
       MathPix 6 -> 5, Gemma4 3 -> 2).
     - The call site is held by that board row: today's libertine sets g, so no fixture can draw this glyph.
+  - **changed 2027-01-02: a stand-in page's maths font without a copy is exempt as its text fonts are (`no_copy`).** An OpenType maths
+    font but Latin Modern Math is set in Computer Modern, another design, so on a page marked OK_STANDIN its right signs are no glyph
+    findings; another sign stays one. A maths letter whose ToUnicode kept the low 16 bits of its code is read whole (`whole_code`).
+    The 7 stand-in pages of 720 with such a font, glyph findings: 94 -> 0, 10 -> 8, 6 -> 0, 79 -> 23, 98 -> 28, 17 -> 4, 21 -> 2;
+    13 wrong signs planted on two of them are all charged.
   - **changed 2027-01-02: maths the page prints scaled keeps the page's design (`scaled_maths`); the letters name the text family.**
     A table or figure shrunk as a whole prints CMMI10 and CMR10 at 7 pt, where LaTeX takes the thicker 7 pt designs; each such size is
     declared with the page's design, from three glyphs on, and not where the page prints LaTeX's own design next to it. And where CM wins

@@ -3874,6 +3874,28 @@ class JudgePdflatexStopped(unittest.TestCase):
 
 
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and shutil.which("kpsewhich"), "needs " + ", ".join(TOOLS))
+class NoCopy(unittest.TestCase):
+    """the fonts a stand-in page's shape findings are not charged in (judge.no_copy)"""
+
+    def test_maths_fonts_without_a_copy(self):
+        for f in ("EHDNFG+STIXTwoMath", "STIXMath-Regular", "XITSMath", "TeXGyreTermesMath-Regular", "LibertinusMath-Regular",
+                  "EHDMFJ+STIXTwoText", "MinionPro-Regular"):
+            self.assertTrue(judge.no_copy(f), f)
+        for f in ("LatinModernMath-Regular", "CMMI10", "ABCDEF+CMSY7", "NimbusRomNo9L-Regu", "DejaVuSansMono", ""):
+            self.assertFalse(judge.no_copy(f), f)
+
+    def test_a_maths_letter_s_cut_code_is_made_whole(self):
+        f = "ABCDEF+STIXMath-Italic"
+        self.assertEqual(judge.whole_code("&#xd452;", f), "e")
+        self.assertEqual(judge.whole_code("&#xd70e;", f), "&#x3c3;")
+        self.assertEqual(judge.whole_code("&#xd452;", "NotoSansCJKkr-Regular"), "&#xd452;")      # a Korean page's own
+        self.assertEqual(judge.whole_code("e", f), "e")
+
+    def test_a_wrong_sign_there_is_still_charged(self):
+        self.assertEqual(judge.finding("+", "+", "x", "-", 1), "")
+        self.assertEqual(judge.finding("+", "=", "x", "-", 1, trusted=True), "glyph")
+
+
 class ScaledMaths(unittest.TestCase):
     """maths the page prints scaled is set in the page's own design at that size (judge.scaled_maths), and a page's text
     family is its letters', not its maths digits' (judge.font_preamble); 845e91831319 p10"""

@@ -599,6 +599,18 @@ OT1_UNDERSCORE = (r"\AtBeginDocument{\DeclareTextCommand{\textunderscore}{T1}{\i
 NOTEXT = MATHFONT + r"|Inconsolata|Courier|CMTT|Mono|Symbol|Dingbat"
 
 
+#: an OpenType maths font the judge has no copy of: it sets that maths in Computer Modern, another design. Not Latin Modern
+#: Math, which is Computer Modern's own
+OTFMATH_UNSET = re.compile("|".join(x for x in re.split(r"\|", OTFMATH) if x != "LatinModernMath"))
+
+
+def no_copy(f: str) -> bool:
+    """a page font (its PDF name) the judge sets in another design on a stand-in page: a text face no family sets, or an
+    OpenType maths font but Latin Modern's (66ba5e8475d1 p5: 67 right signs in STIXTwoMath charged against CM, 2027-01-02)"""
+    bare = PREFIX.sub("", f.split("+")[-1])
+    return bool(f) and (_font_family(bare) == (False, None) or bool(OTFMATH_UNSET.search(bare)))
+
+
 @functools.lru_cache(maxsize=CACHE_SIZE)
 def _font_family(f: str) -> tuple:
     """(not text, the NFSS family) of a font name without its subset tag: line_family's per-glyph question, asked
@@ -1811,10 +1823,23 @@ def variant_letters(cs: list, traced: list) -> list:
     return out
 
 
+def whole_code(ch: str, font: str) -> str:
+    """a maths letter whose ToUnicode kept the low 16 bits of its code (U+1D452 written as U+D452, a Hangul syllable) as the
+    letter it is, for a font named as OpenType maths (41adcb1e7c23 p12, STIXMath-Italic: 45 right letters were charged)"""
+    u = html.unescape(ch)
+    if len(u) == 1 and 0xD400 <= ord(u) <= 0xD7FF and re.search(OTFMATH, font.split("+")[-1]):
+        k = unicodedata.normalize("NFKC", chr(0x10000 + ord(u)))
+        return ch if len(k) != 1 or k == chr(0x10000 + ord(u)) else k if k.isascii() else "&#x%x;" % ord(k)
+    return ch
+
+
 def by_outline(cs: list) -> list:
-    """the page's characters with those of a NAMELESS font replaced by what its outlines draw"""
+    """the page's characters with those of a NAMELESS font replaced by what its outlines draw, and the codes of maths
+    letters made whole (`whole_code`)"""
     out = []
     for c in cs:
+        w = whole_code(c[0], c[7])
+        c = c if w == c[0] else (w,) + tuple(c[1:])
         hit = next((ch for r, ch in NAMELESS if r.search(c[7].split("+")[-1])), None)
         out.append(c if hit is None or c[0] == hit else (hit,) + tuple(c[1:]))
     return out
@@ -7971,7 +7996,7 @@ def _judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route
     # shape (`unmapped`), which measures the stand-in, not the reading. STATUS OK_STANDIN: the number measures the
     # text, not the faces (the board keeps it apart)
     standin = fam == "unmapped" and set_by != "setter" and ownfont.FAMILY not in own_fams.values()
-    unmapped_face = lambda f: standin and bool(f) and _font_family(PREFIX.sub("", f.split("+")[-1])) == (False, None)
+    unmapped_face = lambda f: standin and no_copy(f)
     if standin:
         fam, pre = memo(("pre-standin", a_pdf, pno), font_preamble, a_pdf, pno, True)
         for x in (ms, ls, hbar, extra_pre):         # the reading's own packages too (eqlists 2026-12-12: physics'
@@ -8257,6 +8282,9 @@ def _judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route
                     "\\textsc" in ln.get("text", "") and html.unescape(t) == html.unescape(tb).upper()) and not (
                     one_symbol(t, tb, fb, ln.get("text", "")))
                 trusted = trusted or bool(coded) and not one_drawing(t, tb)
+                # an OpenType maths font's own code says its sign: another one is the reading's error, as before `no_copy`
+                trusted = trusted or (standin and bool(OTFMATH_UNSET.search(fa.split("+")[-1])) and t != tb
+                                      and two_characters(html.unescape(t), html.unescape(tb)) and not one_drawing(t, tb))
                 told = 0 if trusted or shape is not None else stand_in_tells(r, near.get((i, k), ()), t, tb, fa)
                 trusted = trusted or told > 0
                 res["letters_unnamed"] += not coded and letter_unnamed(t, ga)
