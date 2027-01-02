@@ -388,6 +388,13 @@ thin-stroke miss, and an expected-failure test holds it open.
     - Board, 49 jobs: only 1805 p3 differs, in all 3 columns: one glyph finding becomes style (ours 25 -> 24,
       MathPix 6 -> 5, Gemma4 3 -> 2).
     - The call site is held by that board row: today's libertine sets g, so no fixture can draw this glyph.
+  - **checked 2027-01-02 on 50 pages never seen before (seed 20270103, judge and scripts frozen first, one run): 5 of 14 kinds pass.**
+    Found at their own place, gate 80 %: = as - 197 of 232, - as + 119 of 143, - as = 127 of 143, + as - 118 of 138, + as = 121 of 138
+    pass; e as c 25 of 37, x as B 184 of 241, letter as o 177 of 241, digit 186 of 239, Greek 107 of 138 fail; too many: + 80 of 232,
+    - 113 of 232, B 151 of 277, 2 107 of 277 fail. Right displays: 78 of 119 without a finding; invented 522, holes 38, cell 2.
+    Seen afterwards, no gate result: 18 of the 119 right displays have a region that covers less than half of the truth's box. They carry
+    328 of the 562 findings, and planted errors in them are mostly missed. In the other 101 the ten older kinds reach 83 to 100 %, the
+    four of a sign too many 31 to 55 %. 363d1f6 on the same plants: + 55, - 112, B 140, 2 67; the older kinds equal but Greek 106.
   - **changed 2027-01-02 (scan route): a sign too many in a display is charged (`superfluous`); `\cancel` is set.** A rendered component whose
     page ink is all another character's, of that one's size and not of its own, is "invented". Not where ink of its size that no character
     of that size stands on is near: there the map is off. Planted signs too many found at their place, 363d1f6 -> now, ibm50c and the
