@@ -388,6 +388,22 @@ thin-stroke miss, and an expected-failure test holds it open.
     - Board, 49 jobs: only 1805 p3 differs, in all 3 columns: one glyph finding becomes style (ours 25 -> 24,
       MathPix 6 -> 5, Gemma4 3 -> 2).
     - The call site is held by that board row: today's libertine sets g, so no fixture can draw this glyph.
+  - **changed 2027-01-02 (scan route, coordinator): pale ink, and a display's words as rigid pieces (`pale_ink`, `piece_warp`).** False
+    findings on right readings. A component "invented", or short of its holes, at the page's own cut is looked for at the lighter cuts
+    170 and 200: its size, its place, its holes, on no other component's ink, and not where the shape test says the ink is another
+    character's. A display whose map leaves a letter off its ink is mapped once more, each word a rigid piece at the page's scale; taken
+    only where it puts more letters on ink. Text lines keep their map (pieces made about 20 pages of ibm50c worse there).
+    Displays right by truth, nothing planted, c944e10 -> now: 86 of ibm50c: invented 105 -> 53, holes 9 -> 2, cell 0 -> 0, without any
+    finding 50 -> 61; 111 of the fresh 50 (seed 20270101, development since): 187 -> 117, 42 -> 18, 2 -> 3, 56 -> 79.
+    Planted errors found at their own place, c944e10 -> now, ibm50c and the fresh 50: e as c 11 -> 12 of 13, 29 -> 30 of 40; = as - 151 ->
+    153 of 162, 171 -> 180 of 197; - as + 89 -> 93 of 96, 102 -> 113 of 129; - as = 91 -> 93 of 96, 105 -> 115 of 129; + as - 91 -> 90 of
+    94, 103 -> 113 of 120; + as = 94 -> 94 of 94, 117 -> 117 of 120; B 120 -> 125 of 144, 174 -> 182 of 221; o 125 -> 127 of 144, 168 ->
+    175 of 221; digit 123 -> 128 of 153, 169 -> 174 of 227; Greek 95 -> 99 of 108, 123 -> 133 of 155. The fresh check of c944e10, run
+    once, passes 4 of 10 kinds (80 %) by this count, not 6 as first reported by the rise of the display's count. The locating script was
+    corrected after its first result (digits read as coordinates; the replaced character's box left out) and is frozen since:
+    sha256 802743e64ae8. Open, before and now: a superfluous sign that stands on another sign's ink (a + on a printed =) is not charged
+    (an expected failure in tests/test_judge.py). The check's scripts are in tests/frozen-check, unchanged for the next fresh pages.
+    CPU per ibm50c page 8.89 -> 9.25 s (1.04). Five open board pages, four columns: 20 of 20 rows lower.
   - **changed 2027-01-02: a stand-in page's maths font without a copy is exempt as its text fonts are (`no_copy`).** An OpenType maths
     font but Latin Modern Math is set in Computer Modern, another design, so on a page marked OK_STANDIN its right signs are no glyph
     findings; another sign stays one. A maths letter whose ToUnicode kept the low 16 bits of its code is read whole (`whole_code`).

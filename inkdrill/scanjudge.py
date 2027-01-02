@@ -534,8 +534,9 @@ HOLDS_MORE, HOLDS_LEAST = 0.15, 0.5
 OUTER_WORDS = 3
 
 
-def on_ink(ink: list, B: list, at, scale: float) -> int:
-    """how many rendered components stand on a component of the page's ink of their own size, within a quarter and 2 px"""
+def on_ink(ink: list, B: list, at, scale: float, centred: bool = False) -> int:
+    """how many rendered components stand on a component of the page's ink of their own size, within a quarter and 2 px;
+    centred: its centre too, so that a letter on its neighbour's ink does not count"""
     xs = sorted((a[0] + a[2], k) for k, a in enumerate(ink))
     n = 0
     for c in B:
@@ -546,13 +547,65 @@ def on_ink(ink: list, B: list, at, scale: float) -> int:
             if x > 2 * q[2]:
                 break
             a = ink[j]
+            if centred and abs((a[0] + a[2]) / 2 - (q[0] + q[2]) / 2) > w / 4 + 2:
+                continue
             if (q[1] <= (a[1] + a[3]) / 2 <= q[3] and abs(a[2] - a[0] - w) <= w / 4 + 2 and abs(a[3] - a[1] - h) <= h / 4 + 2):
                 n += 1
                 break
     return n
 
 
-def line_warp(A: list, js: list, B: list, page_mask, snip_mask, scale: float | None = None, light=None):
+#: a piece of a line keeps this many of its best places (`piece_warp`), and a place costs PIECE_MOVE letters per letter height
+#: that it lies off the piece before
+PIECE_PLACES, PIECE_MOVE = 12, 0.05
+#: the pieces' map is taken where it holds this share of the letters more
+PIECES_MORE = 0.05
+PIECE_SCALES = (1, 0.97, 1.03, 0.94, 1.06)
+
+
+def piece_warp(ink: list, B: list, at, scale: float):
+    """c -> page box, each word of the rendered line (`words`) a rigid piece at the page's scale, set where most of its letters
+    stand on ink of their own size, in the reading's order; y as in the map `at`. A print's gaps are wider than the reading's
+    (an eqnarray's, a \\quad's), and one map from end to end stretched the letters with them, beside their ink (2027-01-01: the
+    three displays of ibm50c, right by truth, with the most findings). None where a piece has no place"""
+    ws = [w for w in words(B) if w]
+    high = max(1, sorted(a[3] - a[1] for a in ink)[len(ink) // 2]) if ink else 1
+    if len(ws) < 2 or not ink:
+        return None
+    box = {id(c): at(c) for c in B}
+    rows = []                                        # per piece its places: (letters on ink, offset, left, right)
+    for w in ws:
+        fit = collections.Counter()
+        for c in w:
+            q, cw, ch = box[id(c)], (c[2] - c[0]) * scale, (c[3] - c[1]) * scale
+            for a in ink:
+                if (q[1] <= (a[1] + a[3]) / 2 <= q[3] and abs(a[2] - a[0] - cw) <= cw / 4 + 2
+                        and abs(a[3] - a[1] - ch) <= ch / 4 + 2):
+                    fit[round(((a[0] + a[2]) / 2 - (c[0] + c[2]) / 2 * scale) / 4)] += 1
+        near = {k: fit[k - 1] + fit[k] + fit[k + 1] for k in fit}
+        x0, x1 = min(c[0] for c in w) * scale, max(c[2] for c in w) * scale
+        best = sorted(near, key=lambda k: -near[k])[:PIECE_PLACES]
+        rows.append([(min(near[k], len(w)), 4 * k, 4 * k + x0, 4 * k + x1) for k in best])
+    state = [(0.0, None, float("-inf"), ())]         # (score, offset, right edge, the offsets so far; None: no ink of its own)
+    for cand in rows:
+        new = [(s, o, e, path + (None,)) for s, o, e, path in state]
+        for n, off, x0, x1 in cand:
+            before = [(s + n - (0 if o is None else PIECE_MOVE * abs(off - o) / high), path)
+                      for s, o, e, path in state if x0 >= e - high / 4]
+            if before:
+                v, path = max(before, key=lambda t: t[0])
+                new.append((v, off, x1, path + (off,)))
+        state = sorted(new, key=lambda t: -t[0])[:4 * PIECE_PLACES]
+    offs = list(state[0][3])
+    known = [k for k, o in enumerate(offs) if o is not None]
+    if not known:
+        return None
+    offs = [o if o is not None else offs[min(known, key=lambda j: abs(j - k))] for k, o in enumerate(offs)]
+    off = {id(c): o for w, o in zip(ws, offs) for c in w}
+    return lambda c: (off[id(c)] + c[0] * scale - 2, box[id(c)][1], off[id(c)] + c[2] * scale + 2, box[id(c)][3])
+
+
+def line_warp(A: list, js: list, B: list, page_mask, snip_mask, scale: float | None = None, light=None, pieces: bool = False):
     """c -> the page box of rendered component c (`_line_warp`), for a line that breaks where the page's does. A reading that
     ends its line a word early, or has the next line's first word, has every letter right and the line's ends wrong: one
     map from end to end shifted them all (0001113_page01 L23, read by gemma4; coordinator 2027-01-01). So where the map
@@ -563,12 +616,13 @@ def line_warp(A: list, js: list, B: list, page_mask, snip_mask, scale: float | N
     at = _line_warp(A, js, B, page_mask, snip_mask, scale)
     if not scale or not light or len(B) < 8 or not js:
         return at
+    holds = 1 if pieces else LINE_HOLDS              # a display with one letter off its ink may be a map off, too
     x0, y0, x1, y1 = (f(A[j][k] for j in js) for k, f in enumerate((min, min, max, max)))
-    if on_ink([A[j] for j in js], B, at, scale) >= LINE_HOLDS * len(B):
+    if on_ink([A[j] for j in js], B, at, scale) >= holds * len(B):
         return at
     ink = [a for a in light() if x0 - 3 <= a[0] and a[2] <= x1 + 3 and y0 <= (a[1] + a[3]) / 2 <= y1]
     best = on_ink(ink, B, at, scale)
-    if best >= LINE_HOLDS * len(B):
+    if best >= holds * len(B):
         return at
     need = max(best + HOLDS_MORE * len(B), HOLDS_LEAST * len(B))
     wa, wb = words(ink), words(B)
@@ -599,8 +653,15 @@ def line_warp(A: list, js: list, B: list, page_mask, snip_mask, scale: float | N
         n = on_ink(ink, B, whole, scale)
         if n >= need and n > best:
             best, at = n, whole
-            if best >= LINE_HOLDS * len(B):
+            if best >= holds * len(B):
                 break
+    if pieces and best < holds * len(B):
+        most = on_ink(ink, B, at, scale, True) + max(1, PIECES_MORE * len(B))
+        for f in PIECE_SCALES:                       # the page's scale is a median: a line may stand a little off it
+            part = piece_warp(ink, B, at, f * scale)
+            n = on_ink(ink, B, part, f * scale, True) if part else 0
+            if n >= most:
+                at, most = part, n + 1
     return at
 
 
@@ -757,6 +818,24 @@ def row_parts(text: str, A: list, js: list, B: list, scale: float | None) -> lis
 def centred(A: list, js: list, q: tuple) -> list:
     """the page components of js whose centres lie in box q"""
     return [j for j in js if q[0] <= (A[j][0] + A[j][2]) / 2 < q[2] and q[1] <= (A[j][1] + A[j][3]) / 2 < q[3]]
+
+
+#: the cuts at which ink that is missing or broken at the page's own is looked for (`pale_ink`)
+PALE_CUTS = (170, 200)
+#: how far, in px at 300 dpi, such ink may stand from the rendered component's box, and differ from its size beside a quarter
+PALE_PAD = 3
+
+
+def pale_ink(c: tuple, q: tuple, light: list, scale: float, holes: bool) -> list:
+    """the components at a lighter cut that are the rendered component c: centred in its page box q, of its size at the page's
+    scale and, asked for, with its holes. A thin bar or an i's dot is gone at the page's own cut and was "invented" on its
+    own ink; an e whose bar is pale falls into pieces there and has no hole (2027-01-01: 6 of 20 sampled findings on right
+    displays, and the e under 6 of 16 planted c)"""
+    w, h = (c[2] - c[0]) * scale, (c[3] - c[1]) * scale
+    return [a for a in light if q[0] - PALE_PAD <= (a[0] + a[2]) / 2 <= q[2] + PALE_PAD
+            and q[1] - PALE_PAD <= (a[1] + a[3]) / 2 <= q[3] + PALE_PAD
+            and abs(a[2] - a[0] - w) <= w / 4 + PALE_PAD and abs(a[3] - a[1] - h) <= h / 4 + PALE_PAD
+            and (not holes or a[4] == c[4])]
 
 
 def warped(A: list, js: list, c: tuple, q: tuple, sole: set | None = None) -> tuple:
@@ -1500,7 +1579,8 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
         snip_mask = pnmio.load_mask(line_pgm, dpi=SNIP_DPI)
         qs = []
         for ja, b in row_parts(texts[i], A, under_box, B, scale):
-            warp = line_warp(A, ja, b, scan_mask, snip_mask, scale, lambda: at_cut(RING_CUT)[0])
+            warp = line_warp(A, ja, b, scan_mask, snip_mask, scale, lambda: at_cut(RING_CUT)[0],
+                             lv[i].get("type") == "math")
             qs += [(c, warp(c)) for c in b]
         held = collections.Counter(j for _, q in qs for j in centred(A, under_box, q))
         sole = {j for j, n in held.items() if n == 1}
@@ -1513,10 +1593,17 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
                     for cs, m in map(at_cut, cellshape.CUTS)]
             weighed = cellshape.weigh(cuts, glyphs, qs, snip_mask, scale, _normalise_box)
         fitting = cellshape.fits(weighed)
+        # whose ink is another character's: no lighter cut excuses it (a minus set on a printed = found one of its bars there)
+        foreign = {id(c) for w in weighed if w[4] - w[5] >= cellshape.MARGIN for c in w[3]}
         charged = set()                              # its rendered components with a finding of their own
         for bs, js in [(B, under_box)]:
             mapped = [(c, warped(A, js, c, q, sole)) for c, q in qs]
             claimed = {x for _, (kind, _, j) in mapped if kind != "invented" for x in j}
+            holder = collections.defaultdict(set)    # a page component -> the rendered ones that stand on it
+            for c, (kind, _, j) in mapped:
+                for x in j if kind != "invented" else ():
+                    holder[x].add(id(c))
+            taken = set()                            # the lighter components already given to one
             for c, (kind, q, j) in mapped:
                 if kind != "invented" and len(j) == 1 and id(c) in main:
                     ch = char_of(glyphs, c)
@@ -1531,6 +1618,23 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
                     if ink and (kind == "holes" or not claimed.intersection(ink)):
                         covered.update(ink)
                         claimed.update(ink)
+                        continue
+                if kind != "ok" and scale and id(c) not in foreign:
+                    at = dict(qs)[c] if kind == "holes" else q
+                    for a in (a for cut in PALE_CUTS for a in pale_ink(c, at, at_cut(cut)[0], scale, kind == "holes")):
+                        ink = [x for x in js if a[0] <= (A[x][0] + A[x][2]) / 2 <= a[2]
+                               and a[1] <= (A[x][1] + A[x][3]) / 2 <= a[3]]
+                        mid = ((a[0] + a[2]) // 2, (a[1] + a[3]) // 2)
+                        if (not any(holder[x] - {id(c)} for x in ink)
+                                and not any(abs(mid[0] - m[0]) + abs(mid[1] - m[1]) < 4 for m in taken)):
+                            taken.add(mid)
+                            covered.update(ink)
+                            for x in ink:
+                                holder[x].add(id(c))
+                            kind = "ok"
+                            break
+                    if kind == "ok":
+                        covered.update(j)
                         continue
                 if kind != "ok":
                     charged.add(id(c))
