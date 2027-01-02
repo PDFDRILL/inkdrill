@@ -838,6 +838,45 @@ def pale_ink(c: tuple, q: tuple, light: list, scale: float, holes: bool) -> list
             and (not holes or a[4] == c[4])]
 
 
+def of_size(a: tuple, c: tuple, scale: float) -> bool:
+    """a page component of the rendered one's size at the page's scale, within a quarter and 2 px (as `on_ink`)"""
+    w, h = (c[2] - c[0]) * scale, (c[3] - c[1]) * scale
+    return abs(a[2] - a[0] - w) <= w / 4 + 2 and abs(a[3] - a[1] - h) <= h / 4 + 2
+
+
+#: a superfluous sign is at least this high or wide, px at 300 dpi, and none where unclaimed ink of its size stands within
+#: this many of the line's letter heights beside it (`superfluous`)
+SUPERFLUOUS_MIN, SPARE_NEAR = 10, 2
+
+
+def superfluous(A: list, js: list, mapped: list, glyphs: list, scale: float, light: list) -> set:
+    """ids of the rendered components with no ink of their own: every page component under one is another character's, of that
+    one's size and not of its own. A sign too many lands on its neighbour's ink (a + on a printed =) and cost nothing. Two
+    printed letters that touch are one component of neither's size, and both keep it. Where ink of its size that no character
+    of that size stands on is near, the map is off and the sign is there (0207058_page11, a right S_hi set on a parenthesis)"""
+    fit = collections.defaultdict(set)               # a page component -> the characters (glyph boxes) on it that it fits
+    of = {id(c): char_box(glyphs, c) for c, _ in mapped}
+    for c, (kind, _, j) in mapped:
+        for x in j if kind != "invented" else ():
+            if of_size(A[x], c, scale):
+                fit[x].add(of[id(c)])
+    hs = sorted(A[x][3] - A[x][1] for x in js)
+    reach = SPARE_NEAR * hs[len(hs) // 2] if hs else 0
+    mid = lambda a: ((a[0] + a[2]) / 2, (a[1] + a[3]) / 2)
+    taken = [A[x] for x in fit]                      # ink is claimed by a character of its size only
+    free = [a for a in [A[x] for x in js if x not in fit] + list(light)
+            if not any(abs(mid(a)[0] - mid(b)[0]) + abs(mid(a)[1] - mid(b)[1]) < 6 or
+                       b[0] <= mid(a)[0] <= b[2] and b[1] <= mid(a)[1] <= b[3] for b in taken)]
+    out = set()
+    for c, (kind, q, j) in mapped:
+        if (kind == "ok" and j and of[id(c)] is not None and max(c[2] - c[0], c[3] - c[1]) * scale >= SUPERFLUOUS_MIN
+                and all(fit[x] - {of[id(c)], None} and not of_size(A[x], c, scale) for x in j)):
+            m = mid(q)
+            if not any(of_size(a, c, scale) and abs(mid(a)[0] - m[0]) <= reach and abs(mid(a)[1] - m[1]) <= reach / 2 for a in free):
+                out.add(id(c))
+    return out
+
+
 def warped(A: list, js: list, c: tuple, q: tuple, sole: set | None = None) -> tuple:
     """rendered component c at page box q, by `mapped`'s rules: ("invented", q, []) with no page component's centre
     in q (nor a blob BLOB_WIDTH times wider under it), ("holes", its holes, [j]) over one page component whose hole
@@ -884,6 +923,13 @@ def char_of(glyphs: list, c, field: int = 0) -> str | None:
     cx, cy = (c[0] + c[2]) / 2, (c[1] + c[3]) / 2
     hit = [g for g in glyphs if g[1] - 1 <= cx <= g[3] + 1 and g[2] - 1 <= cy <= g[4] + 1]
     return min(hit, key=lambda g: (g[3] - g[1]) * (g[4] - g[2]))[field] if hit else None
+
+
+def char_box(glyphs: list, c) -> tuple | None:
+    """the glyph box a rendered component belongs to, `char_of`'s, by which two characters of one name are told apart"""
+    cx, cy = (c[0] + c[2]) / 2, (c[1] + c[3]) / 2
+    hit = [g for g in glyphs if g[1] - 1 <= cx <= g[3] + 1 and g[2] - 1 <= cy <= g[4] + 1]
+    return tuple(min(hit, key=lambda g: (g[3] - g[1]) * (g[4] - g[2]))[1:5]) if hit else None
 
 
 def main_bodies(glyphs: list, B: list) -> set:
@@ -1603,6 +1649,11 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
             for c, (kind, _, j) in mapped:
                 for x in j if kind != "invented" else ():
                     holder[x].add(id(c))
+            if weighed:
+                extra = superfluous(A, js, mapped, glyphs, scale, at_cut(RING_CUT)[0])
+                mapped = [(c, ("invented", m[1], []) if id(c) in extra else m) for c, m in mapped]
+            else:
+                extra = ()
             taken = set()                            # the lighter components already given to one
             for c, (kind, q, j) in mapped:
                 if kind != "invented" and len(j) == 1 and id(c) in main:
@@ -1611,7 +1662,7 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
                         said.setdefault(j[0], set()).add(ch)
                         said_line.setdefault(j[0], i)
                         said_font.setdefault(j[0], set()).add(char_of(glyphs, c, 5))
-                if kind != "ok" and id(c) in fitting:    # its ink is there (cellshape.fits), and no other character's
+                if kind != "ok" and id(c) in fitting and id(c) not in extra:    # its ink is there (cellshape.fits), and no other character's
                     at = fitting[id(c)]
                     ink = j if kind == "holes" else [x for x in js if at[0] <= (A[x][0] + A[x][2]) / 2 <= at[2]
                                                      and at[1] <= (A[x][1] + A[x][3]) / 2 <= at[3]]
@@ -1619,7 +1670,7 @@ def _judge_scan(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, 
                         covered.update(ink)
                         claimed.update(ink)
                         continue
-                if kind != "ok" and scale and id(c) not in foreign:
+                if kind != "ok" and scale and id(c) not in foreign and id(c) not in extra:
                     at = dict(qs)[c] if kind == "holes" else q
                     for a in (a for cut in PALE_CUTS for a in pale_ink(c, at, at_cut(cut)[0], scale, kind == "holes")):
                         ink = [x for x in js if a[0] <= (A[x][0] + A[x][2]) / 2 <= a[2]

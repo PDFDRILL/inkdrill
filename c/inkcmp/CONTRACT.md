@@ -388,6 +388,14 @@ thin-stroke miss, and an expected-failure test holds it open.
     - Board, 49 jobs: only 1805 p3 differs, in all 3 columns: one glyph finding becomes style (ours 25 -> 24,
       MathPix 6 -> 5, Gemma4 3 -> 2).
     - The call site is held by that board row: today's libertine sets g, so no fixture can draw this glyph.
+  - **changed 2027-01-02 (scan route): a sign too many in a display is charged (`superfluous`); `\cancel` is set.** A rendered component whose
+    page ink is all another character's, of that one's size and not of its own, is "invented". Not where ink of its size that no character
+    of that size stands on is near: there the map is off. Planted signs too many found at their place, 363d1f6 -> now, ibm50c and the
+    fresh 50 (development): + 44 -> 65 of 162, 35 -> 65 of 197; - 87 -> 91 of 162, 82 -> 97 of 197; B 93 -> 103 of 172, 143 -> 155 of 241;
+    2 47 -> 83 of 172, 59 -> 104 of 241. Most are still missed or charged elsewhere in the display. The ten older kinds: none lower by more
+    than one (- as = 115 -> 114 of 129, + as = 117 -> 116 of 120, fresh 50). Displays right by truth: four findings more, all on the fresh
+    50 (invented 117 -> 121), none without a finding lost. A reading that strikes a term gets the cancel package: the display was drawn as
+    its source text (0108158_page07: 291 findings -> 8).
   - **changed 2027-01-02 (scan route, coordinator): pale ink, and a display's words as rigid pieces (`pale_ink`, `piece_warp`).** False
     findings on right readings. A component "invented", or short of its holes, at the page's own cut is looked for at the lighter cuts
     170 and 200: its size, its place, its holes, on no other component's ink, and not where the shape test says the ink is another
@@ -401,8 +409,7 @@ thin-stroke miss, and an expected-failure test holds it open.
     175 of 221; digit 123 -> 128 of 153, 169 -> 174 of 227; Greek 95 -> 99 of 108, 123 -> 133 of 155. The fresh check of c944e10, run
     once, passes 4 of 10 kinds (80 %) by this count, not 6 as first reported by the rise of the display's count. The locating script was
     corrected after its first result (digits read as coordinates; the replaced character's box left out) and is frozen since:
-    sha256 802743e64ae8. Open, before and now: a superfluous sign that stands on another sign's ink (a + on a printed =) is not charged
-    (an expected failure in tests/test_judge.py). The check's scripts are in tests/frozen-check, unchanged for the next fresh pages.
+    sha256 802743e64ae8. The check's scripts are in tests/frozen-check, unchanged for the next fresh pages.
     CPU per ibm50c page 8.89 -> 9.25 s (1.04). Five open board pages, four columns: 20 of 20 rows lower.
   - **changed 2027-01-02: a stand-in page's maths font without a copy is exempt as its text fonts are (`no_copy`).** An OpenType maths
     font but Latin Modern Math is set in Computer Modern, another design, so on a page marked OK_STANDIN its right signs are no glyph

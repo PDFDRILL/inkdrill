@@ -291,12 +291,24 @@ BOLD_MATHS_ITALIC = (r"\DeclareFontFamily{OML}{inkbmi}{\skewchar\font=127}"
 NEEDS = {"mathrsfs": "", "bbm": r"\usepackage{bbm}"}
 
 
+#: a struck term, \\cancel{D} for a printed Dirac slash: without its package TeX stops at it, and the whole display was drawn as
+#: verbatim text (0108158_page07: 442 findings on two right displays)
+CANCEL_PRE = r"\usepackage{cancel}"
+CANCEL = re.compile(r"\\[bx]?cancel(?![A-Za-z])")
+
+
+def uses_cancel(doc: dict) -> bool:
+    """a line of the reading strikes a term"""
+    return any(CANCEL.search(str(ln.get("text") or "")) for p in doc.get("pages") or () if isinstance(p, dict)
+               for ln in p.get("lines") or () if isinstance(ln, dict))
+
+
 def needs_preamble(doc: dict) -> str:
     """the preamble lines a reading's top-level "needs" asks for (NEEDS), in its order, each once"""
     names = doc.get("needs") if isinstance(doc, dict) else None
+    out = [CANCEL_PRE] if isinstance(doc, dict) and uses_cancel(doc) else []
     if not isinstance(names, list):
-        return ""
-    out = []
+        return "\n".join(out)
     for n in names:
         if isinstance(n, str) and NEEDS.get(n) and NEEDS[n] not in out:
             out.append(NEEDS[n])

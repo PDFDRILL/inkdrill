@@ -2760,10 +2760,8 @@ class JudgeScanRoute(unittest.TestCase):
     def test_rows_of_a_display_farther_apart_than_tex_sets_them(self):
         self.spaced_rows(False)
 
-    @unittest.expectedFailure
     def test_a_superfluous_sign_on_ink_already_accounted_for(self):
-        """superfluous sign on ink already accounted for: not charged, CONTRACT open (coordinator, 2027-01-02). Of "+ B" too much
-        the B is charged, the + stands on the printed =. Until the pieces' map the bound was met by a false charge on the right y"""
+        """of "+ B" too much both are charged: the + stands on the printed =, whose bars are the ='s (scanjudge.superfluous)"""
         self.spaced_rows(True)
 
     def spaced_rows(self, superfluous):
@@ -3905,6 +3903,17 @@ class NoCopy(unittest.TestCase):
     def test_a_wrong_sign_there_is_still_charged(self):
         self.assertEqual(judge.finding("+", "+", "x", "-", 1), "")
         self.assertEqual(judge.finding("+", "=", "x", "-", 1, trusted=True), "glyph")
+
+
+class StruckTerms(unittest.TestCase):
+    """\\cancel is set, not drawn as the display's source text (judge.needs_preamble; 0108158_page07)"""
+
+    def test_the_package_comes_with_the_command(self):
+        doc = lambda t, **k: dict({"pages": [{"lines": [{"type": "math", "text": t}]}]}, **k)
+        self.assertEqual(judge.needs_preamble(doc("\\[ \\cancel{D} \\psi = 0 \\]")), judge.CANCEL_PRE)
+        self.assertEqual(judge.needs_preamble(doc("\\[ \\bcancel{x} \\]", needs=["bbm"])), judge.CANCEL_PRE + "\n\\usepackage{bbm}")
+        self.assertEqual(judge.needs_preamble(doc("we cancel the term \\cancelled")), "")
+        self.assertEqual(judge.needs_preamble({"pages": [{"lines": [{"type": "text", "text": None}]}]}), "")
 
 
 class ScaledMaths(unittest.TestCase):
@@ -13459,6 +13468,22 @@ class PaleInkAndPieces(unittest.TestCase):
         self.assertEqual(scanjudge.on_ink(A, B, part, 1.0, True), 9)
         for a, c in zip(A, B):
             self.assertLessEqual(abs(part(c)[0] + 2 - a[0]), 4)
+
+    def test_a_sign_without_ink_of_its_own(self):
+        # the page prints = ; the reading has + on it. And a + that is printed beside the = though the map puts it there
+        bars = [(100, 110, 130, 113, 0), (100, 120, 130, 123, 0)]
+        eq, plus = [(0, 10, 30, 13, 0), (0, 20, 30, 23, 0)], (50, 0, 80, 30, 0)
+        glyphs = [("=", 0, 10, 30, 23, "CMR10"), ("+", 50, 0, 80, 30, "CMR10")]
+        mapped = [(eq[0], ("ok", (98, 108, 132, 115), [0])), (eq[1], ("ok", (98, 118, 132, 125), [1])),
+                  (plus, ("ok", (98, 100, 132, 133), [0, 1]))]
+        self.assertEqual(scanjudge.superfluous(bars, [0, 1], mapped, glyphs, 1.0, []), {id(plus)})
+        beside = (135, 101, 165, 131, 0)
+        self.assertEqual(scanjudge.superfluous(bars + [beside] + [(0, 0, 20, 30, 0)] * 4, range(7), mapped, glyphs, 1.0, []), set())
+        # two printed letters that touch: one component of neither's size
+        blob, a, b = [(100, 100, 142, 130, 0)], (0, 0, 20, 30, 0), (22, 0, 42, 30, 0)
+        two = [("m", 0, 0, 20, 30, "CMR10"), ("n", 22, 0, 42, 30, "CMR10")]
+        on = [(a, ("ok", (98, 98, 122, 132), [0])), (b, ("ok", (120, 98, 144, 132), [0]))]
+        self.assertEqual(scanjudge.superfluous(blob, [0], on, two, 1.0, []), set())
 
     def test_one_word_has_no_pieces(self):
         B = [(0, 0, 12, 30, 0), (16, 0, 30, 30, 0)]
