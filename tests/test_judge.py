@@ -3874,6 +3874,43 @@ class JudgePdflatexStopped(unittest.TestCase):
 
 
 @unittest.skipUnless(all(shutil.which(t) for t in TOOLS) and shutil.which("kpsewhich"), "needs " + ", ".join(TOOLS))
+class ScaledMaths(unittest.TestCase):
+    """maths the page prints scaled is set in the page's own design at that size (judge.scaled_maths), and a page's text
+    family is its letters', not its maths digits' (judge.font_preamble); 845e91831319 p10"""
+
+    @staticmethod
+    def glyphs(font, size, n):
+        return [("1", 0, 0, 0, 0, 0, 0, "ABCDEF+" + font, size)] * n
+
+    def test_a_shrunk_table_keeps_its_designs(self):
+        tex = judge.scaled_maths(self.glyphs("CMMI10", 7.237, 5) + self.glyphs("CMR7", 5.066, 5))
+        self.assertIn("<7.214-7.314>cmmi10", tex)
+        self.assertIn("<5.035-5.135>cmr7", tex)
+        self.assertIn("<7.314-8.000>cmmi7", tex)                # every other size keeps LaTeX's design
+        self.assertNotIn("cmsy", tex)
+
+    def test_designs_at_their_own_sizes_declare_nothing(self):
+        for font, size in (("CMMI10", 9.963), ("CMR7", 6.974), ("CMSY8", 7.97), ("CMR10", 10.909), ("CMMI12", 11.955),
+                           ("CMR17", 17.215)):
+            self.assertEqual(judge.scaled_maths(self.glyphs(font, size, 9)), "", (font, size))
+        self.assertEqual(judge.scaled_maths(self.glyphs("CMMI10", 7.237, 2)), "")      # too few to tell
+
+    def test_a_scaled_figure_beside_scripts_of_its_size_declares_nothing(self):
+        self.assertEqual(judge.scaled_maths(self.glyphs("CMR10", 6.95, 50) + self.glyphs("CMR7", 6.974, 3)), "")
+
+    def test_a_font_name_that_is_not_utf8(self):
+        r = tool.run(["printf", "F\\270nt"], capture_output=True, text=True)       # c494660bfae1 p2: UnicodeDecodeError
+        self.assertEqual(r.stdout, "F\ufffdnt")
+
+    def test_the_letters_name_the_text_family(self):
+        page = lambda cmr: ('<page><font name="DejaVuSerif" size="7">' + '<char c="a"/>' * 20 + '</font><font name="CMR10" size="7">'
+                            + "".join('<char c="%s"/>' % c for c in cmr) + "</font></page>")
+        with mock.patch.object(judge, "stext", lambda *a: page("0123456789=+()" * 3)):
+            self.assertEqual(judge.font_preamble("x.pdf", 1)[0], "dejavuserif")
+        with mock.patch.object(judge, "stext", lambda *a: page("words" * 9)):
+            self.assertEqual(judge.font_preamble("x.pdf", 1)[0], "cm")
+
+
 class JudgeMathsDigitsReadAsText(unittest.TestCase):
     """numbers the author typed as maths on a Times page ($15$ cases, board 0864 p4) and a reading wrote as text: the
     same digits in another face, style findings, never glyph findings"""

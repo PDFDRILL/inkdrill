@@ -388,6 +388,12 @@ thin-stroke miss, and an expected-failure test holds it open.
     - Board, 49 jobs: only 1805 p3 differs, in all 3 columns: one glyph finding becomes style (ours 25 -> 24,
       MathPix 6 -> 5, Gemma4 3 -> 2).
     - The call site is held by that board row: today's libertine sets g, so no fixture can draw this glyph.
+  - **changed 2027-01-02: maths the page prints scaled keeps the page's design (`scaled_maths`); the letters name the text family.**
+    A table or figure shrunk as a whole prints CMMI10 and CMR10 at 7 pt, where LaTeX takes the thicker 7 pt designs; each such size is
+    declared with the page's design, from three glyphs on, and not where the page prints LaTeX's own design next to it. And where CM wins
+    the family vote, another family with more letters takes it: CM's digits and signs are any page's maths (1 of 837 pages). Against
+    cd9cf2e, one reading: 45 of 720 pages touched, glyph findings 1,857 -> 1,373, 16 better, none worse; 845e91831319 p10 117 -> 0, and
+    16 planted errors there all count. A font name that is not UTF-8 no longer ends the run (c494660bfae1 p2 had no score).
   - **changed 2027-01-01: a digit the page set as text and the reading wrote in maths is a style finding (`text_digit`).**
     `maths_digit` knew one direction only. A digit or point printed in the page's text face (Times, DejaVu Serif) and read in maths
     is drawn in Computer Modern by the judge, and was charged as a glyph. Only the same character, and not on a CM page. ctandrill-88's

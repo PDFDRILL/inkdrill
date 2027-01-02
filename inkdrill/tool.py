@@ -79,6 +79,8 @@ def check(args: list, code: int, stderr=None, made: tuple = ()) -> None:
 
 
 def run(args: list, made: tuple = (), **kw) -> subprocess.CompletedProcess:
+    if kw.get("text"):                               # a PDF's font name need not be UTF-8 (c494660bfae1 p2: no score, a
+        kw.setdefault("errors", "replace")           # UnicodeDecodeError, until 2027-01-01)
     try:
         r = subprocess.run(args, **kw)
     except subprocess.CalledProcessError as e:

@@ -786,6 +786,48 @@ def scaled_preamble(fonts) -> str:
     return "".join(out)
 
 
+#: Computer Modern's maths fonts as fix-cm declares them: encoding, family, shape, design sizes with the size each starts at
+CM_MATHS = {"CMMI": ("OML", "cmm", "it", ((0, 5), (6, 6), (7, 7), (8, 8), (9, 9), (10, 10), (12, 12))),
+            "CMSY": ("OMS", "cmsy", "n", ((0, 5), (6, 6), (7, 7), (8, 8), (9, 9), (10, 10))),
+            "CMR": ("OT1", "cmr", "n", ((0, 5), (6, 6), (7, 7), (8, 8), (9, 9), (10, 10), (12, 12), (17, 17)))}
+CM_MATHS_FONT = re.compile(r"^(CMMI|CMSY|CMR)(5|6|7|8|9|10|12|17)$")
+#: fewest glyphs of a design at a size that say the page scales it, and how near a size (pt) the declaration reaches
+SCALED_MATHS_MIN, SCALED_MATHS_NEAR = 3, 0.05
+
+
+def scaled_maths(glyphs: list) -> str:
+    """`cm_scaled` for maths: a size at which the page prints a Computer Modern maths font in another design than LaTeX takes
+    there is declared with the page's design. A table shrunk as a whole prints CMMI10 and CMR10 at 7.24 bp with CMR7
+    scripts at 5.07; the 7 and 5 pt designs are drawn thicker, and its right letters and digits were charged
+    (845e91831319 p10, 2027-01-01). Every other size keeps LaTeX's design, and so does this one
+    where the page prints LaTeX's too, next to it (7f1d84fe2659 p5: a figure's CMR10 at 6.95 bp, scripts in CMR7 at 6.97). "" where the page scales none"""
+    n: dict = {}
+    for g in glyphs:
+        m = CM_MATHS_FONT.match(PREFIX.sub("", g[7].split("+")[-1]))
+        if m and g[0].strip() and g[8] > 0:
+            n.setdefault((m[1], round(g[8] * 72.27 / 72, 1)), []).append((int(m[2]), g[8] * 72.27 / 72))
+    own: dict = {}
+    for (kind, _), got in sorted(n.items()):
+        d, cnt = collections.Counter(x for x, _ in got).most_common(1)[0]
+        pt = statistics.median(z for x, z in got if x == d)
+        starts = CM_MATHS[kind][3]
+        takes = {max((b, x) for b, x in starts if b <= pt + e)[1] for e in (-0.1, 0, 0.1) if pt + e >= 0}
+        near = any(x in takes and abs(z - pt) <= 2 * SCALED_MATHS_NEAR for (k, _), more in n.items() if k == kind for x, z in more)
+        if cnt >= SCALED_MATHS_MIN and d not in takes and d in [x for _, x in starts] and not near:
+            own.setdefault(kind, []).append((pt - SCALED_MATHS_NEAR, pt + SCALED_MATHS_NEAR, d))
+    out = []
+    for kind, spans in own.items():
+        enc, fam, shape, starts = CM_MATHS[kind]
+        cuts = sorted({b for b, _ in starts} | {z for a, b, _ in spans for z in (a, b)})
+        row = []
+        for lo, hi in zip(cuts, cuts[1:] + [None]):
+            mid = lo + 0.001
+            d = next((d for a, b, d in spans if a <= mid < b), None) or max((b, x) for b, x in starts if b <= mid)[1]
+            row.append("<%s-%s>%s%d" % ("%.3f" % lo if lo else "", "%.3f" % hi if hi else "", kind.lower(), d))
+        out.append("\\DeclareFontShape{%s}{%s}{m}{%s}{%s}{}" % (enc, fam, shape, "".join(row)))
+    return "".join(out)
+
+
 def line_voters(glyphs, formula: bool) -> tuple:
     """`line_family`'s two arguments for a line's glyphs: every glyph's font, and in a formula line its letters'"""
     return [g[7] for g in glyphs], ([g[7] for g in glyphs if g[0].isalpha()] if formula else None)
@@ -2441,6 +2483,14 @@ def font_preamble(pdf: str, page: int, standin: bool = False) -> tuple[str, str]
     if not standin and (unmapped > sum(fams.values()) or (nameless and not fams)):   # most text glyphs are in a family TeX cannot
         return "unmapped", ""                                           # set, or in fonts with no name: no XOR
     fam = fams.most_common(1)[0][0] if fams else "cm"
+    if fam == "cm" and len(fams) > 1:                # CM's digits, brackets and signs are any page's maths: the letters say
+        words = collections.Counter()                # which family the text is in (845e91831319 p10: 183 CMR glyphs, no letter
+        for (n, k), cnt in kinds.items():            # among them, outvoted 101 of DejaVu Serif)
+            if k == "L" and not re.search(MATHFONT + r"|Inconsolata|Courier|CMTT|Mono|Symbol|Dingbat", n):
+                words[next((f for r, _, f in FAMILIES if re.search(r, n)), None)] += cnt
+        words.pop(None, None)
+        if words and words.most_common(1)[0][1] > words["cm"]:
+            fam = words.most_common(1)[0][0]
     pre = [next(p for _, p, f in FAMILIES if f == fam)]
     if fam == "cm" and 2 * sum(n for f, n in glyphs.items() if re.search(CM_SANS_TEXT, f)) > fams["cm"]:
         pre.append(CM_SANS_DEFAULT)
@@ -7810,6 +7860,9 @@ def _judge(a_pdf: str, pno: int, lines_json: str, wd: str, out=sys.stdout, route
             texts[-1] = "{%s%s}" % (own_maths_tex(ofam, what), texts[-1])
     if scaled:
         pre = (pre + "\n" if pre else "") + scaled_preamble(scaled)
+    sm = scaled_maths(ac)
+    if sm:                                           # maths the page prints scaled, in its own designs (`scaled_maths`)
+        pre = (pre + "\n" if pre else "") + sm
     if tt_any:
         pre = (pre + "\n" if pre else "") + TT_AT_PRE
     if any(re.search(r"^LASYB?\d+$", str(c[7]).split("+")[-1]) for c in ac):
